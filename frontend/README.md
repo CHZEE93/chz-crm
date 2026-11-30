@@ -1,8 +1,8 @@
 # CHZ CRM — frontend
 
 React + TypeScript + Vite SPA (ADR-004). 스타일은 디자인 스킬 `pallet.css` 원본(무수정) + 배치용 Tailwind.
-현재는 **FE-02 골격**이다: 화면 기능은 없고, `pallet.css`·Tailwind 공존과 테마 전환을 확인하는 페이지 한 장만 있다.
-결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md).
+현재는 **FE-03a 앱 셸·라우팅**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`)만 있고 화면 기능·API 연동은 없다.
+결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
 
 ## 실행
 
@@ -16,7 +16,8 @@ npm run lint         # ESLint (chz/no-theme-escape 포함)
 npm run typecheck    # tsc -b
 npm test             # Vitest
 npm run verify:pallet            # pallet.css 해시 검증 (--remote: 원격 원본과 바이트 비교, gh 필요)
-npm run compare                  # build 후: Playwright로 스킬 조건·예제와 비교, 스크린샷 (docs/compare, docs/screenshots)
+npm run compare                  # devtools 모드로 따로 빌드해 /dev/check를 Playwright로 스킬 조건·예제와 비교, 스크린샷 (docs/compare, docs/screenshots)
+npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
 ```
 
 ## 구조
@@ -29,7 +30,13 @@ npm run compare                  # build 후: Playwright로 스킬 조건·예�
 | `src/styles/app.css` | 레이어 순서와 Tailwind 테마(색·radius·그림자 이름 → `var(--p-*)`) |
 | `src/styles/vendor/web-design-pallet/` | 스킬 원본 `pallet.css`(커밋 `dfa09e8`, 수정 금지)와 출처·해시 |
 | `src/styles/crm-ext.css` | CRM 확장: `c-` 클래스, `--c-*` 변수(라이트·다크 두 벌). `--p-*` 재정의 금지 |
-| `src/check/CheckPage.tsx` | FE-02 확인 페이지(버튼·입력·셀렉트·세그먼트·표·모달·토스트·칩, Tailwind 공존) |
+| `src/main.tsx` | 라우터(React Router data mode) + 현재 사용자 주입 |
+| `src/app/` | `screens.ts`(ui-sitemap §4 경로·제목·권한 — 단일 원천), `routes.tsx`(라우트 등록·오류 경계·개발 전용 경로), `menu.ts`(주 메뉴·권한 거르기·활성 판정), `handle.ts` |
+| `src/shell/` | 앱 셸: `AppShell`(.p-app), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자) |
+| `src/auth/` | 현재 사용자 형태·권한 판정(`user.ts`), 가짜 사용자 4명(`fakeUsers.ts`), `UserContext` — FE-04가 `/auth/me`로 바꾼다 |
+| `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10) |
+| `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
+| `src/styles/crm-base.css` | base 레이어: 브라우저 기본 바깥 여백(margin)만 0 (`docs/fe-03a-shell.md` §3) |
 | `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지 규칙 |
 | `scripts/` | 해시 검증, 빌드 CSS 검사, 고정 색 목록, 비교 하네스 |
 | `tests/` | Vitest |
@@ -40,8 +47,9 @@ npm run compare                  # build 후: Playwright로 스킬 조건·예�
 - Tailwind는 배치(grid·flex·gap·폭·overflow)에만 쓴다. 버튼·입력·칩·표·모달·토스트는 `.p-*` 클래스를 쓴다.
 - `dark:` 변형, 임의 색 값(`bg-[#fff]`, `bg-[var(--p-x)]`, `[color:red]` …), `style={{ color: '#…' }}`는 린트 오류다.
 - 테마는 `<html data-theme="light|dark">` + `color-scheme` 하나로만 바꾼다.
-- Tailwind Preflight는 쓰지 않는다(스킬 예제와 같은 기본값 유지 — 이유는 기록 §3). `p`·`h*`·`ul`에는 브라우저 기본 여백이 있다.
-- 레이어: `theme → base → pallet → components(crm-ext) → utilities`. 유틸리티가 `.p-*`를 이긴다.
+- Tailwind Preflight는 쓰지 않는다(스킬 예제와 같은 기본값 유지 — 이유는 기록 §3). 대신 `crm-base.css`가 `p`·`h*`·`ul` 등의 바깥 여백(margin)만 0으로 만든다(특이도 0, pallet이 지정한 값이 이김). 목록 기호·안쪽 여백·제목 굵기는 브라우저 기본값 그대로다.
+- 레이어: `theme → base(crm-base) → pallet → components(crm-ext) → utilities`.
+- 유틸리티가 `.p-*`를 이긴다.
 
 ## 설치한 패키지 (정확한 버전 고정, 2026-11-30 설치)
 
@@ -60,6 +68,8 @@ npm run compare                  # build 후: Playwright로 스킬 조건·예�
 | globals | 17.14.0 | 린트 전역 |
 | vitest | 5.1.2 | 테스트 |
 | jsdom | 29.1.1 | 테스트 DOM — 31.x는 Node `^24.15`를 요구해(이 환경 24.12) engines 경고가 나서 29 최신으로 고정 |
-| @playwright/test | 1.65.1 | 비교 하네스(`npm run compare`) — 브라우저는 `npx playwright install chromium` |
+| @playwright/test | 1.65.1 | 비교 하네스(`npm run compare`, `npm run shell-check`) — 브라우저는 `npx playwright install chromium` |
+| react-router | 8.5.3 | 라우팅 (FE-03a, data mode. `react-router-dom`은 v8에서 없어짐 — `react-router`·`react-router/dom`) |
+| @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.13 | 셸 컴포넌트 테스트(jsdom) (FE-03a) |
 
-설치하지 않은 것: TanStack Query·Table, React Router — 사용처가 생기는 FE-03a~c에서 그때의 안정 버전으로 넣는다. API 클라이언트·OpenAPI 타입(FE-03b), Docker Compose 통합(F-01 뒤)은 범위 밖.
+설치하지 않은 것: TanStack Query·Table — 사용처가 생기는 FE-03b~c에서 그때의 안정 버전으로 넣는다. API 클라이언트·OpenAPI 타입(FE-03b), Docker Compose 통합(F-01 뒤)은 범위 밖.

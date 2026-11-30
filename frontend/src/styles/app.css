@@ -1,9 +1,11 @@
 /*
- * CHZ CRM 스타일 진입점 (FE-02)
+ * CHZ CRM 스타일 진입점 (FE-02, FE-03a)
  *
  * 레이어 순서 — 뒤에 올수록 이긴다:
  *   theme      Tailwind 테마 변수(색·radius·그림자 기본값은 아래 @theme에서 끔)
- *   base       비워 둔다. Tailwind Preflight는 넣지 않는다(이유: frontend/docs/fe-02-build-check.md §3)
+ *   base       crm-base.css — Preflight 대신 브라우저 기본 여백만 최소로 정리(FE-03a, frontend/docs/fe-03a-shell.md §3).
+ *              pallet보다 앞이라 pallet.css가 직접 지정한 값은 항상 pallet이 이긴다.
+ *              Tailwind Preflight는 넣지 않는다(이유: frontend/docs/fe-02-build-check.md §3)
  *   pallet     디자인 스킬 원본 pallet.css (무수정). 토큰 --p-* 와 .p-* 컴포넌트
  *   components CRM 확장 crm-ext.css (c- 접두사, --c-* 변수)
  *   utilities  Tailwind 배치 유틸리티(grid·flex·gap·폭·overflow)
@@ -13,6 +15,7 @@
 @layer theme, base, pallet, components, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
+@import "./crm-base.css" layer(base);
 @import "./vendor/web-design-pallet/pallet.css" layer(pallet);
 @import "./crm-ext.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
@@ -26,7 +29,7 @@
 /*
  * 스킬의 수식 클래스와 이름이 같은 Tailwind 유틸리티를 만들지 않는다.
  * 예: <button class="p-btn outline"> 의 "outline"이 Tailwind .outline{outline-style:solid;outline-width:1px}을
- * 만들어 아웃라인 버튼에 1px 외곽선이 생겼다(FE-02 비교에서 발견). tests/tailwind-collision.test.ts가
+ * 만들어 아웃라인 버튼에 1px 외곽선이 생겼다(FE-02 비교에서 발견). tests/tailwind-coexistence.test.ts가
  * pallet.css의 모든 수식 클래스 이름을 대상으로 충돌이 없는지 검사한다.
  */
 @source not inline("outline");
@@ -84,6 +87,8 @@
   --color-c-text-outline: var(--c-text-outline);
   --color-c-text-error: var(--c-text-error);
   --color-c-text-danger-action: var(--c-text-danger-action);
+  --color-c-text-accent: var(--c-text-accent);
+  --color-c-text-tint: var(--c-text-tint);
 
   --radius-chip: var(--p-r-chip);
   --radius-ctl: var(--p-r-ctl);

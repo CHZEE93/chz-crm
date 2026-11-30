@@ -3,14 +3,27 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('../src/styles/crm-ext.css', import.meta.url), 'utf8');
 const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const pallet = readFileSync(new URL('../src/styles/vendor/web-design-pallet/pallet.css', import.meta.url), 'utf8');
+const palletClasses = new Set(
+  [...pallet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map((m) => m[1]!),
+);
 
 function block(selector: string): string {
   const escaped = selector.replace(/[[\]().*"]/g, '\\$&');
   const re = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`);
-  return re.exec(body)?.[1] ?? '';
+  return re.exec(body.replace(/\r\n/g, '\n'))?.[1] ?? '';
 }
 
-const TEXT_VARS = ['--c-text-link', '--c-text-selected', '--c-text-outline', '--c-text-error', '--c-text-danger-action'];
+// design-system-mapping §11.2: 글자색 변수는 모두 7개
+const TEXT_VARS = [
+  '--c-text-link',
+  '--c-text-selected',
+  '--c-text-outline',
+  '--c-text-error',
+  '--c-text-danger-action',
+  '--c-text-accent',
+  '--c-text-tint',
+];
 
 describe('crm-ext.css — c- 확장 구조', () => {
   it('--p-* 를 재정의하지 않는다', () => {
@@ -21,7 +34,7 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/i);
   });
 
-  it('§11.2 글자색 변수 5개를 라이트(:root)·다크 두 벌로 정의하고, 값은 var(--p-*)만 가리킨다', () => {
+  it('§11.2 글자색 변수 7개를 라이트(:root)·다크 두 벌로 정의하고, 값은 var(--p-*)만 가리킨다', () => {
     const light = block(':root');
     const dark = block(':root[data-theme="dark"]');
     expect(light).not.toBe('');
@@ -30,6 +43,8 @@ describe('crm-ext.css — c- 확장 구조', () => {
       expect(light).toMatch(new RegExp(`${v}:\\s*var\\(--p-[\\w-]+\\)`));
       expect(dark).toMatch(new RegExp(`${v}:\\s*var\\(--p-[\\w-]+\\)`));
     }
+    const defined = [...body.matchAll(/(--c-text-[\w-]+)\s*:/g)].map((m) => m[1]!);
+    expect([...new Set(defined)].sort()).toEqual([...TEXT_VARS].sort());
   });
 
   it('설계 표(design-system-mapping §11.2)의 값과 같다', () => {
@@ -42,19 +57,45 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expectVar(light, '--c-text-outline', '--p-focus');
     expectVar(light, '--c-text-error', '--p-text');
     expectVar(light, '--c-text-danger-action', '--p-text');
+    expectVar(light, '--c-text-accent', '--p-focus');
+    expectVar(light, '--c-text-tint', '--p-text');
     expectVar(dark, '--c-text-link', '--p-link');
     expectVar(dark, '--c-text-selected', '--p-primary-strong');
     expectVar(dark, '--c-text-outline', '--p-primary-strong');
     expectVar(dark, '--c-text-error', '--p-danger');
     expectVar(dark, '--c-text-danger-action', '--p-danger');
+    expectVar(dark, '--c-text-accent', '--p-primary-strong');
+    expectVar(dark, '--c-text-tint', '--p-primary-strong');
+  });
+
+  it('셸에서는 활성 내비·상단바 아웃라인 버튼·링크에만 글자색 변수를 적용한다(FE-03a 범위)', () => {
+    expect(body).toMatch(/\.p-app \.p-nav a\[aria-current="page"\]\s*\{\s*color:\s*var\(--c-text-selected\)/);
+    expect(body).toMatch(/\.p-app \.p-top \.p-btn\.outline\s*\{\s*color:\s*var\(--c-text-outline\)/);
+    expect(body).toMatch(/\.p-app \.p-link\s*\{\s*color:\s*var\(--c-text-link\)/);
+    const used = [...body.matchAll(/color:\s*var\((--c-text-[\w-]+)\)/g)].map((m) => m[1]!);
+    expect([...new Set(used)].sort()).toEqual(['--c-text-link', '--c-text-outline', '--c-text-selected']);
+  });
+
+  it('내비 접힘(1281–1439)은 721px 이상에서만 — 720 이하 상단 가로 메뉴(pallet.css)를 덮지 않는다', () => {
+    expect(body).toMatch(/@media \(min-width: 721px\) and \(max-width: 1439px\)/);
+    expect(body).not.toMatch(/@media \(max-width: 1439px\)/);
   });
 
   it('테마 분기는 data-theme 하나뿐이다(prefers-color-scheme 없음)', () => {
     expect(body).not.toMatch(/prefers-color-scheme/);
   });
 
-  it('새 클래스는 c- 접두사만 쓴다', () => {
+  it('새 클래스는 c- 접두사만 쓴다(스킬 클래스는 pallet.css에 있는 이름을 셀렉터로 참조만)', () => {
     const classes = [...body.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map((m) => m[1]!);
-    expect(classes.filter((c) => !c.startsWith('c-'))).toEqual([]);
+    expect(classes.filter((c) => !c.startsWith('c-') && !palletClasses.has(c))).toEqual([]);
+  });
+});
+
+describe('crm-base.css — 브라우저 기본 여백 정리(FE-03a)', () => {
+  const base = readFileSync(new URL('../src/styles/crm-base.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('margin만 0으로, 특이도 0(:where)으로 둔다', () => {
+    const decls = [...base.matchAll(/([\w-]+)\s*:\s*([^;}]+)/g)].map((m) => `${m[1]}: ${m[2]!.trim()}`);
+    expect(decls).toEqual(['margin: 0']);
+    expect(base.trim()).toMatch(/^:where\(/);
   });
 });
