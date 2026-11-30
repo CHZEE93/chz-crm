@@ -4,7 +4,7 @@
  * 키보드: 모든 항목이 링크·버튼이라 Tab/Shift+Tab으로 이동하고 Enter(링크)·Enter/Space(버튼)로 연다.
  * 활성 항목: aria-current="page" (스킬 .p-nav a[aria-current="page"] 모양).
  */
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useCurrentUser } from '../auth/UserContext';
 import { activeMenuKey, visibleMenu, type MenuGroup, type MenuLeaf } from '../app/menu';
@@ -25,9 +25,18 @@ function NavGroupItem({ group, activeKey }: { group: MenuGroup; activeKey?: stri
   // 사용자가 직접 접거나 펼치기 전에는 활성 항목이 든 묶음만 펼친다
   const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined);
   const open = userOpen ?? containsActive;
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // 하위 항목에서 Esc → 묶음을 접고 초점을 펼침 버튼으로 돌린다
+  const onSubKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    setUserOpen(false);
+    toggleRef.current?.focus();
+  };
   return (
     <div className="c-nav-group">
       <button
+        ref={toggleRef}
         className="c-nav-btn"
         type="button"
         aria-expanded={open}
@@ -40,7 +49,7 @@ function NavGroupItem({ group, activeKey }: { group: MenuGroup; activeKey?: stri
         <span>{group.label}</span>
         <Icon name="chevron" className="c-chev" />
       </button>
-      <div className="c-nav-sub" id={subId} hidden={!open}>
+      <div className="c-nav-sub" id={subId} hidden={!open} onKeyDown={onSubKeyDown}>
         {group.children.map((c) => (
           <NavItem key={c.key} item={c} active={c.key === activeKey} />
         ))}
@@ -54,8 +63,36 @@ export function Nav({ collapsed, onToggleCollapsed }: { collapsed: boolean; onTo
   const { pathname } = useLocation();
   const menu = visibleMenu(user);
   const activeKey = activeMenuKey(pathname, menu);
+  const navRef = useRef<HTMLElement>(null);
+  const tipId = useId();
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
+
+  // 접힌 내비(56, 아이콘만)에서 마우스 올림·키보드 포커스 때 메뉴 이름을 오른쪽에 띄운다.
+  // 펼친 내비(이름이 보임)와 720 이하 가로 메뉴에서는 띄우지 않는다. Esc·벗어남·초점 이동으로 사라진다.
+  const showTip = (target: EventTarget) => {
+    const nav = navRef.current;
+    const item = target instanceof Element ? target.closest<HTMLElement>('a[aria-label], button[aria-label]') : null;
+    if (!nav || !item || !nav.contains(item)) return setTip(null);
+    const collapsed = nav.getBoundingClientRect().width < 100 && getComputedStyle(nav).flexDirection === 'column';
+    if (!collapsed) return setTip(null);
+    const r = item.getBoundingClientRect();
+    setTip({ text: item.getAttribute('aria-label') ?? '', top: r.top + r.height / 2, left: r.right + 8 });
+  };
+  const handlers = {
+    onMouseOver: (e: MouseEvent) => showTip(e.target),
+    onMouseLeave: () => setTip(null),
+    onFocus: (e: FocusEvent) => showTip(e.target),
+    onBlur: () => setTip(null),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTip(null);
+    },
+  };
   return (
-    <nav className="p-nav" aria-label="주 메뉴">
+    <nav className="p-nav" aria-label="주 메뉴" ref={navRef} {...handlers}>
+      {/* 이름은 각 항목의 aria-label이 보조 기술에 전한다 — 툴팁은 눈으로 보는 용도라 aria-hidden */}
+      <div className="c-nav-tip" aria-hidden="true" id={tipId} hidden={!tip} style={tip ? { top: tip.top, left: tip.left } : undefined} data-testid="nav-tip">
+        {tip?.text}
+      </div>
       {/* 기관 전환기 자리: 단일 기업이라 기업명만(ui-sitemap §2.1). 멀티 테넌트 때 전환기로 쓴다 */}
       <div className="p-org" title={user.companyName}>
         <i aria-hidden="true" />

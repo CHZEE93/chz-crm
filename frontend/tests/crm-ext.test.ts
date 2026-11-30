@@ -76,6 +76,13 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect([...new Set(used)].sort()).toEqual(['--c-text-link', '--c-text-outline', '--c-text-selected']);
   });
 
+  it('셸의 읽는 글자 대비 보정: 내비 하단 문구·빈 상태 보조 글·세그먼트 글자, 아바타 이니셜(라이트만)', () => {
+    expect(body).toMatch(/\.p-app \.p-nav \.p-nav-foot\s*\{\s*color:\s*var\(--p-text-2\)/);
+    expect(body).toMatch(/\.p-app \.p-empty span\s*\{\s*color:\s*var\(--p-text-2\)/);
+    expect(body).toMatch(/\.p-app \.p-seg button\s*\{\s*color:\s*var\(--p-text\)/);
+    expect(body).toMatch(/:root\[data-theme="light"\] \.p-app \.p-avatar\s*\{\s*color:\s*var\(--p-text\)/);
+  });
+
   it('내비 접힘(1281–1439)은 721px 이상에서만 — 720 이하 상단 가로 메뉴(pallet.css)를 덮지 않는다', () => {
     expect(body).toMatch(/@media \(min-width: 721px\) and \(max-width: 1439px\)/);
     expect(body).not.toMatch(/@media \(max-width: 1439px\)/);

@@ -287,6 +287,16 @@ describe('내비 활성 표시·키보드', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('고객사');
   });
 
+  it('하위 항목에서 Esc → 묶음이 접히고 초점은 펼침 버튼으로', () => {
+    renderAt('/accounts');
+    const link = within(nav()).getByRole('link', { name: '고객사' });
+    link.focus();
+    fireEvent.keyDown(link, { key: 'Escape' });
+    const toggle = within(nav()).getByRole('button', { name: '고객' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('메뉴 접기 버튼이 셸에 접힘 클래스를 준다', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: '메뉴 접기' }));
@@ -312,6 +322,25 @@ describe('아바타 메뉴 — 화면 테마 (FE-02 최소 전환 장치를 옮�
       fireEvent.keyDown(document, { key: 'Escape' });
     });
     expect(dialog.hidden).toBe(true);
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('바깥(포커스 받지 않는 곳) 클릭으로 닫으면 초점이 아바타 버튼으로 돌아온다', async () => {
+    renderAt('/');
+    const btn = screen.getByRole('button', { name: /사용자 메뉴/ });
+    fireEvent.click(btn);
+    const dialog = screen.getByRole('dialog', { name: '사용자 메뉴' });
+    fireEvent.mouseDown(screen.getByRole('main'));
+    expect(dialog.hidden).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(btn));
+  });
+
+  it('항목(개인 환경설정)을 고르면 이동하고 초점이 아바타 버튼으로 돌아온다', () => {
+    const { router } = renderAt('/');
+    const btn = screen.getByRole('button', { name: /사용자 메뉴/ });
+    fireEvent.click(btn);
+    fireEvent.click(within(screen.getByRole('dialog', { name: '사용자 메뉴' })).getByRole('link', { name: '개인 환경설정' }));
+    expect(router.state.location.pathname).toBe('/settings');
     expect(document.activeElement).toBe(btn);
   });
 });

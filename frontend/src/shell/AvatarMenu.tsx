@@ -108,7 +108,12 @@ export function AvatarMenu() {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!popRef.current?.contains(t) && !btnRef.current?.contains(t)) setOpen(false);
+      if (popRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      setOpen(false);
+      // 바깥의 포커스 받지 않는 곳을 눌렀으면 초점을 연 버튼으로 돌린다(다른 컨트롤을 눌렀으면 그쪽에 둔다).
+      // 브라우저가 mousedown 기본 동작으로 초점을 body로 옮긴 뒤에 돌려야 하므로 다음 틱에 한다.
+      const el = t instanceof Element ? t : null;
+      if (!el?.closest('a[href], button, input, select, textarea, [tabindex]')) setTimeout(() => btnRef.current?.focus(), 0);
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -168,7 +173,7 @@ export function AvatarMenu() {
           <ThemeChoice value={theme} onChange={chooseTheme} labelId={themeLabelId} />
         </div>
         <hr className="c-menu-sep" />
-        <Link className="p-menu-item" to="/settings" onClick={() => close(false)}>
+        <Link className="p-menu-item" to="/settings" onClick={() => close(true)}>
           개인 환경설정
         </Link>
         <button className="p-menu-item" type="button" disabled title="FE-04에서 연결">

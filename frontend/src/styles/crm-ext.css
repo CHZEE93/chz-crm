@@ -8,7 +8,8 @@
  *  - --p-* 는 어느 테마에서도 재정의하지 않는다(tests/crm-ext.test.ts 가 검사한다).
  *  - 스킬에 없는 색이 필요하면 --c-* 를 라이트(:root)·다크(:root[data-theme="dark"]) 두 벌로 둔다.
  *    값은 통과하는 기존 --p-* 토큰을 가리킨다.
- *  - 테마 분기는 :root[data-theme="dark"] 한 곳뿐. prefers-color-scheme 미디어 쿼리를 쓰지 않는다.
+ *  - 테마 분기는 data-theme 속성으로만 한다(변수 두 벌은 :root / :root[data-theme="dark"]). prefers-color-scheme 미디어 쿼리를 쓰지 않는다.
+ *    예외적으로 "라이트에서만 덮는" 규칙은 :root[data-theme="light"] 로 쓴다(다크는 스킬 원본 유지 — 아바타 이니셜).
  *
  * FE-05가 이어서 채울 것: 차트 팔레트, 리소스 색 3종, FE-02 고정 색 잔여분(frontend/docs/fe-02-build-check.md §5).
  */
@@ -41,6 +42,17 @@
 .p-app .p-nav a[aria-current="page"] { color: var(--c-text-selected); }
 .p-app .p-top .p-btn.outline { color: var(--c-text-outline); }
 .p-app .p-link { color: var(--c-text-link); }
+
+/* ---------- 셸의 읽는 글자 대비 4.5:1 (§11.2 A, FE-01 QA D03 같은 유형 재발 방지) ----------
+ * 승인 예외(Primary 버튼 글자, 상태 글자·칩, placeholder, 비활성 컨트롤) 밖에서 스킬이 흐린 색을 쓴 셸 글자를 올린다.
+ * 확인: scripts/shell-check.mjs 렌더링 값 기반 대비 전수 검사.
+ */
+.p-app .p-nav .p-nav-foot { color: var(--p-text-2); }          /* 스킬 --p-text-3 (표면 2.42) */
+.p-app .p-empty span { color: var(--p-text-2); }               /* 스킬 --p-text-3 (표면 2.42) */
+.p-app .p-seg button { color: var(--p-text); }                 /* 트랙(--p-track) 위 스킬 --p-text-2는 4.28 — 아바타 메뉴 화면 테마 세그먼트 */
+/* 아바타 이니셜: 스킬 고정 색(#6A54B8 on #E3DDF8 4.47, blue·pink 변형도 미달)을 라이트에서만 본문 글자색으로.
+   배경은 스킬 원본 유지. 다크는 스킬 다크 값이 통과(8 이상)하므로 그대로. */
+:root[data-theme="light"] .p-app .p-avatar { color: var(--p-text); }
 
 /* ---------- 앱 셸 (FE-03a) — 스킬 .p-app/.p-nav/.p-top/.p-main/.p-body를 그대로 쓰고, 스킬에 없는 것만 보탠다 ---------- */
 
@@ -112,6 +124,10 @@
 .c-page-state { max-width: 720px; }
 .c-trace { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--p-text-2); }
 .c-trace code { font-family: inherit; color: var(--p-text); }
+
+/* 접힌 내비(56)의 메뉴 이름 툴팁 — 마우스 올림·키보드 포커스 때 오른쪽에 떠 있는 레이어로(Nav.tsx). 보조 기술 이름은 aria-label */
+.c-nav-tip { position: fixed; z-index: 50; transform: translateY(-50%); pointer-events: none; white-space: nowrap; background: var(--p-surface); color: var(--p-text); border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); box-shadow: var(--p-shadow-float); padding: 4px 8px; font-size: 12px; font-weight: 500; }
+.c-nav-tip[hidden] { display: none; }
 /* 메뉴 안의 링크 항목 — 스킬 .p-menu-item은 버튼 기준이라 링크일 때 글자색·세로 정렬을 맞춘다 */
 .p-pop a.p-menu-item { display: flex; align-items: center; color: var(--p-text); text-decoration: none; }
 .p-pop .p-menu-item:disabled { cursor: default; color: var(--p-text-2); }

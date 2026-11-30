@@ -25,9 +25,13 @@
 - **폭 구간**: 스킬은 1280 이하에서만 내비를 56으로 접는다. 1281–1439 접힘은 `@media (min-width: 721px) and (max-width: 1439px)`로 더했다 — 목업(`max-width: 1439px`)과 달리 **하한 721을 둔 이유**: crm-ext는 pallet보다 뒤 레이어라 하한이 없으면 720 이하에서 스킬의 상단 가로 메뉴(`.p-app { grid-template-columns: 1fr }`)를 덮어 깨뜨린다. `--p-nav-w`는 재정의하지 않고 그리드 열만 바꾼다. 아이콘만 보일 때 이름은 링크의 `aria-label`·`title`로 남는다.
 - 720 이하: 스킬 동작 그대로(상단 가로 메뉴, 아바타 숨김). 하위 묶음도 가로로 펼치고, 스킬이 아바타를 숨기므로 빈 아바타 버튼도 숨긴다 → **720 이하에서는 테마 선택에 닿을 수 없다**(FE-05에 기록).
 - `메뉴 접기`: 1440 이상에서 셸에 `c-nav-collapsed`를 붙여 56으로 접는다(저장하지 않음). 1439 이하에서는 늘 접혀 있으므로 버튼을 숨긴다.
-- 하위 메뉴 펼침 버튼 `.c-nav-btn`은 `.p-nav a`와 같은 모양(34 높이·10 여백·radius·500 굵기). 하위 항목은 왼쪽 22px 들여쓰기.
+- 하위 메뉴 펼침 버튼 `.c-nav-btn`은 `.p-nav a`와 같은 모양(34 높이·10 여백·radius·500 굵기). 하위 항목은 왼쪽 22px 들여쓰기. 하위 항목에서 `Esc` → 묶음을 접고 초점을 펼침 버튼으로 돌린다.
+- **접힌 내비(56)**: 모든 항목(링크·펼침 버튼·하단 버튼)에 `aria-label`이 있어 보조 기술 이름이 남는다. 마우스 올림·키보드 포커스 때 오른쪽에 이름 툴팁(`.c-nav-tip`, 떠 있는 레이어, `position: fixed`라 내비 스크롤 영역에 잘리지 않음)을 띄우고 벗어남·초점 이동·`Esc`로 닫는다(툴팁은 `aria-hidden` — 이름은 `aria-label`이 전한다). 펼친 내비와 720 이하 가로 메뉴에서는 띄우지 않는다.
+- **접힌 상태의 하위 메뉴**: 묶음 버튼은 아이콘만 보이고, 펼친 묶음의 하위 항목은 들여쓰기 없이 각자의 아이콘으로 묶음 버튼 바로 아래에 세로로 이어 나온다(묶음과 하위 항목의 구분은 아이콘·툴팁으로만 — 가로 플라이아웃은 만들지 않았다).
 - 아이콘 버튼·아바타 버튼·아바타 메뉴 클래스(`.c-iconbtn`, `.c-avatar-btn`, `.c-menu-*`, `.c-theme`, `.c-who`)는 FE-01 목업 `crm-ext.css`에서 가져왔다. 세그먼트를 라디오 그룹으로 쓰는 `.p-seg button[aria-checked="true"]` 규칙도 목업과 같다.
 - **글자색 변수(§11.2)**: `--c-text-*`를 7개(`link`, `selected`, `outline`, `error`, `danger-action`, `accent`, `tint`)로 보충(라이트·다크 두 벌, 값은 목업·§11.2 표와 같음). 적용은 **셸에서 쓰는 3곳만**, 그리고 `.p-app` 안으로 한정: 활성 내비 글자(`--c-text-selected`), 상단바 아웃라인 버튼 글자(`--c-text-outline`), 링크(`.p-app .p-link` → `--c-text-link`). 셸 밖 `/dev/check`는 스킬 원본 그대로 비교된다. 실측(shell-check): 라이트 `#256BCB`, 다크 `#A6CDFF`(selected·outline) — 변수 값과 같음.
+- **셸의 읽는 글자 대비(§11.2 A, FE-01 QA D03 유형)**: 승인 예외(Primary 버튼 글자, 상태 글자, 상태 칩, placeholder, 비활성 컨트롤) 밖에서 스킬이 흐린 색을 쓴 셸 글자를 `.p-app` 범위에서 올렸다 — 내비 하단 문구 `.p-nav-foot`(`--p-text-3` 2.42 → `--p-text-2` 4.83), 빈 상태 보조 글 `.p-empty span`(→ `--p-text-2`), 아바타 메뉴 테마 세그먼트 글자(트랙 위 `--p-text-2` 4.28 → `--p-text`), 아바타 이니셜(스킬 고정 색 `#6A54B8` on `#E3DDF8` 4.47, blue·pink 변형도 미달 → **라이트에서만** `--p-text`, 배경은 원본; `:root[data-theme="light"]` 규칙. 다크는 스킬 다크 값이 통과해 유지). `pallet.css`는 그대로다.
+- **렌더링 값 기반 대비 전수 검사**(`shell-check`): 기본·아바타 메뉴·없는 경로·권한 없음·접힌 내비·접힌 내비 툴팁 × 두 테마에서 보이는 모든 텍스트 노드와 placeholder의 계산된 글자색·실효 배경색(조상 배경 합성, opacity 반영)으로 대비를 낸다. 결과 [`shell-check/contrast.md`](shell-check/contrast.md). 보정 전 실행에서 세그먼트 글자 4.28(라이트) 2건을 실제로 잡았고, 보정 후 208건 중 미달 0건(예외 해당도 0건).
 - `tests/crm-ext.test.ts`의 "새 클래스는 c- 접두사만" 검사를 "c- 접두사이거나 `pallet.css`에 있는 이름(셀렉터로 참조만)"으로 고쳤다. 셸 보강은 `.p-nav a` 같은 스킬 셀렉터를 참조해야 하기 때문이다. `pallet.css`에 없는 `p-` 이름을 새로 만들면 여전히 실패한다.
 
 ## 3. Preflight 없이 남는 브라우저 기본 여백 정리 (FE-02 검수 지적 3)
@@ -60,16 +64,18 @@
 |---|---|---|
 | 빌드 | `npm run build` | 통과(빌드 CSS 검사 + 개발 전용 코드 없음 검사 포함) |
 | 린트·타입 | `npm run lint`, `npm run typecheck` | 통과 |
-| 테스트 | `npm test` | 7파일 124개 통과(신규 `tests/shell.test.tsx` 49개, `crm-ext.test.ts` 9개) |
+| 테스트 | `npm test` | 7파일 128개 통과(`tests/shell.test.tsx` 52개, `crm-ext.test.ts` 10개) |
 | 스킬 비교 | `npm run compare` (`SKILL_EXAMPLE_DIR` 지정) | 차이 0건(두 테마), Tailwind 17/17, 예제 170/170, 콘솔 0건 |
-| 셸 브라우저 확인 | `npm run shell-check` | 14조합 통과, 키보드: Tab으로 내비 항목 순서대로 이동·포커스 링 2px·Enter로 이동(1920·1280 × 두 테마) |
+| 셸 브라우저 확인 | `npm run shell-check` | 14조합 통과, 키보드: Tab으로 내비 항목 순서대로 이동·포커스 링 2px·Enter로 이동(1920·1280 × 두 테마). 대비 전수 검사 미달 0건. 접힌 내비 이름·툴팁(마우스·키보드·Esc) 통과. 닫은 뒤 초점 복귀: 아바타 메뉴 Esc·바깥 클릭·항목 선택 → 아바타 버튼, 하위 메뉴 Esc·펼침 버튼 → 펼침 버튼, 하위 항목 선택 → 고른 항목(두 테마) |
 
-스크린샷: `screenshots/shell-{1920,1440,1280}-{light,dark}.png`, 아바타 메뉴 `shell-avatar-menu-{light,dark}.png`, 없는 경로 `shell-not-found-{light,dark}.png`, 권한 없음 `shell-forbidden-{light,dark}.png`.
+스크린샷: `screenshots/shell-{1920,1440,1280}-{light,dark}.png`, 아바타 메뉴 `shell-avatar-menu-{light,dark}.png`, 없는 경로 `shell-not-found-{light,dark}.png`, 권한 없음 `shell-forbidden-{light,dark}.png`, 접힌 내비 툴팁 `shell-collapsed-tooltip-{light,dark}.png`.
+
+닫은 뒤 초점 규칙: 아바타 메뉴는 `Esc`·항목 선택 시 아바타 버튼으로, 바깥 클릭은 누른 곳이 포커스를 받지 않는 곳일 때만 아바타 버튼으로 돌린다(다른 컨트롤을 눌렀으면 그 컨트롤에 둔다). 내비 하위 메뉴는 펼침/접힘 공개(disclosure)라 바깥 클릭으로 닫지 않는다.
 
 ## 6. 다음 작업에 주는 영향
 
 - **FE-03b**: 서버 오류 본문의 `traceId`는 `ScreenErrorBoundary`가 `isRouteErrorResponse(error).data.traceId`로 읽는다 — loader에서 `throw data(body, { status: 404 })` 하면 같은 화면이 나온다(테스트 있음). 403/404 외 상태는 지금 `화면을 표시하지 못했습니다.`로 간다 → 500 문구(`요청을 처리하지 못했습니다…`)·409·412 처리는 FE-03b가 이 경계에 더한다.
-- **FE-03c**: 목록 상태는 `useSearchParams`. 상태 5종 컴포넌트를 만들면 `src/pages/states.tsx`의 자리 표시·경로 처리 화면을 그 컴포넌트로 바꾼다(문구는 `MSG`에 모아 두었다). 스킬 빈 상태 보조 글(`.p-empty span`, `--p-text-3` 2.42:1)은 §11.2 A 보정(→ `--p-text-2`)을 아직 적용하지 않았다 — 자리 표시 화면에서도 흐리게 보인다.
+- **FE-03c**: 목록 상태는 `useSearchParams`. 상태 5종 컴포넌트를 만들면 `src/pages/states.tsx`의 자리 표시·경로 처리 화면을 그 컴포넌트로 바꾼다(문구는 `MSG`에 모아 두었다). 빈 상태 보조 글(`.p-empty span`)·세그먼트 글자 보정은 `.p-app` 범위로 이미 들어가 있다. 새 컴포넌트를 만들면 `shell-check`의 대비 전수 검사(`contrastInPage`)를 그 화면에도 돌릴 수 있다.
 - **FE-03c~e**: 남은 `--c-text-*` 적용(선택 행 이름, 탭, 오류 안내문, 위험 행위, tint 버튼, 강조 금액)은 목업 `crm-ext.css` §2를 `.p-app` 범위로 옮기면 된다.
 - **FE-04**: `UserProvider initialUser`를 `/auth/me` 결과로 바꾸고, 로그아웃 버튼 두 곳(내비 하단·아바타 메뉴)을 연결한다. 권한 문자열(`PERM`)은 [가정]이다 — 백엔드 권한 시드와 맞춘다. 가짜 사용자 전환은 개발 모드 전용으로 남겨도 된다(운영 빌드 검사 있음).
 - **FE-05**: §4.
