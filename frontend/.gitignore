@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.compare-tmp/
+docs/compare/results.json

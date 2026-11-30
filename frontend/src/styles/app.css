@@ -1,0 +1,97 @@
+/*
+ * CHZ CRM 스타일 진입점 (FE-02)
+ *
+ * 레이어 순서 — 뒤에 올수록 이긴다:
+ *   theme      Tailwind 테마 변수(색·radius·그림자 기본값은 아래 @theme에서 끔)
+ *   base       비워 둔다. Tailwind Preflight는 넣지 않는다(이유: frontend/docs/fe-02-build-check.md §3)
+ *   pallet     디자인 스킬 원본 pallet.css (무수정). 토큰 --p-* 와 .p-* 컴포넌트
+ *   components CRM 확장 crm-ext.css (c- 접두사, --c-* 변수)
+ *   utilities  Tailwind 배치 유틸리티(grid·flex·gap·폭·overflow)
+ *
+ * pallet.css를 레이어 밖에 두면 레이어 안의 유틸리티를 항상 이기므로 반드시 layer(pallet)로 불러온다.
+ */
+@layer theme, base, pallet, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "./vendor/web-design-pallet/pallet.css" layer(pallet);
+@import "./crm-ext.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+/*
+ * 클래스 탐지 범위를 화면 코드로 한정한다(기본값은 프로젝트 전체를 훑어 eslint-rules·scripts의 예시 문자열까지 유틸리티로 만든다).
+ */
+@source "../";
+@source not "./vendor";
+
+/*
+ * 스킬의 수식 클래스와 이름이 같은 Tailwind 유틸리티를 만들지 않는다.
+ * 예: <button class="p-btn outline"> 의 "outline"이 Tailwind .outline{outline-style:solid;outline-width:1px}을
+ * 만들어 아웃라인 버튼에 1px 외곽선이 생겼다(FE-02 비교에서 발견). tests/tailwind-collision.test.ts가
+ * pallet.css의 모든 수식 클래스 이름을 대상으로 충돌이 없는지 검사한다.
+ */
+@source not inline("outline");
+
+/*
+ * 기본 팔레트·radius·그림자를 끄고, 이름은 var(--p-*) / var(--c-*)만 가리킨다.
+ * 여기에 색 값(hex 등)을 쓰지 않는다. inline: 유틸리티가 var(--p-*)를 직접 참조해
+ * data-theme 전환 시 pallet.css의 변수와 함께 바뀐다.
+ */
+@theme inline {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --color-canvas: var(--p-canvas);
+  --color-gutter: var(--p-gutter);
+  --color-surface: var(--p-surface);
+  --color-surface-sub: var(--p-surface-sub);
+  --color-surface-box: var(--p-surface-box);
+  --color-line: var(--p-line);
+  --color-text: var(--p-text);
+  --color-text-2: var(--p-text-2);
+  --color-text-3: var(--p-text-3);
+  --color-primary: var(--p-primary);
+  --color-primary-strong: var(--p-primary-strong);
+  --color-primary-disabled: var(--p-primary-disabled);
+  --color-on-primary: var(--p-on-primary);
+  --color-link: var(--p-link);
+  --color-tint: var(--p-tint);
+  --color-info-bg: var(--p-info-bg);
+  --color-info-fg: var(--p-info-fg);
+  --color-focus: var(--p-focus);
+  --color-danger: var(--p-danger);
+  --color-danger-bg: var(--p-danger-bg);
+  --color-wait: var(--p-wait);
+  --color-teal: var(--p-teal);
+  --color-teal-bg: var(--p-teal-bg);
+  --color-violet: var(--p-violet);
+  --color-green: var(--p-green);
+  --color-orange: var(--p-orange);
+  --color-mark: var(--p-mark);
+  --color-mark-soft: var(--p-mark-soft);
+  --color-toast: var(--p-toast);
+  --color-toast-icon: var(--p-toast-icon);
+  --color-overlay: var(--p-overlay);
+  --color-holiday: var(--p-holiday);
+  --color-track: var(--p-track);
+
+  /* CRM 글자색 보정 (design-system-mapping §11.2) */
+  --color-c-text-link: var(--c-text-link);
+  --color-c-text-selected: var(--c-text-selected);
+  --color-c-text-outline: var(--c-text-outline);
+  --color-c-text-error: var(--c-text-error);
+  --color-c-text-danger-action: var(--c-text-danger-action);
+
+  --radius-chip: var(--p-r-chip);
+  --radius-ctl: var(--p-r-ctl);
+  --radius-card: var(--p-r-card);
+  --radius-modal: var(--p-r-modal);
+
+  --shadow-float: var(--p-shadow-float);
+  --shadow-modal: var(--p-shadow-modal);
+
+  --font-sans: var(--p-font);
+}
