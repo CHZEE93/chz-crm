@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1 필터 선언 방식, §2 헬스 엔드포인트, §6 오류 본문 필드 항상 포함·RFC 9457 확인·`traceId` 형식, §6.1 상태 코드 5개 추가, §6.2 422 `errors[].code` 임시 규칙, §7 `W/` 수용을 RFC 9110 이탈로 명시(D-3), §9 `X-Trace-Id`. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac의 설계 이탈 8건 중 해당 항목.
 - v1.0 변경: `calculate` 응답 조건(Frontend 동의 조건) 확정, 매핑 정정 권한 = 연동 운영자 명시, 만료 DRAFT 제출은 422, 멱등 경합 코드 추가, D-11(요약 응답) 확정.
 - v0.3 반영: Frontend 검토(availableActions, 목록 version, 강한 ETag, 집계 필터, 멱등 키 규칙, 자릿수, 연동 요약, Task 지연, 라인 일괄 저장, `/auth/me`), Backend 2차 V-05·V-08·V-13·V-15·V-23·V-26, DE 인수 기준·Frontend 화면 규칙 7건.
@@ -63,6 +64,63 @@
 - 권한이 아예 없는 행위는 목록에서 뺀다(존재 노출 최소화). 권한은 있는데 상태·규칙 때문에 안 되는 행위는 `enabled: false` + 사유.
 - 목록 항목에는 넣지 않는다. 기회 목록의 Kanban 이동처럼 단순한 경우는 권한 + 단계 `category`로 화면이 판단한다.
 - 기회 단건에는 고객 수락 기록 바로가기를 위한 `acceptLatestQuotation` 항목을 넣는다: 최신·유효한 SENT 버전이 있고 수락 권한이 있을 때만 `enabled: true`, 대상 버전 참조 포함(DE 규칙 1).
+
+### 3.2 권한 목록과 기본 역할
+
+형식 `<resource>.<action>`(architecture §6.2). 범위: **O** = OWN, **C** = COMPANY, **S** = COMPANY 요약(SUMMARY — 다른 담당자 레코드는 요약 필드만, D-11). 빈칸 = 권한 없음. 서버 시드(F-05)와 화면 메뉴(`frontend/src/auth/user.ts`의 `PERM`)는 **이 표를 단일 원천**으로 쓴다. TEAM 범위는 P1.
+
+| 권한 | 대상 행위 | 영업 담당자 | 영업 관리자 | 운영 관리자 | 연동 운영자 |
+|---|---|---|---|---|---|
+| account.read | 고객 목록·상세·검색·중복 확인 | O + S | C | C | S |
+| account.create | 고객 생성 | O | C | C | |
+| account.update | 고객 수정(PATCH) | O | C | C | |
+| account.archive | 보관 | O | C | C | |
+| account.reactivate | 보관 고객 재활성화 | | | C | |
+| account.transfer | 소유자 이관 | | C | | |
+| contact.read | 담당자 조회 | O + S | C | C | S |
+| contact.create / contact.update | 담당자 생성·수정 | O | C | C | |
+| contact.transfer | 담당자 소유자 이관 | | C | | |
+| lead.read / lead.create / lead.update | Lead 조회·생성·수정 | O | C | | |
+| lead.transition | start-contact·qualify·disqualify | O | C | | |
+| lead.reopen | 부적격 재개 | | C | | |
+| lead.convert | 전환 | O | C | | |
+| lead.transfer | Lead 이관 | | C | | |
+| opportunity.read / opportunity.create / opportunity.update | 기회 조회·생성·수정 | O | C | | |
+| opportunity.change_stage | 진행 단계 이동 | O | C | | |
+| opportunity.lose | Lost 처리(철회 동반 포함) | O | C | | |
+| opportunity.reopen | Lost 재개 | | C | | |
+| opportunity.transfer | 기회 이관 | | C | | |
+| activity.read / activity.create / activity.update | 활동 | O | C | | |
+| task.read / task.create / task.update | Task 조회·생성·제목/설명 수정 | O | C | | |
+| task.complete / task.cancel | 완료·취소 | O | C | | |
+| task.change_due | 기한 변경(본인 담당 열린 Task) | O | C | | |
+| task.reassign | 재배정 | | C | | |
+| quotation.read | 견적 조회 | O | C | | |
+| quotation.create | 계보·개정 생성, DRAFT 라인 저장, revise | O | C | | |
+| quotation.submit / quotation.withdraw | 승인 요청·철회 | O | C | | |
+| quotation.approve | 승인·반려(자기 제출본 제외, 규칙) | | C | | |
+| quotation.send | 발송 기록 | O | C | | |
+| quotation.accept | 고객 수락·거절 기록 | O | C | | |
+| quotation.evidence.read | 수락 증빙 참조 조회 | O | C | | |
+| catalog.read | 상품 조회 | C | C | C | C |
+| catalog.manage | 상품 생성·수정·활성/비활성 | | | C | |
+| report.read | 대시보드 | O | C | | |
+| integration.read | 연동 요청 조회 | | | | C |
+| integration.retry | 연동 재시도 | | | | C |
+| integration.mapping.manage | 매핑 등록·정정 | | | | C |
+| audit.read | 감사 조회(민감 증빙 본문 제외) | | | C | |
+| admin.user.manage | 사용자·membership | | | C | |
+| admin.role.manage | 역할 배정(MVP 역할 고정 세트) | | | C | |
+| admin.company.manage | 기업 설정 | | | C | |
+| admin.code.manage | 공통 코드 | | | C | |
+| admin.pipeline.manage | 단계 표시명·순서 | | | C | |
+
+- 영업 담당자 "O + S": 자기 소유는 전체, 같은 기업의 다른 활성 고객·담당자는 요약(코드·표시명·활성 / 이름·업무 이메일·업무 전화)으로 찾기·연결만.
+- 연동 운영자 account/contact S: 매핑 정정 때 고객 식별용. 상품 조회(`catalog.read`)는 모든 역할 — 연동 운영자는 매핑 정정 시 CRM 품목 코드·단위 확인에 쓴다. 화면 메뉴도 이 권한을 따른다(상품 메뉴를 연동 운영자에게 읽기 전용으로 표시, ui-sitemap §2.3).
+- 운영 관리자는 영업 레코드(Lead·기회·견적·활동·Task·대시보드) 권한이 없다 — 필요하면 영업 역할을 함께 배정(DE 인수 기준 G).
+- 홈(`/`)은 `task.read` 기준. 이 권한이 없는 역할은 첫 허용 메뉴로 이동(FE-03a 구현과 같음).
+- 견적 자기 승인 금지·보관 차단 등은 권한이 아니라 업무 규칙(409).
+- 권한 없음 403, 범위 밖 404(§6).
 
 ## 4. 목록: 페이지네이션·필터·정렬·검색
 

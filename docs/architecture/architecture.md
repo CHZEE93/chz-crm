@@ -1,6 +1,7 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §4.3 import-linter 문서 확인, §7 Compose `migrate`·`test` 서비스와 고정 버전, §8.4 변경 이력, §11 미확인 정리. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 상태: **확정** — 오너가 D-1~D-12·업무 정책·UI 결정을 승인(owner-decisions.md). v0.3까지: Backend 2차 검토(V-01~V-26, P-1~P-10), DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 구현성 검토, PM 조정안 반영. v1.0: Backend 3차(RLS 기준·T-1~T-5), DE 동의 2건, Frontend `calculate` 조건, 다크 모드 MVP 포함, Backend 미정 수치 권장 기본값.
 - 표기: 아래 본문의 [제안]은 v1.0에서 오너 승인된 설계로 읽는다. [미확인]은 여전히 확인 전 기술 사실이다.
@@ -156,6 +157,8 @@ flowchart TD
 | `SALES_MANAGER` 영업 관리자 | 기업 영업 데이터 조회, **견적 승인·반려**, 이관(Account·Contact·Lead·기회·Task 재배정), Lead·Lost 재개, 해당 견적 증빙 조회 | COMPANY |
 | `SALES_REP` 영업 담당자 | 본인 소유 영업 레코드 생성·수정·전환, 견적 제출·발송·수락 기록, 본인 담당 열린 Task 기한 변경 | Lead/기회/견적/활동/Task: OWN. Account/Contact: 요약 조회·연결 COMPANY, 편집 OWN (D-11 A-1안) |
 | `INTEGRATION_OPERATOR` 연동 운영 | 연동 요청 조회·재시도, 매핑 등록·정정 | 연동 요청·매핑: COMPANY. 증빙 전체·영업 메모 접근 불가 |
+
+  전체 권한 목록과 역할별 범위는 [api-conventions §3.2](api-conventions.md#32-권한-목록과-기본-역할).
 
   한 사용자가 여러 역할을 가질 수 있다(예: 관리자 겸 연동 운영). 견적 자기 승인 금지는 역할이 아니라 규칙으로 강제 `[DE D2]`.
 
