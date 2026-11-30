@@ -4,6 +4,7 @@
 - v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — F-01 Compose·헬스·오류 필드(설계 이탈 수용), F-02 `SET LOCAL` 위치, F-03 기준 6·9 판정과 정책 식 검사, F-07 If-Match·422 코드 매핑·필터 선언 방식, §3 확인 결과. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — F-02 설계 이탈 5건 수용·결과, 보류 FK 목록, `next_attempt_at` NOT NULL 후속, 큐 점유 인덱스 예외 목록, F-03 시드 경로·`company` 정책 검사·정적 검사 조건, F-04 `company` 테이블·로그인 순서, F-09 정적 검사 게이트 조건. 근거: F-02 (a23e9e6).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — F-06 audit → iam 계약 조정, F-09 결과(의존 = 상류 전체, 레이어 규칙, 훅 등록 지점·필수 판정, CI 프론트엔드 단계·이미지 접두사), §4 PHASE 3 착수 조건(F-03 판정 + 수락 경로 결정 반영). 근거: F-09 (05398a6).
 - 대상: 통합 계획 v1 [`integrated-plan.md`](../project/integrated-plan.md) §5의 F-01~F-09, FE-01~FE-04 (PM 작성). 이 문서는 각 Task의 선행 관계가 설계와 맞는지 확인하고, 설계 기준의 인수 조건을 붙인다. 작업 분할·담당·단위 수는 PM·Backend·Frontend 소관이라 바꾸지 않았고, 선행 관계는 **조정 제안**으로만 적었다.
 - 설계 근거 약칭: rules = transaction-and-consistency-rules.md, dm = data-model.md, api = api-conventions.md, ic = integration-contract.md.
 
@@ -102,6 +103,7 @@
 - `audit_log` append-only(`crm_app`에 UPDATE/DELETE 권한 없음), 같은 트랜잭션 기록, 변경 필드만 diff (ADR-010).
 - `security_event`는 보조 풀(F-01) 독립 트랜잭션, `company_id` NULL 허용, RLS 제외 (rules §5).
 - 보존: 최소 1년, 자동 삭제 없음(기본 가정).
+- (v1.0.5, F-09 (05398a6)) 감사 기록 쓰기는 모든 모듈이 `shared` 감사 헬퍼로 하고 audit 모듈을 import하지 않는다. audit 모듈은 조회 API 권한 확인을 위해 `iam.public`만 import할 수 있다(architecture §4.3). **import-linter 계약을 audit → iam 허용으로 조정**한다(`backend/.importlinter`의 `graph-audit` 금지 목록에서 `chz_crm.modules.iam` 제외, `tests/test_import_contracts.py`의 허용 의존 표 함께 수정).
 
 ### F-07 If-Match/ETag·멱등·목록 파서 (선행: F-02)
 - 강한 ETag `"<version>"`, `W/` 수용, 정수 비교, 428/412 (api §7, ADR-009). `W/` 수용은 RFC 9110 §13.1.1 이탈로 명시됨(v1.0.2, D-3).
@@ -123,6 +125,13 @@
 - CI: lint, 타입, pytest(PostgreSQL), import-linter, OpenAPI diff 산출.
 - 리뷰 체크리스트: 업무 SQL `now()` 금지, `FOR SHARE` 행 갱신 금지(T-1), 잠금 순서(rules §3.1), float 금지.
 - (v1.0.3) CI에 F-02 정적 검사(`raw_sql_check`, Core·직접 SQL 금지, `tenant_sql`만 허용)와 규약 검사(`schema_conventions`, 보류 FK는 경고·목록 밖은 실패)를 넣는다. **F-03에서 RLS가 후퇴하면 `raw_sql_check`는 실패 게이트**(경고 아님)이고, `tenant_sql` 헬퍼 외 예외 허용 목록은 Architect 검수를 받는다(rules §11).
+- (v1.0.5) **검수 결과·판단** — F-09 (05398a6):
+  - 의존 계약은 그래프의 직접 화살표가 아니라 **상류 전체(추이 폐포)** 허용, 항상 `<module>.public`만, 순환은 `acyclic_siblings` 계약(architecture §4.3 규칙 2). 수용.
+  - 레이어: application → infrastructure 허용(리포지토리 포트 없음), api → infrastructure 금지, domain의 FastAPI·Starlette import 금지, domain의 DB 세션 직접 사용 금지는 리뷰 체크(architecture §4.2). 수용.
+  - 훅 등록 지점은 `chz_crm/composition.py` 하나. 필수 훅 판정은 "구현 1개 이상"으로 수용하고, 여러 모듈 구현이 모두 필요한 가드는 PHASE 3에서 "필수 구현 모듈 목록"으로 확장(rules §4).
+  - 수락 트랜잭션 경로: quotation → integration 의존 금지 유지. `quotation.public`의 `QuotationAccepted`·`QuotationAcceptedHandler`(필수 훅)를 Integration이 구현해 같은 트랜잭션에서 `integration_request`·Outbox 기록. Customer 변경 → `crm.customer.*`도 같은 방식(`CustomerChangedHandler`, 필수). 두 훅은 PHASE 3 해당 수직 단위에서 선언·구현한다(rules §4, dm §3.3, ic §2).
+  - CI: `scripts/ci.sh`가 백엔드 9단계 + 프론트엔드 lint·typecheck·test·build를 실행. 이미지는 고정 태그 유지, 접두사 `CRM_IMAGE_PREFIX`(architecture §7). 수용.
+  - audit → iam 허용으로 계약 조정은 F-06에서(F-06 인수 조건).
 
 ### FE-01 정적 HTML 목업
 - `pallet.css` 원본(커밋 SHA 기록) 기반 3~4화면, **라이트·다크 두 벌**(U-3). 대비 확인 결과 기록: Primary 예외는 **라이트에만**, 보조 글자색 사용 규칙(흰 표면·박스 위만) 적용 여부(ADR-004 v1.0 (6)).
@@ -179,3 +188,10 @@ Python·PostgreSQL·SQLAlchemy·Pydantic·FastAPI 버전 고정 / UUIDv7 생성 
 | RFC 9457 | 일치 — `instance`는 미사용 | §3.13 | api §6 |
 | CloudEvents | **다름(D-4)** — 속성명 소문자만, "참고 자체 형식"으로 문구 조정 | §3.14 | ic §3.1 |
 | import-linter | 문서 일치 / **실행은 F-09로 남김** | §3.15 | architecture §4.3, F-09 |
+
+## 4. PHASE 3 착수 조건 (v1.0.5, F-09 (05398a6))
+
+PHASE 3(업무 수직 단위)는 아래 두 조건을 모두 만족한 뒤 착수한다.
+
+1. **F-03 판정 완료** — RLS 도입 여부 판정(오너 결정 2026-11-30: F-03 판정 전 PHASE 3 착수 금지, §2 F-03).
+2. **수락 경로 결정 반영** — 견적 수락 트랜잭션의 연동 기록 경로(Quotation이 선언한 필수 동기 훅 `QuotationAcceptedHandler`를 Integration이 구현해 같은 트랜잭션에서 `integration_request`·Outbox 기록, quotation → integration 의존 금지)와 Customer 변경 기록 경로(`CustomerChangedHandler`)가 설계 문서에 반영되어 있을 것 — 본 문서 v1.0.5 및 rules §4·dm §3.3·ic §2·architecture §4.3.

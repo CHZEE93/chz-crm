@@ -2,6 +2,7 @@
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). v1.0 변경: 재시도 3회(B-3)·판매주문 ERP 소유(D-7)·카탈로그 CRM 소유(D-8) 확정 표기, 매핑 정정·재시도 권한은 기본 역할 중 연동 운영자만 보유로 명시, Worker 단일 인스턴스 DB 잠금 강제(T-4).
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2 Outbox 처리 순서(UUIDv7 `id` 순 → `aggregate_version`·`(occurred_at, id)` 순), §3.1 Envelope을 "CloudEvents 1.0을 참고한 자체 형식"으로 낮추고 대응표 추가(D-4), §8 미확인 해소. 근거: tech-facts-verification.md §1 D-4·§3.1·§3.14 (8362723).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §2 기록 주체(Integration이 Quotation·Customer의 필수 동기 훅 구현으로 같은 트랜잭션에 기록). 근거: F-09 (05398a6).
 - v0.3 주요 변경: 수주 요청 전달 경로를 `integration_request` 하나로(V-16), 상업 스냅샷과 매핑 분리(V-17), PROCESSING 고착 복구(V-18), 자동 재시도 3회(오너 결정 B-3), MVP Worker 단일 인스턴스(V-19), P0 매핑 등록·정정 API(DE Frontend 규칙 7).
 - 근거: [사실] master-prompt §6 — CRM 소유(영업기회·활동·영업용 고객 관계·견적/수락), ERP 소유(공식 Sales Order·구매·생산·재고평가·매출·회계), 이벤트 예시 `CustomerCreated`, `CustomerUpdated`, `QuotationAccepted`, `SalesOrderRequested`, 초기 Mock Adapter 또는 영속 연동 요청 기록, 이벤트 ID·중복 방지·재시도·처리 상태·오류 추적, ERP DB 직접 수정 금지.
 - 관련 ADR: [ADR-011](adr/ADR-011-integration-outbox.md), [ADR-015](adr/ADR-015-catalog-ownership.md), [ADR-016](adr/ADR-016-sales-order-ownership.md)
@@ -22,6 +23,7 @@
 ## 2. 전송 방식 [제안]
 
 - **Transactional Outbox**: 업무 변경과 같은 트랜잭션에서 `outbox_event`에 기록 → 별도 Worker가 폴링해 `ErpPort`로 전달. 업무 커밋과 이벤트 기록이 원자적이므로 "저장은 됐는데 이벤트 유실" 또는 "이벤트는 갔는데 저장 롤백"이 발생하지 않는다.
+- **기록 주체 (v1.0.5, F-09 (05398a6))**: `integration_request`·`outbox_event`는 **Integration이 상류 모듈의 동기 훅 구현으로 같은 트랜잭션에 기록**한다. Quotation(`quotation.public.QuotationAcceptedHandler`)·Customer(`customer.public.CustomerChangedHandler`)가 훅을 선언하고 Integration이 구현해 `chz_crm/composition.py`에서 등록한다. 상류는 Integration을 import하지 않는다(architecture §4.3). 두 훅은 필수(미등록 시 앱 시작 실패)이고, 훅 예외는 업무 트랜잭션 전체를 롤백한다(transaction-and-consistency-rules §4).
 - **At-least-once 전달 + 수신 측 멱등 처리**. Exactly-once는 보장하지 않으며 요구하지도 않는다.
 - 전송 수단은 Port 뒤로 숨긴다. MVP = Mock Adapter(프로세스 내). 향후 ERP가 생기면 동일 Port의 `HttpErpAdapter`(ERP REST 수신 엔드포인트) 또는 브로커 어댑터로 교체. 어느 쪽이 될지는 ERP 설계 시 결정.
 - 전달 경로는 두 개이고 겹치지 않는다: 수주 요청은 `integration_request`(§5.0), 그 밖의 알림성 이벤트는 `outbox_event`(§5.1). `crm.sales_order.requested`는 Outbox에 넣지 않는다(V-16).
