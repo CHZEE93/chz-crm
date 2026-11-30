@@ -122,7 +122,7 @@
                   </div>
                 </section>
               </div>
-              <div class="c-err-line" id="moveErr" role="alert" hidden></div>
+              <div class="c-err-line" id="moveErr" role="alert" hidden data-state="error" data-state-region="opportunity-actionbar"></div>
               <div class="p-actionbar" id="actionbar">
                 <span class="c-here" id="curStage">현재 단계: 제안</span>
                 <span class="p-spacer"></span>
@@ -291,7 +291,7 @@
   </div>
 </div>
 
-<div class="p-toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span></div>
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
 
 <script src="assets/mock.js"></script>
 <script src="assets/accept.js"></script>
@@ -323,7 +323,7 @@ function renderQueue() {
     return `<section class="p-group" data-group="${i}"><div class="p-group-h"><span>${s}</span><span class="p-spacer"></span><span class="n">${rows.length}</span></div>
       ${rows.length ? rows.map((o) => `<button class="p-row2" type="button" data-oid="${o.id}" aria-selected="${o.id === CURRENT}" aria-haspopup="menu">
         <span class="l1"><span class="name">${esc(o.name)}</span>${o.late ? '<span class="p-st wait">지남</span>' : ""}</span>
-        <span class="l2">${esc(o.acct)} · ${o.due} · ${won(o.amt)}</span></button>`).join("") : '<div class="p-empty-row">이 단계의 영업기회가 없습니다.</div>'}</section>`;
+        <span class="l2">${esc(o.acct)} · ${o.due} · ${won(o.amt)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">이 단계의 영업기회가 없습니다.</div>'}</section>`;
   }).join("");
 }
 

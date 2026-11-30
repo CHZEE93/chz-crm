@@ -16,6 +16,7 @@
   --c-text-error: var(--p-text);            /* 오류·검증 안내문 (앞에 빨강 ⚠ 아이콘) */
   --c-text-danger-action: var(--p-text);    /* 위험 행위 글자 (빨강은 테두리·아이콘에만) */
   --c-text-accent: var(--p-focus);          /* [추가] 강조 금액(합계 박스 accent) — §11.2 표에 없던 경우 */
+  --c-text-tint: var(--p-text);             /* [추가] tint 버튼(.p-btn.tint, 배경 --p-info-bg) 글자 — --p-focus는 4.22라 미달 */
 }
 :root[data-theme="dark"] {
   --c-text-link: var(--p-link);
@@ -24,6 +25,7 @@
   --c-text-error: var(--p-danger);
   --c-text-danger-action: var(--p-danger);
   --c-text-accent: var(--p-primary-strong);
+  --c-text-tint: var(--p-primary-strong);
 }
 
 /* =========================================================
@@ -34,6 +36,7 @@
 /* C: 링크 · 선택 · 아웃라인 */
 .c-aa .p-link { color: var(--c-text-link); }
 .c-aa .p-btn.outline { color: var(--c-text-outline); }
+.c-aa .p-btn.tint { color: var(--c-text-tint); }
 .c-aa .p-row2[aria-selected="true"] .name,
 .c-aa .p-nav a[aria-current="page"],
 .c-aa .p-list-tabs button[aria-selected="true"],
@@ -332,3 +335,11 @@ a.p-link:hover, a.p-chip:hover { text-decoration: underline; }
 /* 좁은 보조 열에서 입력의 고유 폭이 열을 밀어내지 않게 */
 .c-work-cols .p-col-b { grid-template-columns: minmax(0, 1fr); }
 .c-memo-form .p-input { width: 0; }
+
+/* 내비 하단 문구는 어절 단위로 줄바꿈 */
+.p-nav .p-nav-foot { word-break: keep-all; }
+
+/* 대비: 스킬의 행 hover 배경(--p-surface-sub, 보조 글자 4.46)을 --p-surface-box(4.55)로 덮어쓴다.
+   토큰 재정의가 아니라 컴포넌트 규칙 덮어쓰기. 선택 행(tint)은 그대로 둔다. */
+.c-aa .p-row2:not([aria-selected="true"]):hover,
+.c-aa .p-table tbody tr:not([aria-selected="true"]):hover { background: var(--p-surface-box); }

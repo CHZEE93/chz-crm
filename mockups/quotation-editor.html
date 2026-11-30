@@ -61,7 +61,7 @@
             <section class="c-main-col" aria-label="견적 작업">
               <div class="p-col-h" id="mainHead"></div>
               <div class="p-col-b">
-                <div class="p-banner-err" id="erpBanner" hidden role="alert"></div>
+                <div class="p-banner-err" id="erpBanner" hidden role="alert" data-state="error" data-state-region="quote-erp"></div>
                 <section class="p-card">
                   <div class="p-card-h"><h3>견적 조건</h3><span class="p-spacer"></span><button class="p-link" type="button" data-edit-only>수정</button></div>
                   <dl class="c-kv">
@@ -77,7 +77,7 @@
                   <div style="padding:0 14px 6px" data-edit-only><input class="p-input under" style="width:100%" placeholder="품목 검색 (코드 또는 이름)" aria-label="품목 검색"></div>
                   <div style="padding:0 10px 8px">
                     <table class="c-items">
-                      <colgroup><col style="width:22px"><col><col style="width:36px"><col style="width:52px"><col style="width:96px"><col style="width:52px"><col style="width:44px"><col style="width:100px"><col style="width:86px"><col style="width:32px"></colgroup>
+                      <colgroup><col style="width:20px"><col><col style="width:32px"><col style="width:44px"><col style="width:88px"><col style="width:44px"><col style="width:44px"><col style="width:84px"><col style="width:72px"><col style="width:28px"></colgroup>
                       <thead><tr>
                         <th><span class="c-sr">종류</span></th><th>품목</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">할인%</th><th class="num">세율%</th><th class="num">공급가액</th><th class="num">세액</th><th data-edit-only><span class="c-sr">삭제</span></th>
                       </tr></thead>
@@ -87,7 +87,7 @@
                   <div class="c-total-wrap">
                     <div>
                       <div class="p-box p-dl" id="totals" aria-live="polite"></div>
-                      <div class="c-calc" id="calcMsg"></div>
+                      <div class="c-calc" id="calcMsg" data-state-region="quote-totals"></div>
                     </div>
                   </div>
                 </section>
@@ -103,7 +103,7 @@
                   </dl>
                 </section>
               </div>
-              <div class="c-err-line" id="saveErr" role="alert" hidden></div>
+              <div class="c-err-line" id="saveErr" role="alert" hidden data-state="error" data-state-region="quote-actionbar"></div>
               <div class="p-actionbar" id="actionbar"></div>
             </section>
 
@@ -204,7 +204,7 @@
   </div>
 </div>
 
-<div class="p-toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span></div>
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
 
 <script src="assets/mock.js"></script>
 <script src="assets/accept.js"></script>
@@ -262,7 +262,7 @@ function renderQueue() {
   $("#queue").innerHTML = GROUPS.map((g, i) => {
     const rs = list.filter((x) => x.group === i);
     return `<section class="p-group" data-group="${i}"><div class="p-group-h"><span>${g}</span><span class="p-spacer"></span><span class="n">${rs.length}</span></div>
-      ${rs.length ? rs.map((x) => `<button class="p-row2" type="button" data-qid="${x.id}" aria-selected="${!!x.me}" aria-haspopup="menu"><span class="l1"><span class="name">${x.id} 개정 ${x.rev}</span></span><span class="l2">${esc(x.acct)} · ${won(x.total)}</span></button>`).join("") : '<div class="p-empty-row">해당 견적이 없습니다.</div>'}</section>`;
+      ${rs.length ? rs.map((x) => `<button class="p-row2" type="button" data-qid="${x.id}" aria-selected="${!!x.me}" aria-haspopup="menu"><span class="l1"><span class="name">${x.id} 개정 ${x.rev}</span></span><span class="l2">${esc(x.acct)} · ${won(x.total)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">해당 견적이 없습니다.</div>'}</section>`;
   }).join("");
 }
 
@@ -319,6 +319,7 @@ function renderTotals(pending) {
     <div class="c-total"><span>합계</span><span class="amt accent">${t ? won(t.total) + "원" : "—"}</span></div>`;
   $("#totals").classList.toggle("c-stale", !!pending);
   const bad = rows.map(calcRow).some((c) => !c);
+  $("#calcMsg").dataset.state = pending ? "loading" : bad ? "error" : ""; $("#calcMsg").setAttribute("aria-busy", String(!!pending));
   $("#calcMsg").innerHTML = pending ? "계산 중…" : bad ? '<span class="p-hint err">잘못된 행이 있어 합계를 계산하지 못했습니다.</span>' : "";
 }
 
@@ -326,7 +327,7 @@ function renderItems() {
   $("#itemCount").textContent = `${rows.length} / 200`;
   const errs = (rows.length ? 0 : 1) + rows.filter((r) => !calcRow(r)).length;
   $("#valChip").innerHTML = errs ? `<span class="p-chip check">검증 오류 ${errs}</span>` : "";
-  $("#rows").innerHTML = rows.length ? rows.map(rowHTML).join("") : `<tr><td class="ic">▫</td><td colspan="9"><span class="p-placeholder-err">품목을 1개 이상 추가해주세요.</span></td></tr>`;
+  $("#rows").innerHTML = rows.length ? rows.map(rowHTML).join("") : `<tr><td class="ic">▫</td><td colspan="9"><span class="p-placeholder-err" data-state="empty" data-state-region="quote-items">품목을 1개 이상 추가해주세요.</span></td></tr>`;
   $("#lockMsg").textContent = editable() ? "" : "작성중 상태에서만 수정할 수 있습니다.";
   document.querySelectorAll("[data-edit-only]").forEach((el) => (el.hidden = !editable()));
   renderTotals(false);

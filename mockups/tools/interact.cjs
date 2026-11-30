@@ -140,6 +140,35 @@ const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail
   const ids = await p.$$eval("[data-state]", (els) => els.map((e) => `${e.dataset.state}:${e.getAttribute("role")}:${e.getAttribute("aria-busy") || ""}`));
   check("상태 식별자 5종", ["loading", "empty", "no-results", "error", "success"].every((s) => ids.some((x) => x.startsWith(s + ":"))), ids.join(" "));
 
+  // 7) 보완 점검: 품목명 잘림, 내비 하단 문구, 행 hover 배경, tint 버튼, 상태 영역
+  for (const w of [1440, 1280]) {
+    await p.setViewportSize({ width: w, height: 900 });
+    await p.goto(url("quotation-editor.html"));
+    const cut = await p.$$eval("#rows tr td:nth-child(2)", (tds) => tds.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent));
+    const nameW = await p.$eval("#rows tr td:nth-child(2)", (td) => Math.round(td.getBoundingClientRect().width));
+    check(`${w}: 품목명 잘림 없음(설치 서비스 포함)`, cut.length === 0 && (await p.textContent("#rows")).includes("설치 서비스"), `품목명 열 ${nameW}px, 잘린 행 ${cut.length}`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto(url("opportunity-workspace.html"));
+  const foot = await p.$eval(".p-nav-foot", (e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].length + "|" + getComputedStyle(e).wordBreak; });
+  check("내비 하단 문구 어절 단위 줄바꿈(keep-all)", foot.endsWith("keep-all"), foot);
+  await p.hover('[data-oid="OP-0410"]');
+  const hv = await p.$eval('[data-oid="OP-0410"]', (e) => getComputedStyle(e).backgroundColor);
+  check("큐 행 hover 배경 = --p-surface-box(#F7F8FA)", hv === "rgb(247, 248, 250)", hv);
+  await p.hover('[data-oid="OP-0412"]');
+  check("선택 행 hover는 tint 유지", (await p.$eval('[data-oid="OP-0412"]', (e) => getComputedStyle(e).backgroundColor)) === "rgb(238, 247, 254)");
+  const tint = await p.evaluate(() => { const b = document.createElement("button"); b.className = "p-btn tint"; document.body.append(b); const c = getComputedStyle(b).color; b.remove(); return c; });
+  check("tint 버튼 글자 = --c-text-tint(라이트 본문색)", tint === "rgb(43, 47, 54)", tint);
+  await p.goto(url("accounts-grid.html"));
+  await p.hover("#rows tr:nth-child(3)");
+  check("그리드 행 hover 배경 = --p-surface-box", (await p.$eval("#rows tr:nth-child(3)", (e) => getComputedStyle(e).backgroundColor)) === "rgb(247, 248, 250)");
+  await p.goto(url("states.html"));
+  const regions = await p.$$eval("[data-state]", (els) => els.filter((e) => !e.dataset.stateRegion).length);
+  check("상태 화면: 모든 data-state에 data-state-region", regions === 0, String(regions));
+  await p.goto(url("quotation-editor.html"));
+  await p.fill('tr[data-i="0"] [data-f="qty"]', "3"); await p.waitForTimeout(60);
+  check("계산 중 영역 data-state=loading + aria-busy", (await p.$eval("#calcMsg", (e) => e.dataset.state + "|" + e.getAttribute("aria-busy"))) === "loading|true");
+
   check("콘솔 오류 없음", errors.length === 0, errors.join(" | "));
   for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.detail ? "  — " + r.detail : ""}`);
   console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);

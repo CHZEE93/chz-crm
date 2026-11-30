@@ -92,7 +92,7 @@
   </div>
 </div>
 
-<div class="p-toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span></div>
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
 
 <script src="assets/mock.js"></script>
 <script>
@@ -133,7 +133,7 @@ function render() {
     const sum = cs.reduce((t, o) => t + o.amt, 0);
     return `<section class="c-kcol" data-stage="${i}" aria-labelledby="kh${i}">
       <div class="c-kcol-h"><span class="l1" id="kh${i}">${s} <span class="n">${cs.length}건</span></span><span class="sum">예상 공급가액 ${won(sum)}</span></div>
-      <div class="c-kcol-b" role="list">${cs.length ? cs.map(cardHTML).join("") : '<div class="c-kempty">이 단계의 영업기회가 없습니다.</div>'}</div></section>`;
+      <div class="c-kcol-b" role="list">${cs.length ? cs.map(cardHTML).join("") : '<div class="c-kempty" data-state="empty" data-state-region="kanban-column">이 단계의 영업기회가 없습니다.</div>'}</div></section>`;
   }).join("");
   $("#boardSum").textContent = `진행 ${live.length}건 · 예상 공급가액 ${won(live.reduce((t, o) => t + o.amt, 0))}원`;
 }

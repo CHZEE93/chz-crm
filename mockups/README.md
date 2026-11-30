@@ -83,9 +83,11 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 | 확장 | 근거 |
 |---|---|
 | 글자색 변수 `--c-text-link` · `--c-text-selected` · `--c-text-outline` · `--c-text-error` · `--c-text-danger-action` (라이트·다크 두 벌) | mapping §11.2 C |
-| **`--c-text-accent`(추가)** — 합계 박스 강조 금액 `.p-dl .amt.accent`(스킬 `--p-primary-strong`, 박스 위 3.74) | §11.2 표에 없던 경우. 라이트 `--p-focus`, 다크 `--p-primary-strong` |
+| **`--c-text-accent`(추가, 채택)** — 합계 박스 강조 금액 `.p-dl .amt.accent`(스킬 `--p-primary-strong`, 박스 위 3.74) | §11.2 표에 없던 경우. 라이트 `--p-focus`, 다크 `--p-primary-strong` |
+| **`--c-text-tint`(추가, 채택)** — tint 버튼 `.p-btn.tint` 글자(배경 `--p-info-bg`). `--p-focus`는 이 배경에서 4.22라 미달 | 라이트 `--p-text`(10.93), 다크 `--p-primary-strong`(6.68). 목업 화면에서는 아직 쓰지 않음 |
 | 대비 보정 범위 `<body class="c-aa">` — 링크·선택·아웃라인·위험 행위·오류 글자색, `--p-text-3`로 정의된 읽는 글자(`.p-empty span`, `.p-empty-row`, `.p-count`, `.p-order .code`) → `--p-text-2`, 트랙·tint·보조 표면 위 보조 글자 → `--p-text` | §11.2 A·C |
 | 위험 행위 표기: 글자는 본문 색, 빨강은 버튼 테두리 또는 글자 앞 `⚠` 아이콘(`.p-link.danger`, `.p-menu-item.danger`, `.p-btn.danger`) | §11.2 적용 규칙 |
+| 상태 식별: `data-state`(상태 종류 `loading` · `empty` · `no-results` · `error` · `success`, 고유하지 않아도 됨) + `data-state-region="<영역 이름>"`(영역 구분) | screen-spec §1, Q05 (2026-11-30 결정) |
 | 세그먼트를 라디오 그룹(`role=radio` + `aria-checked`)으로 쓰는 스타일 | mapping §10.3 접근성 |
 | 아바타 메뉴 안 테마 선택(`.c-theme`) | §10.3 |
 | 대상 목록 + 작업면 분할(`.c-split`, `.c-work`), 폭 구간별 열(`.c-work-cols`), 레일(`.c-rail`), 덮개 패널 | 스킬 `index.html` 예제 스타일 + §11 |
@@ -95,6 +97,24 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 | Kanban(`.c-board`, `.c-kcol`, `.c-kcard`): 열·카드 그림자 없음, 드래그 중 카드만 그림자, 놓을 열에 파랑 2px 링 | mapping §3.3 |
 | 버튼 안 스피너(`.c-spin`), 액션 바 위 오류 한 줄(`.c-err-line`), 제자리 토스트(`.p-toast.c-static`, 상태 화면 전용) | mapping §4.3 |
 | 단가 수정됨 주황 글자(`.c-tag-orange`) | mapping §3.6 |
+
+## 스킬과 다른 점 (pallet.css 원본은 그대로, crm-ext.css에서 덮어씀)
+
+토큰(`--p-*`) 값은 바꾸지 않고, 컴포넌트 규칙만 `body.c-aa` 범위에서 덮어쓴다.
+
+| 스킬 원본 | 목업 | 이유 |
+|---|---|---|
+| 링크·선택 행 이름·활성 내비/탭·아웃라인 버튼 글자 `--p-link` / `--p-primary-strong` | `--c-text-link` · `--c-text-selected` · `--c-text-outline` (라이트 `--p-focus`) | §11.2 C — 라이트 4.5:1 |
+| tint 버튼 글자 `--p-primary-strong` | `--c-text-tint` (라이트 `--p-text`) | 버튼 글자 4.5:1 (오너 측 결정 2026-11-30) |
+| 강조 금액 `.p-dl .amt.accent` `--p-primary-strong` | `--c-text-accent` | 박스 위 3.74 → 4.89 |
+| 위험 행위(`.p-link.danger`, `.p-menu-item.danger`, `.p-btn.danger`) 빨강 글자 | 본문 색 글자 + 빨강 테두리 또는 앞 ⚠ | §11.2 적용 규칙 |
+| 오류 안내(`.p-hint.err`, `.p-placeholder-err`, `.p-err`) 빨강 글자 | 본문 색 + 빨강 ⚠ | §11.2 C |
+| 읽는 글자 `.p-empty span`, `.p-empty-row`, `.p-card-h .p-count`, `.p-order .code` = `--p-text-3`(2.42) | `--p-text-2` | §11.2 A 연장 (채택) |
+| 세그먼트 글자 `--p-text-2`(트랙 위 4.28), tint·보조 표면 위 보조 글자 | `--p-text` | §11.2 A |
+| **행 hover 배경** `.p-row2:hover`, `.p-table tbody tr:hover` = `--p-surface-sub`(보조 글자 4.46) | `--p-surface-box`(4.55). 선택 행은 tint 유지 | §11.2 A (채택) |
+| 내비 접힘 ≤ 1280 | ≤ 1439 (`.p-app` 열 정의만 변경) | 폭 구간 표 |
+| 내비 하단 문구 기본 줄바꿈 | `word-break: keep-all`(어절 단위) | 한국어 줄바꿈 |
+| `hidden` 속성이 `.p-field`·`.p-banner-err`의 `display`에 짐 | `.c-aa [hidden] { display: none !important }` | 숨긴 필드가 보이는 문제 |
 
 ## 명도 대비 (node mockups/tools/contrast.mjs)
 
@@ -113,6 +133,7 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 | C | 오류 안내 `--c-text-error` / 오류 배경 | 11.16 (#2B2F36 / #F9E6E2) | 6.76 | 통과 |
 | C | 위험 행위 `--c-text-danger-action` / 표면 | 13.44 (#2B2F36 / #FFFFFF) | 8.55 | 통과 |
 | C | 강조 금액 `--c-text-accent` / 박스 (추가) | 4.89 (#256BCB / #F7F8FA) | 7.96 | 통과 |
+| C | tint 버튼 글자 `--c-text-tint` / `--p-info-bg` (추가) | 10.93 (#2B2F36 / #DAE9FF) | 6.68 | 통과 |
 | A | 본문 `--p-text` / 표면 | 13.44 | 13.51 | 통과 |
 | A | 본문 `--p-text` / 캔버스 | 11.39 | 15.41 | 통과 |
 | A | 본문 `--p-text` / 보조 표면 | 12.41 | 12.36 | 통과 |
@@ -120,6 +141,8 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 | A | 본문 `--p-text` / tint | 12.40 | 9.85 | 통과 |
 | A | 보조 `--p-text-2` / 표면 | 4.83 | 8.55 | 통과 |
 | A | 보조 `--p-text-2` / 박스 | 4.55 | 7.19 | 통과 |
+| A | 보조 `--p-text-2` / 행 hover(`--p-surface-box`로 덮어씀) | 4.55 | 7.19 | 통과 |
+| N | 아웃라인 글자색 `--c-text-outline` / `--p-info-bg` | 4.22 | 6.68 | 미달 → tint 버튼에는 `--c-text-tint` |
 | N | 보조 `--p-text-2` / 보조 표면 · 트랙 · tint | 4.46 · 4.28 · 4.46 | 7.83 · 6.40 · 6.23 | 미달 → 이 배경에서는 본문색 사용 |
 | N | 흐린 `--p-text-3` / 표면 | 2.42 | 6.59 | 미달 → 읽는 글자에 쓰지 않음 |
 | N | 링크색 `--c-text-link` / 캔버스 | 4.40 | 9.91 | 미달 → 링크를 캔버스에 두지 않음(Kanban 필터 줄은 흰 띠 위) |
@@ -151,7 +174,7 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 | `.p-toast button`(되돌리기) | `#9CC4FF` | **덮지 않음** | 다크 토스트 위 5.96:1 |
 | `.p-st.doing` 테두리 | `#CFE3FD` | 뒤쪽 공통 규칙이 **두 테마 모두** `--p-line`으로 덮음 | 라이트에서도 스킬 의도값(`#CFE3FD`)과 달라진다(스킬 내부 불일치) |
 | `.p-group-h`, `.p-order:hover`, `.p-dl>div.sub` | `#FAFBFC` | 공통 규칙이 두 테마 모두 `--p-surface-box`로 덮음 | 라이트 값이 `#FAFBFC` → `#F7F8FA`로 바뀐다 |
-| `.p-row2:hover`, `.p-table tbody tr:hover` | `#FAFCFF` | 공통 규칙이 두 테마 모두 `--p-surface-sub`로 덮음 | 라이트 hover 배경 위 `--p-text-2`가 4.46으로 내려간다(hover 중에만) |
+| `.p-row2:hover`, `.p-table tbody tr:hover` | `#FAFCFF` | 공통 규칙이 두 테마 모두 `--p-surface-sub`로 덮음 | 그대로면 라이트 hover 배경 위 `--p-text-2`가 4.46 → 목업은 `.c-aa`에서 `--p-surface-box`로 덮어씀(위 "스킬과 다른 점") |
 | `.p-avatar` 3색, `.p-chip.done`, `.p-chip.check`, `@keyframes p-flash`, `.p-btn.primary/strong` 글자 | 고정 값 | 덮음 | — |
 | `.p-slot*`, `.mini`, `#theme-toggle` | — | — | 예제 전용, CRM에서 쓰지 않음 |
 
@@ -162,7 +185,6 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 - 금액 계산: 실제 화면은 서버 계산 API 결과를 표시한다(ADR-008). 목업은 그 응답을 흉내 내려고 정수로 계산하고 300ms 뒤 갱신한다.
 - 목업 범위 밖: 홈·Lead·Task 화면, 고객사 작업면(그리드 행 클릭은 선택 표시만, 요약 보기 행은 미리보기), Kanban의 `라인 증설` 외 카드 열기, 테이블 보기, 필터·검색 실제 동작, 메모 저장, 서버 거부·충돌 응답 흐름(상태 화면에 표시 예만 있음).
 - 키보드: 메뉴 화살표 이동, 모달 포커스 가둠·`Esc`·포커스 복귀, `Shift+F10` 카드 메뉴는 넣었지만 전 화면 키보드 점검은 하지 않았다. 스크린 리더로 읽어 보지 않았다.
-- `data-state` 식별자는 같은 상태가 한 화면에 두 번 나오면 두 영역에 같은 값을 붙였다(로딩 2곳, 오류 2곳).
 - 견적 작업면의 상태·보는 사람 선택은 **목업 전용** 조작이며 실제 화면에는 없다.
 - 영업기회 작업면의 Q-0098은 `발송됨`, 견적 작업면의 기본 상태는 `작성중`이다(품목 편집을 보여 주기 위해). `?state=sent`로 열면 두 화면이 맞는다.
 
@@ -172,7 +194,7 @@ Frontend가 제시한 경계(1660·1900)에서는 카드 열이 628·638로 640�
 node mockups/tools/contrast.mjs                         # 대비 계산
 npm i playwright                                         # 아래 스크립트용(저장소에는 넣지 않음)
 node mockups/tools/shot.cjs <출력 폴더> opportunity-workspace.html opportunity-workspace 1440 900
-node mockups/tools/interact.cjs                          # 상호작용 41항목
+node mockups/tools/interact.cjs                          # 상호작용 50항목
 node mockups/tools/sweep.cjs                             # 폭 구간 실측
 ```
 

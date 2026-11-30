@@ -37,13 +37,13 @@
         <section class="p-card" aria-labelledby="h-loading">
           <div class="p-card-h"><h2 id="h-loading">1. 로딩</h2><span class="p-chip line">data-state="loading"</span></div>
           <div class="c-cap">표: 첫 행 자리에 한 줄. 작업면: 틀은 유지하고 본문에 스피너 + 한 줄. 스켈레톤은 쓰지 않는다.</div>
-          <div data-state="loading" role="status" aria-busy="true" aria-live="polite">
+          <div data-state="loading" data-state-region="accounts-grid" role="status" aria-busy="true" aria-live="polite">
             <table class="p-table">
               <thead><tr><th>고객 코드</th><th>표시명</th><th>소유자</th></tr></thead>
               <tbody><tr class="c-loading-row"><td colspan="3">··· 고객사를 불러오는 중입니다.</td></tr></tbody>
             </table>
           </div>
-          <div class="c-loading-box" data-state="loading" role="status" aria-busy="true" aria-live="polite" style="border-top:1px solid var(--p-line);margin-top:auto">
+          <div class="c-loading-box" data-state="loading" data-state-region="opportunity-workspace" role="status" aria-busy="true" aria-live="polite" style="border-top:1px solid var(--p-line);margin-top:auto">
             <span class="c-spin" aria-hidden="true"></span>영업기회를 불러오고 있습니다…
           </div>
         </section>
@@ -52,7 +52,7 @@
         <section class="p-card" aria-labelledby="h-empty">
           <div class="p-card-h"><h2 id="h-empty">2. 빈 화면</h2><span class="p-chip line">data-state="empty"</span></div>
           <div class="c-cap">아이콘 + 진한 한 줄 + 회색 한 줄(다음 행동).</div>
-          <div class="p-empty" data-state="empty" role="status">
+          <div class="p-empty" data-state="empty" data-state-region="accounts-grid" role="status">
             <svg class="c-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg>
             <b>등록된 고객사가 없습니다.</b>
             <span>상단의 신규 고객사 버튼으로 등록해보세요.</span>
@@ -63,7 +63,7 @@
         <section class="p-card" aria-labelledby="h-nores">
           <div class="p-card-h"><h2 id="h-nores">3. 검색 결과 없음</h2><span class="p-chip line">data-state="no-results"</span></div>
           <div class="c-filters"><input class="p-input under" style="width:100%" value="한빛상사" aria-label="고객사 검색"></div>
-          <div class="p-empty" data-state="no-results" role="status">
+          <div class="p-empty" data-state="no-results" data-state-region="accounts-grid" role="status">
             <b>ⓘ 조건에 맞는 고객사가 없습니다.</b>
             <span>검색어나 필터를 바꿔보세요.</span>
             <button class="p-link" type="button">필터 초기화</button>
@@ -75,7 +75,7 @@
         <section class="p-card" aria-labelledby="h-error">
           <div class="p-card-h"><h2 id="h-error">4. 오류</h2><span class="p-chip line">data-state="error"</span></div>
           <div class="c-cap">조회 실패는 카드 안 배너(필터 줄 유지). 전이 거부는 액션 바 위 한 줄. 원인 + 다음 조치 + 요청 참조.</div>
-          <div style="padding:0 14px 12px;display:grid;gap:12px" data-state="error" role="alert">
+          <div style="padding:0 14px 12px;display:grid;gap:12px" data-state="error" data-state-region="accounts-grid" role="alert">
             <div class="p-banner-err">
               <span style="color:var(--p-danger)" aria-hidden="true">⚠</span>
               <span>목록을 불러오지 못했습니다.<br><span class="c-ref-code">요청 참조 trc-7f3a9c21</span></span>
@@ -85,7 +85,7 @@
             </div>
           </div>
           <div style="margin-top:auto;border-top:1px solid var(--p-line)">
-            <div class="c-err-line" role="alert" data-state="error">견적을 발송하려면 영업기회를 제안 또는 협상 단계로 옮겨주세요. <a class="p-link" href="opportunity-workspace.html">기회 열기</a> <span class="c-ref-code">(요청 참조 trc-51c0e8aa)</span></div>
+            <div class="c-err-line" role="alert" data-state="error" data-state-region="quote-actionbar">견적을 발송하려면 영업기회를 제안 또는 협상 단계로 옮겨주세요. <a class="p-link" href="opportunity-workspace.html">기회 열기</a> <span class="c-ref-code">(요청 참조 trc-51c0e8aa)</span></div>
             <div class="p-actionbar"><span class="c-here">승인됨</span><span class="p-spacer"></span><button class="p-btn danger" type="button">철회</button><button class="p-btn primary" type="button" disabled>▶ 발송 기록</button></div>
           </div>
         </section>
@@ -94,20 +94,21 @@
         <section class="p-card" aria-labelledby="h-success">
           <div class="p-card-h"><h2 id="h-success">5. 성공</h2><span class="p-chip line">data-state="success"</span></div>
           <div class="c-cap">하단 가운데 다크 토스트, 문장 한 줄. 업무 전이에는 되돌리기를 두지 않는다. (아래는 같은 토스트를 제자리에 그린 예시)</div>
-          <div class="p-toast c-static" data-state="success" role="status" aria-live="polite"><span>세림전자를 등록했습니다.</span></div>
+          <div class="p-toast c-static" data-state="success" data-state-region="toast-demo" role="status" aria-live="polite"><span>세림전자를 등록했습니다.</span></div>
           <div class="c-cta-bar"><span class="p-hint">실제 위치에서 보기</span><span class="c-spacer"></span><button class="p-btn" type="button" id="showToast">토스트 띄우기</button></div>
         </section>
 
         <!-- 식별자 안내 -->
         <section class="p-card" aria-labelledby="h-ids">
           <div class="p-card-h"><h2 id="h-ids">상태 식별자</h2></div>
-          <div class="c-cap">보조 기술과 자동 테스트가 상태를 구분하도록 영역마다 붙이는 값(screen-spec §1 상태 식별, Q05).</div>
+          <div class="c-cap"><code>data-state</code>는 상태 종류이며 한 화면에 여러 번 나올 수 있다. 영역 구분은 <code>data-state-region="&lt;영역 이름&gt;"</code>으로 한다(screen-spec §1 상태 식별, Q05).</div>
           <dl class="c-kv">
             <dt>로딩</dt><dd><code>data-state="loading"</code> · <code>role="status"</code> · <code>aria-busy="true"</code></dd>
             <dt>빈 화면</dt><dd><code>data-state="empty"</code> · <code>role="status"</code></dd>
             <dt>결과 없음</dt><dd><code>data-state="no-results"</code> · <code>role="status"</code></dd>
             <dt>오류</dt><dd><code>data-state="error"</code> · <code>role="alert"</code></dd>
             <dt>성공</dt><dd><code>data-state="success"</code> · <code>role="status"</code></dd>
+            <dt>영역</dt><dd><code>data-state-region</code>: accounts-grid · opportunity-workspace · queue-group · kanban-column · quote-items · quote-totals · quote-actionbar · opportunity-actionbar · toast</dd>
           </dl>
         </section>
       </div>
@@ -128,7 +129,7 @@
   <button class="p-menu-item" type="button" disabled>로그아웃</button>
 </div>
 
-<div class="p-toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span></div>
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
 
 <script src="assets/mock.js"></script>
 <script>
