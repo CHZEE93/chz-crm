@@ -2,7 +2,8 @@
 # scripts/ci.sh · scripts/compose-smoke.sh 공통: 프로젝트 이름별로 격리된 docker compose 호출.
 #
 # - compose.yaml의 이미지 이름(chz-crm-backend:dev/test)은 고정이라 여러 실행이 같은 이미지를 덮어쓴다.
-#   실행마다 덮어쓰기 파일을 만들어 이미지 이름을 `<프로젝트>-backend:dev/test`로 바꾼다(compose.yaml은 그대로).
+#   실행마다 덮어쓰기 파일을 만들어 이미지 이름을 `<접두사>-backend:dev/test`로 바꾼다(compose.yaml은 그대로).
+#   접두사는 CRM_IMAGE_PREFIX, 없으면 Compose 프로젝트 이름. `chz-crm`(compose.yaml 기본 태그와 겹침)은 거부한다.
 # - 접속 정보는 CRM_ENV_FILE(기본 .env). 없으면 .env.example(로컬 자리표시자)을 쓴다.
 # - DOCKER_HOST 등 Docker 접속 설정은 환경에서 받는다(하드코딩하지 않는다).
 #
@@ -22,13 +23,17 @@ compose_init() {
       return 2
       ;;
   esac
+  if [ "${CRM_IMAGE_PREFIX:-$PROJECT}" = "chz-crm" ] || [[ ! "${CRM_IMAGE_PREFIX:-$PROJECT}" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; then
+    echo "이미지 접두사로 쓸 수 없다: ${CRM_IMAGE_PREFIX:-$PROJECT}" >&2
+    return 2
+  fi
   ENV_FILE="${CRM_ENV_FILE:-$ROOT/.env}"
   if [ ! -f "$ENV_FILE" ]; then
     echo "[compose] $ENV_FILE 없음 → $ROOT/.env.example(로컬 자리표시자) 사용"
     ENV_FILE="$ROOT/.env.example"
   fi
   OVERRIDE_FILE="$(mktemp "${TMPDIR:-/tmp}/${PROJECT}-compose.XXXXXX")"
-  local image="${PROJECT}-backend"
+  local image="${CRM_IMAGE_PREFIX:-$PROJECT}-backend"
   {
     echo "services:"
     echo "  migrate: { image: \"${image}:dev\" }"

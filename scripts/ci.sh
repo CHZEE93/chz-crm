@@ -14,7 +14,8 @@
 # 한 단계라도 실패하면 종료 코드 1. 실패해도 나머지 단계(백엔드 → 프론트엔드)는 끝까지 돈다.
 #
 # 환경 변수:
-#   CRM_CI_PROJECT       Compose 프로젝트·이미지 이름 접두사 (기본 chz-crm-ci). 동시에 돌리려면 서로 다르게.
+#   CRM_CI_PROJECT       Compose 프로젝트 이름 (기본 chz-crm-ci). 동시에 돌리려면 서로 다르게.
+#   CRM_IMAGE_PREFIX     이미지 이름 접두사 (기본: 프로젝트 이름) → <접두사>-backend:test, <접두사>-frontend:check
 #   CRM_CI_DB_HOST_PORT  db가 게시할 호스트 포트 (기본 55439). 검증 자체는 호스트 포트를 쓰지 않는다.
 #   CRM_CI_NODE_IMAGE    프론트엔드 검사 이미지 (기본 node:24.12.0-slim, frontend/README의 확인 버전)
 #   CRM_ENV_FILE         접속 정보 파일 (기본 .env, 없으면 .env.example)
@@ -57,7 +58,7 @@ fi
 
 if [ "$run_frontend" -eq 1 ]; then
   echo "[ci] 프론트엔드 · $NODE_IMAGE 에서 npm ci"
-  image="${PROJECT}-frontend:check"
+  image="${CRM_IMAGE_PREFIX:-$PROJECT}-frontend:check"
   set +e
   printf 'FROM %s\nWORKDIR /app\nCOPY package.json package-lock.json ./\nRUN npm ci --no-audit --no-fund\nCOPY . .\n' \
     "$NODE_IMAGE" | docker build -t "$image" -f - "$ROOT/frontend"

@@ -16,6 +16,7 @@
 #   CRM_SMOKE_DB_PORT   db 호스트 포트 (기본 55438)
 #   CRM_SMOKE_WORKERS   Worker 수 (기본 2. 2 이상이어야 "리더 1개"가 의미 있다)
 #   CRM_SMOKE_TIMEOUT   각 대기의 상한 초 (기본 90)
+#   CRM_IMAGE_PREFIX    이미지 이름 접두사 (기본: 프로젝트 이름) → <접두사>-backend:dev
 #   CRM_ENV_FILE, CRM_KEEP, DOCKER_HOST  — scripts/ci.sh와 같다
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
