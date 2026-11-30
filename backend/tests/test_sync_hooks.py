@@ -41,9 +41,7 @@ def example_registry(*guards: tuple[str, Any]) -> HookRegistry:
 
 
 @pytest.fixture
-def example_tables(
-    admin_engine: Engine, runtime_credentials: tuple[str, str]
-) -> Iterator[None]:
+def example_tables(admin_engine: Engine, runtime_credentials: tuple[str, str]) -> Iterator[None]:
     """예시 테이블은 관리자 역할로 만들고, 런타임 역할(F-02 이후 crm_app)에 권한을 준다."""
     runtime_user = admin_engine.dialect.identifier_preparer.quote(runtime_credentials[0])
     with admin_engine.connect() as conn:

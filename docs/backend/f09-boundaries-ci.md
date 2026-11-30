@@ -91,5 +91,6 @@ ruff 0.17.6의 banned-api(TID251)는 `sqlalchemy.Float` 같은 import 경로는 
 ## 6. F-02 병합 후 맞출 것
 
 - 동기 훅의 "같은 트랜잭션" 시나리오를 F-02 Unit of Work로 다시 쓴다(Protocol이 `Session` 대신 UoW 또는 UoW의 세션을 받게). 거부 결과를 "거부+커밋" 결과 타입과 어떻게 합칠지(훅 거부는 기본이 롤백) F-02 결과 타입을 보고 정한다.
-- F-02가 `models.py`에 모듈 `infrastructure` 모델을 등록하면 `internals-*` 계약의 allowed_importers(`chz_crm.models`)가 그대로 맞는지 `lint-imports`로 확인한다.
-- F-02가 런타임 역할(crm_app/crm_worker) 픽스처를 바꾸면 `scripts/ci.sh`는 그대로 쓰되 `.env.example`의 테스트 변수만 따라간다.
+- `backend/scripts/check-all.sh`의 단계에 F-02의 `python -m chz_crm.devtools.raw_sql_check`를 추가한다(F-02 병합 전에는 모듈이 없어 넣지 않았다).
+- 충돌 예상 파일: `backend/README.md`(둘 다 구조·검사 절을 고침, 손으로 합침). F-09는 `compose.yaml`·`.env.example`·`pyproject.toml`의 F-02 변경 부분·`shared/db*`·모델·마이그레이션·`tests/conftest.py`를 건드리지 않았다. `pyproject.toml`·`uv.lock`은 import-linter 추가만(별도 커밋 7459a6c).
+- 시험 병합(2026-11-30, F-02 a23e9e6을 이 브랜치에 임시 병합한 버리는 worktree, 실행 후 삭제): 텍스트 충돌은 README 1건. `bash scripts/ci.sh <백엔드 9단계>`에서 import-linter 25개 계약 KEPT(F-02의 `chz_crm.models` → `integration.infrastructure.models`는 composition root 예외로 이미 허용), 업무 시각·float 0건, 마이그레이션 검사 통과, pytest 225 passed·1 skipped(동기 훅 테스트 포함). 실패는 이 브랜치 자체의 포맷 1건뿐이었고 바로 고쳤다.
