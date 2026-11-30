@@ -25,13 +25,22 @@ src/chz_crm/
   ops/health.py        GET /api/v1/health (DB 연결 확인)
   modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
     api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
+  composition.py       동기 훅 선언 목록·하류 구현 등록(rules §4). create_app이 시작 시 필수 훅을 검사
   models.py            ORM metadata 등록 지점(Alembic·스키마 일치 검사)
   devtools/            business_time_check(SQL now() 검사), migrations_check(빈 DB 적용 + 스키마 일치 + 규약),
                        schema_conventions(기업 테이블 규약), rls_check(RLS 정책 메타 검사),
-                       raw_sql_check(헬퍼 밖 직접 SQL)
+                       raw_sql_check(헬퍼 밖 직접 SQL), float_check(float 금지),
+                       openapi_check(OpenAPI 기준 스냅샷 비교)
 migrations/            Alembic (forward-only: downgrade는 NotImplementedError)
-tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션)
+openapi/openapi.json   OpenAPI 기준 스냅샷 (openapi_check가 비교)
+scripts/check-all.sh   백엔드 전체 검증 (CI 단계 목록)
+.importlinter          모듈 경계 계약 (lint-imports)
+tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션),
+                       hook_example/(테스트 전용 예시 훅)
 ```
+
+모듈 경계·동기 훅·CI 설명: [docs/backend/f09-boundaries-ci.md](../docs/backend/f09-boundaries-ci.md),
+리뷰 체크리스트: [docs/backend/review-checklist.md](../docs/backend/review-checklist.md).
 
 ## 공통 데이터 기반 사용법 (F-02)
 
@@ -112,6 +121,26 @@ docker compose up -d --scale worker=2      # 리더 잠금: 1개만 폴링, 나�
 
 ## 검사·테스트
 
+**한 명령 전체 검증 (CI)** — 저장소 루트에서. 실패가 하나라도 있으면 종료 코드 1.
+
+```sh
+bash scripts/ci.sh                  # 백엔드 9단계 + 프론트엔드(lint·typecheck·test·build)
+bash scripts/ci.sh mypy pytest      # 백엔드 일부 단계만 / bash scripts/ci.sh frontend
+bash scripts/compose-smoke.sh       # 빈 볼륨 기동 → 마이그레이션 → 헬스 200 → Worker 리더 1개 → 정리
+```
+
+격리: 둘 다 Compose 프로젝트 이름(`CRM_CI_PROJECT`, `CRM_SMOKE_PROJECT`)과 이미지 이름을 따로 쓰고, 끝나면 자기 프로젝트만 지운다.
+Docker 접속(`DOCKER_HOST`)은 환경에서 받는다. 변수 목록은 각 스크립트 머리말.
+
+OpenAPI를 일부러 바꿨으면 기준 스냅샷을 갱신해 같은 커밋에 넣는다(bash, 저장소 루트. test 이미지를 다시 빌드한 뒤):
+
+```sh
+docker compose --profile test run --rm -T test python -m chz_crm.devtools.openapi_check --print > backend/openapi/openapi.json
+# 의존성을 직접 설치한 환경이면: cd backend && python -m chz_crm.devtools.openapi_check --update
+```
+
+개별 단계:
+
 ```sh
 docker compose --profile test build test
 docker compose --profile test run --rm test ruff check .
@@ -121,6 +150,9 @@ docker compose --profile test run --rm test pytest
 docker compose --profile test run --rm test python -m chz_crm.devtools.business_time_check
 docker compose --profile test run --rm test python -m chz_crm.devtools.migrations_check
 docker compose --profile test run --rm test python -m chz_crm.devtools.raw_sql_check
+docker compose --profile test run --rm test lint-imports
+docker compose --profile test run --rm test python -m chz_crm.devtools.float_check
+docker compose --profile test run --rm test python -m chz_crm.devtools.openapi_check
 ```
 
 테스트는 실행마다 빈 데이터베이스(`crm_test_*`)를 만들어 마이그레이션을 적용하고 끝나면 지운다.
