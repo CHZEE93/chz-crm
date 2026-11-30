@@ -1,6 +1,7 @@
 # CHZ CRM — PHASE 2 Foundation Task 선행·인수 조건 (Architect 검토)
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). 마감 조정: Backend 최종 대조 §10.5 M-1~M-4·선택 반영, Frontend FE-03 5분할·FE-05 반영.
+- v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
 - 대상: 통합 계획 v1 [`integrated-plan.md`](../project/integrated-plan.md) §5의 F-01~F-09, FE-01~FE-04 (PM 작성). 이 문서는 각 Task의 선행 관계가 설계와 맞는지 확인하고, 설계 기준의 인수 조건을 붙인다. 작업 분할·담당·단위 수는 PM·Backend·Frontend 소관이라 바꾸지 않았고, 선행 관계는 **조정 제안**으로만 적었다.
 - 설계 근거 약칭: rules = transaction-and-consistency-rules.md, dm = data-model.md, api = api-conventions.md, ic = integration-contract.md.
 
@@ -38,6 +39,7 @@
 - 테스트 하네스: 실제 PostgreSQL 컨테이너. (런타임 역할 접속 픽스처는 역할이 생기는 F-02에서 — M-1)
 - 커넥션 풀: 주 풀 + **보조 풀(T-2) 구현**(F-06·F-08이 사용). Worker 리더 잠금용 전용 커넥션(T-4).
 - 버전·기술 사실 확인 결과 기록(§3).
+- 운영 CSP는 HTTP 헤더로(FE-02 기준안 참조 — ADR-004 v1.0.1 (8)). meta로는 `frame-ancestors`를 지정할 수 없다.
 
 ### F-02 공통 모델
 - 모든 기업 테이블 `company_id` NOT NULL, 부모 `UNIQUE(company_id, id)`, 하위 복합 FK (dm §1.1).
@@ -97,11 +99,12 @@
 - `data-theme`·`color-scheme` 전환 시 레이어·유틸리티가 함께 바뀌는지 확인. 테마 초기화는 `<head>`에서 먼저 불러오는 정적 파일(인라인 스크립트 없음, CSP 예외 없음). 실패 시 CSS Modules로 후퇴하고 결과를 기록(ADR-004).
 - **`pallet.css`의 고정 색 잔여분 전수 확인**(토스트 링크, 돋보기 SVG, hover 배경 등) — 다크에서 덮이지 않는 곳 목록을 FE-05로 넘김.
 - **Architect 검수**: 토큰 단일 원천(스킬 `--p-*` 원본 무수정·재정의 없음, 확장은 `--c-*`)과 테마 전환 경로가 하나인지.
+- 결과(88759bd): 통과 — Tailwind 공존 확정, Preflight 미사용, 고정 색 잔여분 목록 FE-05 인계 (ADR-004 v1.0.1).
 
 ### FE-03 앱 셸·공통 컴포넌트·OpenAPI 타입 (Frontend 분할: 5개 PR)
 | 분할 | 인수 조건 | 선행 |
 |---|---|---|
-| FE-03a 셸·라우팅 | 앱 셸·라우터, 권한 없는 경로 처리 자리, 두 테마 렌더링 | FE-02 |
+| FE-03a 셸·라우팅 | 앱 셸·라우터, 권한 없는 경로 처리 자리, 두 테마 렌더링. 확인 페이지(`src/check/CheckPage.tsx`)를 개발용 경로로 옮기거나 제거, 이때 `scripts/compare.mjs` 함께 이동; 웹폰트(Pretendard) 반입 여부와 `font-src` 결정 | FE-02 |
 | FE-03b API 클라이언트·타입 생성 | OpenAPI 타입 생성(필터 파라미터 수동 보강분 반영). 공통 클라이언트: `version` 보관 → `If-Match`, 412 재조회 흐름, 전송마다 새 `Idempotency-Key`(응답 유실 재전송만 같은 키), 오류 `code`·`nextAction`·`related`·`traceId` 처리, Decimal 문자열 그대로 표시, `calculate` 200 + `errors[]` 처리 | FE-02, **F-07**(F-07 선행은 F-02) |
 | FE-03c 그리드·필터·상태 | TanStack Table 그리드, `field[op]=`·`sort`·`page/pageSize`(≤200) 생성, 목록 `version` 사용, 상태 5종(로딩·빈 화면·결과 없음·오류·성공) | FE-03b |
 | FE-03d 큐·작업면 | 232px 큐(행 클릭 = 이동 메뉴), 작업면, `availableActions`로 버튼 활성·비활성·사유 표시 | FE-03c |
@@ -114,6 +117,7 @@
 ### FE-05 다크 토큰 보충·테마 전환·대비 검사 (신규, Frontend 제안, 1단위)
 - 선행: FE-02(고정 색 잔여분 목록), FE-03a.
 - 다크 묶음에 없는 색(차트 팔레트, 리소스 색 3종, FE-02에서 찾은 고정 색)을 `crm-ext.css`의 `--c-*` 두 벌로 보충. `--p-*` 재정의 없음.
+- FE-02 §5의 미덮임 4곳(입력 포커스 글로우, 밑줄 입력 돋보기 아이콘, 세그먼트 눌림 그림자, 토스트 글자·링크)과 데이터 URI 아이콘 처리(`mask-image` + `--c-*`), 테마 저장·전환 시 `public/theme-init.js`와 `src/theme/theme.ts`를 함께 수정.
 - 테마 선택 3가지(`시스템 설정 따름 | 라이트 | 다크`), localStorage 저장, OS 설정 변경 감지, `color-scheme` 동기화, 인쇄용 보기는 라이트 고정.
 - 대비 검사 스크립트(토큰 조합 × 두 테마)를 CI에 넣고 예외 목록(라이트 Primary 등)을 문서로 유지. 오류 안내문·링크·상태 글자의 AA 적용 여부는 오너 결정 반영.
 - **Architect 검수**: 스킬 원본 대조가 유지되는지(`--p-*` 무수정), 예외 목록이 ADR-004 (6)과 일치하는지.
