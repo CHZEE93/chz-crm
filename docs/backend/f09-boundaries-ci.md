@@ -1,6 +1,6 @@
 # F-09 모듈 경계·동기 훅·CI — 구현 기록
 
-- 2026-11-30 · Backend · 브랜치 `task/F-09-boundaries-ci` (develop 8e25433 기준)
+- 2026-11-30 · Backend · 브랜치 `task/F-09-boundaries-ci` (develop 9005ea3 기준. 8e25433에서 시작해 문서만 바뀐 develop으로 rebase)
 - 근거: [phase2-foundation-tasks.md](../architecture/phase2-foundation-tasks.md) §2 F-09, [backend-risk-review.md](backend-risk-review.md) §10.3 F-09·§10.5 (3), [architecture.md](../architecture/architecture.md) §4.2~§4.3·§7, [transaction-and-consistency-rules.md](../architecture/transaction-and-consistency-rules.md) §4
 - 리뷰 체크리스트: [review-checklist.md](review-checklist.md)
 
@@ -80,9 +80,9 @@ ruff 0.17.6의 banned-api(TID251)는 `sqlalchemy.Float` 같은 import 경로는 
 
 | 무엇 | 명령 | 결과 |
 |---|---|---|
-| 전체 검증(통과) | `CRM_CI_PROJECT=chz-crm-f09 bash scripts/ci.sh` (커밋 b46e656) | 종료 코드 0. 백엔드 9단계 PASS(pytest 143 passed, 1 skipped — 기존 `test_settings` 저장소 루트 미마운트 skip), 프론트엔드 lint·typecheck·test(72 passed)·build PASS |
+| 전체 검증(통과) | `CRM_CI_PROJECT=chz-crm-f09 bash scripts/ci.sh` (rebase 전 b46e656, rebase 후 9a48df7 두 번) | 두 번 모두 종료 코드 0. 백엔드 9단계 PASS(pytest 143 passed, 1 skipped — 기존 `test_settings` 저장소 루트 미마운트 skip), 프론트엔드 lint·typecheck·test(72 passed)·build PASS |
 | 전체 검증(위반 → 실패) | 작업 트리에 임시 파일 `modules/sales/domain/zz_ci_violation_tmp.py`(`import chz_crm.modules.customer.domain`, `PRICE = 9.99`)를 두고 `bash scripts/ci.sh`(백엔드), 실행 후 파일 삭제 | 종료 코드 1. 요약 `FAIL ruff`(F401), `FAIL import-linter`(internals-customer BROKEN), `FAIL float`(9.99), `FAIL pytest`(5 failed) / 나머지 PASS — 실패 후에도 끝까지 돌았다 |
-| 스모크(통과) | `CRM_SMOKE_PROJECT=chz-crm-f09 bash scripts/compose-smoke.sh` | 종료 코드 0. 빈 볼륨 확인 → migrate 종료 코드 0·`alembic_version=0001` → api 컨테이너 안 헬스 `200 {"database":"ok","status":"ok"}`, 호스트 `127.0.0.1:18080`도 200 → worker 2개, DB 리더 잠금 보유 세션 1, 로그 리더 1·대기 1 → 정리 |
+| 스모크(통과) | `CRM_SMOKE_PROJECT=chz-crm-f09 bash scripts/compose-smoke.sh` (b46e656 전후 3회, 마지막 9a48df7) | 매번 종료 코드 0. 빈 볼륨 확인 → migrate 종료 코드 0·`alembic_version=0001` → api 컨테이너 안 헬스 `200 {"database":"ok","status":"ok"}`, 호스트 `127.0.0.1:18080`도 200 → worker 2개, DB 리더 잠금 보유 세션 1, 로그 리더 1·대기 1 → 정리 |
 | 스모크(실패 경로) | 마이그레이션 비밀번호만 틀린 env 파일로 `CRM_ENV_FILE=... bash scripts/compose-smoke.sh` | 종료 코드 1. `[smoke] 실패: migrate 종료 코드 1` + 서비스 상태·로그(`password authentication failed`) 출력 후 정리 |
 | 위반 예시 자동 테스트 | `pytest tests/test_import_contracts.py` | 21 passed: 실제 트리 25개 계약 KEPT, 위반 예시 16건이 각각 해당 계약을 BROKEN으로 만든다(임시 복사본) |
 | 검증 스크립트 종료 코드 테스트 | `pytest tests/test_check_all.py` | 4 passed: 깨끗한 복사본 0, 위반 1건 → 1(다른 단계는 PASS로 계속), 여러 위반 모두 보고, 모르는 단계 → 2 |
