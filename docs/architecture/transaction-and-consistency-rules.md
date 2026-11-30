@@ -2,6 +2,7 @@
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2(D-1 RLS 정책 식 형태·미설정 오류 코드, D-2 쓰기 격리 판정, `SET LOCAL` 위치, 슈퍼유저 우회), §3.2 잠금 모드, §7 T-3(`lock_timeout` 뒤 트랜잭션 중단), §9(Outbox 처리 순서, T-4 리더 잠금 상실 쿨다운), §11 flush 순서. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
+- v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1(`company` 테이블: 기업 컬럼 예외·RLS 적용·권한·로그인 순서, 인덱스 선두 규칙의 큐 점유 예외), §2(역할 표 `crm_owner` RLS 적용·부트스트랩 관리자, `set_config(…, true)`), §3.3(잠금 규칙 위반 검출), §9(큐 점유 조건·인덱스), §11(ORM 자동 필터 한계와 정적 검사 조건). 근거: F-02 (a23e9e6).
 - 목적: Backend 2차 검토 P-1~P-9(PHASE 2 착수 전 확정 항목)에 대한 답. 공통 기반 코드에 들어가는 규칙만 모았다.
 - v1.0 마감 조정: Backend 최종 대조(§10.5) M-3(lock_timeout 범위)·M-4(기준 4 검증 방법) 반영, M-1·M-2는 Task 배치(phase2-foundation-tasks.md F-02).
 - v1.0 변경: Backend 3차 확인(backend-risk-review.md §9) 반영 — RLS 스파이크 기준 6~9 추가, 기준 5 잠정 수치(p95 2초, 오너 결정 DE-2), 후퇴 판단 시점, T-1 공유 잠금 행 갱신 금지(§3), T-2 보조 커넥션 풀 분리(§5), T-3 멱등 경합·거부+커밋 처리(§7), T-4 Worker 단일 인스턴스 DB 잠금 강제(§9). 관련 Task: F-01·F-02·F-03·F-06·F-07·F-09 (phase2-foundation-tasks.md).
@@ -16,6 +17,9 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 
 - 하위 FK는 복합 FK `(company_id, parent_id) → parent(company_id, id)`. 부모에는 `UNIQUE(company_id, id)`.
 - 유일 제약은 예외 없이 `company_id` 포함. `outbox_event`는 `UNIQUE(company_id, event_type, idempotency_key)`로 고친다.
+- **인덱스 선두 규칙** (v1.0.3, F-02 (a23e9e6)): 모든 인덱스의 선두 컬럼은 `company_id`다. **예외는 큐 테이블(`integration_request`, `outbox_event`)의 Worker 교차 기업 점유용 인덱스뿐**이고, 형태는 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`로 고정한다(§9). 유일 제약은 예외 없이 `company_id`를 포함하고, 화면·API가 쓰는 기업 범위 조회 인덱스는 큐 테이블이어도 `company_id` 선두 그대로다.
+  - 규약 검사(`schema_conventions`)는 이 예외를 **인덱스 이름 단위 명시 목록**으로 둔다. 목록 밖에서 `company_id`가 선두가 아닌 인덱스는 실패.
+- **기업 컬럼 예외**: `company`(테넌트 루트), `app_user`, `user_session`, `currency`는 `company_id` 컬럼이 없다. 다른 테이블의 `company_id → company(id)` FK는 **단순 FK**(복합 아님)다.
 
 ### RLS 적용 구분
 
@@ -24,18 +28,26 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 | **RLS 제외 (기업 이전 단계)** | `app_user`, `user_session`, `company_membership`, `security_event`, `currency` | IAM/Audit 모듈의 전용 리포지토리만 접근. 쿼리에 `company_id` 또는 `user_id` 조건을 코드로 강제하고 리뷰·테스트로 검증 |
 | **큐 테이블 (Worker 교차 기업 점유)** | `integration_request`, `outbox_event` | 앱 역할에는 일반 기업 정책. Worker 역할에는 **점유용 교차 기업 SELECT/UPDATE 정책** 추가 |
 | **RLS 적용** | 그 밖의 모든 업무 테이블 | `company_id = current_setting('app.company_id')::uuid` |
+| **RLS 적용 (테넌트 루트, v1.0.3)** | `company` | 기업 컬럼이 없으므로 정책 식은 `id = current_setting('app.company_id')::uuid`. 런타임 역할은 자기 기업 행 하나만 본다 |
+
+### `company` 테이블 (v1.0.3, F-02 (a23e9e6) 검수 판단)
+
+- `company`는 테넌트 루트라 `company_id` 컬럼을 두지 않는다(위 기업 컬럼 예외). 그래도 **RLS는 적용**한다. 정책 식은 §2 D-1 형태 규칙과 같은 꼴인 `id = current_setting('app.company_id')::uuid`이고, `missing_ok`·`NULLIF`·`COALESCE`·text 비교는 금지한다. F-03 정책 식 검사에 이 식을 포함한다.
+- 기업 생성·시드는 **마이그레이션/시드 경로**(`crm_owner` + 해당 기업 컨텍스트 설정)에서만 한다. 런타임 역할(`crm_app`, `crm_worker`)에는 `company` INSERT·DELETE 권한을 주지 않는다. UPDATE는 기업 설정 변경용으로 허용하며 RLS로 자기 행만 바뀐다.
+- 로그인 흐름: `app_user`·`company_membership`(RLS 제외)으로 기업을 정한 뒤 기업 컨텍스트를 설정하고, **그 다음에** `company`를 읽는다(`/auth/me`). 컨텍스트 설정 전에 `company`를 읽는 코드는 두지 않는다.
 
 ## 2. DB 역할과 Worker 접근 (P-2, V-02)
 
 | 역할 | 용도 | RLS | 비고 |
 |---|---|---|---|
-| `crm_owner` | 테이블 소유, 마이그레이션·시드 | 우회 | 앱·Worker 런타임에서는 사용 금지 |
+| 부트스트랩 관리자 (v1.0.3) | 역할 생성 마이그레이션(0002)의 로그인 계정 | 런타임 사용 금지 | DDL은 `SET LOCAL ROLE crm_owner`로 실행해 객체 소유자는 `crm_owner`. 자격 증명은 `migrate` 서비스에만 두고 `api`·`worker`에는 주지 않는다. 0002 이후 마이그레이션은 `crm_owner`로 접속해도 된다 |
+| `crm_owner` | 테이블 소유, 마이그레이션·시드 | **FORCE RLS 적용 대상(BYPASSRLS 없음)**. 시드·관리 작업은 기업 컨텍스트를 설정해 수행 (v1.0.3) | 앱·Worker 런타임에서는 사용 금지. 시드 경로의 최종 방식은 F-03이 판정 |
 | `crm_app` | API 프로세스 | 적용 (소유자 아님, BYPASSRLS 없음) | `audit_log` UPDATE/DELETE 권한 없음 |
-| `crm_worker` | Worker 프로세스 | 적용 + 큐 테이블 점유 정책 | 점유 후 건별로 `SET LOCAL app.company_id = 행의 company_id`를 설정하고, 업무 테이블은 일반 정책으로 처리 |
+| `crm_worker` | Worker 프로세스 | 적용 + 큐 테이블 점유 정책 | 점유 후 건별로 기업 컨텍스트를 행의 `company_id`로 설정하고(`set_config('app.company_id', 행의 company_id, true)`), 업무 테이블은 일반 정책으로 처리 |
 
 - 테이블에 `FORCE ROW LEVEL SECURITY`를 걸어 소유자 우회 가능성도 닫는다. F-01에서 확인됨 [사실]: ENABLE만 하면 소유자는 정책을 우회하고, FORCE 뒤에는 소유자도 정책을 받는다. 단 **슈퍼유저와 `BYPASSRLS` 역할은 FORCE여도 우회한다**(근거: tech-facts-verification.md §3.2 (8362723), PG-3).
-- 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`로 설정한다(커넥션 풀 누수 방지). 세션 수준 `SET`은 금지.
-- **`SET LOCAL`은 트랜잭션을 시작한 뒤에 실행한다.** [사실] 트랜잭션 밖에서 쓰면 경고만 나고 효과가 없다(근거: tech-facts-verification.md §1·§3.3 (8362723), PG-2, PostgreSQL 18 `SET` 문서). Unit of Work가 트랜잭션 시작 직후 설정한다(F-02 인수 조건).
+- 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`(또는 동등한 `set_config('app.company_id', :id, true)`, **구현은 후자**)로 설정한다(커넥션 풀 누수 방지). 세 번째 인자 `true`가 같은 트랜잭션 한정이라 의미가 같고, 바인드 파라미터를 쓸 수 있어 문자열 조립이 없다(v1.0.3, F-02 (a23e9e6)). 세션 수준 `SET`·`set_config(…, false)`는 금지. 아래에서 `SET LOCAL`이라 쓴 곳은 둘 다를 가리킨다.
+- **`SET LOCAL`은 트랜잭션을 시작한 뒤에 실행한다.** [사실] 트랜잭션 밖에서 쓰면 경고만 나고 효과가 없다(근거: tech-facts-verification.md §1·§3.3 (8362723), PG-2, PostgreSQL 18 `SET` 문서). Unit of Work가 트랜잭션 시작 직후 설정한다(F-02 인수 조건). F-02 구현: 세션 `after_begin`에서 `set_config`, AUTOCOMMIT 커넥션은 거부(F-02 (a23e9e6)).
 - 컨텍스트 없이 실행된 쿼리는 0행이 아니라 **오류**가 나야 한다. F-01에서 확인됨 [사실]: `current_setting('app.company_id')`(missing_ok 없음)는 **그 세션에서 한 번도 설정하지 않았을 때만** `42704 unrecognized configuration parameter`를 낸다. 같은 세션에서 `SET LOCAL`을 한 번이라도 쓴 뒤에는 트랜잭션이 끝나도 값이 **빈 문자열 `''`**로 남아 `current_setting`은 오류를 내지 않고, 정책 식의 `::uuid` 변환에서 `22P02`(invalid input syntax for type uuid)가 난다. 풀에서 재사용되는 커넥션(SQLAlchemy reset-on-return = ROLLBACK 뒤 포함)이 바로 이 경우다(근거: tech-facts-verification.md §1 D-1·§3.3 (8362723), PG-1·PG-2. 빈 문자열로 남는 동작은 실행으로만 확인, 문서 문장 없음).
 - **규칙: RLS 정책 식은 정확히 `company_id = current_setting('app.company_id')::uuid` 형태로 쓴다.** `current_setting`에 `missing_ok`(두 번째 인자 `true`)를 주거나, `NULLIF(…, '')`·`COALESCE`로 감싸거나, text로 비교하지 않는다. 감싸면 컨텍스트 미설정이 오류가 아니라 **0행으로 조용히 통과**한다(PG-2 마지막 줄). F-03은 모든 정책 식이 이 형태인지 `pg_policies`로 검사하는 테스트를 둔다(phase2-foundation-tasks.md F-03).
 
@@ -82,6 +94,11 @@ company_membership → lead → account → opportunity → quotation → quotat
 - `FOR SHARE` 끼리는 서로 막지 않으므로 같은 고객 아래 기회를 동시에 여러 개 만드는 일반 작업은 경합하지 않는다. F-01에서 확인됨 [사실]: `FOR SHARE` 보유 중 다른 트랜잭션의 `FOR SHARE`·`FOR KEY SHARE`는 즉시 성공하고 `FOR UPDATE`·`FOR NO KEY UPDATE`·UPDATE는 막힌다(근거: tech-facts-verification.md §3.5 (8362723), PG-5, PostgreSQL 18 Table 13.3).
 - **T-1: 한 트랜잭션에서 `FOR SHARE`로 잠근 행은 그 트랜잭션에서 갱신하지 않는다.** 두 트랜잭션이 같은 행을 공유 잠금한 뒤 둘 다 갱신하려 하면 교착이 난다. 갱신이 필요한 행은 처음부터 `FOR UPDATE`로 잠근다. 예: 기회 생성 시 `account`는 공유 잠금만 하고, `account`의 파생 값(예: 열린 기회 수)을 갱신하는 설계는 하지 않는다. 리뷰 체크리스트 항목으로 둔다. [사실] 같은 행을 `FOR SHARE`로 잡은 두 트랜잭션이 둘 다 UPDATE하면 하나가 `40P01 deadlock detected`로 실패함을 재현했다(근거: tech-facts-verification.md §3.5 (8362723), PG-5b).
 - 수락 트랜잭션: `opportunity FOR UPDATE` → `quotation FOR UPDATE` → `quotation_revision FOR UPDATE` → `integration_request` 삽입.
+
+### 3.3 잠금 규칙 위반 검출 (v1.0.3, F-02 (a23e9e6))
+
+- 업무 행 잠금은 공통 헬퍼(`lock_rows`/`lock_row`)로 하고, 헬퍼가 전역 잠금 순서(§3.1) 위반과 T-1 위반(공유 잠금 행의 갱신·삭제·`FOR UPDATE` 승격·일괄 갱신)을 실행 중에 검출한다.
+- **운영 외 환경(개발·테스트·CI)은 예외를 던져 실패**시키고, **운영은 오류 로그만 남기고 진행**한다. 운영에서 요청을 막지 않는 이유는 검출 로직의 오탐이 업무 중단으로 번지지 않게 하기 위해서다. 리뷰 체크리스트(F-09)의 잠금 항목은 그대로 둔다.
 
 ## 4. 모듈 간 동기 훅과 역방향 참조 (P-4, V-03)
 
@@ -182,6 +199,7 @@ idempotency_record(
   - **매 폴링 전에 `pg_locks`로 자기 세션이 리더 잠금을 아직 쥐고 있는지 확인**하고, 잃었으면 폴링을 멈춘다.
   - **리더 잠금을 잃으면 쿨다운(기본 10초) 뒤 재시도**한다. 대기 중이던 인스턴스가 먼저 이어받게 하기 위해서다(F-01 구현 be72aac와 일치).
 - 점유는 그래도 `FOR UPDATE SKIP LOCKED` + `claimed_at`/`claim_expires_at`으로 한다. Worker가 재시작해도 안전하고, 나중에 다중화할 때 코드가 바뀌지 않는다.
+- 점유 조건은 `status IN (처리 대상 상태) AND next_attempt_at <= :now`(`:now`는 Clock 바인드, §6) 하나로 끝낸다. 이를 위해 `next_attempt_at`은 **NOT NULL**이고 생성 시 생성 시각(Clock)으로 채운다(dm §3.4). 인덱스는 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)` — §1 인덱스 선두 규칙의 유일한 예외다. 종결 상태(SUCCEEDED·SENT 등)는 부분 인덱스에서 빠지므로 `next_attempt_at` 값이 남아 있어도 된다 (v1.0.3, F-02 (a23e9e6)).
 - 점유가 만료된 PROCESSING(Worker 중단)은 회수한다. `integration_request`는 RETRYABLE_FAILURE로 바꾸고 시도 결과는 `CLAIM_EXPIRED`로 남긴다. 다음 시도는 `lookup`부터 한다.
 - 정리 작업도 같은 Worker가 맡는다: 멱등 기록 정리, (선택) 만료 정리.
 
@@ -196,3 +214,5 @@ idempotency_record(
 
 - forward-only. 검증은 "빈 DB에 전체 적용 + 모델과 스키마 일치 검사".
 - 부분 유일 인덱스가 걸린 연속 변경(기존 개정 WITHDRAWN/EXPIRED → 새 DRAFT 삽입)은 ORM 자동 순서에 맡기지 않는다. 명시적으로 flush를 나눠 실행한다. 근거(F-01): SQLAlchemy 2.1.9에서 한 flush에 UPDATE가 INSERT보다 먼저 나가는 것을 **실행으로만 관찰**했고, 이 순서를 보장한다는 문장은 공식 문서에서 찾지 못했다 [미확인: 순서 보장] — 그래서 이 규칙을 유지한다(tech-facts-verification.md §3.10 (8362723), PY-4).
+- **ORM 자동 필터의 알려진 한계 — 조건부 수용** (v1.0.3, F-02 (a23e9e6)): ORM 자동 기업 필터(`with_loader_criteria`)는 ORM 엔터티 조회에만 붙고, **SQLAlchemy Core 테이블 객체(`Model.__table__` 등) 조회와 직접 SQL에는 붙지 않는다.** 대응: 정적 검사(`raw_sql_check`)로 Core·직접 SQL 사용을 금지하고 `tenant_sql` 헬퍼만 허용한다. 실제 방어선은 RLS다.
+  - **조건: F-03에서 RLS가 후퇴하면** 이 정적 검사는 CI **실패 게이트**여야 하고(경고 아님), `tenant_sql` 헬퍼 외 예외 허용 목록(`ALLOWED_FILES`)은 항목마다 Architect 검수를 받는다(phase2-foundation-tasks.md F-03·F-09).
