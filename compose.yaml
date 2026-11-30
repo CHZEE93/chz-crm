@@ -8,12 +8,6 @@ x-backend-env: &backend-env
   CRM_DB_HOST: db
   CRM_DB_PORT: "5432"
   CRM_DB_NAME: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
-  # 런타임 접속 역할. F-02에서 crm_app(api) / crm_worker(worker)로 바꾼다.
-  CRM_DB_USER: ${CRM_DB_USER:?CRM_DB_USER must be set in .env}
-  CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?CRM_DB_PASSWORD must be set in .env}
-  # 마이그레이션 역할. F-02에서 crm_owner로 바꾼다.
-  CRM_DB_MIGRATION_USER: ${CRM_DB_MIGRATION_USER:?CRM_DB_MIGRATION_USER must be set in .env}
-  CRM_DB_MIGRATION_PASSWORD: ${CRM_DB_MIGRATION_PASSWORD:?CRM_DB_MIGRATION_PASSWORD must be set in .env}
 
 services:
   db:
@@ -33,19 +27,32 @@ services:
       retries: 30
 
   # 일회성: 빈 DB에 Alembic 전체 적용 후 종료. api·worker는 이 서비스의 성공을 기다린다.
+  # 0002가 DB 역할 3종(crm_owner/crm_app/crm_worker)을 만들므로 부트스트랩 관리자로 접속한다.
+  # 테이블 DDL은 마이그레이션 안에서 SET LOCAL ROLE crm_owner로 실행되어 crm_owner 소유가 된다.
   migrate:
     build: { context: ./backend, target: runtime }
     image: chz-crm-backend:dev
     command: ["alembic", "upgrade", "head"]
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      CRM_DB_USER: ${POSTGRES_USER}
+      CRM_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DB_MIGRATION_USER: ${POSTGRES_USER}
+      CRM_DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DB_OWNER_PASSWORD: ${CRM_DB_OWNER_PASSWORD:?CRM_DB_OWNER_PASSWORD must be set in .env}
+      CRM_DB_APP_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      CRM_DB_WORKER_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
     depends_on:
       db: { condition: service_healthy }
 
+  # 런타임 역할 crm_app (소유자 아님, BYPASSRLS 없음 — rules §2)
   api:
     image: chz-crm-backend:dev
     environment:
       <<: *backend-env
       CRM_APP_NAME: crm-api
+      CRM_DB_USER: crm_app
+      CRM_DB_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
     ports:
       - "127.0.0.1:${CRM_API_HOST_PORT:-8000}:8000"
     depends_on:
@@ -57,17 +64,22 @@ services:
       retries: 12
 
   # 같은 이미지, 다른 진입점. 리더 잠금(rules §9 T-4)으로 여러 개가 떠도 1개만 폴링한다.
+  # 런타임 역할 crm_worker.
   worker:
     image: chz-crm-backend:dev
     command: ["python", "-m", "chz_crm.worker"]
     environment:
       <<: *backend-env
       CRM_APP_NAME: crm-worker
+      CRM_DB_USER: crm_worker
+      CRM_DB_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   # 테스트 실행용 (docker compose --profile test run --rm test).
-  # 테스트마다 빈 DB를 새로 만들므로 관리자 역할(DB 생성 권한)로 접속한다.
+  # 테스트마다 빈 DB를 새로 만들므로 관리자 역할(DB 생성 권한)로 접속한다. 관리자는 슈퍼유저라
+  # 격리 검증에는 쓰지 않는다 — 런타임 역할 픽스처(app_database / worker_database)를 쓴다.
+  # 역할 비밀번호는 마이그레이션(0002)이 역할에 설정하고 픽스처가 접속에 쓴다.
   test:
     profiles: ["test"]
     build: { context: ./backend, target: dev }
@@ -78,7 +90,10 @@ services:
       CRM_TEST_DB_ADMIN_USER: ${POSTGRES_USER}
       CRM_TEST_DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD}
       CRM_TEST_DB_ADMIN_DB: ${POSTGRES_DB}
-      # 런타임 역할 접속 자리 (M-1: 픽스처는 F-02). 비우면 관리자 역할로 접속한다.
+      CRM_DB_OWNER_PASSWORD: ${CRM_DB_OWNER_PASSWORD:?CRM_DB_OWNER_PASSWORD must be set in .env}
+      CRM_DB_APP_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      CRM_DB_WORKER_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
+      # F-01 하네스 기본 `settings`/`database` 픽스처의 접속 역할. 비우면 관리자 역할.
       CRM_TEST_DB_RUNTIME_USER: ${CRM_TEST_DB_RUNTIME_USER:-}
       CRM_TEST_DB_RUNTIME_PASSWORD: ${CRM_TEST_DB_RUNTIME_PASSWORD:-}
     depends_on:

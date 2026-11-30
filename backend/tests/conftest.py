@@ -2,13 +2,18 @@
 
 - 세션 시작 시 빈 테스트 데이터베이스를 새로 만들고 `alembic upgrade head`를 적용한다. 끝나면 지운다.
 - 관리자 접속(`CRM_TEST_DB_ADMIN_*`)은 DB 생성·관찰(pg_stat_activity, pg_terminate_backend)용이다.
-- 앱·Worker가 쓰는 **런타임 접속 역할은 설정으로 바꾼다**: `CRM_TEST_DB_RUNTIME_USER/PASSWORD`.
-  비우면 관리자 역할로 접속한다. F-02에서 crm_app / crm_worker 역할이 생기면 이 자리에 픽스처를 붙인다(M-1).
+- 기본 `settings`/`database` 픽스처의 접속 역할은 `CRM_TEST_DB_RUNTIME_USER/PASSWORD`(비우면 관리자).
+- **런타임 역할 픽스처 (F-02, M-1)**: `app_database`(crm_app), `worker_database`(crm_worker),
+  `app_engine`, `worker_engine`. 관리자 접속은 슈퍼유저라 RLS·격리 검증 근거가 될 수 없다(기술 사실 PG-3,
+  rules §2 기준 8). 격리·권한 테스트는 반드시 이 픽스처를 쓴다.
+- 역할 비밀번호(`CRM_DB_OWNER/APP/WORKER_PASSWORD`)가 환경 변수에 없으면 실행마다 무작위 값을 만들어 쓴다.
+  역할은 클러스터 전역이므로, 같은 클러스터의 개발 DB와 함께 쓸 때는 .env 값을 그대로 넘긴다(compose test).
 """
 
 from __future__ import annotations
 
 import os
+import secrets
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
@@ -24,8 +29,13 @@ from chz_crm.main import create_app
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
+from chz_crm.shared.db_roles import APP_ROLE, OWNER_ROLE, PASSWORD_ENV, WORKER_ROLE
 
 T0 = datetime(2026, 11, 30, 0, 0, tzinfo=UTC)
+
+for _env in PASSWORD_ENV.values():
+    if not os.environ.get(_env):
+        os.environ[_env] = secrets.token_urlsafe(24)
 
 
 def _require_env() -> None:
@@ -117,6 +127,51 @@ def app(settings: Settings, clock: FrozenClock, database: Database) -> FastAPI:
 def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
+
+
+def role_credentials(role: str) -> tuple[str, str]:
+    return role, os.environ[PASSWORD_ENV[role]]
+
+
+def role_url(test_db_url: URL, role: str) -> URL:
+    user, password = role_credentials(role)
+    return test_db_url.set(username=user, password=password)
+
+
+@pytest.fixture
+def app_database(test_db_url: URL) -> Iterator[Database]:
+    """런타임 역할 crm_app으로 접속하는 Database (주 풀 + 보조 풀)."""
+    db = Database(make_settings(test_db_url, role_credentials(APP_ROLE), app_name="crm-test-app"))
+    yield db
+    db.dispose()
+
+
+@pytest.fixture
+def worker_database(test_db_url: URL) -> Iterator[Database]:
+    """런타임 역할 crm_worker로 접속하는 Database."""
+    db = Database(
+        make_settings(test_db_url, role_credentials(WORKER_ROLE), app_name="crm-test-worker")
+    )
+    yield db
+    db.dispose()
+
+
+@pytest.fixture
+def app_engine(app_database: Database) -> Engine:
+    return app_database.engine
+
+
+@pytest.fixture
+def worker_engine(worker_database: Database) -> Engine:
+    return worker_database.engine
+
+
+@pytest.fixture
+def owner_engine(test_db_url: URL) -> Iterator[Engine]:
+    """소유 역할 crm_owner 직접 접속 (DDL 확인용)."""
+    engine = create_engine(role_url(test_db_url, OWNER_ROLE), poolclass=NullPool)
+    yield engine
+    engine.dispose()
 
 
 def backend_pids(engine: Engine, application_name: str) -> list[int]:

@@ -16,7 +16,7 @@ def test_runs_on_real_postgresql(database: Database) -> None:
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert version_num >= 180000
     assert dbname.startswith("crm_test_")
-    assert head == "0001"
+    assert head == "0003"
 
 
 def test_runtime_role_is_configurable(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]
