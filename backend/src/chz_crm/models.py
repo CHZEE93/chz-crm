@@ -1,0 +1,12 @@
+"""ORM 모델 등록 지점. Alembic과 스키마 일치 검사가 이 metadata를 쓴다.
+
+각 모듈의 `infrastructure` 모델을 여기서 import해 `Base.metadata`에 등록한다(F-02부터).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import MetaData
+
+from chz_crm.shared.db import Base
+
+target_metadata: MetaData = Base.metadata
