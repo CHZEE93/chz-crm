@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1 필터 선언 방식, §2 헬스 엔드포인트, §6 오류 본문 필드 항상 포함·RFC 9457 확인·`traceId` 형식, §6.1 상태 코드 5개 추가, §6.2 422 `errors[].code` 임시 규칙, §7 `W/` 수용을 RFC 9110 이탈로 명시(D-3), §9 `X-Trace-Id`. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac의 설계 이탈 8건 중 해당 항목.
 - v1.0 변경: `calculate` 응답 조건(Frontend 동의 조건) 확정, 매핑 정정 권한 = 연동 운영자 명시, 만료 DRAFT 제출은 422, 멱등 경합 코드 추가, D-11(요약 응답) 확정.
 - v0.3 반영: Frontend 검토(availableActions, 목록 version, 강한 ETag, 집계 필터, 멱등 키 규칙, 자릿수, 연동 요약, Task 지연, 라인 일괄 저장, `/auth/me`), Backend 2차 V-05·V-08·V-13·V-15·V-23·V-26, DE 인수 기준·Frontend 화면 규칙 7건.
 - 범위: 브라우저 SPA ↔ CRM API (REST/JSON). 시스템 간 이벤트 계약은 integration-contract.md, 트랜잭션·멱등 공통 규칙은 transaction-and-consistency-rules.md.
@@ -9,13 +10,16 @@
 
 - Base path `/api/v1`. URL 메이저 버전만. 하위 호환 변경(필드·선택 파라미터 추가)은 버전 유지, 필드 제거·의미 변경은 `v2`.
 - `application/json; charset=utf-8`, 오류는 `application/problem+json`(§6).
-- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. 예외: `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고 OpenAPI 설명을 수동으로 보강한다(V-23) [미확인: FastAPI 선언 방식 한계는 착수 시 확인].
+- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. 예외: `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고 OpenAPI 설명을 수동으로 보강한다(V-23).
+  - F-01에서 확인됨 [사실]: FastAPI는 고정 키 `field[op]`를 `Query(alias="amount[gte]")` 또는 쿼리 파라미터 모델(`Annotated[Model, Query()]`, 필드 alias, `extra="forbid"`면 선언 밖 키 422)로 선언할 수 있고 OpenAPI에 그 이름이 자동으로 나온다(쿼리 모델은 FastAPI 0.115.0+). 임의 조합(동적 키)은 선언할 수 없어 `Request.query_params` 파서로 읽어야 하고, 그때는 OpenAPI를 수동으로 보강해야 한다(근거: tech-facts-verification.md §3.11 (8362723), PY-5).
+  - **리소스별 허용 필터가 고정 목록이면 쿼리 모델 방식을 우선한다**(OpenAPI 자동). 동적 조합이 꼭 필요한 리소스만 공통 파서 + 수동 보강. 최종 판단은 F-07.
 
 ## 2. 명명
 
 - 리소스: 복수형 kebab-case. `/accounts`, `/contacts`, `/leads`, `/opportunities`, `/pipelines/{id}/stages`, `/activities`, `/tasks`, `/products`, `/quotations`, `/quotations/{id}/revisions`, `/admin/users`, `/admin/roles`, `/admin/code-sets`, `/integration/requests`, `/audit-logs`. (`/admin/custom-fields`는 P2)
 - 중첩은 소유 관계가 강할 때만 (`/quotations/{id}/revisions/{revNo}/lines`까지 허용). 그 외는 필터: `/activities?opportunityId=...`.
 - JSON 필드 camelCase, 열거값 `UPPER_SNAKE`, ID는 UUID 문자열, 사람이 읽는 번호는 별도 필드(`quoteNumber`).
+- **헬스 엔드포인트 `GET /api/v1/health`** (v1.0.2, F-01 구현 be72aac): 인증·CSRF·RBAC 밖. DB 연결(`SELECT 1`)까지 확인해 200 `{ "status": "ok", "database": "ok" }`, 실패하면 503 `SERVICE_UNAVAILABLE`(`application/problem+json`). 업무 데이터는 노출하지 않는다.
 
 ## 3. 메서드와 행위
 
@@ -82,7 +86,9 @@
 - 견적·기회 응답에 **연동 요청 요약** `integration: { status, actionCode, externalOrderRef, isMock }`(Frontend §4-1).
 - 보관 차단(409 `ACCOUNT_HAS_OPEN_WORK`) 응답의 `related[]`에 정리할 거래 목록(권한 범위 안)을 넣는다.
 
-## 6. 오류 형식 — RFC 9457 Problem Details [미확인: RFC 번호·필드는 기억 기반]
+## 6. 오류 형식 — RFC 9457 Problem Details
+
+F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `type`·`status`·`title`·`detail`·`instance`(§3.1), 확장 멤버 허용(§3.2), 미디어 타입 `application/problem+json`, `type` 기본값 `about:blank`(§4.2.1). 이 API는 `instance`를 쓰지 않고(선택 멤버), `code`·`traceId`·`errors`·`nextAction`·`related`는 확장 멤버다(근거: tech-facts-verification.md §3.13 (8362723)).
 
 ```json
 {
@@ -91,7 +97,7 @@
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "2개 항목을 확인해 주세요.",
-  "traceId": "4bf92f3577b34da6",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "errors": [
     { "field": "lines[0].quantity", "code": "DECIMAL_SCALE_EXCEEDED", "message": "소수점 이하 4자리까지 입력할 수 있습니다." },
     { "field": "expectedCloseDate", "code": "REQUIRED", "message": "필수 항목입니다." }
@@ -101,7 +107,8 @@
 }
 ```
 
-- `traceId`는 화면에 "요청 참조"로 보여도 되는 값이다(요청 추적용 난수, 내부 정보 없음 — Frontend §2.2-3 답) `[DE G4]`.
+- **오류 본문은 `type`·`title`·`status`·`code`·`detail`·`traceId`·`errors`·`nextAction`·`related`를 항상 포함한다**(v1.0.2, F-01 구현 be72aac). 해당 없는 `nextAction`·`detail`은 `null`, `errors`·`related`는 빈 배열. 화면은 필드 존재 여부로 분기하지 않는다.
+- `traceId`는 화면에 "요청 참조"로 보여도 되는 값이다(요청 추적용 난수, 내부 정보 없음 — Frontend §2.2-3 답) `[DE G4]`. 형식은 **32자리 16진 난수**다(v1.0.2. v1.0 예시의 16자리는 예시였다). 같은 값이 응답 헤더 `X-Trace-Id`와 구조화 로그의 `traceId`에 들어간다. **요청의 `X-Trace-Id`는 받지 않고 서버가 요청마다 항상 새로 만든다**(클라이언트가 로그의 추적 ID를 위조하지 못하게). 분산 추적 헤더(W3C `traceparent`) 수용은 관측성 확장 때 결정한다.
 - `related`: `[{ "type": "quotation", "id": "uuid", "label": "Q-2026-000123 v2" }]` 고정 형식(Frontend §2.2-1). 권한 범위 밖 리소스는 넣지 않는다.
 - 없는 레코드와 다른 기업·범위 밖 레코드는 **같은 404 본문**을 쓴다 `[DE 인수 기준 G]`.
 
@@ -113,12 +120,17 @@
 | 401 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | 세션 없음/만료 → 재로그인 안내 |
 | 403 | `FORBIDDEN`, `CSRF_FAILED` | 행위 권한 없음 |
 | 404 | `NOT_FOUND` | 없음 또는 범위 밖 |
+| 405 | `METHOD_NOT_ALLOWED` | 경로는 있으나 메서드가 없음 (v1.0.2, F-01 구현) |
+| 406 | `NOT_ACCEPTABLE` | `Accept`로 낼 수 있는 표현이 없음 (v1.0.2) |
 | 409 | §6.2 | 다른 업무 행위가 먼저 필요 |
 | 412 | `VERSION_CONFLICT` | `If-Match` 불일치. `currentVersion` 포함 → 최신 데이터 새로고침 |
+| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문 크기 초과 (v1.0.2) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 `Content-Type` (v1.0.2) |
 | 422 | `VALIDATION_ERROR` + `errors[].code` | 입력을 고치면 해결 |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` 없음 |
 | 429 | `RATE_LIMITED` | 로그인 시도 제한 |
 | 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만 |
+| 503 | `SERVICE_UNAVAILABLE` | 헬스 검사에서 DB 연결 불가 등 일시적 서비스 불가 (v1.0.2) |
 
 구분 원칙: 데이터를 다시 보면 해결 → 412, 다른 업무 행위가 먼저 필요 → 409, 입력을 고치면 해결 → 422.
 
@@ -149,10 +161,16 @@
 
 **422 세부 코드(예)**: `DECIMAL_SCALE_EXCEEDED`, `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`.
 
+**422 `errors[].code` 임시 규칙 (v1.0.2, F-01 구현 be72aac)**: F-01에서는 요청 검증 오류를 누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 이름을 대문자로 바꾼 값(예: `missing` → `REQUIRED`, `decimal_max_places` → `DECIMAL_MAX_PLACES`)으로 낸다. **Pydantic 내부 유형 이름은 계약이 아니다.** F-07에서 위 업무 코드(`DECIMAL_SCALE_EXCEEDED` 등)로 매핑을 완료하는 것을 인수 조건으로 한다(phase2-foundation-tasks.md F-07). 화면은 F-07 전의 임시 코드에 의존하지 않는다.
+
 ## 7. 동시성 (ADR-009)
 
 - 단건 응답 헤더 **`ETag: "<version>"`(강한 ETag)**, 본문 `version` (V-05, Frontend 요청).
-- `PATCH`·행위는 `If-Match: "<version>"` 필수 → 없으면 428, 불일치 412. 압축 프록시가 `W/`를 붙여 돌려보내는 경우를 대비해 서버는 `"3"`와 `W/"3"`를 모두 받아 정수 버전만 비교한다 [미확인: RFC 9110 비교 규칙은 착수 시 확인].
+- `PATCH`·행위는 `If-Match: "<version>"` 필수 → 없으면 428, 불일치 412. 압축 프록시가 `W/`를 붙여 돌려보내는 경우를 대비해 서버는 `"3"`와 `W/"3"`를 모두 받아 정수 버전만 비교한다.
+- **`W/` 수용은 RFC 9110 §13.1.1 이탈이다(v1.0.2, D-3 결정).** [사실] RFC 9110 §13.1.1은 `If-Match`에 강한 비교를 요구하고, 강한 비교에서 `W/"3"`은 어떤 태그와도 일치하지 않는다(§8.8.3.2)(근거: tech-facts-verification.md §1 D-3·§3.8 (8362723)). 그래도 수용을 유지하는 이유: 이 ETag는 바이트 표현 검증자가 아니라 리소스 `version` 값을 실은 **낙관적 잠금 토큰**이고, 서버는 태그 문자열이 아니라 정수 버전만 비교한다. 압축 프록시가 `W/`를 붙여도 동시성 판단은 바뀌지 않는다.
+  - 발급은 계속 강한 형태 `ETag: "<version>"`로 한다.
+  - `If-Match` 처리: `"3"`·`W/"3"` 모두 버전 3으로 비교(일치 → 진행, 불일치 → 412). 그 밖의 형식(따옴표 없음, 숫자 아님), `*`, 여러 태그 목록은 받지 않는다 — 형식 오류는 400, 버전으로 해석할 수 없는 `*`·목록은 412/400으로 처리하고 F-07에서 테스트로 고정한다.
+  - `If-None-Match`(캐시 검증)는 MVP에서 쓰지 않는다.
 - 목록 항목의 `version`으로 상세 조회 없이 행위 호출 가능.
 - 412 수신 시 화면은 최신 데이터를 다시 불러와 비교 후 재시도(자동 덮어쓰기 금지).
 - 견적 라인 변경은 개정 version을 명시적으로 1 올린다.
@@ -170,7 +188,8 @@
 - 세션 쿠키(HttpOnly, Secure, SameSite=Lax), 상태 변경 요청은 `X-CSRF-Token` 필수.
 - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
 - `/auth/me` 응답 (Frontend §2.4-3): 사용자, 현재 기업, 권한(행위·범위), **기업 설정 요약 `{ baseCurrency, currencyMinorUnit, timezone, locale }`**, 단계 목록(`stageKey, label, category, allowsQuoteSend, sortOrder`), CSRF 토큰. 메뉴·버튼 노출용이며 최종 판단은 서버.
-- 응답 헤더 `X-Trace-Id`.
+- 응답 헤더 `X-Trace-Id`(오류 본문 `traceId`와 같은 값, 32자리 16진). 요청 헤더 `X-Trace-Id`는 무시하고 서버가 새로 만든다(§6, v1.0.2).
+- `GET /api/v1/health`는 이 절의 세션·CSRF 검사 밖이다(§2).
 
 ## 10. 대시보드
 

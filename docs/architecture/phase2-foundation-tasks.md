@@ -2,6 +2,7 @@
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). 마감 조정: Backend 최종 대조 §10.5 M-1~M-4·선택 반영, Frontend FE-03 5분할·FE-05 반영.
 - v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — F-01 Compose·헬스·오류 필드(설계 이탈 수용), F-02 `SET LOCAL` 위치, F-03 기준 6·9 판정과 정책 식 검사, F-07 If-Match·422 코드 매핑·필터 선언 방식, §3 확인 결과. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 대상: 통합 계획 v1 [`integrated-plan.md`](../project/integrated-plan.md) §5의 F-01~F-09, FE-01~FE-04 (PM 작성). 이 문서는 각 Task의 선행 관계가 설계와 맞는지 확인하고, 설계 기준의 인수 조건을 붙인다. 작업 분할·담당·단위 수는 PM·Backend·Frontend 소관이라 바꾸지 않았고, 선행 관계는 **조정 제안**으로만 적었다.
 - 설계 근거 약칭: rules = transaction-and-consistency-rules.md, dm = data-model.md, api = api-conventions.md, ic = integration-contract.md.
 
@@ -33,8 +34,8 @@
 공통: 모든 PR은 설계 문서와 다른 결정을 하면 PR 설명에 "설계 이탈"로 적고 Architect 코멘트 리뷰를 받는다.
 
 ### F-01 골격
-- Compose: `web`(나중), `api`, `worker`, `db`. Worker는 같은 이미지, 다른 진입점.
-- 오류 형식 RFC 9457 + `code`·`traceId`·`errors[]`·`nextAction`·`related[]` (api §6). `X-Trace-Id` 헤더.
+- Compose: `web`(나중), `api`, `worker`, `db`. Worker는 같은 이미지, 다른 진입점. (v1.0.2: 일회성 `migrate`, `test` 프로필 서비스 추가 수용 — architecture §7)
+- 오류 형식 RFC 9457 + `code`·`traceId`·`errors[]`·`nextAction`·`related[]` (api §6). `X-Trace-Id` 헤더. (v1.0.2: 다섯 확장 필드 항상 포함, `traceId` 32자리 16진·요청 헤더 무시, 405/406/413/415/503 코드 추가, 헬스 `GET /api/v1/health` — api §2·§6)
 - `Clock` 주입: 업무 시각을 앱에서 얻어 바인드. 테스트에서 고정·이동 가능 (rules §6). 업무 SQL에 `now()` 사용 금지 — 린트 또는 리뷰 체크.
 - 테스트 하네스: 실제 PostgreSQL 컨테이너. (런타임 역할 접속 픽스처는 역할이 생기는 F-02에서 — M-1)
 - 커넥션 풀: 주 풀 + **보조 풀(T-2) 구현**(F-06·F-08이 사용). Worker 리더 잠금용 전용 커넥션(T-4).
@@ -48,12 +49,15 @@
 - DB 역할 3종 생성 마이그레이션(`crm_owner`/`crm_app`/`crm_worker`), `crm_app`은 소유자 아님.
 - **런타임 역할(`crm_app`, `crm_worker`)로 접속하는 테스트 픽스처**(rules §2 기준 8) — M-1로 F-01에서 이동.
 - 큐 테이블 `integration_request`·`outbox_event` 정의(dm §3.4) — F-03 기준 7의 전제.
+- **Unit of Work는 기업 컨텍스트 `SET LOCAL app.company_id`를 트랜잭션 시작 뒤에 실행한다**(v1.0.2). 트랜잭션 밖 `SET LOCAL`은 경고만 나고 효과가 없다 [사실] — 테스트로 확인(rules §2, tech-facts-verification.md §1 (8362723)).
 - **"거부+커밋" Unit of Work 결과 타입**(rules §5 방식 A: 커밋 후 409 변환, 멱등 `IN_PROGRESS` 행 삭제 T-3) — M-2, 트랜잭션 경계 기능이므로 F-02 소속(PM 결정).
 - forward-only 마이그레이션, "빈 DB 전체 적용 + 모델·스키마 일치 검사" (rules §11).
 
 ### F-03 RLS 스파이크 → 판정
 - **2개 기업·사용자 최소 시드를 이 Task 안에서 만든다**(F-08과 독립).
 - rules §2 기준 1~9 각각 테스트로 증명(런타임 역할 접속). 기준 4는 **`crm_worker` 역할 트랜잭션 2개를 테스트가 직접 열어** 서로 다른 기업 요청을 동시에 처리하게 하고 교차 노출이 없음을 확인(M-4). 기준 5: DE-2 부하에서 RLS 적용 p95 2초(잠정).
+- (v1.0.2, D-1·D-2) 기준 9는 "오류(`42704` 또는 `22P02`), 0행이면 불합격"으로 판정한다 — 풀 재사용 커넥션은 `22P02`. 기준 6의 기업 B 행 UPDATE·DELETE는 "오류 또는 영향 0행 + 대상 행 불변"으로 판정한다(rules §2).
+- (v1.0.2, D-1) **모든 RLS 정책 식이 정확히 `company_id = current_setting('app.company_id')::uuid` 형태인지 `pg_policies`로 검사하는 테스트**(`missing_ok`·`NULLIF`·`COALESCE`·text 비교 금지, rules §2). 큐 테이블의 Worker 점유 정책은 별도 목록으로 검사한다.
 - 2단위 안에 미해결 항목이 남으면 후퇴 판단 → 오너 보고(PM 경유). 판정 결과와 근거를 `docs/`에 기록, **Architect·QA 검수**.
 - 후퇴해도 역할 분리는 유지, 격리 교차 테스트는 필수 게이트로.
 - **F-03 판정 전에는 PHASE 3 착수 금지**(오너 결정 2026-11-30).
@@ -75,9 +79,11 @@
 - 보존: 최소 1년, 자동 삭제 없음(기본 가정).
 
 ### F-07 If-Match/ETag·멱등·목록 파서 (선행: F-02)
-- 강한 ETag `"<version>"`, `W/` 수용, 정수 비교, 428/412 (api §7, ADR-009).
+- 강한 ETag `"<version>"`, `W/` 수용, 정수 비교, 428/412 (api §7, ADR-009). `W/` 수용은 RFC 9110 §13.1.1 이탈로 명시됨(v1.0.2, D-3).
+- (v1.0.2) **If-Match 테스트**: `"3"`·`W/"3"` 모두 일치로, 그 밖의 형식·`*`·목록은 412/400으로 처리됨을 테스트로 고정.
+- (v1.0.2) **422 `errors[].code` 매핑 완료**: F-01 임시 코드(누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 대문자)를 업무 코드(`DECIMAL_SCALE_EXCEEDED` 등, api §6.2)로 매핑한다. Pydantic 내부 유형 이름이 응답에 남지 않음을 테스트로 확인.
 - `idempotency_record` + 검사 순서(인증 → CSRF → 재생 → 권한 → 범위 → 업무 멱등 → If-Match → 규칙), 성공 응답만 키에 묶음, 경합 대기 상한 → 409 `IDEMPOTENCY_IN_PROGRESS` (rules §7 T-3). `lock_timeout`은 멱등 행 삽입 구간에만 적용(M-3).
-- 목록 파서: `field[op]=`, 화이트리스트 밖 400, `pageSize` 상한 200 초과 400(결정됨), 정렬 마지막 `id ASC`, OpenAPI 수동 보강.
+- 목록 파서: `field[op]=`, 화이트리스트 밖 400, `pageSize` 상한 200 초과 400(결정됨), 정렬 마지막 `id ASC`, OpenAPI 수동 보강. (v1.0.2: 리소스별 허용 필터가 고정 목록이면 쿼리 모델 + alias로 OpenAPI 자동 생성을 우선 — api §1. 방식 선택은 F-07 판단)
 - Decimal 직렬화 고정 규칙 공통 유틸 (dm §1.4).
 
 ### F-08 기준 정보·채번·시드
@@ -125,3 +131,24 @@
 ## 3. F-01에서 확인할 기술 사실 (P-10, [미확인] 목록)
 
 Python·PostgreSQL·SQLAlchemy·Pydantic·FastAPI 버전 고정 / UUIDv7 생성 수단 / RLS: `FORCE ROW LEVEL SECURITY`, `current_setting` 미설정 동작, `WITH CHECK` / 잠금 모드 호환표(`FOR SHARE` vs `FOR UPDATE`) / advisory lock 세션 수명 / `lock_timeout` 동작 / RFC 9110 `If-Match` 비교 / Python Decimal 기본 정밀도 / SQLAlchemy flush 순서·version 컬럼 기능 / FastAPI 쿼리 파라미터 선언 한계 / ISO 4217 자릿수 / RFC 9457·CloudEvents 필드명 / import-linter 기능.
+
+**확인 결과 (v1.0.2, F-01 완료)** — 원문: tech-facts-verification.md (8362723). 일치 = 설계 가정과 같음, 다름 = Architect 판단 D-1~D-4로 설계 수정, 해소 = 설계의 "확인 후 결정"에 답이 나옴.
+
+| 항목 | 결과 | 확인서 | 반영 |
+|---|---|---|---|
+| 버전 고정 | 해소 — Python 3.14, PostgreSQL 18.7, FastAPI 0.165.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Alembic 1.20.1, Pydantic 2.14.4, uv 0.13.10 | §2 | ADR-002, architecture §7 |
+| UUIDv7 생성 수단 | 해소 — Python 3.14 `uuid.uuid7()`, PG 18 `uuidv7()`. 단조성은 프로세스 안에서만 | §3.1 | ADR-014, rules §9 |
+| `FORCE ROW LEVEL SECURITY` | 일치 — 단 슈퍼유저·`BYPASSRLS`는 FORCE여도 우회 | §3.2 | rules §2 |
+| `current_setting` 미설정 | **다름(D-1)** — 첫 사용만 `42704`, 재사용 커넥션은 `''` → `22P02` | §1·§3.3 | rules §2 기준 9, F-02·F-03 |
+| `WITH CHECK` | **부분 다름(D-2)** — INSERT·기업 변경 UPDATE는 `42501`, B 행 UPDATE·DELETE는 0행 | §1·§3.4 | rules §2 기준 6, F-03 |
+| 잠금 모드 호환 | 일치 — `FOR SHARE`끼리 비차단, T-1 교착 재현 | §3.5 | rules §3.2 |
+| advisory lock 수명 | 일치 — 세션 수준, 풀 반환 뒤에도 유지 → 전용 커넥션 | §3.6 | rules §9 T-4 |
+| `lock_timeout` | 일치 — 뒤 트랜잭션은 중단(`25P02`) | §3.7 | rules §7 T-3 |
+| RFC 9110 `If-Match` | **다름(D-3)** — 강한 비교 필수, `W/` 수용은 의도적 이탈로 명시 | §1·§3.8 | ADR-009, api §7, F-07 |
+| Decimal 기본 정밀도 | 일치 — prec 28, `ROUND_HALF_EVEN`, `Inexact` 트랩 꺼짐 | §3.9 | dm §1.3 |
+| SQLAlchemy version 컬럼 / flush 순서 | version 일치 / flush 순서는 실행 관찰만, 보장 문구 없음(미확인) | §3.10 | ADR-009, rules §11 |
+| FastAPI 쿼리 파라미터 | 일치 — 고정 키는 alias·쿼리 모델, 동적 키는 수동 | §3.11 | api §1, F-07 |
+| ISO 4217 | 일치 — KRW 0, USD 2 | §3.12 | dm §1.2 |
+| RFC 9457 | 일치 — `instance`는 미사용 | §3.13 | api §6 |
+| CloudEvents | **다름(D-4)** — 속성명 소문자만, "참고 자체 형식"으로 문구 조정 | §3.14 | ic §3.1 |
+| import-linter | 문서 일치 / **실행은 F-09로 남김** | §3.15 | architecture §4.3, F-09 |

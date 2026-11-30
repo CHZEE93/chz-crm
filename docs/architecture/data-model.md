@@ -1,6 +1,7 @@
 # CHZ CRM — Data Model / ERD
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
 - v1.0 변경: 오너 결정(D-9·D-9a·D-11·D-12·B-2~B-5·DE-1·DE-2, 기본 부가세 10%, Lost 시 유효 DRAFT 자동 철회) 확정 표기, DE 동의 2건(만료 DRAFT는 유효일 수정, 수락 집계는 서버 기록 시각) 확정, Backend T-5(DRAFT→EXPIRED 없음, 만료 검사는 제출 시점) 반영.
 - v0.3 반영: Backend 2차 V-01~V-26, DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 검토, PM 조정안. 공통 트랜잭션·잠금·멱등 규칙은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 있다.
 - 표기: [사실]/[제안]/[가정]/[미확인] — architecture.md §0. DE 요구 ID는 `[DE A1]`, Backend 검토는 `(V-03)`처럼 표기.
@@ -12,7 +13,7 @@
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `id` | `uuid` PK | UUIDv7, 앱에서 생성 (ADR-014) |
+| `id` | `uuid` PK | UUIDv7, 앱에서 Python 3.14 `uuid.uuid7()`로 생성 (ADR-014, F-01 확인) |
 | `company_id` | `uuid` NOT NULL | 테넌트 경계. **하위 테이블도 자기 행에 보유**(V-01). 모든 유일 제약·주요 인덱스의 선두 |
 | `created_at`, `updated_at` | `timestamptz` | 앱 Clock 값(UTC) |
 | `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자 |
@@ -36,7 +37,7 @@
 | 할인율·세율(%) | `numeric(5,2)` | 소수 2자리 이하, 0~100 | — |
 | 문서당 라인 수 | — | — | ≤ 200 |
 
-- 통화 소수 자릿수: `currency.minor_unit` (KRW 0, USD 2 [미확인: ISO 4217 표로 확인]).
+- 통화 소수 자릿수: `currency.minor_unit` (KRW 0, USD 2). F-01에서 확인됨 [사실]: ISO 4217 유지기관(SIX) 목록 1(발행 2026-09-17)에서 KRW minor unit 0, USD 2(JPY 0, EUR 2, CNY 2)(근거: tech-facts-verification.md §3.12 (8362723)).
 - 기준 통화: 기업별 1개 `[DE D4]`. 견적 통화 = 기준 통화, 환율 없음.
 - 반올림: `ROUND_HALF_UP`, 라인 단위 세액 반올림 후 합산 `[DE D5]`. 정책 값(`rounding_mode='HALF_UP'`, `tax_calc_mode='LINE'`)은 개정에 복사 저장.
 - 한도 초과는 라인 단위와 문서 합계 단위 모두에서 검사하고 422로 거부한다. 라인 하나하나가 유효해도 합계가 넘으면 거부 `[DE 인수 기준 D]`.
@@ -51,7 +52,9 @@ round_currency = ROUND_HALF_UP, currency.minor_unit 자리
 ```
 
 - 고정 테스트: KRW 1.25 × 1001, 할인 10%, 세율 10% → 공급가 **1126**, 세액 **113**, 총 **1239** `[DE S06]`. USD 0.05 두 행, 세율 10% → 행별 세액 0.01씩, 세액 합 0.02, 총 0.12 `[DE 인수 기준 D]`.
-- 계산 모듈은 Decimal 정밀도를 **명시적으로 넉넉하게(예: 유효 자릿수 50) 설정**하고, 정밀도 손실(부정확 연산)·오버플로를 오류로 처리한다(V-14) [미확인: Python Decimal 기본 정밀도 28자리는 기억 기반]. 입력 한도 검증이 계산보다 먼저다.
+- 계산 모듈은 Decimal 정밀도를 **명시적으로 넉넉하게(예: 유효 자릿수 50) 설정**하고, 정밀도 손실(부정확 연산)·오버플로를 오류로 처리한다(V-14). 입력 한도 검증이 계산보다 먼저다.
+  - F-01에서 확인됨 [사실]: Python `Decimal` 기본 컨텍스트는 `prec=28`, `ROUND_HALF_EVEN`, 트랩은 `InvalidOperation`·`DivisionByZero`·`Overflow`만 켜져 있고 **`Inexact` 트랩은 꺼져 있다** — 기본값으로는 반올림 손실이 오류가 되지 않는다(근거: tech-facts-verification.md §3.9 (8362723), PY-1).
+  - 그래서 **C-07 계산 모듈은 전용 컨텍스트(`prec=50`, `rounding=ROUND_HALF_UP`)**에서 계산한다. 중간 곱셈(`quantity × unit_price × (1 − discount_rate/100)`, `line_net × tax_rate/100`)은 **`Inexact` 트랩을 켠 상태**로 수행해 정밀도 손실을 오류로 만들고, 통화 반올림(`round_currency`, `quantize`)만 트랩을 끈 범위에서 명시적으로 수행한다. 전역 기본 컨텍스트는 바꾸지 않는다(로컬 컨텍스트 사용).
 - float 금지(린트 규칙). 서버 `calculate`가 정본이고 화면은 그 결과를 표시한다.
 - **행 세율은 읽기 전용**이다 `[DE Frontend 규칙 5]`, 오너 승인. 라인을 추가할 때 품목의 기본 세율(없으면 기업 기본 세율)을 서버가 채운다. 요청 본문에 세율이 있으면 422. **기업 기본 부가세는 10%로 시드**(`tax_rate` 기본 행). 면세·영세·혼합세는 확장(MVP는 기업 기본 세율 1개 + 품목별 기본 세율 지정만, 품목 세율도 시드는 10%).
 
@@ -340,6 +343,7 @@ MVP는 `custom_fields jsonb` 컬럼만 예약한다. 정의 테이블(`custom_fi
 
 ## 6. 미확인·남은 일
 
-- [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치 여부 — 오너가 D-9를 승인했으므로 MVP 정책은 확정, 실무 일치는 정보로만 남김. ISO 4217 자릿수, Python Decimal 기본 정밀도, PostgreSQL RLS·잠금 모드·UUIDv7 동작 → F-01·F-03에서 확인.
+- [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치 여부 — 오너가 D-9를 승인했으므로 MVP 정책은 확정, 실무 일치는 정보로만 남김.
+- (해소, v1.0.2) ISO 4217 자릿수, Python Decimal 기본 정밀도, PostgreSQL RLS·잠금 모드·UUIDv7 동작 → F-01에서 확인됨(tech-facts-verification.md (8362723)). RLS를 런타임 역할로 직접 접속해 검증하는 일은 F-03.
 - (해소) 만료된 DRAFT 처리, 기간 내 수락 집계 기준 시각 — DE 동의.
 - 등록번호 유형별 정규화 규칙 목록(최소 KR/BRN) → DE 최종본(P1-02)에서 확인.
