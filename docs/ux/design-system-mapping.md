@@ -545,10 +545,10 @@ A~D 모두 2026-11-30 오너 결정으로 확정되었다.
 | 스킬이 흐린 글자색(`--p-text-3`, 2.42)으로 정의한 읽는 글자: 빈 상태 보조 문구, 빈 그룹 문구, 카드 헤더 건수, 품목 코드 | 미달 | 보조 글자색(`--p-text-2`)으로 올린다. placeholder와 비활성 글자만 `--p-text-3`를 유지(예외) |
 | 합계 박스의 강조 금액(`.p-dl .amt.accent`) | 박스 위 3.74 | `--c-text-accent` 추가: 라이트 `var(--p-focus)`, 다크 `var(--p-primary-strong)` |
 | 세그먼트 버튼 글자(트랙 위 보조 글자색) | 4.28 | 본문 글자색 |
-| tint 버튼 글자(`.p-btn.tint`) | 약 3.2 | 버튼 글자이므로 4.5:1 대상. `--c-text-outline`을 쓴다 |
+| tint 버튼 글자(`.p-btn.tint`) | 약 3.2 | 버튼 글자이므로 4.5:1 대상. tint 배경(`--p-info-bg`) 위에서는 `--p-focus`도 4.22로 미달이라 `--c-text-tint`를 추가한다: 라이트 `var(--p-text)`(10.93), 다크 `var(--p-primary-strong)`(6.68) |
 | 스킬의 목록·표 hover 배경(`--p-surface-sub`) 위 보조 글자 | 4.46 | hover 배경을 `--p-surface-box`로 덮어쓴다(4.55). 토큰 값이 아니라 컴포넌트 규칙을 확장 CSS에서 덮어쓰는 것 |
 
-글자색 변수는 모두 6개가 된다(`--c-text-link`, `--c-text-selected`, `--c-text-outline`, `--c-text-error`, `--c-text-danger-action`, `--c-text-accent`).
+글자색 변수는 모두 7개가 된다(`--c-text-link`, `--c-text-selected`, `--c-text-outline`, `--c-text-error`, `--c-text-danger-action`, `--c-text-accent`, `--c-text-tint`).
 - 포커스 링도 같은 `--p-focus`를 쓰므로 링크와 색이 같아진다. 링은 2px 외곽선이라 형태로 구분된다.
 
 참고(글자가 아닌 요소): 입력 테두리 `--p-line`은 표면 대비 1.23(라이트)·1.79(다크)로, 컨트롤 경계 3:1 권고에 못 미친다. 스킬의 "1px 옅은 선" 규칙 그대로이며 예외 목록에 함께 적는다.
