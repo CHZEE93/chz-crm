@@ -3,6 +3,8 @@
 - 작성 2026-11-30 · Frontend (FE-03a) · 결정 필요: 오너/Architect (ADR-004 보충 또는 FE-05)
 - 근거: npm `pretendard@1.3.9`(최신, 2023-11 배포) 패키지를 작업 폴더 밖에서 받아 파일 크기를 직접 잰 값. 저장소에는 넣지 않았다.
 
+> `phase2-foundation-tasks.md`(develop `9005ea3`)의 FE-03a 인수 조건에는 "웹폰트(Pretendard) 반입 여부와 `font-src` 결정"이 있다. FE-03a 지시는 "제안만"이므로 **반입 여부는 결정 대기**로 남기고, `font-src`는 어느 선택지든 **현행 `'self'` 유지**를 제안한다(아래 A·B·C 모두 자체 호스팅, D는 웹폰트 없음).
+
 ## 현재 상태
 - 스킬 `--p-font`: `"Pretendard", "Noto Sans KR", system-ui, …`. 스킬 예제도 웹폰트를 불러오지 않는다 → **사용자 PC에 Pretendard가 설치돼 있지 않으면 Noto Sans KR 또는 시스템 글꼴(Windows: 맑은 고딕)로 그려진다.** FE-02 비교·FE-03a 스크린샷도 대체 글꼴로 찍혔다.
 - CSP(빌드 meta)는 이미 `font-src 'self'`, `style-src 'self'`이다. 외부 CDN을 쓰려면 둘 다 예외가 필요하다.
