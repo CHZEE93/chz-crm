@@ -89,6 +89,11 @@ def enable_tenant_rls(table: str, conn: Connection | None = None) -> None:
         enable_tenant_rls("quotation")
 
     `conn`을 주면 그 커넥션에서 실행한다(테스트 샘플 테이블용). 소유자(`crm_owner`)로 실행해야 한다.
+
+    주의(F-03 실행 확인): RLS가 붙은 테이블에 **기존 행이 있는 상태로 FK를 나중에 추가**하면, 기존 행 검증
+    쿼리가 FORCE RLS를 받는다. 컨텍스트가 없으면 42704로 실패하고, 어떤 기업 컨텍스트를 설정해 통과시키면
+    **다른 기업 행은 검증되지 않은 채 `convalidated = true`가 된다**. FK는 `create_table` 안에서 함께 만들거나,
+    기존 테이블이면 `SET ROLE` 없이 부트스트랩 관리자(슈퍼유저, RLS 우회)로 추가한다.
     """
     _run_statements(rls.tenant_rls_statements(table), conn)
 

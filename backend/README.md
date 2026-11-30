@@ -87,7 +87,7 @@ docker compose --profile test run --rm test python -m chz_crm.devtools.raw_sql_c
 
 ```python
 op.create_table("quotation", ...)
-enable_tenant_rls("quotation")      # chz_crm.shared.migration_ops
+enable_tenant_rls("quotation")  # chz_crm.shared.migration_ops
 ```
 
 빠뜨리거나 식을 감싸면(`missing_ok`·`NULLIF`·`COALESCE`·text 비교) `rls_check`(마이그레이션 검사·메타 테스트)가
