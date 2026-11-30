@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from chz_crm.shared.context import current_trace_id
+from chz_crm.shared.error_codes import business_code, message_for
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ class ApiError(Exception):
         next_action: str | None = None,
         related: Iterable[RelatedRef] = (),
         headers: dict[str, str] | None = None,
+        extensions: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(f"{status} {code}")
         self.status = status
@@ -81,6 +83,8 @@ class ApiError(Exception):
         self.next_action = next_action
         self.related = list(related)
         self.headers = headers
+        #: 고정 필드 밖 확장 멤버(예: 412 `currentVersion`). 고정 필드 이름은 쓸 수 없다.
+        self.extensions = dict(extensions or {})
 
 
 def problem_type(code: str) -> str:
@@ -96,8 +100,9 @@ def problem_body(
     errors: Sequence[FieldError] = (),
     next_action: str | None = None,
     related: Sequence[RelatedRef] = (),
+    extensions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return Problem(
+    body = Problem(
         type=problem_type(code),
         title=title,
         status=status,
@@ -108,6 +113,11 @@ def problem_body(
         nextAction=next_action,
         related=list(related),
     ).model_dump(mode="json")
+    for key, value in (extensions or {}).items():
+        if key in body:
+            raise ValueError(f"확장 멤버가 고정 필드와 겹친다: {key}")
+        body[key] = value
+    return body
 
 
 def problem_response(
@@ -120,6 +130,7 @@ def problem_response(
     next_action: str | None = None,
     related: Sequence[RelatedRef] = (),
     headers: dict[str, str] | None = None,
+    extensions: dict[str, Any] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         problem_body(
@@ -130,6 +141,7 @@ def problem_response(
             errors=errors,
             next_action=next_action,
             related=related,
+            extensions=extensions,
         ),
         status_code=status,
         media_type=PROBLEM_JSON,
@@ -181,12 +193,6 @@ def field_path(loc: Sequence[int | str]) -> str:
     return out
 
 
-def _validation_code(error_type: str) -> str:
-    if error_type == "missing":
-        return "REQUIRED"
-    return error_type.upper().replace(".", "_")
-
-
 async def _api_error_handler(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ApiError):  # pragma: no cover - 등록 타입으로만 호출됨
         raise exc
@@ -199,20 +205,39 @@ async def _api_error_handler(_: Request, exc: Exception) -> JSONResponse:
         next_action=exc.next_action,
         related=exc.related,
         headers=exc.headers,
+        extensions=exc.extensions,
     )
+
+
+def field_errors(raw_errors: Iterable[Any]) -> list[FieldError]:
+    """Pydantic 오류 목록 → `errors[]`. 코드는 업무 코드(F-07 매핑, `error_codes`),
+    경로는 camelCase(요청 모델 alias) + 배열 인덱스. Pydantic 영문 문구는 내보내지 않는다."""
+    out: list[FieldError] = []
+    for err in raw_errors:
+        code = business_code(str(err.get("type", "")))
+        out.append(
+            FieldError(
+                field=field_path(err.get("loc", ())), code=code, message=message_for(code, err)
+            )
+        )
+    return out
 
 
 async def _validation_handler(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):  # pragma: no cover - 등록 타입으로만 호출됨
         raise exc
-    errors = [
-        FieldError(
-            field=field_path(err.get("loc", ())),
-            code=_validation_code(str(err.get("type", "invalid"))),
-            message=str(err.get("msg", "")),
+    raw = list(exc.errors())
+    if any(err.get("type") == "json_invalid" for err in raw):
+        # 본문 자체가 JSON이 아니면 형식 오류 400 (api §3 calculate "JSON으로 해석되지 않을 때만 400",
+        # §6.1 "400 형식 오류"). F-01은 422였다.
+        return problem_response(
+            400,
+            "BAD_REQUEST",
+            "Bad Request",
+            detail="요청 본문을 JSON으로 해석할 수 없습니다.",
+            errors=[FieldError(field="", code="MALFORMED_JSON", message="JSON 형식 오류입니다.")],
         )
-        for err in exc.errors()
-    ]
+    errors = field_errors(raw)
     return problem_response(
         422,
         "VALIDATION_ERROR",

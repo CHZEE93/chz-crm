@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     worker_leader_lost_cooldown_seconds: float = Field(default=10.0, ge=0)
     worker_leader_lock_key: int = WORKER_LEADER_LOCK_KEY
 
+    # 전송 멱등 (rules §7 T-3)
+    #: 같은 키의 앞 요청을 기다리는 상한. 멱등 행 삽입 구간에만 적용(M-3). 넘으면 409 IDEMPOTENCY_IN_PROGRESS.
+    idempotency_lock_timeout_ms: int = Field(default=5000, ge=1)
+    #: 멱등 기록 보존 시간 (data-model §3.4: 24시간)
+    idempotency_retention_hours: int = Field(default=24, ge=1)
+
     def database_url(self) -> URL:
         """런타임 역할 접속 URL."""
         return URL.create(
