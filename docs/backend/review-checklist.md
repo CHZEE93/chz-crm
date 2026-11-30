@@ -37,13 +37,13 @@ company_membership → lead → account → opportunity → quotation → quotat
 | 동기 훅이 잠그는 행도 호출한 쪽의 잠금 다음 순서다 | 리뷰 |
 | 규칙별 잠금표(rules §3.2)의 "변경하는 쪽 / 경쟁하는 쪽" 잠금을 그대로 따른다 | 리뷰 |
 
-## 4. float 금지 (ADR-008, data-model §1.4)
+## 4. float 금지 (ADR-008, data-model §1.2·§1.4)
 
 | 확인 | 방법 |
 |---|---|
 | 금액·수량·율에 `float`, 부동소수점 리터럴, `Float`/`Double`/`REAL` 컬럼, SQL `double precision`/`float8`을 쓰지 않는다 | **자동**: `python -m chz_crm.devtools.float_check` (모듈·shared·마이그레이션. 운영 설정 `shared/config.py`는 제외) |
 | `Decimal`은 문자열에서 만든다(`Decimal("0.1")`). JSON은 문자열로 주고받는다 | 리뷰 (리터럴은 자동) |
-| 반올림 위치·모드가 data-model §1.4의 규칙과 같다 | 리뷰 |
+| 반올림 위치·모드가 data-model §1.2~§1.3의 규칙과 같다. 계산 모듈은 전용 Decimal 컨텍스트(ADR-008 v1.0.2)를 쓴다 | 리뷰 |
 | `# float: allow`가 새로 생겼다면 업무 값이 아닌 이유가 주석에 있다 | 리뷰 |
 
 ## 5. 모듈 경계·동기 훅 (architecture §4.2~§4.3, rules §4)
