@@ -71,6 +71,16 @@ def test_runtime_role_has_dml_but_not_ddl(
     with engine.connect() as conn:
         for t in QUEUE_TABLES:
             for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                if priv == "UPDATE" and engine_fixture == "worker_engine":
+                    # F-03: crm_worker는 큐 테이블 UPDATE를 컬럼 권한으로만 받는다(id·company_id 제외).
+                    assert conn.execute(
+                        text("SELECT has_any_column_privilege(:t, 'UPDATE')"), {"t": t}
+                    ).scalar_one(), t
+                    assert not conn.execute(
+                        text("SELECT has_column_privilege(:t, 'company_id', 'UPDATE')"),
+                        {"t": t},
+                    ).scalar_one(), t
+                    continue
                 assert conn.execute(
                     text("SELECT has_table_privilege(:t, :p)"), {"t": t, "p": priv}
                 ).scalar_one(), (t, priv)

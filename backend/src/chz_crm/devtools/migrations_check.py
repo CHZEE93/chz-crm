@@ -3,7 +3,8 @@
 1. 임시 빈 데이터베이스를 만든다(관리자 역할: CREATEDB 권한 필요).
 2. `alembic upgrade head`를 적용한다.
 3. Alembic 자동 비교(`compare_metadata`)로 ORM metadata와 실제 스키마의 차이를 구한다. 차이가 있으면 실패.
-4. 기업 테이블 규약 검사(`schema_conventions`: company_id·UNIQUE(company_id, id)·복합 FK·소유자).
+4. 기업 테이블 규약 검사(`schema_conventions`: company_id·UNIQUE(company_id, id)·복합 FK·소유자·company FK)
+   와 RLS 메타 검사(`rls_check`: 정책 누락·정책 식 형태·FORCE·Worker 점유 정책). 보류 FK는 경고만 출력.
 5. forward-only: 모든 리비전의 `downgrade()`가 NotImplementedError인지, head가 하나인지 확인한다.
 6. 임시 데이터베이스를 지운다.
 
@@ -33,6 +34,7 @@ from sqlalchemy import Connection, create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.pool import NullPool
 
+from chz_crm.devtools.rls_check import check_rls
 from chz_crm.devtools.schema_conventions import check_schema_conventions
 from chz_crm.models import target_metadata
 
@@ -110,26 +112,30 @@ def forward_only_problems() -> list[str]:
     return problems
 
 
-def convention_problems(url: URL) -> list[str]:
+def convention_problems(url: URL, warnings: list[str] | None = None) -> list[str]:
     engine = create_engine(url, poolclass=NullPool)
     with engine.connect() as conn:
-        problems = check_schema_conventions(conn)
+        problems = check_schema_conventions(conn, warnings=warnings)
+        problems += [f"rls: {p}" for p in check_rls(conn)]
     engine.dispose()
     return problems
 
 
-def run_check() -> list[str]:
+def run_check(warnings: list[str] | None = None) -> list[str]:
     problems = forward_only_problems()
     with temporary_database() as url:
         upgrade_head(url)
         diff = schema_diff(url)
         problems.extend(f"schema diff: {d}" for d in diff)
-        problems.extend(f"convention: {p}" for p in convention_problems(url))
+        problems.extend(f"convention: {p}" for p in convention_problems(url, warnings))
     return problems
 
 
 def main() -> int:
-    problems = run_check()
+    warnings: list[str] = []
+    problems = run_check(warnings)
+    for w in warnings:
+        print(f"warning: {w}")
     for p in problems:
         print(p)
     print(f"migrations check: {len(problems)} problem(s)")

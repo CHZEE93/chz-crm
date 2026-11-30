@@ -24,9 +24,10 @@ from sqlalchemy import Engine, text
 
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.config import Settings
+from chz_crm.shared.db_roles import WORKER_ROLE
 from chz_crm.worker.leader import LeaderLock
 from chz_crm.worker.runner import WorkerRunner, WorkerState
-from tests.conftest import T0, backend_pids
+from tests.conftest import T0, backend_pids, role_credentials
 
 
 def advisory_holders(admin: Engine, key: int) -> list[tuple[int, str]]:
@@ -216,8 +217,8 @@ class WorkerProcess:
 
 
 @pytest.fixture
-def worker_env(test_db_url: Any, runtime_credentials: Any) -> Callable[[str], dict[str, str]]:
-    user, password = runtime_credentials
+def worker_env(test_db_url: Any) -> Callable[[str], dict[str, str]]:
+    user, password = role_credentials(WORKER_ROLE)  # Worker 프로세스는 crm_worker (F-03 기준 8)
 
     def make(app_name: str) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith("CRM_")}

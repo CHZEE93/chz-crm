@@ -6,20 +6,28 @@
   마이그레이션은 `upgrade()` 첫 줄에서 부른다. 그래야 테이블 소유자가 `crm_owner`가 되고, 0002의 기본 권한
   (`ALTER DEFAULT PRIVILEGES FOR ROLE crm_owner`)으로 런타임 역할에 DML 권한이 붙는다.
   빠뜨리면 규약 검사(`schema_conventions`, 소유자 검사)가 실패한다.
+- `enable_tenant_rls(table)`: 새 기업 테이블에 RLS 정책 + FORCE를 붙인다(F-03). `create_table` 직후 한 줄.
+- `enable_company_rls()`, `enable_worker_claim(table)`: `company`·큐 테이블 전용(F-03 마이그레이션 0004).
+- `create_company(conn, …)`: 기업 생성(마이그레이션·시드 경로, `crm_owner` + 그 기업 컨텍스트).
 """
 
 from __future__ import annotations
+
+from uuid import UUID
 
 from alembic import op
 from psycopg import sql
 from sqlalchemy import Connection, text
 
+from chz_crm.shared import rls
 from chz_crm.shared.db_roles import (
     OWNER_ROLE,
     ROLE_ATTRIBUTES,
     RUNTIME_ROLES,
+    WORKER_ROLE,
     role_secrets_from_env,
 )
+from chz_crm.shared.tenancy import set_db_company_context
 
 
 def _exec(conn: Connection, statement: sql.Composable) -> None:
@@ -59,3 +67,103 @@ def ensure_roles(conn: Connection) -> None:
 
 def run_as_owner() -> None:
     op.execute(f"SET LOCAL ROLE {OWNER_ROLE}")
+
+
+# ---------------------------------------------------------------- RLS (F-03)
+
+
+def _run_statements(statements: list[str], conn: Connection | None) -> None:
+    for stmt in statements:
+        if conn is None:
+            op.execute(stmt)
+        else:
+            conn.execute(text(stmt))
+
+
+def enable_tenant_rls(table: str, conn: Connection | None = None) -> None:
+    """기업 테이블에 RLS를 붙인다: ENABLE + FORCE + `tenant_isolation`(USING·WITH CHECK).
+
+    새 기업 테이블을 만드는 마이그레이션에서 `create_table` 직후 한 줄로 부른다::
+
+        op.create_table("quotation", ...)
+        enable_tenant_rls("quotation")
+
+    `conn`을 주면 그 커넥션에서 실행한다(테스트 샘플 테이블용). 소유자(`crm_owner`)로 실행해야 한다.
+    """
+    _run_statements(rls.tenant_rls_statements(table), conn)
+
+
+def enable_company_rls(conn: Connection | None = None) -> None:
+    """`company` 테이블 RLS (정책 식 `id = current_setting('app.company_id')::uuid`)."""
+    _run_statements(rls.company_rls_statements(), conn)
+
+
+def enable_worker_claim(table: str, conn: Connection | None = None) -> None:
+    """큐 테이블에 crm_worker 점유 정책(교차 기업 SELECT/UPDATE)을 더하고,
+    crm_worker의 UPDATE 권한을 `id`·`company_id`를 뺀 컬럼으로 좁힌다(점유 UPDATE로 기업 변경 차단).
+
+    큐 테이블에 컬럼을 더하는 마이그레이션은 이 함수를 다시 불러 컬럼 권한을 맞춘다
+    (`rls_check`가 crm_worker의 테이블 수준 UPDATE·`company_id` UPDATE 권한을 실패로 잡는다).
+    """
+    _run_statements(rls.worker_claim_statements(table), conn)
+    bind = conn if conn is not None else op.get_bind()
+    columns = [
+        str(r[0])
+        for r in bind.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = :t ORDER BY ordinal_position"
+            ),
+            {"t": table},
+        )
+    ]
+    updatable = [c for c in columns if c not in rls.CLAIM_IMMUTABLE_COLUMNS]
+    if not updatable:
+        raise RuntimeError(f"{table}: 컬럼을 찾지 못했다")
+    _exec(
+        bind,
+        sql.SQL("REVOKE UPDATE ON {} FROM {}").format(
+            sql.Identifier(table), sql.Identifier(WORKER_ROLE)
+        ),
+    )
+    _exec(
+        bind,
+        sql.SQL("GRANT UPDATE ({}) ON {} TO {}").format(
+            sql.SQL(", ").join(sql.Identifier(c) for c in updatable),
+            sql.Identifier(table),
+            sql.Identifier(WORKER_ROLE),
+        ),
+    )
+
+
+# ---------------------------------------------------------------- 기업 생성 (마이그레이션·시드 경로)
+
+
+def create_company(
+    conn: Connection,
+    *,
+    company_id: UUID,
+    name: str,
+    base_currency: str = "KRW",
+    timezone: str = "Asia/Seoul",
+    locale: str = "ko-KR",
+) -> None:
+    """기업 행을 만든다. 마이그레이션·시드 경로 전용 (런타임 역할은 company INSERT 권한이 없다).
+
+    - 열린 트랜잭션 안에서 `crm_owner`로 실행한다(부트스트랩 관리자 접속이면 먼저 `SET LOCAL ROLE crm_owner`).
+      `crm_owner`도 FORCE RLS를 받으므로(BYPASSRLS 없음), 이 함수가 그 기업의 컨텍스트
+      (`set_config('app.company_id', …, true)`)를 설정한 뒤 INSERT한다. 정책 `WITH CHECK`를 그대로 통과한다.
+    - 반환 뒤에도 트랜잭션의 기업 컨텍스트는 이 기업이다. 같은 트랜잭션에서 그 기업의 시드 행을 이어서 넣을
+      수 있다. 다른 기업으로 넘어가면 다시 컨텍스트를 설정한다(`create_company` 또는 `set_db_company_context`).
+    """
+    role = conn.execute(text("SELECT current_user")).scalar_one()
+    if role != OWNER_ROLE:
+        raise RuntimeError(f"기업 생성은 {OWNER_ROLE}로 실행한다 (현재 {role})")
+    set_db_company_context(conn, company_id)
+    conn.execute(
+        text(
+            "INSERT INTO company (id, name, base_currency, timezone, locale) "
+            "VALUES (:id, :name, :cur, :tz, :loc)"
+        ),
+        {"id": company_id, "name": name, "cur": base_currency, "tz": timezone, "loc": locale},
+    )

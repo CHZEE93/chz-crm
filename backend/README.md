@@ -16,13 +16,15 @@ src/chz_crm/
                        F-02 공통 데이터 기반:
                        model(CompanyScoped·Versioned·company_fk·제외 목록), tenancy(기업 컨텍스트·자동 필터·
                        SET LOCAL·공통 컬럼), uow(UnitOfWork·Rejected·VersionConflict), locking(상위 행 잠금·
-                       순서·T-1), sql(tenant_sql 직접 SQL 헬퍼), db_roles·migration_ops(DB 역할 3종)
+                       순서·T-1), sql(tenant_sql 직접 SQL 헬퍼), db_roles·migration_ops(DB 역할 3종·RLS 헬퍼·기업 생성),
+                       rls(RLS 정책 정의, F-03)
   ops/health.py        GET /api/v1/health (DB 연결 확인)
   modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
     api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
   models.py            ORM metadata 등록 지점(Alembic·스키마 일치 검사)
   devtools/            business_time_check(SQL now() 검사), migrations_check(빈 DB 적용 + 스키마 일치 + 규약),
-                       schema_conventions(기업 테이블 규약), raw_sql_check(헬퍼 밖 직접 SQL)
+                       schema_conventions(기업 테이블 규약), rls_check(RLS 정책 메타 검사),
+                       raw_sql_check(헬퍼 밖 직접 SQL)
 migrations/            Alembic (forward-only: downgrade는 NotImplementedError)
 tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션)
 ```
@@ -72,6 +74,23 @@ docker compose --profile test run --rm test python -m chz_crm.devtools.raw_sql_c
 ```
 
 테스트는 실행마다 빈 데이터베이스(`crm_test_*`)를 만들어 마이그레이션을 적용하고 끝나면 지운다.
-관리자 접속은 슈퍼유저라 격리 검증에 쓰지 않는다. 격리·권한 테스트는 런타임 역할 픽스처
-`app_database`/`app_engine`(crm_app), `worker_database`/`worker_engine`(crm_worker)를 쓴다(M-1).
-F-01 하네스의 기본 `settings`/`database` 픽스처 접속 역할은 `CRM_TEST_DB_RUNTIME_USER/PASSWORD`(비우면 관리자).
+**기본 접속은 런타임 역할이다(F-03, 기준 8)**: 기본 `settings`/`database`와 `app_database`/`app_engine`은
+`crm_app`, `worker_database`/`worker_engine`은 `crm_worker`. 이 엔진들은 커넥션마다 접속 역할을 검사해
+슈퍼유저·BYPASSRLS·소유자면 실패한다. 관리자 접속(슈퍼유저, RLS 우회)은 DB 생성·스키마 준비·관찰에만 쓴다.
+기업 행은 시드 경로(`tests.conftest.create_companies` → `migration_ops.create_company`)로 만든다.
+
+## RLS (F-03)
+
+기업 테이블은 모두 `ENABLE` + `FORCE ROW LEVEL SECURITY`와 정책
+`company_id = current_setting('app.company_id')::uuid`(USING·WITH CHECK)를 갖는다. 새 기업 테이블은
+마이그레이션에서 한 줄로 붙인다:
+
+```python
+op.create_table("quotation", ...)
+enable_tenant_rls("quotation")      # chz_crm.shared.migration_ops
+```
+
+빠뜨리거나 식을 감싸면(`missing_ok`·`NULLIF`·`COALESCE`·text 비교) `rls_check`(마이그레이션 검사·메타 테스트)가
+실패한다. RLS 제외는 rules §1 목록(`PRE_COMPANY_TABLES`)뿐. 큐 테이블 2개만 `crm_worker` 교차 기업 점유
+(SELECT/UPDATE) 정책을 더 갖는다. 기준 5 성능 측정은 `tools/rls_spike/` (일반 테스트에 포함되지 않음).
+판정 보고서: [docs/backend/rls-spike-report.md](../docs/backend/rls-spike-report.md).

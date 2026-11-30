@@ -2,10 +2,13 @@
 
 - 세션 시작 시 빈 테스트 데이터베이스를 새로 만들고 `alembic upgrade head`를 적용한다. 끝나면 지운다.
 - 관리자 접속(`CRM_TEST_DB_ADMIN_*`)은 DB 생성·관찰(pg_stat_activity, pg_terminate_backend)용이다.
-- 기본 `settings`/`database` 픽스처의 접속 역할은 `CRM_TEST_DB_RUNTIME_USER/PASSWORD`(비우면 관리자).
-- **런타임 역할 픽스처 (F-02, M-1)**: `app_database`(crm_app), `worker_database`(crm_worker),
-  `app_engine`, `worker_engine`. 관리자 접속은 슈퍼유저라 RLS·격리 검증 근거가 될 수 없다(기술 사실 PG-3,
-  rules §2 기준 8). 격리·권한 테스트는 반드시 이 픽스처를 쓴다.
+- **기본 접속은 런타임 역할이다 (F-03, rules §2 기준 8).** 기본 `settings`/`database` 픽스처는 `crm_app`,
+  `app_database`/`app_engine`은 `crm_app`, `worker_database`/`worker_engine`은 `crm_worker`로 접속한다.
+  이 픽스처들의 엔진은 커넥션을 열 때마다 접속 역할을 검사해, 슈퍼유저·BYPASSRLS·`crm_owner`(또는 그 멤버)면
+  즉시 실패한다(`assert_runtime_role_engine`). 관리자 접속은 슈퍼유저라 RLS를 우회한다(기술 사실 PG-3) —
+  DB 생성·스키마 준비·관찰(pg_stat_activity, 검증용 행 수 확인)에만 쓰고 격리 판정 근거로 쓰지 않는다.
+- 기업 행은 시드 경로(`migration_ops.create_company`: `crm_owner` + 기업 컨텍스트)로만 만든다
+  (`create_companies`). 런타임 역할은 `company` INSERT 권한이 없다.
 - 역할 비밀번호(`CRM_DB_OWNER/APP/WORKER_PASSWORD`)가 환경 변수에 없으면 실행마다 무작위 값을 만들어 쓴다.
   역할은 클러스터 전역이므로, 같은 클러스터의 개발 DB와 함께 쓸 때는 .env 값을 그대로 넘긴다(compose test).
 """
@@ -16,11 +19,12 @@ import os
 import secrets
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.pool import NullPool
 
@@ -29,7 +33,9 @@ from chz_crm.main import create_app
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
-from chz_crm.shared.db_roles import APP_ROLE, OWNER_ROLE, PASSWORD_ENV, WORKER_ROLE
+from chz_crm.shared.db_roles import APP_ROLE, OWNER_ROLE, PASSWORD_ENV, RUNTIME_ROLES, WORKER_ROLE
+from chz_crm.shared.migration_ops import create_company
+from chz_crm.shared.model import new_id
 
 T0 = datetime(2026, 11, 30, 0, 0, tzinfo=UTC)
 
@@ -60,12 +66,8 @@ def test_db_url() -> Iterator[URL]:
 
 @pytest.fixture(scope="session")
 def runtime_credentials() -> tuple[str, str]:
-    """런타임 역할 접속 자리 (F-02에서 crm_app / crm_worker로 채운다)."""
-    user = os.environ.get("CRM_TEST_DB_RUNTIME_USER") or os.environ["CRM_TEST_DB_ADMIN_USER"]
-    password = (
-        os.environ.get("CRM_TEST_DB_RUNTIME_PASSWORD") or os.environ["CRM_TEST_DB_ADMIN_PASSWORD"]
-    )
-    return user, password
+    """기본 하네스 접속 역할 = crm_app (F-03 범위 6, 기준 8). 관리자로 되돌리는 설정은 없다."""
+    return role_credentials(APP_ROLE)
 
 
 def make_settings(url: URL, credentials: tuple[str, str], **overrides: object) -> Settings:
@@ -98,7 +100,7 @@ def settings(test_db_url: URL, runtime_credentials: tuple[str, str]) -> Settings
 
 @pytest.fixture
 def database(settings: Settings) -> Iterator[Database]:
-    db = Database(settings)
+    db = guarded(Database(settings))
     yield db
     db.dispose()
 
@@ -141,7 +143,9 @@ def role_url(test_db_url: URL, role: str) -> URL:
 @pytest.fixture
 def app_database(test_db_url: URL) -> Iterator[Database]:
     """런타임 역할 crm_app으로 접속하는 Database (주 풀 + 보조 풀)."""
-    db = Database(make_settings(test_db_url, role_credentials(APP_ROLE), app_name="crm-test-app"))
+    db = guarded(
+        Database(make_settings(test_db_url, role_credentials(APP_ROLE), app_name="crm-test-app"))
+    )
     yield db
     db.dispose()
 
@@ -149,8 +153,10 @@ def app_database(test_db_url: URL) -> Iterator[Database]:
 @pytest.fixture
 def worker_database(test_db_url: URL) -> Iterator[Database]:
     """런타임 역할 crm_worker로 접속하는 Database."""
-    db = Database(
-        make_settings(test_db_url, role_credentials(WORKER_ROLE), app_name="crm-test-worker")
+    db = guarded(
+        Database(
+            make_settings(test_db_url, role_credentials(WORKER_ROLE), app_name="crm-test-worker")
+        )
     )
     yield db
     db.dispose()
@@ -184,3 +190,74 @@ def backend_pids(engine: Engine, application_name: str) -> list[int]:
             {"n": application_name},
         ).scalars()
         return list(rows)
+
+
+# ---------------------------------------------------------------- 런타임 역할 강제 (기준 8)
+
+RUNTIME_ROLE_PROBE = (
+    "SELECT current_user, session_user, current_setting('is_superuser'), "
+    "(SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user), "
+    f"pg_has_role(current_user, '{OWNER_ROLE}', 'MEMBER')"
+)
+
+
+class NotRuntimeRole(AssertionError):
+    pass
+
+
+def check_runtime_role(row: tuple[object, ...]) -> None:
+    current, session, is_super, bypass, owner_member = row
+    if (
+        current not in RUNTIME_ROLES
+        or session != current
+        or is_super != "off"
+        or bypass is not False
+        or owner_member is not False
+    ):
+        raise NotRuntimeRole(
+            f"격리 테스트 접속이 런타임 역할이 아니다: current={current} session={session} "
+            f"superuser={is_super} bypassrls={bypass} owner_member={owner_member}"
+        )
+
+
+def assert_runtime_role_engine(engine: Engine) -> Engine:
+    """엔진이 새 커넥션을 열 때마다 접속 역할을 검사한다(슈퍼유저·BYPASSRLS·소유자면 실패)."""
+
+    @event.listens_for(engine, "connect")
+    def _probe(dbapi_conn, _record):  # type: ignore[no-untyped-def]
+        with dbapi_conn.cursor() as cur:
+            cur.execute(RUNTIME_ROLE_PROBE)
+            row = cur.fetchone()
+        dbapi_conn.rollback()
+        check_runtime_role(tuple(row))
+
+    return engine
+
+
+def guarded(db: Database) -> Database:
+    assert_runtime_role_engine(db.engine)
+    assert_runtime_role_engine(db.aux_engine)
+    return db
+
+
+# ---------------------------------------------------------------- 최소 시드: 기업 (F-03 범위 1)
+
+
+def create_companies(owner_engine: Engine, *names: str) -> list[UUID]:
+    """시드 경로로 기업을 만든다: crm_owner 접속 + 기업마다 컨텍스트 설정 후 INSERT (FORCE RLS 통과)."""
+    ids = [new_id() for _ in names]
+    with owner_engine.begin() as conn:
+        for cid, name in zip(ids, names, strict=True):
+            create_company(conn, company_id=cid, name=name)
+    return ids
+
+
+@pytest.fixture(scope="session")
+def seed_companies(test_db_url: URL) -> tuple[UUID, UUID]:
+    """테스트용 최소 시드: 기업 2개 (가상 데이터). 세션 동안 유지된다."""
+    engine = create_engine(role_url(test_db_url, OWNER_ROLE), poolclass=NullPool)
+    try:
+        a, b = create_companies(engine, "가상기업 A", "가상기업 B")
+    finally:
+        engine.dispose()
+    return a, b
