@@ -54,10 +54,11 @@
 - rules §2 기준 1~9 각각 테스트로 증명(런타임 역할 접속). 기준 4는 **`crm_worker` 역할 트랜잭션 2개를 테스트가 직접 열어** 서로 다른 기업 요청을 동시에 처리하게 하고 교차 노출이 없음을 확인(M-4). 기준 5: DE-2 부하에서 RLS 적용 p95 2초(잠정).
 - 2단위 안에 미해결 항목이 남으면 후퇴 판단 → 오너 보고(PM 경유). 판정 결과와 근거를 `docs/`에 기록, **Architect·QA 검수**.
 - 후퇴해도 역할 분리는 유지, 격리 교차 테스트는 필수 게이트로.
+- **F-03 판정 전에는 PHASE 3 착수 금지**(오너 결정 2026-11-30).
 
 ### F-04 인증·membership·/auth/me
-- 세션 쿠키(HttpOnly·Secure·SameSite=Lax), `user_session` 토큰·CSRF 해시 저장, 유휴 30분·절대 12시간(권장 기본값) (ADR-012).
-- 로그인 실패 5회 → 15분 잠금, IP 제한(권장 기본값), `security_event` 독립 트랜잭션 기록.
+- 세션 쿠키(HttpOnly·Secure·SameSite=Lax), `user_session` 토큰·CSRF 해시 저장, 유휴 30분·절대 12시간(결정됨) (ADR-012).
+- 로그인 실패 **연속 20회 → 1분 잠금**(결정됨), IP 분당 20회 초과 429(권장 기본값), `security_event` 독립 트랜잭션 기록.
 - 로그인 시 `is_default` membership의 기업 컨텍스트. 비활성 membership으로 로그인 불가.
 - `/auth/me`: 사용자, 현재 기업, 권한·범위, `{baseCurrency, currencyMinorUnit, timezone, locale}`, 단계 목록, CSRF 토큰 (api §9). 테마 값은 넣지 않음.
 
@@ -74,7 +75,7 @@
 ### F-07 If-Match/ETag·멱등·목록 파서 (선행: F-02)
 - 강한 ETag `"<version>"`, `W/` 수용, 정수 비교, 428/412 (api §7, ADR-009).
 - `idempotency_record` + 검사 순서(인증 → CSRF → 재생 → 권한 → 범위 → 업무 멱등 → If-Match → 규칙), 성공 응답만 키에 묶음, 경합 대기 상한 → 409 `IDEMPOTENCY_IN_PROGRESS` (rules §7 T-3). `lock_timeout`은 멱등 행 삽입 구간에만 적용(M-3).
-- 목록 파서: `field[op]=`, 화이트리스트 밖 400, `pageSize` 상한 200 초과 400(권장 기본값), 정렬 마지막 `id ASC`, OpenAPI 수동 보강.
+- 목록 파서: `field[op]=`, 화이트리스트 밖 400, `pageSize` 상한 200 초과 400(결정됨), 정렬 마지막 `id ASC`, OpenAPI 수동 보강.
 - Decimal 직렬화 고정 규칙 공통 유틸 (dm §1.4).
 
 ### F-08 기준 정보·채번·시드

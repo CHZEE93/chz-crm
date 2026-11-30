@@ -235,18 +235,18 @@ flowchart TD
 | DE 동의 | 수락 집계 = 서버 기록 시각 확정 | dm §3.3 |
 | Frontend `calculate` 조건 | 항상 200, `errors[]`는 저장 422와 동일, 잘못된 행 있으면 합계 null | api §3 |
 | 매핑 정정 권한 | 기본 역할 중 연동 운영자만 | api §3, ic §5.3 |
-| Backend 미정 수치 | 권장 기본값(세션 절대 12시간, 로그인 5회/15분, 페이지 상한 초과 400, 보존 = 최소 1년·자동 삭제 없음) — 오너 확인 대상 | owner-decisions §6 |
+| Backend 미정 수치 | 오너 결정(세션 절대 12시간, 로그인 연속 20회 실패 시 1분 잠금, 페이지 상한 초과 400, 보존 = 최소 1년·자동 삭제 없음) — 오너 확인 대상 | owner-decisions §6 |
 | PHASE 2 Task 검토 | 선행 조정 제안 5건(F-03·F-05·F-07·FE-02·FE-03), Task별 설계 인수 조건 | phase2-foundation-tasks.md |
 
 ## 9. 쟁점
 
 설계 쟁점은 모두 해소되었다. v0.3의 남은 쟁점 4건은 DE 동의(만료 DRAFT, 수락 집계 시각), Backend 3차 기준 보강(RLS 스파이크), Frontend 조건부 동의(`calculate`)로 닫혔다. D-11·D-12는 오너가 결정했다.
 
-결정을 바꾸지 않는 확인 사항만 남는다(owner-decisions §5): RLS 도입 여부(F-03 결과), Tailwind 공존(FE-02 결과), 다크 토큰 대비 조정 범위(FE-01·FE-03 결과), 권장 기본값 4건(오너 확인).
+결정을 바꾸지 않는 확인 사항만 남는다(owner-decisions §5): RLS 도입 여부(F-03 결과), Tailwind 공존(FE-02 결과), 다크 토큰 대비 조정 범위(FE-01·FE-03 결과), (권장 기본값 4건은 오너 결정으로 종결).
 
 ## 10. 오너 결정
 
-[owner-decisions.md](owner-decisions.md) — 전 항목 결정됨(2026-11-30). §6 권장 기본값은 오너 확인 대상.
+[owner-decisions.md](owner-decisions.md) — 전 항목 결정됨(2026-11-30). §6 운영 수치·라이트 색 글자 대비·PHASE 2 착수(F-03 판정 전 PHASE 3 금지)도 결정됨(오너 최종 결정 2026-11-30).
 
 ## 11. 미확인 사항 / 다음 단계
 

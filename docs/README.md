@@ -17,6 +17,7 @@
 |---|---|
 | [master-prompt.md](project/master-prompt.md) | 오너 원문 마스터 프롬프트(2026-11-29) |
 | [integrated-plan.md](project/integrated-plan.md) | PHASE 0~1 통합 개발 계획 v1: 범위, Bot 간 조정, 오너 결정(§4), WBS, 위험 |
+| [phase2-execution-plan.md](project/phase2-execution-plan.md) | PHASE 2 Foundation 실행 계획: Task·순서·브랜치·병합 규칙·관문 |
 
 ### requirements/: 요구사항 (Domain Expert)
 
