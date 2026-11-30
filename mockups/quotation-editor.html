@@ -37,7 +37,7 @@
         <select class="p-select" id="mockViewer"><option value="rep">지은솔 (영업 담당자)</option><option value="mgr">한민재 (영업 관리자)</option></select>
       </span>
       <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
-      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="지은솔 · 사용자 메뉴 (화면 테마)"><span class="p-avatar" aria-hidden="true">은솔</span></button>
     </header>
 
     <main class="p-body">
@@ -104,7 +104,7 @@
                 </section>
               </div>
               <div class="c-err-line" id="saveErr" role="alert" hidden data-state="error" data-state-region="quote-actionbar"></div>
-              <div class="p-actionbar" id="actionbar"></div>
+              <div class="p-actionbar" id="actionbar" data-focus-region tabindex="-1"></div>
             </section>
 
             <!-- 참고 열: 상품 카탈로그 -->
@@ -131,7 +131,7 @@
               <div data-slot-panel="memo">
                 <div class="p-col-h">메모<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="메모 패널 닫기">✕</button></div>
                 <div class="p-col-b">
-                  <div class="c-memo"><span class="who"><span class="p-avatar sm blue">민재</span><b>한민재</b><time>11-29 09:12</time></span><span>할인율 5%까지는 승인 가능합니다.</span></div>
+                  <div class="c-memo"><span class="who"><span class="p-avatar sm blue" role="img" aria-label="한민재" title="한민재">민재</span><b>한민재</b><time>11-29 09:12</time></span><span>할인율 5%까지는 승인 가능합니다.</span></div>
                   <form class="c-memo-form" onsubmit="return false"><input class="p-input" placeholder="메모 입력" aria-label="메모 입력"><button class="p-btn primary icon" type="button" aria-label="메모 남기기">✏</button></form>
                 </div>
               </div>
@@ -261,8 +261,8 @@ function renderQueue() {
   $("#qCount").textContent = list.length;
   $("#queue").innerHTML = GROUPS.map((g, i) => {
     const rs = list.filter((x) => x.group === i);
-    return `<section class="p-group" data-group="${i}"><div class="p-group-h"><span>${g}</span><span class="p-spacer"></span><span class="n">${rs.length}</span></div>
-      ${rs.length ? rs.map((x) => `<button class="p-row2" type="button" data-qid="${x.id}" aria-selected="${!!x.me}" aria-haspopup="menu"><span class="l1"><span class="name">${x.id} 개정 ${x.rev}</span></span><span class="l2">${esc(x.acct)} · ${won(x.total)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">해당 견적이 없습니다.</div>'}</section>`;
+    return `<section class="p-group" data-group="${i}" id="qg-${i}" data-focus-region tabindex="-1"><div class="p-group-h"><span>${g}</span><span class="p-spacer"></span><span class="n">${rs.length}</span></div>
+      ${rs.length ? rs.map((x) => `<button class="p-row2" type="button" data-qid="${x.id}" data-focus-key="q:${x.id}" aria-selected="${!!x.me}" aria-haspopup="menu"><span class="l1"><span class="name">${x.id} 개정 ${x.rev}</span></span><span class="l2">${esc(x.acct)} · ${won(x.total)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">해당 견적이 없습니다.</div>'}</section>`;
   }).join("");
 }
 

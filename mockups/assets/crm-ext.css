@@ -343,3 +343,13 @@ a.p-link:hover, a.p-chip:hover { text-decoration: underline; }
    토큰 재정의가 아니라 컴포넌트 규칙 덮어쓰기. 선택 행(tint)은 그대로 둔다. */
 .c-aa .p-row2:not([aria-selected="true"]):hover,
 .c-aa .p-table tbody tr:not([aria-selected="true"]):hover { background: var(--p-surface-box); }
+
+/* 대비(QA D03): 사람을 식별하는 글자는 예외가 아니다.
+   아바타 이니셜: 라이트에서 스킬 글자색(#6A54B8 4.47, #3F6FB0 3.57, #B04870)을 본문 색으로 덮어쓴다(파스텔 배경 위 9.39 이상).
+   다크는 스킬의 :root[data-theme="dark"] .p-avatar 규칙(우선순위가 더 높음)이 그대로 적용되고 7.52 이상으로 통과한다. */
+.c-aa .p-avatar, .c-aa .p-avatar.blue, .c-aa .p-avatar.pink { color: var(--p-text); }
+/* 내비 하단 문구: 스킬 --p-text-3(2.42) → --p-text-2 */
+.c-aa .p-nav .p-nav-foot { color: var(--p-text-2); }
+/* 대비(렌더링 전수 검사): 보조 표면·tint 위의 아이콘 버튼 글자(✕, ⋯)는 본문 색 (--p-text-2는 4.46) */
+.c-aa .c-on-sub .p-btn.ghost,
+.c-aa .c-kcard[aria-selected="true"] .c-more { color: var(--p-text); }

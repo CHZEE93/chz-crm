@@ -34,8 +34,12 @@ const color = (tok, t) => (tok.startsWith("#") ? tok : resolve(`var(${tok})`, t)
 // 고정 색(스킬 원본에 직접 적힌 값)
 const fixedLight = {
   "chip.check.bg": "#FDEBDF", "chip.check.fg": "#C2410C", "chip.done.bg": "#6B7280", "chip.done.fg": "#FFFFFF", "toast.fg": "#FFFFFF", "toast.link": "#9CC4FF",
+  // 아바타 배경(스킬 .p-avatar 기본·blue·pink, tokens.md의 연초록은 CSS 미정의 참고값)
+  "avatar.default.bg": "#E3DDF8", "avatar.blue.bg": "#C6D9F7", "avatar.pink.bg": "#F9D0DE", "avatar.green.bg": "#D6F0E0",
+  "avatar.default.fg": "#6A54B8", "avatar.blue.fg": "#3F6FB0", "avatar.pink.fg": "#B04870",
 };
-const fixedDark = { ...fixedLight, "chip.check.bg": "#493629", "chip.check.fg": "#FFD1AC", "chip.done.bg": "#435268", "chip.done.fg": "#E9F0F7" };
+const fixedDark = { ...fixedLight, "chip.check.bg": "#493629", "chip.check.fg": "#FFD1AC", "chip.done.bg": "#435268", "chip.done.fg": "#E9F0F7",
+  "avatar.default.bg": "#3D3556", "avatar.default.fg": "#E0D2FF", "avatar.blue.bg": "#2E4560", "avatar.blue.fg": "#CEE3FF", "avatar.pink.bg": "#513343", "avatar.pink.fg": "#FFD1E0" };
 const fx = (k, t) => (t === "light" ? fixedLight : fixedDark)[k];
 
 // [구분, 설명, 글자, 배경, 기준]  구분: C=글자색 교체(--c-*), A=본문·보조 규칙, X=승인된 예외(기록만), N=참고
@@ -54,6 +58,14 @@ const rows = [
   ["C", "tint 버튼 글자 `--c-text-tint` / `--p-info-bg` (추가)", "--c-text-tint", "--p-info-bg"],
   ["N", "아웃라인 글자색 `--c-text-outline` / `--p-info-bg` → tint 버튼에 쓰지 않음", "--c-text-outline", "--p-info-bg"],
   ["A", "보조 `--p-text-2` / 행 hover(`--p-surface-box`로 덮어씀)", "--p-text-2", "--p-surface-box"],
+  ["A", "아바타 이니셜(기본) — 라이트 `--p-text`(c-aa 덮어씀), 다크 스킬 원본", { light: "--p-text", dark: "avatar.default.fg" }, "avatar.default.bg"],
+  ["A", "아바타 이니셜(blue) — 라이트 `--p-text`, 다크 스킬 원본", { light: "--p-text", dark: "avatar.blue.fg" }, "avatar.blue.bg"],
+  ["A", "아바타 이니셜(pink) — 라이트 `--p-text`, 다크 스킬 원본", { light: "--p-text", dark: "avatar.pink.fg" }, "avatar.pink.bg"],
+  ["N", "아바타 이니셜 스킬 원본 글자색(기본·blue·pink) — 라이트 미달이라 덮어씀", { light: "avatar.default.fg", dark: "avatar.default.fg" }, "avatar.default.bg"],
+  ["N", "  〃 blue", { light: "avatar.blue.fg", dark: "avatar.blue.fg" }, "avatar.blue.bg"],
+  ["N", "  〃 pink", { light: "avatar.pink.fg", dark: "avatar.pink.fg" }, "avatar.pink.bg"],
+  ["N", "아바타 연초록(tokens.md, CSS 미정의) / 본문 색 — 다크 값 없음, 다크 열 무시", { light: "--p-text", dark: "--p-text" }, { light: "avatar.green.bg", dark: "avatar.green.bg" }],
+  ["A", "내비 하단 문구 `--p-text-2` / 표면(스킬 --p-text-3 2.42에서 바꿈)", "--p-text-2", "--p-surface"],
   ["A", "본문 `--p-text` / 표면", "--p-text", "--p-surface"],
   ["A", "본문 `--p-text` / 캔버스", "--p-text", "--p-canvas"],
   ["A", "본문 `--p-text` / 보조 표면", "--p-text", "--p-surface-sub"],
@@ -83,7 +95,7 @@ const rows = [
   ["N", "토스트 되돌리기 링크(고정 `#9CC4FF`) / `--p-toast`", "toast.link", "--p-toast"],
 ];
 
-const get = (tok, t) => (tok.startsWith("--") ? color(tok, t) : fx(tok, t));
+const get = (tok, t) => { if (typeof tok === "object") tok = tok[t]; return tok.startsWith("--") ? color(tok, t) : fx(tok, t); };
 let failed = 0;
 const lines = ["| 구분 | 조합 | 라이트 | 다크 | 판정 |", "|---|---|---|---|---|"];
 for (const [kind, label, fg, bg] of rows) {

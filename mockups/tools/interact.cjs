@@ -169,6 +169,131 @@ const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail
   await p.fill('tr[data-i="0"] [data-f="qty"]', "3"); await p.waitForTimeout(60);
   check("계산 중 영역 data-state=loading + aria-busy", (await p.$eval("#calcMsg", (e) => e.dataset.state + "|" + e.getAttribute("aria-busy"))) === "loading|true");
 
+  // 8) 초점 복귀(QA D06): 메뉴·모달·확인 다이얼로그·덮개 패널을 닫은 뒤 document.activeElement가 기대 요소인지
+  const who = () => p.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "body" : (a.dataset.oid || a.dataset.qid || a.id || a.className || a.tagName); });
+  const focusIs = async (name, sel) => { await p.waitForTimeout(80); const ok = await p.evaluate((s) => !!document.activeElement && document.activeElement !== document.body && document.activeElement.matches(s), sel); check("초점: " + name, ok, await who()); };
+  const closeBy = async (modal, how) => {
+    if (how === "Esc") await p.keyboard.press("Escape");
+    else if (how === "✕") await p.click(`${modal} .p-modal-h [data-close]`);
+    else if (how === "취소") await p.click(`${modal} .p-modal-f [data-close]`);
+  };
+  const W = "opportunity-workspace.html";
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.goto(url(W));
+  await p.focus('[data-oid="OP-0410"]'); await p.keyboard.press("Enter"); await p.keyboard.press("Escape");
+  await focusIs("작업면 큐 행 메뉴 Esc → 행", '[data-oid="OP-0410"]');
+  await p.click('[data-oid="OP-0412"]'); await p.click('#rowMenu [data-act="open"]');
+  await focusIs("작업면 큐 행 메뉴 '열기' → 행 (QA 재현 1)", '[data-oid="OP-0412"]');
+  await p.click('[data-oid="OP-0410"]'); await p.click('#rowMenu [data-to="2"]');
+  await focusIs("작업면 큐 행 메뉴 이동 → 옮겨진 행(새 요소)", '#qg-2 [data-oid="OP-0410"]');
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click('[data-oid="OP-0410"]'); await p.click('#rowMenu [data-to="0"]');
+    await closeBy("#backModal", how);
+    await focusIs(`작업면 역행 사유 모달 ${how} → 행`, '[data-oid="OP-0410"]');
+  }
+  await p.click('[data-oid="OP-0410"]'); await p.click('#rowMenu [data-to="0"]'); await p.fill("#backReason", "재검토"); await p.click("#backOk");
+  await focusIs("작업면 역행 사유 모달 확인 → 옮겨진 행", '#qg-0 [data-oid="OP-0410"]');
+  for (const how of ["Esc", "취소"]) {
+    await p.click('[data-oid="OP-0417"]'); await p.click("#rowMenu .danger");
+    await closeBy("#failModal", how);
+    await focusIs(`작업면 큐 실패 처리 모달 ${how} → 행`, '[data-oid="OP-0417"]');
+  }
+  await p.click('[data-oid="OP-0417"]'); await p.click("#rowMenu .danger"); await p.selectOption("#failReason", "가격 경쟁력"); await p.click("#failOk");
+  await focusIs("작업면 큐 실패 처리 확인 → (행이 빠짐) 같은 그룹", "#qg-1 .p-row2, #qg-1");
+  await p.click("#stageBtn"); await p.keyboard.press("Escape");
+  await focusIs("단계 드롭업 Esc → 드롭업 버튼", "#stageBtn");
+  await p.click("#stageBtn"); await p.click('#stageMenu [data-to="0"]');
+  await focusIs("단계 드롭업 항목 선택 → 드롭업 버튼", "#stageBtn");
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click("#stageBtn"); await p.click("#stageMenu .danger");
+    await closeBy("#failModal", how);
+    await focusIs(`액션 바 실패 처리 모달 ${how} → 드롭업 버튼`, "#stageBtn");
+  }
+  for (const how of ["Esc", "취소"]) {
+    await p.click("#moveBtn"); await closeBy("#backModal", how);
+    await focusIs(`단계 이동(역행) 사유 모달 ${how} → 단계 이동 버튼`, "#moveBtn");
+  }
+  await p.click("#moveBtn"); await p.fill("#backReason", "재검토"); await p.click("#backOk");
+  await focusIs("단계 이동(역행) 사유 모달 확인 → 단계 이동 버튼", "#moveBtn");
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click('[data-modal="actModal"]'); await closeBy("#actModal", how);
+    await focusIs(`활동 기록 모달 ${how} → 활동 기록 버튼`, '[data-modal="actModal"]');
+  }
+  await p.click('[data-modal="actModal"]'); await p.fill("#actSubj", "점검"); await p.click("#actOk");
+  await focusIs("활동 기록 모달 기록 → 활동 기록 버튼", '[data-modal="actModal"]');
+  await p.click('.c-rail [data-slot="ref"]'); await p.keyboard.press("Escape");
+  await focusIs("참고 덮개 패널 Esc → 레일 버튼", '.c-rail [data-slot="ref"]');
+  await p.click('.c-rail [data-slot="memo"]'); await p.click('.c-slot [data-slot-panel="memo"] [data-slot-close]');
+  await focusIs("메모 덮개 패널 ✕ → 레일 버튼", '.c-rail [data-slot="memo"]');
+  await p.click("[data-pop=userMenu]"); await p.keyboard.press("Escape");
+  await focusIs("사용자 메뉴 Esc → 아바타 버튼", "[data-pop=userMenu]");
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click('#actionbar [data-modal="acceptModal"]'); await closeBy("#acceptModal", how);
+    await focusIs(`작업면 수락 모달 ${how} → 고객 수락 기록 버튼`, '#actionbar [data-modal="acceptModal"]');
+  }
+  await p.click('#actionbar [data-modal="acceptModal"]'); await p.fill("#accRef", "PO-1"); await p.click("[data-acc-ok]"); await p.waitForTimeout(900);
+  await focusIs("작업면 수락 기록 실행 → (버튼이 바뀜) 액션 바", "#actionbar a, #actionbar");
+  await p.goto(url(W, "slot=memo"));
+  await p.click('.c-slot [data-slot-panel="memo"] [data-slot-close]');
+  await focusIs("URL로 연 메모 패널 ✕ → 메모 레일 버튼", '.c-rail [data-slot="memo"]');
+  await p.goto(url(W));
+  await p.click("#stageBtn"); await p.click("#stageMenu .danger"); await p.fill("#failQReason", "고객 요청"); await p.selectOption("#failReason", "예산 취소"); await p.click("#failOk");
+  await focusIs("액션 바 실패 처리 확인 → (버튼이 사라짐) 액션 바", "#actionbar");
+
+  const Q = "quotation-editor.html";
+  await p.goto(url(Q));
+  await p.click('[data-qid="Q-0098"]'); await p.click("#rowMenu .p-menu-item");
+  await focusIs("견적 큐 행 메뉴 '열기' → 행", '[data-qid="Q-0098"]');
+  await p.focus('[data-qid="Q-0103"]'); await p.keyboard.press("Enter"); await p.keyboard.press("Escape");
+  await focusIs("견적 큐 행 메뉴 Esc → 행", '[data-qid="Q-0103"]');
+  await p.goto(url(Q, "state=sent"));
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click("[data-reason=withdraw]"); await closeBy("#reasonModal", how);
+    await focusIs(`견적 철회 사유 모달 ${how} → 철회 버튼`, "[data-reason=withdraw]");
+  }
+  await p.click("[data-reason=withdraw]"); await p.fill("#rsReason", "고객 요청"); await p.click("#rsOk");
+  await focusIs("견적 철회 확인 → (상태가 바뀜) 액션 바 첫 버튼", "#actionbar .p-btn, #actionbar");
+  await p.goto(url(Q, "state=sent"));
+  for (const how of ["Esc", "취소"]) {
+    await p.click('#actionbar [data-modal="acceptModal"]'); await closeBy("#acceptModal", how);
+    await focusIs(`견적 수락 모달 ${how} → 고객 수락 기록 버튼`, '#actionbar [data-modal="acceptModal"]');
+  }
+  await p.click('#actionbar [data-modal="acceptModal"]'); await p.fill("#accRef", "PO-1"); await p.click("[data-acc-ok]"); await p.waitForTimeout(900);
+  await focusIs("견적 수락 기록 실행 → 액션 바", "#actionbar");
+
+  const K = "opportunity-kanban.html";
+  await p.goto(url(K));
+  await p.click('[data-oid="OP-0402"] .c-more'); await p.keyboard.press("Escape");
+  await focusIs("Kanban ⋯ 메뉴 Esc → ⋯ 버튼", '[data-oid="OP-0402"] .c-more');
+  await p.focus('[data-oid="OP-0402"]'); await p.keyboard.press("Shift+F10"); await p.keyboard.press("Escape");
+  await focusIs("Kanban Shift+F10 메뉴 Esc → 카드", '[data-oid="OP-0402"]');
+  await p.focus('[data-oid="OP-0415"]'); await p.keyboard.press("Shift+F10"); await p.click('#cardMenu [data-to="1"]');
+  await focusIs("Kanban 메뉴 이동 → 옮겨진 카드", '#kcol-1 [data-oid="OP-0415"]');
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.focus('[data-oid="OP-0405"]'); await p.keyboard.press("Shift+F10"); await p.click('#cardMenu [data-to="0"]');
+    await closeBy("#backModal", how);
+    await focusIs(`Kanban 역행 사유 모달 ${how} → 카드${how === "Esc" ? " (QA 재현 2)" : ""}`, '[data-oid="OP-0405"]');
+  }
+  await p.focus('[data-oid="OP-0405"]'); await p.keyboard.press("Shift+F10"); await p.click('#cardMenu [data-to="0"]'); await p.fill("#backReason", "재검토"); await p.click("#backOk");
+  await focusIs("Kanban 역행 사유 확인 → 옮겨진 카드", '#kcol-0 [data-oid="OP-0405"]');
+  for (const how of ["Esc", "✕", "취소"]) {
+    await p.click('[data-oid="OP-0402"] .c-more'); await p.click("#cardMenu [data-fail]");
+    await closeBy("#failModal", how);
+    await focusIs(`Kanban 실패 처리 모달 ${how} → ⋯ 버튼`, '[data-oid="OP-0402"] .c-more');
+  }
+  await p.click('[data-oid="OP-0402"] .c-more'); await p.click("#cardMenu [data-fail]"); await p.selectOption("#failReason", "경쟁사 선정"); await p.click("#failOk");
+  await focusIs("Kanban 실패 처리 확인 → (카드가 빠짐) 같은 열", "#kcol-2 .c-kcard, #kcol-2");
+  await p.dragAndDrop('[data-oid="OP-0410"]', "#kcol-0"); await p.keyboard.press("Escape");
+  await focusIs("Kanban 드래그 역행 사유 모달 Esc → 끌던 카드", '[data-oid="OP-0410"]');
+
+  await p.goto(url("accounts-grid.html"));
+  await p.click("text=대성기계(주)"); await p.keyboard.press("Escape");
+  await focusIs("고객사 요약 보기 미리보기 Esc → 행", '#rows tr[aria-selected="true"]');
+  await p.click("[data-pop=catMenu]"); await p.click("#catMenu .p-menu-item >> nth=1");
+  await focusIs("분류 메뉴 항목 선택 → 분류 버튼", "[data-pop=catMenu]");
+  await p.click("[data-pop=catMenu]"); await p.keyboard.press("Escape");
+  await focusIs("분류 메뉴 Esc → 분류 버튼", "[data-pop=catMenu]");
+
   check("콘솔 오류 없음", errors.length === 0, errors.join(" | "));
   for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.detail ? "  — " + r.detail : ""}`);
   console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);

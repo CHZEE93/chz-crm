@@ -26,6 +26,33 @@ function toast(text, undo) {
   toastTimer = setTimeout(() => (t.hidden = true), 4000);
 }
 
+/* ---------- 초점 복귀 ----------
+   메뉴·모달·덮개 패널을 닫으면 그것을 연 요소로 초점을 돌린다.
+   그 요소가 다시 그려져 사라졌으면 같은 대상(data-focus-key)의 새 요소로,
+   대상 자체가 없어졌으면 원래 속했던 영역(data-focus-region)의 첫 초점 요소 또는 영역으로 보낸다. */
+const FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea, [tabindex='0']";
+const canFocus = (e) => !!e && e.isConnected && e.getClientRects().length > 0 && !e.disabled && !e.closest("[hidden]");
+function focusTarget(el) {
+  if (!el || el === document.body) return null;
+  return { el, key: el.closest?.("[data-focus-key]")?.dataset.focusKey, region: el.closest?.("[data-focus-region]")?.id };
+}
+function resolveTarget(t) {
+  if (!t) return null;
+  if (canFocus(t.el)) return t.el;
+  if (t.key) { const k = document.querySelector(`[data-focus-key="${CSS.escape(t.key)}"]`); if (canFocus(k)) return k; }
+  if (t.region) { const r = document.getElementById(t.region); if (r) return $$(FOCUSABLE, r).find(canFocus) || r; }
+  return null;
+}
+const modalOpen = () => $$(".p-overlay").some((o) => !o.hidden);
+function restoreFocus(t) {
+  resolveTarget(t)?.focus({ preventScroll: true });
+  // 닫은 직후 화면이 다시 그려져 초점을 잃으면(body) 같은 대상·영역으로 다시 보낸다.
+  setTimeout(() => {
+    const a = document.activeElement;
+    if ((!a || a === document.body || !canFocus(a)) && !modalOpen() && !popAnchor) resolveTarget(t)?.focus({ preventScroll: true });
+  }, 0);
+}
+
 /* ---------- 팝오버 메뉴 ---------- */
 let popAnchor = null;
 function positionPop(pop, anchor, place) {
@@ -48,12 +75,17 @@ function openPop(pop, anchor, place) {
   (pop.querySelector("[role=menuitem]:not([disabled]), [role=menuitemradio], [role=radio][aria-checked=true], button:not([disabled])"))?.focus({ preventScroll: true });
 }
 function closePop(returnFocus) {
-  $$(".p-pop").forEach((p) => (p.hidden = true));
-  if (popAnchor) {
-    popAnchor.setAttribute("aria-expanded", "false");
-    if (returnFocus) popAnchor.focus();
-  }
+  const open = $$(".p-pop").filter((p) => !p.hidden);
+  const a = document.activeElement;
+  const focusWasInside = !a || a === document.body || open.some((p) => p.contains(a));
+  open.forEach((p) => (p.hidden = true));
+  const anchor = popAnchor;
   popAnchor = null;
+  if (anchor) {
+    anchor.setAttribute("aria-expanded", "false");
+    // Esc 또는 메뉴 항목 실행 뒤(초점이 메뉴 안에 있었음)에는 연 요소로 돌아간다.
+    if (returnFocus || focusWasInside) restoreFocus(focusTarget(anchor));
+  }
 }
 document.addEventListener("click", (e) => {
   const trigger = e.target.closest("[data-pop]");
@@ -81,11 +113,11 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- 모달 (포커스 가둠, Esc, 닫은 뒤 원래 요소로 포커스 복귀) ---------- */
 let lastFocus = null;
-function openModal(id) {
+function openModal(id, opener) {
   const ov = document.getElementById(id);
   if (!ov) return;
   closePop();
-  lastFocus = document.activeElement;
+  lastFocus = focusTarget(opener || document.activeElement);
   ov.hidden = false;
   (ov.querySelector("[autofocus], input:not([disabled]), select:not([disabled]), textarea, button:not([data-close])") || ov.querySelector("button"))?.focus();
 }
@@ -93,11 +125,11 @@ function closeModal(ov) {
   ov = ov || $$(".p-overlay").find((o) => !o.hidden);
   if (!ov) return;
   ov.hidden = true;
-  lastFocus?.focus?.();
+  restoreFocus(lastFocus);
 }
 document.addEventListener("click", (e) => {
   const opener = e.target.closest("[data-modal]");
-  if (opener && !opener.disabled) { e.preventDefault(); openModal(opener.dataset.modal); return; }
+  if (opener && !opener.disabled) { e.preventDefault(); openModal(opener.dataset.modal, opener); return; }
   if (e.target.closest("[data-close]")) closeModal(e.target.closest(".p-overlay"));
 });
 document.addEventListener("pointerdown", (e) => { if (e.target.classList?.contains("p-overlay")) closeModal(e.target); });
@@ -165,10 +197,11 @@ window.ChzRail = (() => {
     $$(".c-rail [data-slot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.slot === slot)));
     $$("[data-slot-panel]", cols).forEach((p) => (p.hidden = p.dataset.slotPanel !== (slot === "ref" ? "" : slot || "memo")));
     if (btn) lastBtn = btn;
+    else if (slot) lastBtn = document.querySelector(`.c-rail [data-slot="${slot}"]`) || lastBtn;
   }
   function close(returnFocus) {
     set("");
-    if (returnFocus) lastBtn?.focus();
+    if (returnFocus) restoreFocus(focusTarget(lastBtn));
   }
   document.addEventListener("DOMContentLoaded", () => {
     cols = $(".c-work-cols");
