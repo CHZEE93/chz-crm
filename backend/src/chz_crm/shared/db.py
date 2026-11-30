@@ -12,12 +12,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Engine, MetaData, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from chz_crm.shared.config import Settings
+from chz_crm.shared.locking import DEFAULT_LOCK_ORDER, LockOrder
+from chz_crm.shared.tenancy import CrmSession, TenantContext
+from chz_crm.shared.uow import UnitOfWork
 
 #: 제약 이름 규칙. Alembic 자동 비교가 이름 차이로 흔들리지 않게 고정한다.
 NAMING_CONVENTION: dict[str, str] = {
@@ -30,7 +34,7 @@ NAMING_CONVENTION: dict[str, str] = {
 
 
 class Base(DeclarativeBase):
-    """모든 ORM 모델의 기반. 업무 테이블 공통 믹스인(company_id 등)은 F-02."""
+    """모든 ORM 모델의 기반. 기업 테이블은 `chz_crm.shared.model.CompanyScoped`를 함께 상속한다."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
@@ -65,17 +69,40 @@ def create_aux_engine(settings: Settings) -> Engine:
 
 
 class Database:
-    """프로세스당 1개. 주 풀과 보조 풀을 함께 들고 있다."""
+    """프로세스당 1개. 주 풀과 보조 풀을 함께 들고 있다.
+
+    업무 코드는 세션을 직접 만들지 않고 `unit_of_work(...)`로 트랜잭션 경계를 연다 (F-02).
+    """
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.engine: Engine = create_main_engine(settings)
         self.aux_engine: Engine = create_aux_engine(settings)
         self.session_factory: sessionmaker[Session] = sessionmaker(
-            self.engine, expire_on_commit=False
+            self.engine, class_=CrmSession, expire_on_commit=False
         )
         self.aux_session_factory: sessionmaker[Session] = sessionmaker(
-            self.aux_engine, expire_on_commit=False
+            self.aux_engine, class_=CrmSession, expire_on_commit=False
+        )
+
+    def unit_of_work(
+        self,
+        *,
+        now: datetime,
+        tenant: TenantContext | None,
+        aux: bool = False,
+        lock_order: LockOrder = DEFAULT_LOCK_ORDER,
+    ) -> UnitOfWork:
+        """트랜잭션 1건. `aux=True`는 보조 풀(T-2: security_event·채번 사전 할당의 독립 트랜잭션).
+
+        잠금 규칙 위반은 운영(`env=prod`)에서는 오류 로그, 그 밖에서는 예외로 잡는다.
+        """
+        return UnitOfWork(
+            self.aux_session_factory if aux else self.session_factory,
+            now=now,
+            tenant=tenant,
+            lock_order=lock_order,
+            strict_locks=self.settings.env != "prod",
         )
 
     def dispose(self) -> None:

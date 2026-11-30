@@ -13,14 +13,41 @@ src/chz_crm/
   worker/              Worker 진입점(python -m chz_crm.worker), 리더 잠금(T-4), 폴링 루프 자리
   shared/              공유 커널: config(환경 변수), clock(업무 시각), db(주 풀·보조 풀), errors(RFC 9457),
                        request_context(traceId·요청당 업무 시각), logging(JSON)
+                       F-02 공통 데이터 기반:
+                       model(CompanyScoped·Versioned·company_fk·제외 목록), tenancy(기업 컨텍스트·자동 필터·
+                       SET LOCAL·공통 컬럼), uow(UnitOfWork·Rejected·VersionConflict), locking(상위 행 잠금·
+                       순서·T-1), sql(tenant_sql 직접 SQL 헬퍼), db_roles·migration_ops(DB 역할 3종)
   ops/health.py        GET /api/v1/health (DB 연결 확인)
   modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
     api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
   models.py            ORM metadata 등록 지점(Alembic·스키마 일치 검사)
-  devtools/            business_time_check(SQL now() 검사), migrations_check(빈 DB 적용 + 스키마 일치)
+  devtools/            business_time_check(SQL now() 검사), migrations_check(빈 DB 적용 + 스키마 일치 + 규약),
+                       schema_conventions(기업 테이블 규약), raw_sql_check(헬퍼 밖 직접 SQL)
 migrations/            Alembic (forward-only: downgrade는 NotImplementedError)
-tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인)
+tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션)
 ```
+
+## 공통 데이터 기반 사용법 (F-02)
+
+```python
+class Quotation(CompanyScoped, Versioned, Base):           # 기업 테이블 + 집계 루트(version)
+    __tablename__ = "quotation"
+    __company_table_args__ = (company_fk("opportunity_id", "opportunity"),)  # 복합 FK
+
+def submit(uow: UnitOfWorkDep, ...):                         # 요청 1건 = 트랜잭션 1건
+    result = uow.run(lambda s: service.submit(s, ...))       # 예외 → 전체 롤백
+    if isinstance(result, Rejected):                         # 거부 + 커밋(사실 기록만)
+        raise result.to_api_error()
+
+lock_row(s, Opportunity, opp_id, LockMode.SHARE)             # 전역 잠금 순서·T-1 검사
+tenant_sql(s, "SELECT … WHERE company_id = :company_id", {...})  # 직접 SQL은 이것만
+```
+
+- 기업 컨텍스트(`TenantContext(company_id, user_id)`)는 인증(F-04)이 `request.state.tenant`에 넣는다.
+  없으면 기업 테이블 접근은 오류다(빈 결과 아님).
+- DB 역할: 마이그레이션은 부트스트랩 관리자로 접속하고(0002가 역할 생성), 테이블 DDL은
+  `run_as_owner()`(= `SET LOCAL ROLE crm_owner`)로 실행한다. api = `crm_app`, worker = `crm_worker`.
+- 새 마이그레이션에서 테이블을 만들면 `upgrade()` 첫 줄에 `run_as_owner()`를 부른다(소유자 검사).
 
 ## 실행 (저장소 루트에서)
 
@@ -41,7 +68,10 @@ docker compose --profile test run --rm test mypy
 docker compose --profile test run --rm test pytest
 docker compose --profile test run --rm test python -m chz_crm.devtools.business_time_check
 docker compose --profile test run --rm test python -m chz_crm.devtools.migrations_check
+docker compose --profile test run --rm test python -m chz_crm.devtools.raw_sql_check
 ```
 
 테스트는 실행마다 빈 데이터베이스(`crm_test_*`)를 만들어 마이그레이션을 적용하고 끝나면 지운다.
-런타임 접속 역할은 `CRM_TEST_DB_RUNTIME_USER/PASSWORD`로 바꾼다(F-02에서 crm_app / crm_worker 픽스처).
+관리자 접속은 슈퍼유저라 격리 검증에 쓰지 않는다. 격리·권한 테스트는 런타임 역할 픽스처
+`app_database`/`app_engine`(crm_app), `worker_database`/`worker_engine`(crm_worker)를 쓴다(M-1).
+F-01 하네스의 기본 `settings`/`database` 픽스처 접속 역할은 `CRM_TEST_DB_RUNTIME_USER/PASSWORD`(비우면 관리자).

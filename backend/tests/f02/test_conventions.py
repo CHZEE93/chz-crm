@@ -1,0 +1,108 @@
+"""규약 메타 테스트 (F-02 인수 조건 7, 범위 10·12).
+
+- 실제 마이그레이션 결과(+ 테스트 샘플 테이블)는 규약을 지킨다.
+- 규약을 어긴 테이블을 만들면 검사가 실패한다(검사가 실제로 잡는지 확인).
+- 기업 이전 단계 테이블은 명시 목록으로만 예외.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import Engine, text
+
+from chz_crm.devtools.schema_conventions import check_schema_conventions
+from chz_crm.models import target_metadata
+from chz_crm.modules.integration.infrastructure.models import IntegrationRequest, OutboxEvent
+from chz_crm.shared.db_roles import OWNER_ROLE
+from chz_crm.shared.model import PRE_COMPANY_TABLES, CompanyScoped, Versioned
+
+BAD_SCHEMA = "f02_bad"
+
+COMMON = (
+    "id uuid PRIMARY KEY, company_id uuid NOT NULL, created_at timestamptz NOT NULL, "
+    "updated_at timestamptz NOT NULL, created_by uuid NOT NULL, updated_by uuid NOT NULL"
+)
+
+
+def test_migrated_schema_and_samples_follow_conventions(admin_engine: Engine) -> None:
+    with admin_engine.connect() as conn:
+        assert check_schema_conventions(conn) == []
+
+
+def test_queue_tables_are_registered_company_tables() -> None:
+    assert set(target_metadata.tables) >= {"integration_request", "outbox_event"}
+    assert issubclass(IntegrationRequest, CompanyScoped) and issubclass(
+        IntegrationRequest, Versioned
+    )
+    assert issubclass(OutboxEvent, CompanyScoped) and not issubclass(OutboxEvent, Versioned)
+
+
+def test_pre_company_exemptions_are_the_documented_list() -> None:
+    assert PRE_COMPANY_TABLES == {
+        "app_user",
+        "user_session",
+        "company_membership",
+        "security_event",
+        "currency",
+    }
+
+
+@pytest.fixture
+def bad_schema(admin_engine: Engine) -> Iterator[str]:
+    ddl = [
+        f"CREATE SCHEMA {BAD_SCHEMA}",
+        f"CREATE TABLE {BAD_SCHEMA}.good_parent ({COMMON}, UNIQUE (company_id, id))",
+        # 1. company_id 없음
+        f"CREATE TABLE {BAD_SCHEMA}.no_company (id uuid PRIMARY KEY)",
+        # 2. company_id NULL 허용
+        f"CREATE TABLE {BAD_SCHEMA}.nullable_company (id uuid PRIMARY KEY, company_id uuid, "
+        "UNIQUE (company_id, id))",
+        # 3. UNIQUE(company_id, id) 없음
+        f"CREATE TABLE {BAD_SCHEMA}.no_company_unique ({COMMON})",
+        # 4. company_id 없는 유일 제약
+        f"CREATE TABLE {BAD_SCHEMA}.global_unique ({COMMON}, code text, UNIQUE (company_id, id), "
+        "UNIQUE (code))",
+        # 5. 단일 컬럼 FK (복합 FK 아님)
+        f"CREATE TABLE {BAD_SCHEMA}.single_fk ({COMMON}, parent_id uuid "
+        f"REFERENCES {BAD_SCHEMA}.good_parent(id), UNIQUE (company_id, id))",
+        # 6. 정상 자식 (복합 FK)
+        f"CREATE TABLE {BAD_SCHEMA}.good_child ({COMMON}, parent_id uuid NOT NULL, "
+        "UNIQUE (company_id, id), FOREIGN KEY (company_id, parent_id) "
+        f"REFERENCES {BAD_SCHEMA}.good_parent(company_id, id))",
+        # 7. 기업 이전 단계 테이블: company_id 없어도 예외 (명시 목록)
+        f"CREATE TABLE {BAD_SCHEMA}.app_user (id uuid PRIMARY KEY, email text UNIQUE)",
+        # 8. 전역 테이블 참조 FK는 단일 컬럼이어도 된다
+        f"CREATE TABLE {BAD_SCHEMA}.refs_global ({COMMON}, user_id uuid "
+        f"REFERENCES {BAD_SCHEMA}.app_user(id), UNIQUE (company_id, id))",
+    ]
+    with admin_engine.connect() as conn:
+        for stmt in ddl:
+            conn.execute(text(stmt))
+    yield BAD_SCHEMA
+    with admin_engine.connect() as conn:
+        conn.execute(text(f"DROP SCHEMA {BAD_SCHEMA} CASCADE"))
+
+
+def test_violations_are_detected(admin_engine: Engine, bad_schema: str) -> None:
+    with admin_engine.connect() as conn:
+        problems = check_schema_conventions(conn, schema=bad_schema, expected_owner=None)
+    joined = "\n".join(problems)
+    assert "no_company: company_id 컬럼 없음" in problems
+    assert "nullable_company: company_id가 NULL 허용" in problems
+    assert "no_company_unique: UNIQUE(company_id, id) 없음" in problems
+    assert "global_unique: 유일 제약 ('code',)에 company_id 없음" in problems
+    assert any(p.startswith("single_fk: FK ['parent_id']") for p in problems), joined
+    for ok in ("good_parent", "good_child", "app_user", "refs_global"):
+        assert not any(p.startswith(f"{ok}:") for p in problems), joined
+    assert len(problems) == 5, joined
+
+
+def test_owner_check_detects_tables_not_owned_by_crm_owner(
+    admin_engine: Engine, bad_schema: str
+) -> None:
+    """관리자(슈퍼유저)가 만든 테이블 → 소유자 위반 (run_as_owner를 빠뜨린 마이그레이션)."""
+    with admin_engine.connect() as conn:
+        problems = check_schema_conventions(conn, schema=bad_schema)
+    assert any(p.startswith("good_parent: 소유자가") and OWNER_ROLE in p for p in problems)
