@@ -1,0 +1,2 @@
+# pallet.css는 스킬 원본과 바이트 단위로 같아야 한다(해시 대조). 줄바꿈 변환을 막는다.
+assets/pallet.css -text

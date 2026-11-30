@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화면 상태 5종 · CHZ CRM 목업</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app">
+  <nav class="p-nav" aria-label="주 메뉴">
+    <div class="p-org"><i></i><span>데모 기업(가상)</span></div>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4z"/></svg><span>홈</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg><span>Lead</span></a>
+    <a href="opportunity-kanban.html"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg><span>영업기회</span></a>
+    <a href="accounts-grid.html"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg><span>고객사</span></a>
+    <a href="quotation-editor.html"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>견적</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Task</span></a>
+    <a href="states.html" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><span>상태 예시</span></a>
+    <div class="p-nav-foot">CHZ CRM 정적 목업 · 가상 데이터</div>
+  </nav>
+
+  <div class="p-main">
+    <header class="p-top">
+      <h1>화면 상태 5종</h1>
+      <span class="p-hint">로딩 · 빈 화면 · 검색 결과 없음 · 오류 · 성공 (screen-spec §6 고객사 상태 표 기준)</span>
+      <span class="p-spacer"></span>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+    </header>
+
+    <main class="p-body">
+      <div class="c-states" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+
+        <!-- 1. 로딩 -->
+        <section class="p-card" aria-labelledby="h-loading">
+          <div class="p-card-h"><h2 id="h-loading">1. 로딩</h2><span class="p-chip line">data-state="loading"</span></div>
+          <div class="c-cap">표: 첫 행 자리에 한 줄. 작업면: 틀은 유지하고 본문에 스피너 + 한 줄. 스켈레톤은 쓰지 않는다.</div>
+          <div data-state="loading" role="status" aria-busy="true" aria-live="polite">
+            <table class="p-table">
+              <thead><tr><th>고객 코드</th><th>표시명</th><th>소유자</th></tr></thead>
+              <tbody><tr class="c-loading-row"><td colspan="3">··· 고객사를 불러오는 중입니다.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="c-loading-box" data-state="loading" role="status" aria-busy="true" aria-live="polite" style="border-top:1px solid var(--p-line);margin-top:auto">
+            <span class="c-spin" aria-hidden="true"></span>영업기회를 불러오고 있습니다…
+          </div>
+        </section>
+
+        <!-- 2. 빈 화면 -->
+        <section class="p-card" aria-labelledby="h-empty">
+          <div class="p-card-h"><h2 id="h-empty">2. 빈 화면</h2><span class="p-chip line">data-state="empty"</span></div>
+          <div class="c-cap">아이콘 + 진한 한 줄 + 회색 한 줄(다음 행동).</div>
+          <div class="p-empty" data-state="empty" role="status">
+            <svg class="c-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg>
+            <b>등록된 고객사가 없습니다.</b>
+            <span>상단의 신규 고객사 버튼으로 등록해보세요.</span>
+          </div>
+        </section>
+
+        <!-- 3. 검색 결과 없음 -->
+        <section class="p-card" aria-labelledby="h-nores">
+          <div class="p-card-h"><h2 id="h-nores">3. 검색 결과 없음</h2><span class="p-chip line">data-state="no-results"</span></div>
+          <div class="c-filters"><input class="p-input under" style="width:100%" value="한빛상사" aria-label="고객사 검색"></div>
+          <div class="p-empty" data-state="no-results" role="status">
+            <b>ⓘ 조건에 맞는 고객사가 없습니다.</b>
+            <span>검색어나 필터를 바꿔보세요.</span>
+            <button class="p-link" type="button">필터 초기화</button>
+          </div>
+          <div class="c-cta-bar"><span class="p-hint">찾는 고객사가 없나요?</span><span class="c-spacer"></span><button class="p-btn outline" type="button">＋ 신규 고객사 등록</button></div>
+        </section>
+
+        <!-- 4. 오류 -->
+        <section class="p-card" aria-labelledby="h-error">
+          <div class="p-card-h"><h2 id="h-error">4. 오류</h2><span class="p-chip line">data-state="error"</span></div>
+          <div class="c-cap">조회 실패는 카드 안 배너(필터 줄 유지). 전이 거부는 액션 바 위 한 줄. 원인 + 다음 조치 + 요청 참조.</div>
+          <div style="padding:0 14px 12px;display:grid;gap:12px" data-state="error" role="alert">
+            <div class="p-banner-err">
+              <span style="color:var(--p-danger)" aria-hidden="true">⚠</span>
+              <span>목록을 불러오지 못했습니다.<br><span class="c-ref-code">요청 참조 trc-7f3a9c21</span></span>
+              <span class="p-spacer"></span>
+              <button class="p-btn" type="button">복사</button>
+              <button class="p-btn" type="button">다시 시도</button>
+            </div>
+          </div>
+          <div style="margin-top:auto;border-top:1px solid var(--p-line)">
+            <div class="c-err-line" role="alert" data-state="error">견적을 발송하려면 영업기회를 제안 또는 협상 단계로 옮겨주세요. <a class="p-link" href="opportunity-workspace.html">기회 열기</a> <span class="c-ref-code">(요청 참조 trc-51c0e8aa)</span></div>
+            <div class="p-actionbar"><span class="c-here">승인됨</span><span class="p-spacer"></span><button class="p-btn danger" type="button">철회</button><button class="p-btn primary" type="button" disabled>▶ 발송 기록</button></div>
+          </div>
+        </section>
+
+        <!-- 5. 성공 -->
+        <section class="p-card" aria-labelledby="h-success">
+          <div class="p-card-h"><h2 id="h-success">5. 성공</h2><span class="p-chip line">data-state="success"</span></div>
+          <div class="c-cap">하단 가운데 다크 토스트, 문장 한 줄. 업무 전이에는 되돌리기를 두지 않는다. (아래는 같은 토스트를 제자리에 그린 예시)</div>
+          <div class="p-toast c-static" data-state="success" role="status" aria-live="polite"><span>세림전자를 등록했습니다.</span></div>
+          <div class="c-cta-bar"><span class="p-hint">실제 위치에서 보기</span><span class="c-spacer"></span><button class="p-btn" type="button" id="showToast">토스트 띄우기</button></div>
+        </section>
+
+        <!-- 식별자 안내 -->
+        <section class="p-card" aria-labelledby="h-ids">
+          <div class="p-card-h"><h2 id="h-ids">상태 식별자</h2></div>
+          <div class="c-cap">보조 기술과 자동 테스트가 상태를 구분하도록 영역마다 붙이는 값(screen-spec §1 상태 식별, Q05).</div>
+          <dl class="c-kv">
+            <dt>로딩</dt><dd><code>data-state="loading"</code> · <code>role="status"</code> · <code>aria-busy="true"</code></dd>
+            <dt>빈 화면</dt><dd><code>data-state="empty"</code> · <code>role="status"</code></dd>
+            <dt>결과 없음</dt><dd><code>data-state="no-results"</code> · <code>role="status"</code></dd>
+            <dt>오류</dt><dd><code>data-state="error"</code> · <code>role="alert"</code></dd>
+            <dt>성공</dt><dd><code>data-state="success"</code> · <code>role="status"</code></dd>
+          </dl>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="userMenu" hidden role="dialog" aria-label="사용자 메뉴">
+  <div class="c-who"><b>지은솔</b><span class="p-hint">영업 담당자 · 데모 기업(가상)</span></div>
+  <hr class="c-menu-sep">
+  <div class="c-menu-h" id="themeLbl">화면 테마</div>
+  <div class="c-theme"><div class="p-seg" role="radiogroup" aria-labelledby="themeLbl">
+    <button type="button" role="radio" data-theme-choice="system" aria-checked="true">시스템 설정 따름</button><button type="button" role="radio" data-theme-choice="light" aria-checked="false">라이트</button><button type="button" role="radio" data-theme-choice="dark" aria-checked="false">다크</button>
+  </div></div>
+  <div class="c-menu-note">이 브라우저에 저장됩니다.</div>
+  <hr class="c-menu-sep">
+  <button class="p-menu-item" type="button" disabled>개인 환경설정</button>
+  <button class="p-menu-item" type="button" disabled>로그아웃</button>
+</div>
+
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span></div>
+
+<script src="assets/mock.js"></script>
+<script>
+$("#showToast").onclick = () => toast("세림전자를 등록했습니다.");
+</script>
+</body>
+</html>
