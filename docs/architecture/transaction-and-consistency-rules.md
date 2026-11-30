@@ -1,0 +1,192 @@
+# CHZ CRM — 트랜잭션·정합성·격리 공통 규칙
+
+- **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
+- 목적: Backend 2차 검토 P-1~P-9(PHASE 2 착수 전 확정 항목)에 대한 답. 공통 기반 코드에 들어가는 규칙만 모았다.
+- v1.0 마감 조정: Backend 최종 대조(§10.5) M-3(lock_timeout 범위)·M-4(기준 4 검증 방법) 반영, M-1·M-2는 Task 배치(phase2-foundation-tasks.md F-02).
+- v1.0 변경: Backend 3차 확인(backend-risk-review.md §9) 반영 — RLS 스파이크 기준 6~9 추가, 기준 5 잠정 수치(p95 2초, 오너 결정 DE-2), 후퇴 판단 시점, T-1 공유 잠금 행 갱신 금지(§3), T-2 보조 커넥션 풀 분리(§5), T-3 멱등 경합·거부+커밋 처리(§7), T-4 Worker 단일 인스턴스 DB 잠금 강제(§9). 관련 Task: F-01·F-02·F-03·F-06·F-07·F-09 (phase2-foundation-tasks.md).
+- 표기: [사실]/[제안]/[가정]/[미확인] — architecture.md §0. 기술 동작 서술 중 [미확인]은 PHASE 2 첫 작업(P-10)에서 확인한다.
+
+## 1. 테넌트 컬럼과 RLS 범위 (P-1, V-01)
+
+**규칙: 기업 데이터를 담는 모든 테이블은 자기 행에 `company_id`를 가진다. 부모 조인으로 기업을 판정하지 않는다.**
+v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 빠뜨렸다. 생략이 아니라 누락이었고, v0.3에서 아래 테이블에 모두 추가한다.
+
+`quotation_revision`, `quotation_line`, `quotation_status_history`, `account_address`, `pipeline_stage`, `opportunity_stage_history`, `opportunity_contact`, `code_value`, `team_member`, `role_permission`, `membership_role`, `integration_attempt`, `inbox_message`, `idempotency_record`, `mock_erp_order`.
+
+- 하위 FK는 복합 FK `(company_id, parent_id) → parent(company_id, id)`. 부모에는 `UNIQUE(company_id, id)`.
+- 유일 제약은 예외 없이 `company_id` 포함. `outbox_event`는 `UNIQUE(company_id, event_type, idempotency_key)`로 고친다.
+
+### RLS 적용 구분
+
+| 구분 | 테이블 | 접근 방식 |
+|---|---|---|
+| **RLS 제외 (기업 이전 단계)** | `app_user`, `user_session`, `company_membership`, `security_event`, `currency` | IAM/Audit 모듈의 전용 리포지토리만 접근. 쿼리에 `company_id` 또는 `user_id` 조건을 코드로 강제하고 리뷰·테스트로 검증 |
+| **큐 테이블 (Worker 교차 기업 점유)** | `integration_request`, `outbox_event` | 앱 역할에는 일반 기업 정책. Worker 역할에는 **점유용 교차 기업 SELECT/UPDATE 정책** 추가 |
+| **RLS 적용** | 그 밖의 모든 업무 테이블 | `company_id = current_setting('app.company_id')::uuid` |
+
+## 2. DB 역할과 Worker 접근 (P-2, V-02)
+
+| 역할 | 용도 | RLS | 비고 |
+|---|---|---|---|
+| `crm_owner` | 테이블 소유, 마이그레이션·시드 | 우회 | 앱·Worker 런타임에서는 사용 금지 |
+| `crm_app` | API 프로세스 | 적용 (소유자 아님, BYPASSRLS 없음) | `audit_log` UPDATE/DELETE 권한 없음 |
+| `crm_worker` | Worker 프로세스 | 적용 + 큐 테이블 점유 정책 | 점유 후 건별로 `SET LOCAL app.company_id = 행의 company_id`를 설정하고, 업무 테이블은 일반 정책으로 처리 |
+
+- 테이블에 `FORCE ROW LEVEL SECURITY`를 걸어 소유자 우회 가능성도 닫는다 [미확인: 동작은 스파이크로 확인].
+- 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`로 설정한다(커넥션 풀 누수 방지). 세션 수준 `SET`은 금지.
+- 컨텍스트 없이 실행된 쿼리는 0행이 아니라 **오류**가 나야 한다. `current_setting('app.company_id')`를 missing_ok 없이 쓰면 오류가 난다 [미확인].
+
+### RLS 스파이크 합격 기준 (PHASE 2 Foundation 첫 주)
+
+1. 커넥션 풀이 커넥션을 재사용할 때 이전 요청의 기업 값이 남지 않는다(교차 요청 테스트).
+2. 컨텍스트 미설정 쿼리는 오류로 실패한다.
+3. `crm_app`과 `crm_worker`는 테이블 소유자 권한으로 정책을 우회할 수 없다.
+4. Worker 2개가 서로 다른 기업 요청을 동시에 처리해도 격리가 유지된다. **검증 방법: 테스트가 `crm_worker` 역할 트랜잭션 2개를 직접 열어** 각각 다른 기업 컨텍스트로 큐 행을 점유·처리하게 하고, 서로의 업무 행이 보이거나 써지지 않음을 확인한다(운영에서는 Worker 1개 — T-4 — 이지만 RLS 격리 자체를 검증하기 위해).
+5. 대표 목록·집계 쿼리의 RLS 적용 전후 실행 계획과 응답 시간을 기록한다. **잠정 합격 수치: 오너 결정 DE-2 부하(기업당 고객 1만·기회 5만·활동 20만)에서 RLS 적용 상태로 p95 2초 이내.** 스파이크 환경 수치이며 최종 성능 검증은 PHASE 4.
+6. **쓰기 격리**: 기업 A 컨텍스트에서 기업 B 행을 INSERT·UPDATE·DELETE하려 하면 실패한다(`WITH CHECK` 포함 정책).
+7. **`crm_worker`의 큐 밖 접근 차단**: Worker 역할은 큐 테이블(`integration_request`, `outbox_event`)에서만 교차 기업 점유가 되고, 그 밖의 업무 테이블은 기업 컨텍스트 없이 읽거나 쓸 수 없다.
+8. **테스트는 실제 런타임 역할로 접속**: 스파이크와 격리 테스트는 `crm_app`·`crm_worker` 역할로 접속해 실행한다. 소유자(`crm_owner`)나 슈퍼유저로 돌린 결과는 합격 근거가 아니다.
+9. **풀 재사용 커넥션의 미설정 오류**: 앞 요청이 `SET LOCAL`로 기업을 설정했던 커넥션을 풀에서 다시 받아 컨텍스트 없이 쿼리하면, 0행이 아니라 오류가 난다.
+
+**후퇴 판단 시점:** F-03 스파이크에 **2단위(Worker PR 2개 분량) 안에** 1~4, 6~9 중 해결하지 못한 항목이 남으면 후퇴를 판단한다. 기준 5만 미달이면 원인(인덱스·정책 식)을 먼저 고치고, 그래도 안 되면 같은 시점에 판단한다.
+**후퇴 조건:** RLS를 빼고 앱 자동 필터 단독으로 간다. 오너에게 보고하고 격리 테스트 스위트(2개 기업 교차 호출)를 필수 게이트로 격상한다. DB 역할 분리(`crm_app`이 소유자가 아님)는 후퇴해도 유지한다.
+
+## 3. 교차 집계 불변식과 잠금 순서 (P-3, V-03)
+
+조건부 갱신(`WHERE status=? AND version=?`)은 **한 행**의 경쟁만 막는다. 다른 행을 읽고 판단하는 규칙은 **판단 근거가 되는 상위 행을 잠그고** 검사한다.
+
+### 3.1 전역 잠금 순서 (교착 방지)
+
+```
+company_membership → lead → account → opportunity → quotation → quotation_revision → integration_request → number_sequence
+```
+
+- 한 트랜잭션은 이 순서대로만 잠근다. 역순으로 잠가야 하면 설계를 다시 본다.
+- 같은 종류의 행 여러 개는 `id` 오름차순으로 잠근다.
+- 채번(`number_sequence`)은 항상 마지막이다. 한 트랜잭션에서 여러 번호를 받으면 문서 유형 순서(고객 → 기회 → 견적)를 지킨다(V-21).
+
+### 3.2 규칙별 잠금표
+
+| 불변식 | 변경하는 쪽이 잠그는 행 | 경쟁하는 쪽이 잠그는 행 |
+|---|---|---|
+| 열린 견적이 있으면 Lost 거부 `[DE B4]` | Lost: `opportunity FOR UPDATE` → 해당 계보의 `quotation FOR UPDATE` | 제출·승인·발송·개정 생성: `opportunity FOR SHARE` → `quotation FOR UPDATE` |
+| 발송은 `allows_quote_send` 단계에서만 `[DE B3]` | 발송: `opportunity FOR SHARE` → `quotation_revision FOR UPDATE` | 단계 변경: `opportunity FOR UPDATE` |
+| 열린 기회·미결 견적이 있으면 보관 거부 `[DE A1]` | 보관: `account FOR UPDATE` | 기회 생성·Lead 전환·견적 생성: `account FOR SHARE` |
+| 보관 고객에는 새 연결 금지 | (위와 같음) | 활동·담당자 연결: `account FOR SHARE` |
+| 비활성 membership에 배정 금지 `[DE C2]` | 비활성화: `company_membership FOR UPDATE` | 소유자 지정·이관·Task 배정: `company_membership FOR SHARE` |
+| Lead 전환은 한 번 `[DE B2]` | 전환: `lead FOR UPDATE` → (기존 고객이면) `account FOR SHARE` | — |
+
+- `FOR SHARE` 끼리는 서로 막지 않으므로 같은 고객 아래 기회를 동시에 여러 개 만드는 일반 작업은 경합하지 않는다 [미확인: 잠금 모드 호환표는 PostgreSQL 문서로 확인].
+- **T-1: 한 트랜잭션에서 `FOR SHARE`로 잠근 행은 그 트랜잭션에서 갱신하지 않는다.** 두 트랜잭션이 같은 행을 공유 잠금한 뒤 둘 다 갱신하려 하면 교착이 난다. 갱신이 필요한 행은 처음부터 `FOR UPDATE`로 잠근다. 예: 기회 생성 시 `account`는 공유 잠금만 하고, `account`의 파생 값(예: 열린 기회 수)을 갱신하는 설계는 하지 않는다. 리뷰 체크리스트 항목으로 둔다.
+- 수락 트랜잭션: `opportunity FOR UPDATE` → `quotation FOR UPDATE` → `quotation_revision FOR UPDATE` → `integration_request` 삽입.
+
+## 4. 모듈 간 동기 훅과 역방향 참조 (P-4, V-03)
+
+architecture §4.3의 "하류 → 상류만 의존" 규칙은 유지한다. 그러나 상류가 같은 트랜잭션 안에서 하류의 상태를 확인하거나 거부해야 하는 경우가 있다. 비동기 이벤트로는 거부할 수 없으므로 **동기 훅**을 둔다.
+
+**규칙:** 상류 모듈이 `public.py`에 훅 인터페이스(Protocol)를 선언하고, 하류 모듈이 구현을 만들어 앱 시작 시(composition root) 등록한다. 상류는 하류를 import하지 않는다. 훅은 같은 트랜잭션·같은 잠금 규칙 안에서 실행된다.
+
+| 상류 훅 (선언) | 하류 구현 | 용도 |
+|---|---|---|
+| `customer.public.AccountArchiveGuard` | Sales, Quotation | 열린 기회·미결 견적이 있으면 차단 사유 반환 |
+| `sales.public.OpportunityLoseHook` | Quotation | 유효 PENDING_APPROVAL/APPROVED/SENT가 있으면 차단, 유효 DRAFT는 같은 트랜잭션에서 WITHDRAWN 처리 `[DE A-4]` |
+| `sales.public.OpportunityStageChangeGuard` | Quotation | (현재는 경합 잠금으로 충분, 확장용 예약) |
+| `sales.public.OpportunityOwnerChangedHook` | Quotation | 견적 소유자 동기화 |
+| `iam.public.MembershipDeactivationGuard` | Customer, Sales, Activity | 열린 소유 레코드 수 반환 → 관리자 이관 안내 `[DE C2]` |
+
+하류 → 상류 직접 호출(일반 의존)은 그대로 허용한다. 예: 수락 시 Quotation이 `sales.public.mark_won(opportunity_id, revision_id, won_amount)`를 호출.
+
+**역방향 참조:** 상류 테이블이 하류 행을 가리키는 컬럼은 **FK 없는 ID 참조**로 둔다. 무결성은 그 값을 쓰는 단일 트랜잭션(예: 수락)이 보장한다.
+- `opportunity.won_quotation_revision_id` (Sales → Quotation): FK 없음.
+- `lead.converted_opportunity_id`: 같은 Sales 모듈 안이므로 FK 유지.
+
+## 5. 거부하되 기록은 커밋 (P-5, V-04)
+
+"요청 1건 = 트랜잭션 1건, 오류면 롤백"이 기본이다. 예외는 아래 두 가지 방식만 쓴다.
+
+| 방식 | 언제 | 구현 |
+|---|---|---|
+| **A. 거부 결과 + 커밋** | 같은 업무 트랜잭션의 일부 기록을 남긴 채 업무 전이를 거부할 때 (만료 기록) | application 서비스가 예외 대신 `Rejected(code, effects_committed=True)` 결과를 반환한다. Unit of Work가 **커밋한 뒤** API 계층이 409로 변환한다. 이때 영속화되는 것은 만료 이력 같은 "사실 기록"뿐이고, 업무 전이는 하지 않는다 |
+| **B. 독립 트랜잭션** | 요청 결과와 무관하게 항상 남겨야 하는 보안 기록 (로그인 실패, 권한 거부 반복) | `security_event`에 별도 커넥션·트랜잭션으로 기록한다. 업무 트랜잭션 롤백의 영향을 받지 않는다 |
+
+- `security_event`: `company_id` NULL 허용(로그인 전), RLS 제외, 운영 관리자의 감사 조회는 Audit 모듈이 `company_id` 조건을 코드로 강제해 읽는다. `audit_log`는 기업 업무 감사 전용으로 `company_id NOT NULL`을 유지한다.
+- **T-2: 방식 B는 보조 커넥션 풀을 따로 둔다.** 업무 트랜잭션이 주 풀의 커넥션을 쥔 채 같은 풀에서 하나 더 받으면, 풀이 가득 찼을 때 요청끼리 서로 기다리는 고갈이 생긴다. 보조 풀은 작게(예: 2~5개) 잡고 `security_event` 기록과 채번 사전 할당(§8)에만 쓴다. 보조 풀 커넥션도 `crm_app` 역할을 쓴다.
+- 방식 A에서 커밋되는 것은 만료 이력과 그 Audit뿐이다. 멱등 기록은 §7 T-3 규칙을 따른다.
+
+## 6. 업무 시각 주입 (P-9, V-10)
+
+- 업무 규칙에 쓰는 "현재 시각"은 앱의 `Clock.now()`(UTC)로 얻어 SQL에 **바인드 파라미터로** 넘긴다. 업무 판정에 SQL `now()`·`CURRENT_TIMESTAMP`는 쓰지 않는다. `created_at` 같은 기록 시각도 같은 Clock을 쓴다.
+- 테스트는 Clock을 고정·이동시켜 만료·지연·재시도 경계를 검증한다 `[DE G3]`.
+- 한 요청 안에서는 같은 `now` 값을 쓴다(요청 시작 시 1회 취득).
+- 경계 시각은 저장한다(조회 때 계산하지 않음):
+  - 견적 `expires_at` = (`valid_until` + 1일) 00:00을 기업 시간대로 환산한 UTC. 만료 판정은 `now >= expires_at`.
+  - Task `due_at`: 날짜만 입력하면 다음 날 00:00(기업 시간대)의 UTC, 시각을 입력하면 그 시각. 지연 판정은 `status='OPEN' AND now >= due_at` `[DE C]`.
+  - 기업 시간대를 바꿔도 이미 저장된 `expires_at`·`due_at`은 움직이지 않는다.
+
+## 7. 멱등 (P-6, V-13)
+
+두 층으로 나눈다. DE 정의(입력 기준)가 업무 규칙이고, `Idempotency-Key`는 전송 재시도용 보조 장치다.
+
+| 층 | 대상 | 판정 | 결과 |
+|---|---|---|---|
+| **업무 멱등** (DE 정의) | Lead 전환, 견적 수락 | 이미 처리된 대상이면 **정규화된 입력의 해시**를 저장값과 비교 | 같으면 첫 결과를 200으로 다시 반환(권한 재검사), 다르면 409 `ALREADY_CONVERTED` / `ALREADY_ACCEPTED` + 권한 범위 안의 기존 결과 링크. 새 기록 없음 |
+| **전송 멱등** | 모든 생성·행위 POST (전환·수락·재개는 필수) | `(company_id, user_id, key)` | 같은 키·같은 요청 해시면 저장된 응답 재생, 같은 키·다른 요청 해시면 422 `IDEMPOTENCY_KEY_REUSED` |
+
+- 키는 다르고 입력이 같은 재요청(새로고침 후 재시도)은 업무 멱등이 잡아 200을 반환한다. v0.2의 "다른 키면 409"는 철회한다.
+- 입력 해시: 전환은 `[DE 인수 기준 B]`의 비교 필드(재사용 고객·담당자 ID 또는 생성 값, 기회명, 담당자, 입력 예상금액·날짜, 빈 값 = 빈 값)를 정규화해 계산한다. 기본값은 첫 요청에서 확정하고 저장한다. `lead.conversion_input_hash`, `quotation_revision.acceptance_input_hash`. (v0.2의 `lead.conversion_idempotency_key`는 삭제)
+
+### 저장소
+
+```
+idempotency_record(
+  company_id, user_id, idem_key, request_hash,
+  status 'IN_PROGRESS'|'COMPLETED', response_status, response_body jsonb, resource_ref,
+  created_at, expires_at,
+  UNIQUE(company_id, user_id, idem_key))
+```
+- 업무 변경과 **같은 트랜잭션**에서 `IN_PROGRESS`로 먼저 삽입한다. 같은 키의 동시 요청은 유일 제약에서 대기하고, 앞 요청이 커밋되면 `COMPLETED` 응답을 재생한다. 앞 요청이 롤백되면 행도 사라지므로 뒤 요청이 처음부터 진행한다.
+- 보존 24시간, 일 1회 정리 작업(Worker).
+
+### T-3: 경합과 거부+커밋 때의 멱등 행 처리
+
+| 상황 | 처리 |
+|---|---|
+| 같은 키의 요청 둘이 동시에 도착 | 뒤 요청은 `IN_PROGRESS` 삽입에서 유일 제약 대기. 앞 요청 커밋 후 → 유일 제약 위반을 받으면 **새 트랜잭션에서** 행을 다시 읽어 `COMPLETED` 응답을 재생(권한 재검사). 앞 요청이 롤백됐으면 삽입이 성공하므로 처음부터 진행 |
+| 대기 시간 상한 | `lock_timeout`(예: 5초)을 넘기면 409 `IDEMPOTENCY_IN_PROGRESS` — 화면은 같은 키로 잠시 후 재시도. **`lock_timeout`은 멱등 행 삽입 구간에만 적용한다**: 삽입 직전에 `SET LOCAL lock_timeout`, 삽입 직후 기본값으로 되돌린다. 업무 행 잠금(§3)에는 적용하지 않는다 (M-3) |
+| 성공(2xx) | 같은 트랜잭션에서 `COMPLETED`로 바꾸고 응답 저장 |
+| 422·409·412·403 등 일반 거부 | 업무 트랜잭션 롤백 → `IN_PROGRESS` 행도 사라진다. 키는 묶이지 않음 (api-conventions §8) |
+| 거부+커밋(§5 방식 A, 만료 기록) | 커밋 전에 **`IN_PROGRESS` 행을 삭제**한 뒤 만료 이력만 커밋한다. 거부 응답은 키에 묶지 않는다. 같은 키로 다시 오면 처음 요청처럼 처리되고, 이미 만료가 기록되어 있으므로 같은 409가 나온다(만료 이력 추가 없음) |
+| 업무 멱등과의 관계 | 업무 멱등(입력 해시)은 대상 행에 저장되므로 키와 무관하게 동작. 키 기록이 없어도 "같은 입력 → 첫 결과"는 보장된다 |
+
+### 검사 순서
+
+```
+인증 → CSRF → 전송 멱등 재생(재생 시 권한 재검사) → 권한(행위) → 데이터 범위 → 업무 멱등 → If-Match 버전 → 상태·업무 규칙
+```
+응답이 유실된 뒤의 재시도는 옛 버전의 `If-Match`를 들고 온다. 그래서 버전 검사보다 멱등 판정을 먼저 한다.
+
+## 8. 채번 (V-21)
+
+- 견적 계보 번호만 결번 없이 발급한다(업무 트랜잭션 안에서 `number_sequence FOR UPDATE`).
+- 고객·기회 번호는 결번을 허용한다(별도 짧은 트랜잭션에서 미리 할당 → 긴 잠금 없음). 오너 결정 B-5.
+- 연도가 없는 문서 유형은 `year = 0`. 연도 첫 채번은 `INSERT … ON CONFLICT DO NOTHING` 후 `SELECT … FOR UPDATE`.
+
+## 9. Worker 실행 (V-18, V-19)
+
+- **MVP는 Worker 단일 인스턴스.** `outbox_event`는 발생 순(UUIDv7 `id` 순)으로 처리해 같은 aggregate의 순서를 보장한다. 다중 Worker와 aggregate별 순서 보장은 실제 ERP를 연결할 때 구현한다(Backend 권장안 (b) 수용).
+- **T-4: 단일 인스턴스를 배포 설정이 아니라 DB 잠금으로 강제한다.** Worker는 시작할 때 세션 수준 advisory lock(고정 키, 예: `crm_worker_leader`)을 비차단으로 얻고, 못 얻으면 대기 모드로 주기적으로 재시도한다. 잠금을 쥔 인스턴스만 폴링한다. 커넥션이 끊기면 잠금이 풀려 대기 중인 인스턴스가 이어받는다. Compose 설정 실수로 Worker가 둘 떠도 순서가 깨지지 않는다 [미확인: advisory lock 세션 수명·풀 사용 시 주의점은 F-01에서 확인 — 리더 잠금용 커넥션은 풀 밖 전용 커넥션으로].
+- 점유는 그래도 `FOR UPDATE SKIP LOCKED` + `claimed_at`/`claim_expires_at`으로 한다. Worker가 재시작해도 안전하고, 나중에 다중화할 때 코드가 바뀌지 않는다.
+- 점유가 만료된 PROCESSING(Worker 중단)은 회수한다. `integration_request`는 RETRYABLE_FAILURE로 바꾸고 시도 결과는 `CLAIM_EXPIRED`로 남긴다. 다음 시도는 `lookup`부터 한다.
+- 정리 작업도 같은 Worker가 맡는다: 멱등 기록 정리, (선택) 만료 정리.
+
+## 10. 이중 저장 값의 일치 (V-20)
+
+- `opportunity(stage_id, status)` → `pipeline_stage(id, category)` 복합 FK. status 값 집합은 category와 같다(OPEN/WON/LOST).
+- 사본의 원본은 생성 후 변경할 수 없다: `opportunity.account_id`, `contact.account_id`, `quotation.opportunity_id`/`account_id`. 고객을 바꿔야 하면 새 기회를 만든다(MVP).
+- 소유자 사본: 견적 소유자는 `OpportunityOwnerChangedHook`으로 같은 트랜잭션에서 동기화한다.
+- 주소(`account_address`) 변경은 Account `version`을 올리고 `crm.customer.updated` 대상이 된다(V-19).
+
+## 11. 마이그레이션·ORM 주의 (V-24)
+
+- forward-only. 검증은 "빈 DB에 전체 적용 + 모델과 스키마 일치 검사".
+- 부분 유일 인덱스가 걸린 연속 변경(기존 개정 WITHDRAWN/EXPIRED → 새 DRAFT 삽입)은 ORM 자동 순서에 맡기지 않는다. 명시적으로 flush를 나눠 실행한다 [미확인: SQLAlchemy flush 순서].
