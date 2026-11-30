@@ -1,11 +1,13 @@
 // FE-02 비교 하네스 — 확인 페이지(React + 레이어드 pallet.css + Tailwind)를 "스킬 조건"과 나란히 비교한다.
 //
-// 사용: npm run build && npm run compare
+// 사용: npm run compare
+//   FE-03a부터 확인 페이지는 개발 전용 경로 /dev/check 에 있다(운영 빌드에는 없음). 이 스크립트가 devtools 모드로
+//   따로 빌드(.compare-tmp/dist-devtools — CSS·CSP는 운영 빌드와 같다)해서 그 경로를 연다.
 //   선택: SKILL_EXAMPLE_DIR=<Web_Design_Pallet 폴더> — 스킬 예제 index.html도 라이트·다크로 찍는다
 //         (받는 방법: frontend/docs/fe-02-build-check.md §1)
 //
 // 하는 일
-//  1. vite preview 로 dist 를 띄우고 확인 페이지를 라이트·다크로 연다(콘솔 오류·CSP 위반 수집, 스크린샷).
+//  1. devtools 모드로 빌드해 vite preview 로 띄우고 /dev/check 확인 페이지를 라이트·다크로 연다(콘솔 오류·CSP 위반 수집, 스크린샷).
 //  2. 모달·토스트를 연 뒤 DOM 스냅숏을 떠서 같은 마크업을 아래 CSS 변형으로 다시 그린다.
 //       skill       pallet.css 원본을 레이어 없이(= 스킬 예제 index.html 조건) + 감싸는 요소용 배치 유�λ리티 — 기준
 //                   ([data-cmp] 요소에는 Tailwind 클래스가 없으므로 이 요소들의 스타일은 pallet.css·브라우저 기본값만으로 정해진다.
@@ -23,7 +25,7 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { preview } from 'vite';
+import { build, preview } from 'vite';
 import { PALLET_PATH } from './pallet-integrity.mjs';
 import { FRONTEND_DIR, compileCss, readAppCss } from './tailwind-compile.mjs';
 
@@ -310,8 +312,11 @@ function htmlDoc(theme, css, body) {
 }
 
 async function main() {
-  if (!existsSync(path.join(FRONTEND_DIR, 'dist/index.html'))) {
-    console.error('dist가 없습니다. 먼저 npm run build 를 실행하세요.');
+  // 확인 페이지가 든 빌드(devtools 모드). 운영 빌드(dist)와 CSS·CSP meta가 같고 /dev/check 경로만 더 있다.
+  const outDir = path.join(FRONTEND_DIR, '.compare-tmp/dist-devtools');
+  await build({ root: FRONTEND_DIR, mode: 'devtools', logLevel: 'warn', build: { outDir, emptyOutDir: true } });
+  if (!existsSync(path.join(outDir, 'index.html'))) {
+    console.error('devtools 빌드에 실패했습니다.');
     process.exit(1);
   }
   const palletRaw = readFileSync(PALLET_PATH, 'utf8');
@@ -326,8 +331,8 @@ async function main() {
   };
   for (const [k, v] of Object.entries(variantCss)) if (v === appCss) throw new Error(`변형 ${k} 치환 실패`);
 
-  const server = await preview({ root: FRONTEND_DIR, preview: { port: 4791, strictPort: false, open: false }, logLevel: 'silent' });
-  const base = server.resolvedUrls.local[0];
+  const server = await preview({ root: FRONTEND_DIR, build: { outDir }, preview: { port: 4791, strictPort: false, open: false }, logLevel: 'silent' });
+  const base = new URL('dev/check', server.resolvedUrls.local[0]).href; // 개발 전용 경로(FE-03a에서 옮김)
   const browser = await chromium.launch();
   const appEquiv = {};
   const results = { generatedAt: new Date().toISOString(), browser: browser.version(), viewport: VIEWPORT, themes: {}, console: [], themeSwitch: [], skillExample: null };
@@ -380,7 +385,8 @@ async function main() {
       const layoutOnly = await compileCss(
         appCss
           .replace('@import "./vendor/web-design-pallet/pallet.css" layer(pallet);', '')
-          .replace('@import "./crm-ext.css" layer(components);', ''),
+          .replace('@import "./crm-ext.css" layer(components);', '')
+          .replace('@import "./crm-base.css" layer(base);', ''), // 기준은 스킬 조건 그대로 — CRM 기본값 정리(FE-03a)도 빼고 비교한다
         candidates,
       );
       variants.skill = await renderVariant('skill', [palletRaw, layoutOnly].join(String.fromCharCode(10)));

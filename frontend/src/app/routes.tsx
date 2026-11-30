@@ -1,0 +1,123 @@
+/**
+ * 라우터 경로 등록 (React Router 8, data mode — createBrowserRouter/RouterProvider).
+ *
+ *  /            앱 셸(AppShell) — 내비·상단바는 화면이 바뀌어도 유지
+ *    (경로 없음) 화면 단위 오류 경계(ScreenErrorBoundary): 화면 렌더링 오류·404·403을 셸 안에서 안내
+ *      SCREENS  ui-sitemap §4 경로 → 지금은 자리 표시 화면(ScreenPage)
+ *      *        없는 경로 → '찾을 수 없습니다' (없는 대상·범위 밖과 같은 화면)
+ *  /login       로그인 자리(FE-04)
+ *  /dev/check   FE-02 확인 페이지 — 개발 전용(개발 서버, devtools 모드 빌드). 운영 빌드에는 들어가지 않는다
+ */
+import {
+  Navigate,
+  isRouteErrorResponse,
+  useLocation,
+  useParams,
+  useRouteError,
+  type RouteObject,
+} from 'react-router';
+import { useCurrentUser } from '../auth/UserContext';
+import { canAny } from '../auth/user';
+import { ForbiddenState, NotFoundState, PlaceholderScreen, RenderErrorState } from '../pages/states';
+import { AppShell } from '../shell/AppShell';
+import { useCurrentHandle, type RouteHandle } from './handle';
+import { flattenMenu, visibleMenu } from './menu';
+import { NOT_FOUND_TITLE, SCREENS, listPathFor, type ScreenDef } from './screens';
+
+function ScreenPage() {
+  const screen = useCurrentHandle()?.screen;
+  const user = useCurrentUser();
+  const params = useParams();
+  if (!screen) throw new Error('화면 정의(handle.screen)가 없는 경로입니다.');
+  if (!canAny(user, screen.perm)) {
+    if (screen.redirectIfForbidden) {
+      const first = flattenMenu(visibleMenu(user)).find((l) => l.to !== `/${screen.path}`);
+      if (first) return <Navigate to={first.to} replace />;
+    }
+    return <ForbiddenState />;
+  }
+  const id = Object.entries(params).find(([k]) => k !== '*')?.[1];
+  return <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 작업면은 이후 작업에서 만듭니다.` : undefined} />;
+}
+
+function NotFoundPage() {
+  const { pathname } = useLocation();
+  return <NotFoundState listPath={listPathFor(pathname)} />;
+}
+
+/** 서버 오류 본문(api-conventions §6)의 traceId — 있으면 요청 참조로 보여 준다 */
+function traceIdOf(data: unknown): string | undefined {
+  if (data && typeof data === 'object' && 'traceId' in data && typeof data.traceId === 'string') return data.traceId;
+  return undefined;
+}
+
+/** 화면 단위 오류 경계: 셸은 그대로 두고 본문만 안내로 바꾼다 */
+export function ScreenErrorBoundary() {
+  const error = useRouteError();
+  const { pathname } = useLocation();
+  const screen = useCurrentHandle()?.screen;
+  if (isRouteErrorResponse(error)) {
+    const traceId = traceIdOf(error.data);
+    if (error.status === 404) return <NotFoundState listPath={listPathFor(pathname, screen)} traceId={traceId} />;
+    if (error.status === 403) return <ForbiddenState traceId={traceId} />;
+    return <RenderErrorState traceId={traceId} />;
+  }
+  return <RenderErrorState />;
+}
+
+/** 셸 자체가 깨졌을 때(마지막 방어선) — 셸 없이 안내만 */
+function RootErrorBoundary() {
+  return (
+    <main className="p-body">
+      <RenderErrorState />
+    </main>
+  );
+}
+
+function LoginPlaceholder() {
+  return (
+    <main className="p-body">
+      <PlaceholderScreen title="로그인" detail="로그인 화면은 FE-04에서 만듭니다." />
+    </main>
+  );
+}
+
+function screenRoute(s: ScreenDef): RouteObject {
+  const handle: RouteHandle = { title: s.title, screen: s };
+  return s.path === '' ? { index: true, Component: ScreenPage, handle } : { path: s.path, Component: ScreenPage, handle };
+}
+
+/**
+ * 개발 전용 경로. 조건식을 이 자리에 그대로 둬야 운영 빌드에서 상수로 접혀 dynamic import째 빠진다
+ * (scripts/check-dev-only.mjs가 dist에 확인 페이지가 없는지 검사).
+ */
+export const DEV_ROUTES: RouteObject[] =
+  import.meta.env.DEV || import.meta.env.MODE === 'devtools'
+    ? [
+        {
+          path: '/dev/check',
+          handle: { title: 'FE-02 확인 페이지' } satisfies RouteHandle,
+          lazy: async () => ({ Component: (await import('../check/CheckPage')).CheckPage }),
+          // 처음 이 경로로 열 때 lazy 모듈을 받는 동안 그릴 것(없으면 React Router가 경고를 낸다)
+          HydrateFallback: () => null,
+        },
+      ]
+    : [];
+
+export function buildRoutes(devRoutes: RouteObject[] = DEV_ROUTES): RouteObject[] {
+  return [
+    {
+      path: '/',
+      Component: AppShell,
+      ErrorBoundary: RootErrorBoundary,
+      children: [
+        {
+          ErrorBoundary: ScreenErrorBoundary,
+          children: [...SCREENS.map(screenRoute), { path: '*', Component: NotFoundPage, handle: { title: NOT_FOUND_TITLE } }],
+        },
+      ],
+    },
+    { path: '/login', Component: LoginPlaceholder, handle: { title: '로그인' } satisfies RouteHandle },
+    ...devRoutes,
+  ];
+}

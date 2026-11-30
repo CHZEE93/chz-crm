@@ -1,6 +1,6 @@
 /**
  * FE-02 확인 페이지 — pallet.css(.p-*) + 배치용 Tailwind 공존 확인용 한 장.
- * 화면 기능이 아니다. FE-03a가 앱 셸을 만들면 개발용 경로로 옮기거나 지운다.
+ * 화면 기능이 아니다. FE-03a에서 개발 전용 경로 /dev/check 로 옮겼다(src/app/routes.tsx DEV_ROUTES — 운영 빌드에는 없음).
  *
  * 마크업은 스킬 예제(index.html + preview.js, CHZ_SKILLS@dfa09e8)의 .p-* 구조를 그대로 따른다.
  *  - data-cmp: scripts/compare.mjs 가 "스킬 조건(pallet.css만, 레이어 없음)"과 계산 스타일을 비교하는 요소.
