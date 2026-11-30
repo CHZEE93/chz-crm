@@ -1,0 +1,384 @@
+# 모듈 경계 계약 (F-09). 실행: `lint-imports` (backend/ 에서). 도구: import-linter 2.17.
+#
+# 근거: architecture §4.2(레이어)·§4.3(모듈 의존 그래프와 규칙 1·2), rules §4(동기 훅).
+# 그래프를 바꾸려면 architecture §4.3을 먼저 고치고(Architect 검토), 이 파일과
+# tests/test_import_contracts.py 의 ALLOWED_DEPENDENCIES를 함께 고친다(두 곳이 다르면 테스트가 실패한다).
+#
+# composition root (모듈 내부를 import해도 되는 곳): chz_crm.main(라우터·훅 등록), chz_crm.composition(훅 구현 등록),
+# chz_crm.models(ORM metadata 등록), chz_crm.worker(작업 처리기 등록).
+
+[importlinter]
+root_package = chz_crm
+# domain 레이어의 FastAPI 금지 계약에 필요하다.
+include_external_packages = True
+
+# ---------------------------------------------------------------------------------------------
+# 규칙 1: 다른 모듈은 `<module>.public`만 import한다. 내부 레이어는 같은 모듈과 composition root만.
+# (직접 import 기준. public을 거친 간접 경로는 허용된다 — public이 공개 진입점이므로.)
+# ---------------------------------------------------------------------------------------------
+
+[importlinter:contract:internals-iam]
+name = iam: 내부 레이어는 iam과 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.iam.api
+    chz_crm.modules.iam.application
+    chz_crm.modules.iam.domain
+    chz_crm.modules.iam.infrastructure
+allowed_importers =
+    chz_crm.modules.iam
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.iam.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-customer]
+name = customer: 내부 레이어는 customer와 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.customer.api
+    chz_crm.modules.customer.application
+    chz_crm.modules.customer.domain
+    chz_crm.modules.customer.infrastructure
+allowed_importers =
+    chz_crm.modules.customer
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.customer.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-sales]
+name = sales: 내부 레이어는 sales와 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.sales.api
+    chz_crm.modules.sales.application
+    chz_crm.modules.sales.domain
+    chz_crm.modules.sales.infrastructure
+allowed_importers =
+    chz_crm.modules.sales
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.sales.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-activity]
+name = activity: 내부 레이어는 activity와 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.activity.api
+    chz_crm.modules.activity.application
+    chz_crm.modules.activity.domain
+    chz_crm.modules.activity.infrastructure
+allowed_importers =
+    chz_crm.modules.activity
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.activity.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-catalog]
+name = catalog: 내부 레이어는 catalog와 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.catalog.api
+    chz_crm.modules.catalog.application
+    chz_crm.modules.catalog.domain
+    chz_crm.modules.catalog.infrastructure
+allowed_importers =
+    chz_crm.modules.catalog
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.catalog.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-quotation]
+name = quotation: 내부 레이어는 quotation과 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.quotation.api
+    chz_crm.modules.quotation.application
+    chz_crm.modules.quotation.domain
+    chz_crm.modules.quotation.infrastructure
+allowed_importers =
+    chz_crm.modules.quotation
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.quotation.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-integration]
+name = integration: 내부 레이어는 integration과 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.integration.api
+    chz_crm.modules.integration.application
+    chz_crm.modules.integration.domain
+    chz_crm.modules.integration.infrastructure
+allowed_importers =
+    chz_crm.modules.integration
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.integration.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-audit]
+name = audit: 내부 레이어는 audit과 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.audit.api
+    chz_crm.modules.audit.application
+    chz_crm.modules.audit.domain
+    chz_crm.modules.audit.infrastructure
+allowed_importers =
+    chz_crm.modules.audit
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.audit.public 만 import한다 (architecture §4.3 규칙 1).
+
+[importlinter:contract:internals-reporting]
+name = reporting: 내부 레이어는 reporting과 composition root만 import
+type = protected
+protected_modules =
+    chz_crm.modules.reporting.api
+    chz_crm.modules.reporting.application
+    chz_crm.modules.reporting.domain
+    chz_crm.modules.reporting.infrastructure
+allowed_importers =
+    chz_crm.modules.reporting
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+broken_contract_guidance = 다른 모듈은 chz_crm.modules.reporting.public 만 import한다 (architecture §4.3 규칙 1).
+
+# ---------------------------------------------------------------------------------------------
+# 규칙 2: 모듈 간 의존은 architecture §4.3 그래프의 방향(하류 → 상류)으로만. 순환 금지.
+# 허용 = 그래프에서 그 모듈의 상류 전체(추이 폐포). 금지 = 나머지 모듈(간접 import 포함).
+#   iam         → (없음)
+#   customer    → iam
+#   catalog     → iam
+#   sales       → customer, iam
+#   activity    → customer, sales, (iam)
+#   quotation   → sales, customer, catalog, (iam)
+#   reporting   → customer, sales, activity, quotation, (iam, catalog)       [읽기]
+#   integration → customer, quotation, catalog, (sales, iam)                 [이벤트 구독]
+#   audit       → (없음) — 쓰기 모듈은 shared의 감사 훅으로 호출한다(§4.3 그림)
+# 괄호는 그래프에 직접 화살표는 없지만 상류의 상류라 방향을 거스르지 않는 것.
+# 상류가 하류를 같은 트랜잭션에서 확인해야 하면 import 대신 동기 훅(chz_crm.shared.hooks, rules §4).
+# ---------------------------------------------------------------------------------------------
+
+[importlinter:contract:graph-iam]
+name = iam은 다른 모듈에 의존하지 않는다 (최상류)
+type = forbidden
+source_modules =
+    chz_crm.modules.iam
+forbidden_modules =
+    chz_crm.modules.customer
+    chz_crm.modules.catalog
+    chz_crm.modules.sales
+    chz_crm.modules.activity
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+broken_contract_guidance = 상류(iam)가 하류를 확인해야 하면 iam.public에 훅 Protocol을 선언하고 하류가 구현해 등록한다 (rules §4).
+
+[importlinter:contract:graph-customer]
+name = customer → iam 만
+type = forbidden
+source_modules =
+    chz_crm.modules.customer
+forbidden_modules =
+    chz_crm.modules.catalog
+    chz_crm.modules.sales
+    chz_crm.modules.activity
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+broken_contract_guidance = 상류(customer)가 하류를 확인해야 하면 customer.public에 훅 Protocol을 선언하고 하류가 구현해 등록한다 (rules §4).
+
+[importlinter:contract:graph-catalog]
+name = catalog → iam 만
+type = forbidden
+source_modules =
+    chz_crm.modules.catalog
+forbidden_modules =
+    chz_crm.modules.customer
+    chz_crm.modules.sales
+    chz_crm.modules.activity
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+broken_contract_guidance = 상류(catalog)가 하류를 확인해야 하면 catalog.public에 훅 Protocol을 선언하고 하류가 구현해 등록한다 (rules §4).
+
+[importlinter:contract:graph-sales]
+name = sales → customer, iam 만
+type = forbidden
+source_modules =
+    chz_crm.modules.sales
+forbidden_modules =
+    chz_crm.modules.catalog
+    chz_crm.modules.activity
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+broken_contract_guidance = 상류(sales)가 하류를 확인해야 하면 sales.public에 훅 Protocol을 선언하고 하류가 구현해 등록한다 (rules §4).
+
+[importlinter:contract:graph-activity]
+name = activity → customer, sales (, iam) 만
+type = forbidden
+source_modules =
+    chz_crm.modules.activity
+forbidden_modules =
+    chz_crm.modules.catalog
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+
+[importlinter:contract:graph-quotation]
+name = quotation → sales, customer, catalog (, iam) 만
+type = forbidden
+source_modules =
+    chz_crm.modules.quotation
+forbidden_modules =
+    chz_crm.modules.activity
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+
+[importlinter:contract:graph-reporting]
+name = reporting → customer, sales, activity, quotation (, iam, catalog) 만 (읽기)
+type = forbidden
+source_modules =
+    chz_crm.modules.reporting
+forbidden_modules =
+    chz_crm.modules.integration
+    chz_crm.modules.audit
+
+[importlinter:contract:graph-integration]
+name = integration → customer, quotation, catalog (, sales, iam) 만 (이벤트 구독)
+type = forbidden
+source_modules =
+    chz_crm.modules.integration
+forbidden_modules =
+    chz_crm.modules.activity
+    chz_crm.modules.reporting
+    chz_crm.modules.audit
+
+[importlinter:contract:graph-audit]
+name = audit은 다른 모듈에 의존하지 않는다 (shared 감사 훅으로 호출됨)
+type = forbidden
+source_modules =
+    chz_crm.modules.audit
+forbidden_modules =
+    chz_crm.modules.iam
+    chz_crm.modules.customer
+    chz_crm.modules.catalog
+    chz_crm.modules.sales
+    chz_crm.modules.activity
+    chz_crm.modules.quotation
+    chz_crm.modules.reporting
+    chz_crm.modules.integration
+
+[importlinter:contract:modules-acyclic]
+name = 모듈 사이 순환 금지 (그래프 계약이 느슨해져도 순환은 잡는다)
+type = acyclic_siblings
+ancestors =
+    chz_crm.modules
+depth = 0
+
+# ---------------------------------------------------------------------------------------------
+# 공유 커널·진입점 방향
+# ---------------------------------------------------------------------------------------------
+
+[importlinter:contract:shared-kernel]
+name = shared는 모듈·진입점·도구를 import하지 않는다
+type = forbidden
+source_modules =
+    chz_crm.shared
+forbidden_modules =
+    chz_crm.modules
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+    chz_crm.ops
+    chz_crm.devtools
+broken_contract_guidance = shared는 업무 규칙이 없는 공유 커널이다 (architecture §4.1). 모듈을 알아야 하면 shared에 Protocol을 두고 composition root에서 등록한다.
+
+[importlinter:contract:modules-no-entrypoints]
+name = 모듈은 진입점·composition root·도구를 import하지 않는다
+type = forbidden
+source_modules =
+    chz_crm.modules
+forbidden_modules =
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+    chz_crm.ops
+    chz_crm.devtools
+
+[importlinter:contract:runtime-no-devtools]
+name = 런타임 코드는 devtools(검사 도구)를 import하지 않는다
+type = forbidden
+source_modules =
+    chz_crm.main
+    chz_crm.composition
+    chz_crm.models
+    chz_crm.worker
+    chz_crm.ops
+forbidden_modules =
+    chz_crm.devtools
+
+# ---------------------------------------------------------------------------------------------
+# 레이어 (architecture §4.2): api → application → domain, infrastructure → domain
+# 위 레이어는 아래 레이어를 import할 수 있고, 아래는 위를 import할 수 없다(간접 포함).
+# application → infrastructure는 허용한다: ORM 모델이 곧 엔터티라 리포지토리·모델을 쓴다(§4.2 [제안]).
+# api → infrastructure 직접 import는 별도 계약으로 금지한다(HTTP 계층이 ORM·리포지토리를 직접 쓰지 않게).
+# public.py는 레이어 밖(모듈의 facade)이라 이 계약의 대상이 아니다.
+# ---------------------------------------------------------------------------------------------
+
+[importlinter:contract:layers]
+name = 모듈 내부 레이어 방향 api → application → infrastructure → domain
+type = layers
+containers =
+    chz_crm.modules.*
+layers =
+    api
+    application
+    infrastructure
+    domain
+
+[importlinter:contract:api-not-infrastructure]
+name = api는 infrastructure를 직접 import하지 않는다 (application을 거친다)
+type = forbidden
+source_modules =
+    chz_crm.modules.*.api
+forbidden_modules =
+    chz_crm.modules.*.infrastructure
+allow_indirect_imports = True
+
+[importlinter:contract:domain-no-http]
+name = domain은 FastAPI·HTTP를 모른다
+type = forbidden
+source_modules =
+    chz_crm.modules.*.domain
+forbidden_modules =
+    fastapi
+    starlette
+allow_indirect_imports = True
