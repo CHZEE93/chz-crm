@@ -1,6 +1,7 @@
 # CHZ CRM — 트랜잭션·정합성·격리 공통 규칙
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2(D-1 RLS 정책 식 형태·미설정 오류 코드, D-2 쓰기 격리 판정, `SET LOCAL` 위치, 슈퍼유저 우회), §3.2 잠금 모드, §7 T-3(`lock_timeout` 뒤 트랜잭션 중단), §9(Outbox 처리 순서, T-4 리더 잠금 상실 쿨다운), §11 flush 순서. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 목적: Backend 2차 검토 P-1~P-9(PHASE 2 착수 전 확정 항목)에 대한 답. 공통 기반 코드에 들어가는 규칙만 모았다.
 - v1.0 마감 조정: Backend 최종 대조(§10.5) M-3(lock_timeout 범위)·M-4(기준 4 검증 방법) 반영, M-1·M-2는 Task 배치(phase2-foundation-tasks.md F-02).
 - v1.0 변경: Backend 3차 확인(backend-risk-review.md §9) 반영 — RLS 스파이크 기준 6~9 추가, 기준 5 잠정 수치(p95 2초, 오너 결정 DE-2), 후퇴 판단 시점, T-1 공유 잠금 행 갱신 금지(§3), T-2 보조 커넥션 풀 분리(§5), T-3 멱등 경합·거부+커밋 처리(§7), T-4 Worker 단일 인스턴스 DB 잠금 강제(§9). 관련 Task: F-01·F-02·F-03·F-06·F-07·F-09 (phase2-foundation-tasks.md).
@@ -32,9 +33,11 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 | `crm_app` | API 프로세스 | 적용 (소유자 아님, BYPASSRLS 없음) | `audit_log` UPDATE/DELETE 권한 없음 |
 | `crm_worker` | Worker 프로세스 | 적용 + 큐 테이블 점유 정책 | 점유 후 건별로 `SET LOCAL app.company_id = 행의 company_id`를 설정하고, 업무 테이블은 일반 정책으로 처리 |
 
-- 테이블에 `FORCE ROW LEVEL SECURITY`를 걸어 소유자 우회 가능성도 닫는다 [미확인: 동작은 스파이크로 확인].
+- 테이블에 `FORCE ROW LEVEL SECURITY`를 걸어 소유자 우회 가능성도 닫는다. F-01에서 확인됨 [사실]: ENABLE만 하면 소유자는 정책을 우회하고, FORCE 뒤에는 소유자도 정책을 받는다. 단 **슈퍼유저와 `BYPASSRLS` 역할은 FORCE여도 우회한다**(근거: tech-facts-verification.md §3.2 (8362723), PG-3).
 - 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`로 설정한다(커넥션 풀 누수 방지). 세션 수준 `SET`은 금지.
-- 컨텍스트 없이 실행된 쿼리는 0행이 아니라 **오류**가 나야 한다. `current_setting('app.company_id')`를 missing_ok 없이 쓰면 오류가 난다 [미확인].
+- **`SET LOCAL`은 트랜잭션을 시작한 뒤에 실행한다.** [사실] 트랜잭션 밖에서 쓰면 경고만 나고 효과가 없다(근거: tech-facts-verification.md §1·§3.3 (8362723), PG-2, PostgreSQL 18 `SET` 문서). Unit of Work가 트랜잭션 시작 직후 설정한다(F-02 인수 조건).
+- 컨텍스트 없이 실행된 쿼리는 0행이 아니라 **오류**가 나야 한다. F-01에서 확인됨 [사실]: `current_setting('app.company_id')`(missing_ok 없음)는 **그 세션에서 한 번도 설정하지 않았을 때만** `42704 unrecognized configuration parameter`를 낸다. 같은 세션에서 `SET LOCAL`을 한 번이라도 쓴 뒤에는 트랜잭션이 끝나도 값이 **빈 문자열 `''`**로 남아 `current_setting`은 오류를 내지 않고, 정책 식의 `::uuid` 변환에서 `22P02`(invalid input syntax for type uuid)가 난다. 풀에서 재사용되는 커넥션(SQLAlchemy reset-on-return = ROLLBACK 뒤 포함)이 바로 이 경우다(근거: tech-facts-verification.md §1 D-1·§3.3 (8362723), PG-1·PG-2. 빈 문자열로 남는 동작은 실행으로만 확인, 문서 문장 없음).
+- **규칙: RLS 정책 식은 정확히 `company_id = current_setting('app.company_id')::uuid` 형태로 쓴다.** `current_setting`에 `missing_ok`(두 번째 인자 `true`)를 주거나, `NULLIF(…, '')`·`COALESCE`로 감싸거나, text로 비교하지 않는다. 감싸면 컨텍스트 미설정이 오류가 아니라 **0행으로 조용히 통과**한다(PG-2 마지막 줄). F-03은 모든 정책 식이 이 형태인지 `pg_policies`로 검사하는 테스트를 둔다(phase2-foundation-tasks.md F-03).
 
 ### RLS 스파이크 합격 기준 (PHASE 2 Foundation 첫 주)
 
@@ -43,10 +46,10 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 3. `crm_app`과 `crm_worker`는 테이블 소유자 권한으로 정책을 우회할 수 없다.
 4. Worker 2개가 서로 다른 기업 요청을 동시에 처리해도 격리가 유지된다. **검증 방법: 테스트가 `crm_worker` 역할 트랜잭션 2개를 직접 열어** 각각 다른 기업 컨텍스트로 큐 행을 점유·처리하게 하고, 서로의 업무 행이 보이거나 써지지 않음을 확인한다(운영에서는 Worker 1개 — T-4 — 이지만 RLS 격리 자체를 검증하기 위해).
 5. 대표 목록·집계 쿼리의 RLS 적용 전후 실행 계획과 응답 시간을 기록한다. **잠정 합격 수치: 오너 결정 DE-2 부하(기업당 고객 1만·기회 5만·활동 20만)에서 RLS 적용 상태로 p95 2초 이내.** 스파이크 환경 수치이며 최종 성능 검증은 PHASE 4.
-6. **쓰기 격리**: 기업 A 컨텍스트에서 기업 B 행을 INSERT·UPDATE·DELETE하려 하면 실패한다(`WITH CHECK` 포함 정책).
+6. **쓰기 격리**(`WITH CHECK` 포함 정책): 기업 A 컨텍스트에서 기업 B 값으로 INSERT하거나 행의 기업을 B로 바꾸는 UPDATE는 `42501` 오류. 기업 B 행을 대상으로 한 UPDATE·DELETE는 **오류 또는 영향 0행이며 대상 행은 불변**. 앱은 0행 갱신을 기존 조건부 갱신 규칙대로 404/409로 처리한다. [사실] B 행은 A 컨텍스트에서 보이지 않으므로 UPDATE·DELETE의 대상이 없어 오류 없이 0행이 된다(근거: tech-facts-verification.md §1 D-2·§3.4 (8362723), PG-4).
 7. **`crm_worker`의 큐 밖 접근 차단**: Worker 역할은 큐 테이블(`integration_request`, `outbox_event`)에서만 교차 기업 점유가 되고, 그 밖의 업무 테이블은 기업 컨텍스트 없이 읽거나 쓸 수 없다.
-8. **테스트는 실제 런타임 역할로 접속**: 스파이크와 격리 테스트는 `crm_app`·`crm_worker` 역할로 접속해 실행한다. 소유자(`crm_owner`)나 슈퍼유저로 돌린 결과는 합격 근거가 아니다.
-9. **풀 재사용 커넥션의 미설정 오류**: 앞 요청이 `SET LOCAL`로 기업을 설정했던 커넥션을 풀에서 다시 받아 컨텍스트 없이 쿼리하면, 0행이 아니라 오류가 난다.
+8. **테스트는 실제 런타임 역할로 접속**: 스파이크와 격리 테스트는 `crm_app`·`crm_worker` 역할로 접속해 실행한다. 소유자(`crm_owner`)나 슈퍼유저로 돌린 결과는 합격 근거가 아니다. [사실] 슈퍼유저는 `FORCE ROW LEVEL SECURITY`여도 정책을 우회한다 — 테스트 하네스의 관리자(슈퍼유저) 접속 결과는 RLS 근거가 아니다(근거: tech-facts-verification.md §3.2 (8362723), PG-3).
+9. **풀 재사용 커넥션의 미설정 오류**: 앞 요청이 `SET LOCAL`로 기업을 설정했던 커넥션을 풀에서 다시 받아 쓰는 경우를 포함해, 컨텍스트 없이 쿼리하면 오류(`42704` 또는 `22P02`)가 난다 — **0행이면 불합격**. 재사용 커넥션에서는 `22P02`가 정상 결과다(위 D-1 사실). 오류 코드를 `42704` 하나로 가정하지 않는다.
 
 **후퇴 판단 시점:** F-03 스파이크에 **2단위(Worker PR 2개 분량) 안에** 1~4, 6~9 중 해결하지 못한 항목이 남으면 후퇴를 판단한다. 기준 5만 미달이면 원인(인덱스·정책 식)을 먼저 고치고, 그래도 안 되면 같은 시점에 판단한다.
 **후퇴 조건:** RLS를 빼고 앱 자동 필터 단독으로 간다. 오너에게 보고하고 격리 테스트 스위트(2개 기업 교차 호출)를 필수 게이트로 격상한다. DB 역할 분리(`crm_app`이 소유자가 아님)는 후퇴해도 유지한다.
@@ -76,8 +79,8 @@ company_membership → lead → account → opportunity → quotation → quotat
 | 비활성 membership에 배정 금지 `[DE C2]` | 비활성화: `company_membership FOR UPDATE` | 소유자 지정·이관·Task 배정: `company_membership FOR SHARE` |
 | Lead 전환은 한 번 `[DE B2]` | 전환: `lead FOR UPDATE` → (기존 고객이면) `account FOR SHARE` | — |
 
-- `FOR SHARE` 끼리는 서로 막지 않으므로 같은 고객 아래 기회를 동시에 여러 개 만드는 일반 작업은 경합하지 않는다 [미확인: 잠금 모드 호환표는 PostgreSQL 문서로 확인].
-- **T-1: 한 트랜잭션에서 `FOR SHARE`로 잠근 행은 그 트랜잭션에서 갱신하지 않는다.** 두 트랜잭션이 같은 행을 공유 잠금한 뒤 둘 다 갱신하려 하면 교착이 난다. 갱신이 필요한 행은 처음부터 `FOR UPDATE`로 잠근다. 예: 기회 생성 시 `account`는 공유 잠금만 하고, `account`의 파생 값(예: 열린 기회 수)을 갱신하는 설계는 하지 않는다. 리뷰 체크리스트 항목으로 둔다.
+- `FOR SHARE` 끼리는 서로 막지 않으므로 같은 고객 아래 기회를 동시에 여러 개 만드는 일반 작업은 경합하지 않는다. F-01에서 확인됨 [사실]: `FOR SHARE` 보유 중 다른 트랜잭션의 `FOR SHARE`·`FOR KEY SHARE`는 즉시 성공하고 `FOR UPDATE`·`FOR NO KEY UPDATE`·UPDATE는 막힌다(근거: tech-facts-verification.md §3.5 (8362723), PG-5, PostgreSQL 18 Table 13.3).
+- **T-1: 한 트랜잭션에서 `FOR SHARE`로 잠근 행은 그 트랜잭션에서 갱신하지 않는다.** 두 트랜잭션이 같은 행을 공유 잠금한 뒤 둘 다 갱신하려 하면 교착이 난다. 갱신이 필요한 행은 처음부터 `FOR UPDATE`로 잠근다. 예: 기회 생성 시 `account`는 공유 잠금만 하고, `account`의 파생 값(예: 열린 기회 수)을 갱신하는 설계는 하지 않는다. 리뷰 체크리스트 항목으로 둔다. [사실] 같은 행을 `FOR SHARE`로 잡은 두 트랜잭션이 둘 다 UPDATE하면 하나가 `40P01 deadlock detected`로 실패함을 재현했다(근거: tech-facts-verification.md §3.5 (8362723), PG-5b).
 - 수락 트랜잭션: `opportunity FOR UPDATE` → `quotation FOR UPDATE` → `quotation_revision FOR UPDATE` → `integration_request` 삽입.
 
 ## 4. 모듈 간 동기 훅과 역방향 참조 (P-4, V-03)
@@ -152,7 +155,7 @@ idempotency_record(
 | 상황 | 처리 |
 |---|---|
 | 같은 키의 요청 둘이 동시에 도착 | 뒤 요청은 `IN_PROGRESS` 삽입에서 유일 제약 대기. 앞 요청 커밋 후 → 유일 제약 위반을 받으면 **새 트랜잭션에서** 행을 다시 읽어 `COMPLETED` 응답을 재생(권한 재검사). 앞 요청이 롤백됐으면 삽입이 성공하므로 처음부터 진행 |
-| 대기 시간 상한 | `lock_timeout`(예: 5초)을 넘기면 409 `IDEMPOTENCY_IN_PROGRESS` — 화면은 같은 키로 잠시 후 재시도. **`lock_timeout`은 멱등 행 삽입 구간에만 적용한다**: 삽입 직전에 `SET LOCAL lock_timeout`, 삽입 직후 기본값으로 되돌린다. 업무 행 잠금(§3)에는 적용하지 않는다 (M-3) |
+| 대기 시간 상한 | `lock_timeout`(예: 5초)을 넘기면 409 `IDEMPOTENCY_IN_PROGRESS` — 화면은 같은 키로 잠시 후 재시도. **`lock_timeout`은 멱등 행 삽입 구간에만 적용한다**: 삽입 직전에 `SET LOCAL lock_timeout`, 삽입 직후 기본값으로 되돌린다. 업무 행 잠금(§3)에는 적용하지 않는다 (M-3). F-01에서 확인됨 [사실]: `SET LOCAL lock_timeout`은 그 트랜잭션에만 적용되고 `SET LOCAL lock_timeout = DEFAULT`로 되돌릴 수 있다. 같은 키의 미커밋 삽입이 있으면 뒤 삽입은 유일 인덱스에서 대기하다 `55P03`, 앞 트랜잭션 커밋 시 `23505`, 롤백 시 성공한다. **`lock_timeout` 초과는 트랜잭션 전체를 중단 상태로 만든다**(이후 문장은 `25P02`) — 그래서 409 `IDEMPOTENCY_IN_PROGRESS`는 **업무 트랜잭션 롤백과 함께** 반환한다. 같은 트랜잭션에서 계속 진행해야 하는 경우에만 삽입 앞에 SAVEPOINT를 둔다(근거: tech-facts-verification.md §1·§3.7 (8362723), PG-6) |
 | 성공(2xx) | 같은 트랜잭션에서 `COMPLETED`로 바꾸고 응답 저장 |
 | 422·409·412·403 등 일반 거부 | 업무 트랜잭션 롤백 → `IN_PROGRESS` 행도 사라진다. 키는 묶이지 않음 (api-conventions §8) |
 | 거부+커밋(§5 방식 A, 만료 기록) | 커밋 전에 **`IN_PROGRESS` 행을 삭제**한 뒤 만료 이력만 커밋한다. 거부 응답은 키에 묶지 않는다. 같은 키로 다시 오면 처음 요청처럼 처리되고, 이미 만료가 기록되어 있으므로 같은 409가 나온다(만료 이력 추가 없음) |
@@ -173,8 +176,11 @@ idempotency_record(
 
 ## 9. Worker 실행 (V-18, V-19)
 
-- **MVP는 Worker 단일 인스턴스.** `outbox_event`는 발생 순(UUIDv7 `id` 순)으로 처리해 같은 aggregate의 순서를 보장한다. 다중 Worker와 aggregate별 순서 보장은 실제 ERP를 연결할 때 구현한다(Backend 권장안 (b) 수용).
-- **T-4: 단일 인스턴스를 배포 설정이 아니라 DB 잠금으로 강제한다.** Worker는 시작할 때 세션 수준 advisory lock(고정 키, 예: `crm_worker_leader`)을 비차단으로 얻고, 못 얻으면 대기 모드로 주기적으로 재시도한다. 잠금을 쥔 인스턴스만 폴링한다. 커넥션이 끊기면 잠금이 풀려 대기 중인 인스턴스가 이어받는다. Compose 설정 실수로 Worker가 둘 떠도 순서가 깨지지 않는다 [미확인: advisory lock 세션 수명·풀 사용 시 주의점은 F-01에서 확인 — 리더 잠금용 커넥션은 풀 밖 전용 커넥션으로].
+- **MVP는 Worker 단일 인스턴스.** `outbox_event`는 **같은 aggregate 안에서는 `aggregate_version` 순, aggregate 사이는 `(occurred_at, id)` 순**으로 처리해 같은 aggregate의 순서를 보장한다. v1.0.2에서 "UUIDv7 `id` 순"을 고쳤다 — [사실] UUIDv7 단조성은 같은 프로세스 안에서만 보장되는데(근거: tech-facts-verification.md §3.1 (8362723), PY-2), 이벤트는 API·Worker 등 여러 프로세스가 만든다. 다중 Worker와 aggregate별 순서 보장은 실제 ERP를 연결할 때 구현한다(Backend 권장안 (b) 수용).
+- **T-4: 단일 인스턴스를 배포 설정이 아니라 DB 잠금으로 강제한다.** Worker는 시작할 때 세션 수준 advisory lock(고정 키, 예: `crm_worker_leader`)을 비차단으로 얻고, 못 얻으면 대기 모드로 주기적으로 재시도한다. 잠금을 쥔 인스턴스만 폴링한다. 커넥션이 끊기면 잠금이 풀려 대기 중인 인스턴스가 이어받는다. Compose 설정 실수로 Worker가 둘 떠도 순서가 깨지지 않는다.
+  - F-01에서 확인됨 [사실]: 세션 수준 advisory lock은 커밋·롤백으로 풀리지 않고 명시 해제나 세션 종료로만 풀린다. **풀 커넥션으로 잡은 뒤 풀에 반환해도 잠금이 남는다**(SQLAlchemy reset-on-return은 ROLLBACK만 한다). 그래서 리더 잠금용 커넥션은 **풀 밖 전용 커넥션**(F-01 구현: NullPool + AUTOCOMMIT)으로 잡는다(근거: tech-facts-verification.md §3.6 (8362723), PG-7).
+  - **매 폴링 전에 `pg_locks`로 자기 세션이 리더 잠금을 아직 쥐고 있는지 확인**하고, 잃었으면 폴링을 멈춘다.
+  - **리더 잠금을 잃으면 쿨다운(기본 10초) 뒤 재시도**한다. 대기 중이던 인스턴스가 먼저 이어받게 하기 위해서다(F-01 구현 be72aac와 일치).
 - 점유는 그래도 `FOR UPDATE SKIP LOCKED` + `claimed_at`/`claim_expires_at`으로 한다. Worker가 재시작해도 안전하고, 나중에 다중화할 때 코드가 바뀌지 않는다.
 - 점유가 만료된 PROCESSING(Worker 중단)은 회수한다. `integration_request`는 RETRYABLE_FAILURE로 바꾸고 시도 결과는 `CLAIM_EXPIRED`로 남긴다. 다음 시도는 `lookup`부터 한다.
 - 정리 작업도 같은 Worker가 맡는다: 멱등 기록 정리, (선택) 만료 정리.
@@ -189,4 +195,4 @@ idempotency_record(
 ## 11. 마이그레이션·ORM 주의 (V-24)
 
 - forward-only. 검증은 "빈 DB에 전체 적용 + 모델과 스키마 일치 검사".
-- 부분 유일 인덱스가 걸린 연속 변경(기존 개정 WITHDRAWN/EXPIRED → 새 DRAFT 삽입)은 ORM 자동 순서에 맡기지 않는다. 명시적으로 flush를 나눠 실행한다 [미확인: SQLAlchemy flush 순서].
+- 부분 유일 인덱스가 걸린 연속 변경(기존 개정 WITHDRAWN/EXPIRED → 새 DRAFT 삽입)은 ORM 자동 순서에 맡기지 않는다. 명시적으로 flush를 나눠 실행한다. 근거(F-01): SQLAlchemy 2.1.9에서 한 flush에 UPDATE가 INSERT보다 먼저 나가는 것을 **실행으로만 관찰**했고, 이 순서를 보장한다는 문장은 공식 문서에서 찾지 못했다 [미확인: 순서 보장] — 그래서 이 규칙을 유지한다(tech-facts-verification.md §3.10 (8362723), PY-4).

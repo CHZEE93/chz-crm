@@ -1,6 +1,7 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §4.3 import-linter 문서 확인, §7 Compose `migrate`·`test` 서비스와 고정 버전, §8.4 변경 이력, §11 미확인 정리. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 상태: **확정** — 오너가 D-1~D-12·업무 정책·UI 결정을 승인(owner-decisions.md). v0.3까지: Backend 2차 검토(V-01~V-26, P-1~P-10), DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 구현성 검토, PM 조정안 반영. v1.0: Backend 3차(RLS 기준·T-1~T-5), DE 동의 2건, Frontend `calculate` 조건, 다크 모드 MVP 포함, Backend 미정 수치 권장 기본값.
 - 표기: 아래 본문의 [제안]은 v1.0에서 오너 승인된 설계로 읽는다. [미확인]은 여전히 확인 전 기술 사실이다.
 - 기준 문서: [`master-prompt.md`](../project/master-prompt.md) (PM 보관 원문, 2026-11-29).
@@ -115,7 +116,7 @@ flowchart TD
 2. 의존은 위 그래프 방향(하류 → 상류)으로만. **순환 금지**. 상류가 하류의 정보를 비동기로 알면 되면 이벤트를 구독하거나 Reporting에서 조회한다. **같은 트랜잭션 안에서 하류를 확인·거부해야 하면 동기 훅**을 쓴다: 상류가 `public.py`에 훅 인터페이스를 선언하고, 하류가 구현을 앱 시작 시 등록한다(예: 고객 보관 가드, 기회 Lost 훅, 기회 담당 변경 훅). 목록은 transaction-and-consistency-rules §4 (V-03).
 3. **DB FK는 같은 방향으로만 허용**한다 (예: `opportunity.account_id → account.id` 허용). 상류가 하류 행을 가리키는 컬럼(예: `opportunity.won_quotation_revision_id`)은 **FK 없는 ID 참조**로 두고, 그 값을 쓰는 단일 트랜잭션이 무결성을 보장한다.
 4. 모든 쓰기 모듈은 연동이 필요한 사실을 **도메인 이벤트**로 발행한다. Integration 모듈이 이를 Outbox로 옮긴다. 쓰기 모듈은 ERP를 모른다.
-5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구) [미확인: 도구 기능은 기억 기반, 착수 시 확인] 를 CI에 넣는다.
+5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구)를 CI에 넣는다. F-01에서 문서로 확인됨 [사실]: 계약 종류 Forbidden·Layers·Independence·Protected 등으로 "`public`만 import"(Forbidden/Protected), 의존 방향(Layers/Forbidden), 순환 금지(Independence·Layers)를 표현할 수 있다(근거: tech-facts-verification.md §3.15 (8362723)). [미확인: 실제 설치·계약 실행은 F-09].
 
 ## 5. 횡단 관심사 요약
 
@@ -177,6 +178,8 @@ flowchart TD
 ## 7. 배포·개발 환경 (MVP)
 
 - Docker Compose: `web`(Vite 빌드 정적 파일 + 리버스 프록시), `api`, `worker`, `db`(PostgreSQL). Redis 등 추가 인프라 없음.
+  - v1.0.2 추가(F-01 구현 be72aac, 설계 이탈 수용): **`migrate`** — `alembic upgrade head`를 한 번 실행하고 끝나는 일회성 서비스. `db` 헬스 뒤 실행하고, `api`·`worker`는 `migrate`가 성공적으로 끝난 뒤 시작한다(앱 프로세스가 마이그레이션을 하지 않음). **`test`** — `test` 프로필에서만 뜨는 테스트 실행 서비스(실제 PostgreSQL에 붙어 pytest 실행). 기본 `docker compose up`에는 포함되지 않는다.
+- 고정 버전(F-01, 근거: tech-facts-verification.md §2 (8362723)): Python 3.14, PostgreSQL 18.7, FastAPI 0.165.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Alembic 1.20.1, Pydantic 2.14.4, 패키지 관리 uv 0.13.10. 최신(Python 3.15, PostgreSQL 19) 대신 고른 근거는 [ADR-002](adr/ADR-002-backend-stack.md) "v1.0.2".
 - 설정: 환경 변수(12-factor), 비밀은 `.env`(커밋 금지) — master-prompt §8.
 - DB 마이그레이션: Alembic, 마이그레이션은 forward-only 원칙, 파괴적 변경은 오너 승인.
 - CI(저장소 생성 후): lint(ruff, eslint), 타입(mypy/pyright, tsc), 테스트(pytest, vitest), import-linter, OpenAPI diff, Playwright(핵심 시나리오).
@@ -238,6 +241,20 @@ flowchart TD
 | Backend 미정 수치 | 오너 결정(세션 절대 12시간, 로그인 연속 20회 실패 시 1분 잠금, 페이지 상한 초과 400, 보존 = 최소 1년·자동 삭제 없음) — 오너 확인 대상 | owner-decisions §6 |
 | PHASE 2 Task 검토 | 선행 조정 제안 5건(F-03·F-05·F-07·FE-02·FE-03), Task별 설계 인수 조건 | phase2-foundation-tasks.md |
 
+### 8.4 v1.0.2 변경 (2026-11-30, F-01 기술 사실 확인 반영)
+
+근거: tech-facts-verification.md (8362723), F-01 구현 be72aac 커밋 메시지의 설계 이탈 8건.
+
+| 입력 | 반영 | 위치 |
+|---|---|---|
+| D-1 `current_setting` 미설정 동작(42704 / 재사용 커넥션 22P02) | 정책 식 형태 고정(감싸기 금지), 기준 9 문구, `SET LOCAL`은 트랜잭션 시작 뒤 | rules §2, tasks F-02·F-03 |
+| D-2 B 행 UPDATE·DELETE는 0행 | 기준 6 문구 "오류 또는 영향 0행 + 대상 불변" | rules §2 |
+| D-3 RFC 9110 If-Match 강한 비교 | `W/` 수용 유지, RFC 이탈로 명시 | ADR-009, api §7, tasks F-07 |
+| D-4 CloudEvents 명칭 | "CloudEvents 1.0 참고 자체 형식" + 대응표 | ic §3.1 |
+| UUIDv7 단조성은 프로세스 안에서만 | Outbox 처리 순서를 `aggregate_version`·`(occurred_at, id)`로 | rules §9, ic §2, ADR-014 |
+| `lock_timeout` 뒤 트랜잭션 중단(25P02), flush 순서 문서 근거 없음, Decimal 기본 컨텍스트 | T-3 롤백 동반, flush 분리 유지, C-07 전용 컨텍스트 | rules §7·§11, dm §1.3 |
+| 설계 이탈 8건(Compose `migrate`·`test`, 상태 코드 5개, 오류 필드 항상 포함, 422 임시 코드, `traceId` 32 hex·요청 헤더 무시, 리더 잠금 쿨다운, 고정 버전, 헬스 엔드포인트) | 수용 | §7, api §2·§6·§9, rules §9, ADR-002, tasks F-07 |
+
 ## 9. 쟁점
 
 설계 쟁점은 모두 해소되었다. v0.3의 남은 쟁점 4건은 DE 동의(만료 DRAFT, 수락 집계 시각), Backend 3차 기준 보강(RLS 스파이크), Frontend 조건부 동의(`calculate`)로 닫혔다. D-11·D-12는 오너가 결정했다.
@@ -250,7 +267,7 @@ flowchart TD
 
 ## 11. 미확인 사항 / 다음 단계
 
-- [미확인] 기술 사실은 F-01 첫 작업에서 확인한다 — 목록은 phase2-foundation-tasks.md §3.
+- 기술 사실은 F-01에서 확인됨(v1.0.2) — 결과 요약은 phase2-foundation-tasks.md §3, 원문은 tech-facts-verification.md (8362723). 남은 [미확인]: SQLAlchemy flush 순서 보장 문구(규칙으로 회피), 사용자 정의 GUC가 `''`로 남는 동작의 문서 근거(실행으로 확인), import-linter 실행(F-09), 런타임 역할 직접 접속 RLS 검증(F-03).
 - [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치(정책은 오너 확정), 보존 기간의 관할 요건, 다크 토큰의 실제 대비(스킬이 측정값 아님으로 표기).
 - [미확인] Architect는 Web_Design_Pallet 스킬 파일을 직접 읽지 않았다 — 다크 테마 구조는 Frontend [`design-system-mapping.md`](../ux/design-system-mapping.md)의 기술에 근거한다.
 - 읽지 않은 문서: Backend 리뷰 §10 본문(PM 요약으로 반영), DE "Frontend 화면 규칙과 인수 기준" 본문, DE product-vision·backlog-draft, QA test-plan·test-scenarios·rtm-template.
