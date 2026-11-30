@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고객사 목록 · CHZ CRM 목업 2차</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app" data-nav="acct">
+  <div class="p-main">
+    <main class="p-body" id="main">
+      <div class="c-page c-fill">
+        <section class="p-card c-gridcard" aria-labelledby="pgTitle">
+          <div class="c-listhead">
+            <h1 id="pgTitle">고객사</h1><span class="c-count">1,248건</span>
+            <span class="c-spacer"></span>
+            <button class="p-btn primary" type="button" title="신규 고객사 모달은 이 목업 범위 밖">＋ 신규 고객사</button>
+          </div>
+          <div class="c-filters" role="group" aria-label="목록 조건">
+            <input class="p-input under c-search" placeholder="고객 코드, 표시명, 도메인으로 검색" aria-label="고객사 검색">
+            <div class="p-seg" role="radiogroup" aria-label="활성 여부"><button type="button" role="radio" aria-checked="true">활성</button><button type="button" role="radio" aria-checked="false" tabindex="-1">보관</button></div>
+            <button class="p-btn c-dropbtn" type="button" data-pop="catMenu" aria-haspopup="menu" aria-expanded="false" id="catBtn">분류</button>
+            <button class="p-btn" type="button">▼ 필터</button>
+            <span class="c-spacer"></span>
+            <button class="p-btn icon" type="button" aria-label="새로고침">↻</button>
+          </div>
+          <div class="c-gridbody" id="gridbody" data-focus-region>
+            <table class="p-table" aria-labelledby="pgTitle" aria-describedby="pagerText">
+              <thead><tr>
+                <th scope="col" style="width:110px">고객 코드</th>
+                <th scope="col" aria-sort="ascending">표시명 <span class="c-sort" aria-hidden="true">↑</span></th>
+                <th scope="col">분류 <span class="c-sort" aria-hidden="true">▼</span></th>
+                <th scope="col" class="c-hide-sm">소유자 <span class="c-sort" aria-hidden="true">▼</span></th>
+                <th scope="col" class="c-hide-sm">활성</th>
+                <th scope="col" class="c-hide-sm" aria-sort="none">최근 활동일 <span class="c-sort" aria-hidden="true">↕</span></th>
+              </tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="c-pager">
+            <span id="pagerText"><b>1,248</b>건 중 1–50</span>
+            <span class="c-spacer"></span>
+            <span class="c-hide-sm">페이지당 50건</span>
+            <button class="p-btn icon" type="button" aria-label="이전 페이지" disabled>‹</button>
+            <span><b>1</b> / 25</span>
+            <button class="p-btn icon" type="button" aria-label="다음 페이지" title="페이지 이동은 이 목업 범위 밖">›</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="catMenu" hidden role="menu" aria-label="분류">
+  <button class="p-menu-item" type="button" role="menuitem">전체</button>
+  <button class="p-menu-item" type="button" role="menuitem">제조</button>
+  <button class="p-menu-item" type="button" role="menuitem">유통</button>
+  <button class="p-menu-item" type="button" role="menuitem">서비스</button>
+</div>
+
+<!-- 고객사 빠른 확인 서랍. 다른 담당자 소유 고객은 요약 보기로만 열린다(screen-spec §6, 오너 결정 D-11) -->
+<div class="c-drawer-ov" id="acctDrawer" hidden>
+  <aside class="c-drawer" role="dialog" aria-modal="true" aria-labelledby="dwName">
+    <div class="c-drawer-h"><h2 id="dwName"></h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="c-drawer-b" id="dwBody"></div>
+    <div class="c-drawer-f" id="dwFoot"></div>
+  </aside>
+</div>
+
+<script src="assets/app.js"></script>
+<script src="assets/data.js"></script>
+<script>
+"use strict";
+const pre = ["가람", "가온", "그린", "나래", "누리", "다온", "대성", "동해", "든솔", "미래", "보람", "새봄", "세림", "슬기", "아라", "우진", "청솔", "푸른", "한결", "한빛", "한울", "해솔", "햇살", "희망", "늘봄"];
+const suf = ["화학", "테크", "물산", "정밀", "산업", "금속", "유통", "전자", "기계(주)", "어패럴"];
+const cats = { 화학: "제조", 테크: "서비스", 물산: "유통", 정밀: "제조", 산업: "제조", 금속: "제조", 유통: "유통", 전자: "제조", "기계(주)": "제조", 어패럴: "유통" };
+// 결정적(새로고침해도 같은) 가상 데이터 50행. 상세 데이터가 있는 고객(ACCOUNTS)은 그 값을 쓴다.
+const seen = new Set(); const list = [];
+for (let i = 0; list.length < 47; i++) { const s = suf[(i * 3) % suf.length], n = pre[(i * 7) % pre.length] + s; if (seen.has(n) || ACCOUNTS[n]) continue; seen.add(n); list.push({ name: n, cat: cats[s] }); }
+Object.keys(ACCOUNTS).forEach((n) => list.push({ name: n, cat: ACCOUNTS[n].cat }));
+list.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+const rows = list.slice(0, 50).map((r, i) => {
+  const a = ACCOUNTS[r.name];
+  const owner = a ? a.owner : (i % 9 === 4 ? "한민재" : i % 13 === 7 ? "오지후" : ME);
+  const last = OPPS.filter((o) => o.acct === r.name).map((o) => o.lastAct).sort().pop() || `2026-${String(11 - (i % 4)).padStart(2, "0")}-${String(28 - (i * 3) % 27).padStart(2, "0")}`;
+  return { ...r, code: a ? a.id : `A-${String(500 + i * 17).padStart(4, "0")}`, owner, last, a };
+});
+$("#rows").innerHTML = rows.map((r, i) => {
+  const mine = r.owner === ME;
+  return `<tr data-i="${i}" data-focus-key="acct-${r.code}">
+    <td>${r.code}</td>
+    <td><button class="c-rowbtn" type="button" data-open="${i}" data-focus-key="open-${r.code}">${esc(r.name)}</button>${mine ? "" : ' <span class="p-chip gray" title="다른 담당자 소유 — 요약 보기로만 열립니다.">요약 보기</span>'}</td>
+    <td>${r.cat}</td><td class="c-hide-sm">${esc(r.owner)}</td><td class="c-hide-sm">활성</td><td class="c-hide-sm">${r.last}</td></tr>`;
+}).join("");
+
+// 행 클릭 = 빠른 확인 서랍 열기. 자기 소유가 아니면 요약 보기(편집·활동 이력·다른 담당자의 기회·견적 없음)
+function openRow(i, opener) {
+  const r = rows[i];
+  const mine = r.owner === ME;
+  $$("#rows tr").forEach((x) => x.removeAttribute("aria-selected"));
+  $(`#rows tr[data-i="${i}"]`).setAttribute("aria-selected", "true");
+  const contacts = r.a ? r.a.contacts : [["담당자 미등록", "", ""]];
+  $("#dwName").textContent = r.name;
+  const opps = mine ? OPPS.filter((o) => o.acct === r.name && o.status === "open") : [];
+  $("#dwBody").innerHTML = `
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="p-hint">${r.code}</span><span class="p-chip success">활성</span>${mine ? "" : '<span class="p-chip gray">요약 보기</span>'}</div>
+    ${mine ? "" : `<div class="c-banner" style="margin:0">ⓘ 편집은 소유자(${esc(r.owner)})만 할 수 있습니다.</div>`}
+    ${mine ? `<dl class="c-kv narrow"><dt>분류</dt><dd>${r.cat}</dd><dt>소유자</dt><dd>${esc(r.owner)}</dd><dt>대표 전화</dt><dd>${r.a?.phone || "02-0000-0000"}</dd><dt>최근 활동일</dt><dd>${r.last}</dd></dl>` : ""}
+    <section style="display:grid;gap:6px"><span class="p-label">담당자</span>
+      ${contacts.map(([n, d, m]) => `<div class="c-person"><b>${esc(n)}</b><span>${[d, m, mine ? "" : "02-0000-44" + String(i).padStart(2, "0")].filter(Boolean).map(esc).join(" · ")}</span></div>`).join("")}</section>
+    ${mine ? `<section style="display:grid;gap:6px"><span class="p-label">진행 중 영업기회 ${opps.length}</span>
+      ${opps.length ? opps.map((o) => `<div class="c-person"><a class="p-link" style="font-size:13px" href="${themeHref("opportunity-detail.html?id=" + o.id)}">${esc(o.name)}</a><span>${STAGES[o.stage]} · ${won(o.amt)}원 · 예상 수주일 ${o.due}</span></div>`).join("") : '<span class="p-hint" data-state="empty" data-state-region="account-opps">진행 중인 영업기회가 없습니다.</span>'}</section>`
+      : '<span class="p-hint">요약 보기에는 편집 버튼, 활동 이력, 다른 담당자의 기회·견적이 나오지 않습니다.</span>'}`;
+  $("#dwFoot").innerHTML = `${mine ? '<button class="p-btn" type="button" aria-disabled="true" title="고객사 상세 페이지는 2차 목업 범위 밖">고객사 상세 열기</button><button class="p-btn" type="button" aria-disabled="true" title="이 목업 범위 밖">수정</button>' : ""}<span class="c-spacer"></span><button class="p-btn" type="button" data-close>닫기</button>`;
+  openDrawer("acctDrawer", opener);
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#catMenu .p-menu-item")) { closePop(true); return; }
+  const b = e.target.closest("[data-open]");
+  if (b) { openRow(+b.dataset.open, b); return; }
+  const tr = e.target.closest("#rows tr");
+  if (tr && !e.target.closest("button, a")) openRow(+tr.dataset.i, tr.querySelector("[data-open]"));
+});
+const p = qs();
+const auto = p.get("open") ? rows.findIndex((r) => r.code === p.get("open")) : p.get("preview") ? rows.findIndex((r) => r.name === "대성기계(주)") : -1;
+if (auto >= 0) { const btn = $(`[data-open="${auto}"]`); btn.scrollIntoView({ block: "center" }); openRow(auto, btn); }
+</script>
+</body>
+</html>

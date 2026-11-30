@@ -1,4 +1,4 @@
-// 렌더링 값 전수 대비 검사 (QA D03 후속)
+// 렌더링 값 전수 대비 검사 (QA D03 후속, 2차 목업 화면으로 갱신)
 // 각 화면·상태를 두 테마로 열고, 화면에 보이는 모든 텍스트 노드(와 입력 값·placeholder)의
 // 계산된 글자색과 실제 뒤 배경색(투명 배경은 조상으로 올라가며 합성)으로 WCAG 대비를 잰다.
 // 4.5:1(큰 글자 3:1) 미달을 승인 예외(Primary 버튼 글자, 상태 글자, 상태 칩, placeholder, 비활성 컨트롤)와 그 밖으로 나눠 출력한다.
@@ -11,35 +11,54 @@ const MOCK = path.resolve(__dirname, "..");
 const url = (p, q = "") => pathToFileURL(path.join(MOCK, p)).href + "?" + q;
 
 const S = [
-  ["opportunity-workspace.html", ""],
-  ["opportunity-workspace.html", "slot=ref", "참고 덮개"],
-  ["opportunity-workspace.html", "slot=memo", "메모 덮개"],
-  ["opportunity-workspace.html", "", "큐 행 메뉴", "await p.click('[data-oid=\"OP-0410\"]')"],
-  ["opportunity-workspace.html", "", "단계 드롭업", "await p.click('#stageBtn')"],
-  ["opportunity-workspace.html", "", "실패 처리 모달", "await p.click('#stageBtn'); await p.click('#stageMenu .danger')"],
-  ["opportunity-workspace.html", "", "활동 기록 모달", "await p.click('text=✏ 활동 기록')"],
-  ["opportunity-workspace.html", "", "수락 모달", "await p.click('text=고객 수락 기록')"],
-  ["opportunity-workspace.html", "", "사용자 메뉴", "await p.click('[data-pop=userMenu]')"],
-  ["opportunity-workspace.html", "", "1920 전체 열", null, 1920],
-  ["quotation-editor.html", "state=draft"],
-  ["quotation-editor.html", "state=pending", "승인대기·관리자", "await p.selectOption('#mockViewer','mgr')"],
-  ["quotation-editor.html", "state=approved"],
-  ["quotation-editor.html", "state=sent"],
-  ["quotation-editor.html", "state=accepted"],
-  ["quotation-editor.html", "state=draft&slot=ref", "카탈로그 덮개"],
-  ["quotation-editor.html", "state=sent", "수락 모달(오류 표시)", "await p.click('text=▶ 고객 수락 기록'); await p.fill('#accRef','  '); await p.click('[data-acc-ok]')"],
-  ["quotation-editor.html", "state=sent", "철회 사유 모달", "await p.click('[data-reason=withdraw]')"],
-  ["quotation-editor.html", "state=draft", "검증 오류(수량 0)", "await p.fill('tr[data-i=\"0\"] [data-f=\"qty\"]','0'); await p.waitForTimeout(450)"],
-  ["quotation-editor.html", "state=draft", "1920 전체 열", null, 1920],
-  ["accounts-grid.html", ""],
-  ["accounts-grid.html", "preview=1", "요약 보기 미리보기"],
-  ["accounts-grid.html", "", "분류 메뉴", "await p.click('[data-pop=catMenu]')"],
+  ["opportunities.html", ""],
+  ["opportunities.html", "status=won", "성공 프리셋"],
+  ["opportunities.html", "status=lost", "실패 프리셋"],
+  ["opportunities.html", "q=없는검색어", "검색 결과 없음"],
+  ["opportunities.html", "", "행 ⋯ 메뉴", "await p.click('[data-more=\"OP-0405\"]')"],
+  ["opportunities.html", "", "사용자 메뉴", "await p.click('[data-pop=userMenu]')"],
   ["opportunity-kanban.html", ""],
   ["opportunity-kanban.html", "", "카드 메뉴", "await p.click('[data-oid=\"OP-0405\"] .c-more')"],
   ["opportunity-kanban.html", "", "역행 사유 모달", "await p.click('[data-oid=\"OP-0405\"] .c-more'); await p.click('#cardMenu [data-to=\"0\"]')"],
-  ["opportunity-kanban.html", "", "실패 처리 모달", "await p.click('[data-oid=\"OP-0412\"] .c-more'); await p.click('#cardMenu [data-fail]')"],
+  ["opportunity-detail.html", "id=OP-0412"],
+  ["opportunity-detail.html", "id=OP-0412", "활동 탭", "await p.click('#t-act')"],
+  ["opportunity-detail.html", "id=OP-0412", "견적 탭", "await p.click('#t-q')"],
+  ["opportunity-detail.html", "id=OP-0412", "변경 이력 탭", "await p.click('#t-log')"],
+  ["opportunity-detail.html", "id=OP-0412", "더보기 메뉴", "await p.click('[data-pop=moreMenu]')"],
+  ["opportunity-detail.html", "id=OP-0412", "역행 사유 모달", "await p.click('.c-step[data-step=\"0\"]')"],
+  ["opportunity-detail.html", "id=OP-0412", "실패 처리 모달(견적 철회 포함)", "await p.click('#failBtn'); await p.selectOption('#failReason','기타'); await p.fill('#failMemo','a'); await p.fill('#failMemo','')"],
+  ["opportunity-detail.html", "id=OP-0412", "활동 기록 모달", "await p.click('[data-focus-key=hdr-act]')"],
+  ["opportunity-detail.html", "id=OP-0412", "수락 모달(오류 표시)", "await p.click('[data-focus-key=hdr-accept]'); await p.fill('#accRef','  '); await p.click('[data-acc-ok]')"],
+  ["opportunity-detail.html", "id=OP-0398", "성공 종결"],
+  ["opportunity-detail.html", "id=OP-0401", "실패 종결"],
+  ["opportunity-detail.html", "id=OP-0415", "견적 없음 + 견적 탭", "await p.click('#t-q')"],
+  ["opportunity-detail.html", "id=OP-0412", "스크롤(헤더 고정)", "await p.evaluate(() => { document.querySelector('.p-body').scrollTop = 400; })"],
+  ["opportunity-detail.html", "id=OP-0412", "1920", null, 1920],
+  ["opportunity-detail.html", "id=OP-0412", "1024 (패널 아래)", null, 1024],
+  ["opportunity-detail.html", "id=OP-0412", "390", null, 390],
+  ["quotation.html", "state=draft"],
+  ["quotation.html", "state=draft", "개정 드롭다운", "await p.click('#revBtn')"],
+  ["quotation.html", "state=draft", "이전 개정(읽기 전용)", "await p.click('#revBtn'); await p.click('[data-rev=\"1\"]')"],
+  ["quotation.html", "state=draft", "카탈로그 서랍", "await p.click('#catBtn')"],
+  ["quotation.html", "state=draft", "카탈로그 검색 결과 없음", "await p.click('#catBtn'); await p.fill('#catSearch','없음')"],
+  ["quotation.html", "state=draft", "검증 오류(수량 0)", "await p.fill('tr[data-i=\"0\"] [data-f=\"qty\"]','0'); await p.waitForTimeout(450)"],
+  ["quotation.html", "state=draft", "개정·상태 이력 탭", "await p.click('#t-hist')"],
+  ["quotation.html", "state=draft", "목업 도구 펼침", "await p.click('#mockTools summary'); await p.evaluate(() => document.querySelector('.p-body').scrollTop = 9999)"],
+  ["quotation.html", "state=pending", "승인대기·관리자", "await p.click('#mockTools summary'); await p.selectOption('#mockViewer','mgr')"],
+  ["quotation.html", "state=approved"],
+  ["quotation.html", "state=sent"],
+  ["quotation.html", "state=sent", "수락 모달", "await p.click('[data-modal=acceptModal]')"],
+  ["quotation.html", "state=sent", "철회 사유 모달", "await p.click('[data-reason=withdraw]')"],
+  ["quotation.html", "state=accepted"],
+  ["quotation.html", "state=draft", "1024 읽기 전용", null, 1024],
+  ["quotation.html", "state=draft", "390", null, 390],
+  ["accounts.html", ""],
+  ["accounts.html", "preview=1", "요약 보기 서랍"],
+  ["accounts.html", "open=A-0031", "자기 소유 서랍"],
+  ["accounts.html", "", "분류 메뉴", "await p.click('[data-pop=catMenu]')"],
   ["states.html", ""],
   ["states.html", "", "토스트", "await p.click('#showToast')"],
+  ["states.html", "", "아래로 스크롤", "await p.evaluate(() => document.querySelector('.p-body').scrollTop = 9999)"],
 ];
 
 function scan() {
@@ -122,7 +141,7 @@ function scan() {
       await p.goto(url(page, `theme=${theme}${q ? "&" + q : ""}`));
       await p.waitForTimeout(150);
       if (action) { await eval(`(async () => { ${action} })()`); await p.waitForTimeout(300); }
-      await p.waitForTimeout(2600); // 큐 행 깜빡임 등 애니메이션이 끝난 뒤
+      await p.waitForTimeout(2800); // 행·카드 깜빡임 등 애니메이션이 끝난 뒤
       const rows = await p.evaluate(scan);
       counted++; total += rows.length;
       for (const r of rows.filter((x) => !x.ok)) {
