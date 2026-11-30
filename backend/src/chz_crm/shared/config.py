@@ -1,0 +1,82 @@
+"""설정. 환경 변수로만 받는다 (architecture §7, 12-factor). `.env` 파일을 읽지 않는다.
+
+모든 변수는 `CRM_` 접두사를 쓴다. 예시는 저장소 루트의 `.env.example`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+
+def _advisory_key(name: str) -> int:
+    """고정 이름에서 결정적인 signed bigint advisory lock 키를 만든다."""
+    return int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big", signed=True)
+
+
+#: Worker 리더 잠금 키 (rules §9 T-4, 이름 `crm_worker_leader`).
+WORKER_LEADER_LOCK_KEY: int = _advisory_key("crm_worker_leader")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CRM_", extra="ignore", frozen=True)
+
+    env: Literal["dev", "test", "prod"] = "dev"
+    log_level: str = "INFO"
+    #: PostgreSQL `application_name`. 풀 구분(주 풀은 그대로, 보조 풀은 `-aux`)과 관측에 쓴다.
+    app_name: str = "crm-api"
+
+    db_host: str
+    db_port: int = 5432
+    db_name: str
+    #: 런타임 접속 역할. F-02 이후 api = crm_app, worker = crm_worker.
+    db_user: str
+    db_password: SecretStr
+    #: 마이그레이션 역할. F-02 이후 crm_owner. 비우면 런타임 역할을 쓴다.
+    db_migration_user: str | None = None
+    db_migration_password: SecretStr | None = None
+    db_connect_timeout_seconds: int = Field(default=5, ge=1)
+
+    # 주 풀
+    db_pool_size: int = Field(default=10, ge=1)
+    db_pool_max_overflow: int = Field(default=5, ge=0)
+    db_pool_timeout_seconds: float = Field(default=10.0, gt=0)
+    # 보조 풀 (rules §5 T-2): security_event 독립 트랜잭션, 채번 사전 할당 전용. 작게.
+    db_aux_pool_size: int = Field(default=3, ge=1, le=5)
+    db_aux_pool_max_overflow: int = Field(default=0, ge=0)
+    db_aux_pool_timeout_seconds: float = Field(default=5.0, gt=0)
+
+    # Worker (rules §9)
+    worker_poll_interval_seconds: float = Field(default=1.0, gt=0)
+    worker_leader_retry_seconds: float = Field(default=5.0, gt=0)
+    #: 리더 잠금을 잃은 인스턴스가 다시 시도하기 전 기다리는 시간. 대기 중인 다른 인스턴스가 먼저 잡게 한다.
+    worker_leader_lost_cooldown_seconds: float = Field(default=10.0, ge=0)
+    worker_leader_lock_key: int = WORKER_LEADER_LOCK_KEY
+
+    def database_url(self) -> URL:
+        """런타임 역할 접속 URL."""
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+    def migration_database_url(self) -> URL:
+        """마이그레이션 역할 접속 URL."""
+        user = self.db_migration_user or self.db_user
+        secret = self.db_migration_password or self.db_password
+        return URL.create(
+            "postgresql+psycopg",
+            username=user,
+            password=secret.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )

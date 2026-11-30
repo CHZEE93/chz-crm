@@ -1,0 +1,88 @@
+# CHZ CRM 개발 환경 (architecture §7). 비밀값은 .env(커밋 금지)에서 읽는다. 예시는 .env.example.
+# web 서비스는 FE-02 이후 추가된다.
+name: chz-crm
+
+x-backend-env: &backend-env
+  CRM_ENV: ${CRM_ENV:-dev}
+  CRM_LOG_LEVEL: ${CRM_LOG_LEVEL:-INFO}
+  CRM_DB_HOST: db
+  CRM_DB_PORT: "5432"
+  CRM_DB_NAME: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+  # 런타임 접속 역할. F-02에서 crm_app(api) / crm_worker(worker)로 바꾼다.
+  CRM_DB_USER: ${CRM_DB_USER:?CRM_DB_USER must be set in .env}
+  CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?CRM_DB_PASSWORD must be set in .env}
+  # 마이그레이션 역할. F-02에서 crm_owner로 바꾼다.
+  CRM_DB_MIGRATION_USER: ${CRM_DB_MIGRATION_USER:?CRM_DB_MIGRATION_USER must be set in .env}
+  CRM_DB_MIGRATION_PASSWORD: ${CRM_DB_MIGRATION_PASSWORD:?CRM_DB_MIGRATION_PASSWORD must be set in .env}
+
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    ports:
+      - "127.0.0.1:${CRM_DB_HOST_PORT:-55432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # 일회성: 빈 DB에 Alembic 전체 적용 후 종료. api·worker는 이 서비스의 성공을 기다린다.
+  migrate:
+    build: { context: ./backend, target: runtime }
+    image: chz-crm-backend:dev
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: chz-crm-backend:dev
+    environment:
+      <<: *backend-env
+      CRM_APP_NAME: crm-api
+    ports:
+      - "127.0.0.1:${CRM_API_HOST_PORT:-8000}:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # 같은 이미지, 다른 진입점. 리더 잠금(rules §9 T-4)으로 여러 개가 떠도 1개만 폴링한다.
+  worker:
+    image: chz-crm-backend:dev
+    command: ["python", "-m", "chz_crm.worker"]
+    environment:
+      <<: *backend-env
+      CRM_APP_NAME: crm-worker
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # 테스트 실행용 (docker compose --profile test run --rm test).
+  # 테스트마다 빈 DB를 새로 만들므로 관리자 역할(DB 생성 권한)로 접속한다.
+  test:
+    profiles: ["test"]
+    build: { context: ./backend, target: dev }
+    image: chz-crm-backend:test
+    environment:
+      CRM_TEST_DB_HOST: db
+      CRM_TEST_DB_PORT: "5432"
+      CRM_TEST_DB_ADMIN_USER: ${POSTGRES_USER}
+      CRM_TEST_DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_TEST_DB_ADMIN_DB: ${POSTGRES_DB}
+      # 런타임 역할 접속 자리 (M-1: 픽스처는 F-02). 비우면 관리자 역할로 접속한다.
+      CRM_TEST_DB_RUNTIME_USER: ${CRM_TEST_DB_RUNTIME_USER:-}
+      CRM_TEST_DB_RUNTIME_PASSWORD: ${CRM_TEST_DB_RUNTIME_PASSWORD:-}
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db-data:
