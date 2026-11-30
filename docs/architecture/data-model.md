@@ -2,6 +2,7 @@
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
+- v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
 - v1.0 변경: 오너 결정(D-9·D-9a·D-11·D-12·B-2~B-5·DE-1·DE-2, 기본 부가세 10%, Lost 시 유효 DRAFT 자동 철회) 확정 표기, DE 동의 2건(만료 DRAFT는 유효일 수정, 수락 집계는 서버 기록 시각) 확정, Backend T-5(DRAFT→EXPIRED 없음, 만료 검사는 제출 시점) 반영.
 - v0.3 반영: Backend 2차 V-01~V-26, DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 검토, PM 조정안. 공통 트랜잭션·잠금·멱등 규칙은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 있다.
 - 표기: [사실]/[제안]/[가정]/[미확인] — architecture.md §0. DE 요구 ID는 `[DE A1]`, Backend 검토는 `(V-03)`처럼 표기.
@@ -14,12 +15,13 @@
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `uuid` PK | UUIDv7, 앱에서 Python 3.14 `uuid.uuid7()`로 생성 (ADR-014, F-01 확인) |
-| `company_id` | `uuid` NOT NULL | 테넌트 경계. **하위 테이블도 자기 행에 보유**(V-01). 모든 유일 제약·주요 인덱스의 선두 |
+| `company_id` | `uuid` NOT NULL | 테넌트 경계. **하위 테이블도 자기 행에 보유**(V-01). 모든 유일 제약에 포함, 모든 인덱스의 선두(유일한 예외: 큐 점유 인덱스, §3.4 — v1.0.3) |
 | `created_at`, `updated_at` | `timestamptz` | 앱 Clock 값(UTC) |
-| `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자 |
+| `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자. FK는 `app_user`를 만드는 F-04에서 건다(보류 FK, phase2-foundation-tasks §2 F-02) |
 | `version` | `integer` NOT NULL DEFAULT 1 | 낙관적 잠금 — 집계 루트에만 (ADR-009) |
 
-- 기업 컬럼이 없는 테이블은 `app_user`, `user_session`, `currency`뿐이다. `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
+- 기업 컬럼이 없는 테이블은 `company`, `app_user`, `user_session`, `currency`뿐이다. `company`는 테넌트 루트(자기 `id`가 기업 ID)라 기업 컬럼이 없지만 **RLS는 적용**한다 — 정책 `id = current_setting('app.company_id')::uuid` (v1.0.3, 규칙 문서 §1). `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
+- `company_id → company(id)` FK는 **단순 FK**(복합 아님). 대상 테이블이 생기기 전까지는 보류 FK로 관리한다(v1.0.3, F-02 (a23e9e6)).
 - 하위 FK는 복합 FK `(company_id, parent_id) → parent(company_id, id)`.
 - **소유자 FK** (V-26): `(company_id, owner_user_id) → company_membership(company_id, user_id)`. 다른 기업 사용자를 소유자로 지정하는 것을 DB가 막는다. `company_membership`에 `UNIQUE(company_id, user_id)`.
 - 소유 엔터티: Account, Contact, Lead, Opportunity, Activity, Task, Quotation. 모두 `owner_user_id`와 `owner_team_id`(TEAM 범위는 P1, 컬럼만 예약 — 오너 결정 B-4)를 가진다.
@@ -75,7 +77,10 @@ API·이벤트·스냅샷 해시에서 같은 표기를 쓴다.
 
 - 모든 기업 테이블에 `company_id`(§1.1). 공통 코드·세율·단위·역할·파이프라인은 기업 생성 시 시드 복사. `company_id NULL` 공용 행 없음.
 - MVP 운영은 1개 기업, **테스트 시드는 2개 기업**(격리 검증). 기업 생성 UI는 MVP 제외.
-- 앱: 요청 컨텍스트의 기업을 ORM 세션에 자동 주입. Raw SQL은 테넌트 헬퍼만.
+- 앱: 요청 컨텍스트의 기업을 ORM 세션에 자동 주입. Raw SQL은 테넌트 헬퍼(`tenant_sql`)만. Core 테이블 객체 조회에는 ORM 자동 필터가 붙지 않으므로 정적 검사로 금지한다(규칙 문서 §11).
+- DB 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`(또는 동등한 `set_config('app.company_id', :id, true)`, **구현은 후자**)로 설정한다 (v1.0.3, F-02 (a23e9e6), 규칙 문서 §2).
+- 기업 생성·시드는 마이그레이션/시드 경로(`crm_owner` + 해당 기업 컨텍스트 설정)에서만 한다. 런타임 역할은 `company` INSERT·DELETE 권한이 없고, UPDATE(기업 설정 변경)는 자기 행만 된다.
+- 로그인: `app_user`·`company_membership`(RLS 제외)으로 기업을 정함 → 기업 컨텍스트 설정 → `company` 조회(`/auth/me`) 순서다.
 - RLS 범위·DB 역할·Worker 접근·스파이크 합격 기준: 규칙 문서 §1~§2.
 
 ## 3. ERD
@@ -122,6 +127,7 @@ erDiagram
 - `user_session`: 서버 세션 저장소. 토큰·CSRF 토큰은 해시로 저장. 유휴 만료는 오너 결정 DE-1(권장 30분).
 - **보안 이벤트**: `security_event`(Audit 모듈, 규칙 문서 §5). 로그인 실패 등 기업 컨텍스트가 없을 수 있으므로 `company_id` NULL 허용.
 - `code_value.requires_note`: 손실 사유 "기타"처럼 메모가 필수인 코드를 화면과 서버가 같은 속성으로 판단한다(Frontend §2.6). 표시명은 설정, 코드와 `requires_note`는 시스템 코드셋에서 변경 불가.
+- `company`: 테넌트 루트. 기업 컬럼 없음, RLS 적용(`id = current_setting('app.company_id')::uuid`), 런타임 역할은 UPDATE만(§2, v1.0.3).
 - `company.settings` jsonb: `quotation_validity_days`, 기본 세율 등. 키 목록은 코드에서 스키마로 검증. 시간대는 `company.timezone` 컬럼.
 - `number_sequence`: 견적 계보 번호만 결번 없이, 고객·기회 번호는 결번 허용(오너 결정 B-5, 규칙 문서 §8).
 - `team`, `team_member`는 P1 기능용으로 테이블만 둔다(B-4).
@@ -318,6 +324,18 @@ erDiagram
 - `mock_erp_order`: `UNIQUE(company_id, idempotency_key)` — Mock도 키당 주문 1건.
 - `audit_log`: append-only, `company_id NOT NULL`. `security_event`는 별도(규칙 문서 §5).
 - `inbox_message`: Inbound는 MVP 범위 밖, 계약만 정의. `UNIQUE(company_id, source, message_id)`.
+
+#### 큐 테이블 NULL·인덱스 규칙 (v1.0.3, F-02 (a23e9e6) 검수 판단)
+
+| 구분 | 컬럼 | NULL |
+|---|---|---|
+| 업무 필수값 | 공통 컬럼(`company_id`, `created_at` 등), `integration_request`의 `request_type`·`target_system`·`target_id`·`source_revision_id`·`idempotency_key`·`event_id`·`commercial_snapshot`·`commercial_snapshot_hash`·`status`·`auto_attempts`·`is_mock`, `outbox_event`의 `event_type`·`event_version`·`aggregate_type`·`aggregate_id`·`idempotency_key`·`payload`·`status`·`attempts`·`occurred_at` | NOT NULL |
+| 점유 기준 | `next_attempt_at` | **NOT NULL** — 생성 시 생성 시각(Clock)으로 채운다 |
+| 처리 상태값 | `claimed_at`, `claim_expires_at`, `external_order_ref`, `action_code`, `action_detail`, `last_error`, `sent_at` | NULL 허용 |
+
+- `next_attempt_at`을 NOT NULL로 두는 이유: 점유 쿼리가 `next_attempt_at <= :now` 한 조건으로 끝나고 부분 인덱스를 그대로 쓰게 하기 위해서다(`IS NULL OR …` 분기 없음). SUCCEEDED·SENT 등 종결 상태는 부분 인덱스에서 빠지므로 값이 남아도 무방하다. (F-02 a23e9e6의 마이그레이션 0003은 NULL 허용이므로 후속 마이그레이션으로 고친다 — phase2-foundation-tasks §2 F-02.)
+- **Worker 점유 인덱스**: `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`. `company_id`가 선두가 아닌 유일한 허용 인덱스이며(규칙 문서 §1·§9), 규약 검사(`schema_conventions`)의 이름 단위 허용 목록에 올린다. 유일 제약은 위대로 `company_id`를 포함하고, 화면·API의 기업 범위 조회 인덱스는 `company_id` 선두다.
+- `integration_request.source_revision_id → quotation_revision` 복합 FK는 PHASE 3 견적 수직 단위에서 건다(보류 FK).
 
 ## 4. 사용자 정의 필드 (ADR-006)
 

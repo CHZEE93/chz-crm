@@ -3,6 +3,7 @@
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). 마감 조정: Backend 최종 대조 §10.5 M-1~M-4·선택 반영, Frontend FE-03 5분할·FE-05 반영.
 - v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — F-01 Compose·헬스·오류 필드(설계 이탈 수용), F-02 `SET LOCAL` 위치, F-03 기준 6·9 판정과 정책 식 검사, F-07 If-Match·422 코드 매핑·필터 선언 방식, §3 확인 결과. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
+- v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — F-02 설계 이탈 5건 수용·결과, 보류 FK 목록, `next_attempt_at` NOT NULL 후속, 큐 점유 인덱스 예외 목록, F-03 시드 경로·`company` 정책 검사·정적 검사 조건, F-04 `company` 테이블·로그인 순서, F-09 정적 검사 게이트 조건. 근거: F-02 (a23e9e6).
 - 대상: 통합 계획 v1 [`integrated-plan.md`](../project/integrated-plan.md) §5의 F-01~F-09, FE-01~FE-04 (PM 작성). 이 문서는 각 Task의 선행 관계가 설계와 맞는지 확인하고, 설계 기준의 인수 조건을 붙인다. 작업 분할·담당·단위 수는 PM·Backend·Frontend 소관이라 바꾸지 않았고, 선행 관계는 **조정 제안**으로만 적었다.
 - 설계 근거 약칭: rules = transaction-and-consistency-rules.md, dm = data-model.md, api = api-conventions.md, ic = integration-contract.md.
 
@@ -49,9 +50,28 @@
 - DB 역할 3종 생성 마이그레이션(`crm_owner`/`crm_app`/`crm_worker`), `crm_app`은 소유자 아님.
 - **런타임 역할(`crm_app`, `crm_worker`)로 접속하는 테스트 픽스처**(rules §2 기준 8) — M-1로 F-01에서 이동.
 - 큐 테이블 `integration_request`·`outbox_event` 정의(dm §3.4) — F-03 기준 7의 전제.
-- **Unit of Work는 기업 컨텍스트 `SET LOCAL app.company_id`를 트랜잭션 시작 뒤에 실행한다**(v1.0.2). 트랜잭션 밖 `SET LOCAL`은 경고만 나고 효과가 없다 [사실] — 테스트로 확인(rules §2, tech-facts-verification.md §1 (8362723)).
+- **Unit of Work는 기업 컨텍스트 `SET LOCAL app.company_id`(구현은 동등한 `set_config('app.company_id', :id, true)` — v1.0.3)를 트랜잭션 시작 뒤에 실행한다**(v1.0.2). 트랜잭션 밖 `SET LOCAL`은 경고만 나고 효과가 없다 [사실] — 테스트로 확인(rules §2, tech-facts-verification.md §1 (8362723)).
 - **"거부+커밋" Unit of Work 결과 타입**(rules §5 방식 A: 커밋 후 409 변환, 멱등 `IN_PROGRESS` 행 삭제 T-3) — M-2, 트랜잭션 경계 기능이므로 F-02 소속(PM 결정).
 - forward-only 마이그레이션, "빈 DB 전체 적용 + 모델·스키마 일치 검사" (rules §11).
+- 결과(F-02 (a23e9e6)): 구현 완료. **설계 이탈 5건 모두 수용**(v1.0.3):
+  1. 마이그레이션 로그인은 부트스트랩 관리자, DDL은 `SET LOCAL ROLE crm_owner` → 객체 소유자는 `crm_owner`. 부트스트랩 관리자 자격 증명은 `migrate` 서비스에만 두고 `api`·`worker`에는 주지 않는다. 0002 이후 마이그레이션은 `crm_owner`로 접속해도 된다(rules §2 역할 표).
+  2. `crm_owner`에 `BYPASSRLS` 없음 → FORCE RLS 적용 대상. 시드·관리 작업은 기업 컨텍스트를 설정해 수행한다. 시드 경로의 최종 방식은 F-03이 판정(rules §2).
+  3. 대상 테이블이 없는 FK는 보류 — 아래 **보류 FK 목록**으로 관리.
+  4. `SET LOCAL` 대신 `set_config('app.company_id', :id, true)` — 같은 트랜잭션 한정 의미이고 바인드 파라미터를 쓸 수 있어 더 낫다(rules §2, dm §2).
+  5. 잠금 규칙(순서·T-1) 위반 검출: 운영 외 환경은 예외, 운영은 오류 로그(rules §3.3).
+- **F-02 후속 (v1.0.3 판단)**:
+  - 큐 테이블 `next_attempt_at`을 **NOT NULL**로 바꾸고 생성 시 Clock 생성 시각으로 채운다(0003은 NULL 허용 — forward-only 후속 마이그레이션). 처리 상태값(`claimed_at`, `claim_expires_at`, `external_order_ref`, `action_code`, `action_detail`, `last_error`, `sent_at`)은 NULL 허용 그대로(dm §3.4).
+  - 큐 테이블 Worker 점유 인덱스 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`를 두고, 규약 검사(`schema_conventions`)에 **인덱스 선두 검사 + 이름 단위 예외 목록**을 넣는다. 목록 밖에서 `company_id`가 선두가 아닌 인덱스는 실패(rules §1). (점유 인덱스는 Worker 점유 쿼리를 구현하는 Task에서 만들어도 되지만, 선두 검사와 예외 목록 자리는 규약 검사에 먼저 둔다.)
+
+#### 보류 FK 목록 (v1.0.3)
+
+대상 테이블이 아직 없어 F-02에서 걸지 않은 FK. 각 항목은 아래 Task의 **인수 조건**이다. 규약 검사는 이 목록에 있는 누락 FK를 **경고로 출력**하고, 목록 밖 누락은 **실패**로 처리한다. 해당 FK를 건 Task는 목록에서 항목을 지운다.
+
+| FK | 형태 | 거는 Task |
+|---|---|---|
+| `created_by`/`updated_by` → `app_user(id)` (모든 기업 테이블) | 단순 FK | F-04 (`app_user`를 만드는 Task) |
+| `company_id` → `company(id)` (모든 기업 테이블) | 단순 FK(복합 아님) | `company` 테이블을 **먼저 만드는 Task** — 계획상 F-04(`company_membership`·`/auth/me`가 `company`를 필요로 함). F-08이 먼저 들어가면 F-08 |
+| `integration_request.source_revision_id` → `quotation_revision` | 복합 FK `(company_id, source_revision_id) → quotation_revision(company_id, id)` | PHASE 3 견적 수직 단위 |
 
 ### F-03 RLS 스파이크 → 판정
 - **2개 기업·사용자 최소 시드를 이 Task 안에서 만든다**(F-08과 독립).
@@ -60,6 +80,9 @@
 - (v1.0.2, D-1) **모든 RLS 정책 식이 정확히 `company_id = current_setting('app.company_id')::uuid` 형태인지 `pg_policies`로 검사하는 테스트**(`missing_ok`·`NULLIF`·`COALESCE`·text 비교 금지, rules §2). 큐 테이블의 Worker 점유 정책은 별도 목록으로 검사한다.
 - 2단위 안에 미해결 항목이 남으면 후퇴 판단 → 오너 보고(PM 경유). 판정 결과와 근거를 `docs/`에 기록, **Architect·QA 검수**.
 - 후퇴해도 역할 분리는 유지, 격리 교차 테스트는 필수 게이트로.
+- (v1.0.3) 정책 식 검사에 `company` 테이블의 `id = current_setting('app.company_id')::uuid`를 포함한다(테넌트 루트 정책, rules §1).
+- (v1.0.3) **시드 경로 판정**: `crm_owner`에 `BYPASSRLS`가 없으므로 시드·관리 작업은 기업 컨텍스트를 설정해 수행하는 것이 기본이다. F-03이 이 방식으로 2개 기업 시드가 되는지 확인하고 최종 방식을 판정해 기록한다.
+- (v1.0.3) **RLS 후퇴 시 정적 검사 조건**: ORM 자동 필터는 SQLAlchemy Core 테이블 객체 조회에 붙지 않는다(rules §11). **RLS가 후퇴하면** `raw_sql_check`는 CI **실패 게이트**여야 하고(경고 아님), `tenant_sql` 헬퍼 외 예외 허용 목록은 Architect 검수를 받는다. 판정 기록에 이 조건의 적용 여부를 적는다.
 - **F-03 판정 전에는 PHASE 3 착수 금지**(오너 결정 2026-11-30).
 
 ### F-04 인증·membership·/auth/me
@@ -67,6 +90,8 @@
 - 로그인 실패 **연속 20회 → 1분 잠금**(결정됨), IP 분당 20회 초과 429(권장 기본값), `security_event` 독립 트랜잭션 기록.
 - 로그인 시 `is_default` membership의 기업 컨텍스트. 비활성 membership으로 로그인 불가.
 - `/auth/me`: 사용자, 현재 기업, 권한·범위, `{baseCurrency, currencyMinorUnit, timezone, locale}`, 단계 목록, CSRF 토큰 (api §9). 테마 값은 넣지 않음.
+- (v1.0.3) **`company` 테이블**(F-08보다 먼저 들어가는 경우 F-04가 만든다): 기업 컬럼 없음, RLS 적용(`id = current_setting('app.company_id')::uuid`), 런타임 역할은 INSERT·DELETE 권한 없음·UPDATE만(rules §1). 보류 FK(`created_by`/`updated_by` → `app_user`, `company_id` → `company`)를 걸고 보류 목록에서 지운다(F-02 보류 FK 목록).
+- (v1.0.3) 로그인 순서: `app_user`·`company_membership`(RLS 제외)으로 기업을 정함 → 기업 컨텍스트 설정 → `company` 조회. 컨텍스트 설정 전에 `company`를 읽지 않는다.
 
 ### F-05 RBAC 스코프·교차 테스트
 - 리소스별 단일 스코프 함수가 행 조건 + 접근 수준(FULL/SUMMARY/NONE) 반환 (ADR-013).
@@ -90,12 +115,14 @@
 - 기업 생성 시 시드 복사: 코드셋(`requires_note` 포함), 단계 5개(고정 키·`allows_quote_send`), 기본 세율 10%, 단위, 역할 4종 (dm §3.1).
 - 채번: 견적만 결번 없음(업무 트랜잭션 `FOR UPDATE`), 고객·기회는 보조 풀 사전 할당, `year=0`, 연도 첫 행 `ON CONFLICT` (rules §8).
 - 테스트 시드: 기업 2개, 역할별 사용자, 시스템 사용자.
+- (v1.0.3) 기업 생성·시드는 마이그레이션/시드 경로(`crm_owner` + 해당 기업 컨텍스트 설정)에서만 한다(F-03 시드 경로 판정을 따른다). `company` 테이블이 F-04보다 먼저 필요하면 F-08이 만들고 `company_id → company` 보류 FK를 건다.
 
 ### F-09 모듈 경계·CI
 - import-linter 계약: `<module>.public`만 import, 의존 그래프(architecture §4.3), 순환 금지.
 - 동기 훅 등록 구조(상류 Protocol 선언, composition root 등록) — 예시 훅 1개로 동작 증명.
 - CI: lint, 타입, pytest(PostgreSQL), import-linter, OpenAPI diff 산출.
 - 리뷰 체크리스트: 업무 SQL `now()` 금지, `FOR SHARE` 행 갱신 금지(T-1), 잠금 순서(rules §3.1), float 금지.
+- (v1.0.3) CI에 F-02 정적 검사(`raw_sql_check`, Core·직접 SQL 금지, `tenant_sql`만 허용)와 규약 검사(`schema_conventions`, 보류 FK는 경고·목록 밖은 실패)를 넣는다. **F-03에서 RLS가 후퇴하면 `raw_sql_check`는 실패 게이트**(경고 아님)이고, `tenant_sql` 헬퍼 외 예외 허용 목록은 Architect 검수를 받는다(rules §11).
 
 ### FE-01 정적 HTML 목업
 - `pallet.css` 원본(커밋 SHA 기록) 기반 3~4화면, **라이트·다크 두 벌**(U-3). 대비 확인 결과 기록: Primary 예외는 **라이트에만**, 보조 글자색 사용 규칙(흰 표면·박스 위만) 적용 여부(ADR-004 v1.0 (6)).
