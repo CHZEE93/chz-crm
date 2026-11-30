@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고객사 · CHZ CRM 목업</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app">
+  <nav class="p-nav" aria-label="주 메뉴">
+    <div class="p-org"><i></i><span>데모 기업(가상)</span></div>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4z"/></svg><span>홈</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg><span>Lead</span></a>
+    <a href="opportunity-kanban.html"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg><span>영업기회</span></a>
+    <a href="accounts-grid.html" aria-current="page"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg><span>고객사</span></a>
+    <a href="quotation-editor.html"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>견적</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Task</span></a>
+    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><span>상태 예시</span></a>
+    <div class="p-nav-foot">CHZ CRM 정적 목업 · 가상 데이터</div>
+  </nav>
+
+  <div class="p-main">
+    <header class="p-top">
+      <h1>고객사</h1>
+      <input class="p-input fill" style="width:230px" placeholder="통합 검색" aria-label="통합 검색">
+      <button class="p-btn outline" type="button">＋ 신규 고객사</button>
+      <span class="p-spacer"></span>
+      <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+    </header>
+
+    <main class="p-body">
+      <section class="p-card c-gridcard" aria-labelledby="gridTitle">
+        <div class="p-card-h"><h2 id="gridTitle">고객사</h2><span class="p-count">1,248</span><span class="p-spacer"></span><button class="p-btn icon" type="button" aria-label="새로고침">↻</button></div>
+        <div class="c-filters">
+          <input class="p-input under" placeholder="고객 코드, 표시명, 도메인으로 검색" aria-label="고객사 검색">
+          <div class="p-seg" role="radiogroup" aria-label="활성 여부"><button type="button" role="radio" aria-checked="true">활성</button><button type="button" role="radio" aria-checked="false" tabindex="-1">보관</button></div>
+          <button class="p-btn c-dropbtn" type="button" data-pop="catMenu" aria-haspopup="menu" aria-expanded="false">분류</button>
+          <button class="p-btn" type="button">▼ 필터</button>
+        </div>
+        <div class="c-gridbody">
+          <table class="p-table" aria-describedby="pagerText">
+            <thead><tr>
+              <th scope="col" style="width:110px">고객 코드</th>
+              <th scope="col" aria-sort="ascending">표시명 <span class="c-sort" aria-hidden="true">↑</span></th>
+              <th scope="col">분류 <span class="c-sort" aria-hidden="true">▼</span></th>
+              <th scope="col">소유자 <span class="c-sort" aria-hidden="true">▼</span></th>
+              <th scope="col">활성</th>
+              <th scope="col" aria-sort="none">최근 활동일 <span class="c-sort" aria-hidden="true">↕</span></th>
+              <th scope="col" style="width:80px"><span class="c-sr">행 동작</span></th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="c-pager">
+          <span id="pagerText"><b>1,248</b>건 중 1–50</span>
+          <span class="c-spacer"></span>
+          <span>페이지당 50건</span>
+          <button class="p-btn icon" type="button" aria-label="이전 페이지" disabled>‹</button>
+          <span><b>1</b> / 25</span>
+          <button class="p-btn icon" type="button" aria-label="다음 페이지">›</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="userMenu" hidden role="dialog" aria-label="사용자 메뉴">
+  <div class="c-who"><b>지은솔</b><span class="p-hint">영업 담당자 · 데모 기업(가상)</span></div>
+  <hr class="c-menu-sep">
+  <div class="c-menu-h" id="themeLbl">화면 테마</div>
+  <div class="c-theme"><div class="p-seg" role="radiogroup" aria-labelledby="themeLbl">
+    <button type="button" role="radio" data-theme-choice="system" aria-checked="true">시스템 설정 따름</button><button type="button" role="radio" data-theme-choice="light" aria-checked="false">라이트</button><button type="button" role="radio" data-theme-choice="dark" aria-checked="false">다크</button>
+  </div></div>
+  <div class="c-menu-note">이 브라우저에 저장됩니다.</div>
+  <hr class="c-menu-sep">
+  <button class="p-menu-item" type="button" disabled>개인 환경설정</button>
+  <button class="p-menu-item" type="button" disabled>로그아웃</button>
+</div>
+
+<div class="p-pop" id="catMenu" hidden role="menu" aria-label="분류">
+  <button class="p-menu-item" type="button" role="menuitem">전체</button>
+  <button class="p-menu-item" type="button" role="menuitem">제조</button>
+  <button class="p-menu-item" type="button" role="menuitem">유통</button>
+  <button class="p-menu-item" type="button" role="menuitem">서비스</button>
+</div>
+
+<!-- 요약 보기 미리보기: 자기 소유가 아닌 고객은 요약 보기로만 열린다(screen-spec §6, 오너 결정 D-11) -->
+<div class="p-pop" id="preview" hidden role="dialog" aria-labelledby="pvName">
+  <div class="c-preview">
+    <div class="h"><b id="pvName"></b><span class="p-hint" id="pvCode"></span><span class="p-chip success">활성</span><span class="p-chip gray">요약 보기</span></div>
+    <span class="p-hint" id="pvOwner"></span>
+    <div class="c-block" style="display:grid;gap:6px">
+      <span class="p-label">담당자</span>
+      <div class="c-person"><b>박서연 과장</b><span>구매팀 · sypark@daesung.example · 02-0000-4410</span></div>
+      <div class="c-person"><b>최도현 차장</b><span>설비팀 · dhchoi@daesung.example · 02-0000-4417</span></div>
+    </div>
+    <span class="p-hint">요약 보기에는 편집 버튼, 활동 이력, 다른 담당자의 기회·견적이 나오지 않습니다.</span>
+  </div>
+</div>
+
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
+
+<script src="assets/mock.js"></script>
+<script>
+"use strict";
+const ME = "지은솔";
+const pre = ["가람", "가온", "그린", "나래", "누리", "다온", "대성", "동해", "든솔", "미래", "보람", "새봄", "세림", "슬기", "아라", "우진", "청솔", "푸른", "한결", "한빛", "한울", "해솔", "햇살", "희망", "늘봄"];
+const suf = ["화학", "테크", "물산", "정밀", "산업", "금속", "유통", "전자", "기계(주)", "어패럴"];
+const cats = { 화학: "제조", 테크: "서비스", 물산: "유통", 정밀: "제조", 산업: "제조", 금속: "제조", 유통: "유통", 전자: "제조", "기계(주)": "제조", 어패럴: "유통" };
+// 결정적(새로고침해도 같은) 가상 데이터 50행
+const seen = new Set();
+const list = [];
+for (let i = 0; list.length < 50; i++) {
+  const p = pre[(i * 7) % pre.length], s = suf[(i * 3) % suf.length], n = p + s;
+  if (seen.has(n)) continue; seen.add(n);
+  list.push({ name: n, cat: cats[s] });
+}
+const fixed = { "세림전자": ["A-0031", ME, "2026-11-28"], "대성기계(주)": ["A-0102", "한민재", "2026-11-25"], "우진어패럴": ["A-0077", ME, "2026-10-30"] };
+["세림전자", "대성기계(주)", "우진어패럴"].forEach((n) => { if (!seen.has(n)) list.push({ name: n, cat: n === "우진어패럴" ? "유통" : "제조" }); });
+list.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+const rows = list.slice(0, 50).map((r, i) => {
+  const f = fixed[r.name];
+  const owner = f ? f[1] : (i % 9 === 4 ? "한민재" : i % 13 === 7 ? "오지후" : ME);
+  return { ...r, code: f ? f[0] : `A-${String(200 + i * 17).padStart(4, "0")}`, owner, last: f ? f[2] : `2026-${String(11 - (i % 4)).padStart(2, "0")}-${String(28 - (i * 3) % 27).padStart(2, "0")}` };
+});
+$("#rows").innerHTML = rows.map((r, i) => {
+  const mine = r.owner === ME;
+  return `<tr tabindex="0" data-i="${i}">
+    <td>${r.code}</td>
+    <td>${esc(r.name)}${mine ? "" : ' <span class="p-chip gray" title="다른 담당자 소유 — 요약 보기로만 열립니다.">요약 보기</span>'}</td>
+    <td>${r.cat}</td><td>${r.owner}</td><td>활성</td><td>${r.last}</td>
+    <td class="num"><button class="p-link row-act" type="button" tabindex="-1">열기</button></td></tr>`;
+}).join("");
+
+// 행 클릭 = 열기. 고객사 작업면은 이 목업 범위 밖이라 선택 표시만 하고, 요약 보기 행은 미리보기를 띄운다.
+function openRow(tr) {
+  document.querySelectorAll("#rows tr").forEach((x) => x.removeAttribute("aria-selected"));
+  tr.setAttribute("aria-selected", "true");
+  const r = rows[+tr.dataset.i];
+  if (r.owner === ME) return;
+  $("#pvName").textContent = r.name;
+  $("#pvCode").textContent = r.code;
+  $("#pvOwner").textContent = `편집은 소유자(${r.owner})만 할 수 있습니다.`;
+  openPop($("#preview"), tr.children[1]);
+}
+document.addEventListener("click", (e) => {
+  const tr = e.target.closest("#rows tr");
+  if (!tr) return;
+  e.stopPropagation();
+  openRow(tr);
+});
+document.addEventListener("keydown", (e) => { const tr = e.target.closest?.("#rows tr"); if (tr && e.key === "Enter") openRow(tr); });
+if (new URLSearchParams(location.search).get("preview")) {
+  const tr = [...document.querySelectorAll("#rows tr")].find((t) => rows[+t.dataset.i].name === "대성기계(주)");
+  setTimeout(() => openRow(tr), 50);
+}
+</script>
+</body>
+</html>

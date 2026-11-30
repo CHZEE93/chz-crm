@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업기회 Kanban · CHZ CRM 목업</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app">
+  <nav class="p-nav" aria-label="주 메뉴">
+    <div class="p-org"><i></i><span>데모 기업(가상)</span></div>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4z"/></svg><span>홈</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg><span>Lead</span></a>
+    <a href="opportunity-kanban.html" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg><span>영업기회</span></a>
+    <a href="accounts-grid.html"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg><span>고객사</span></a>
+    <a href="quotation-editor.html"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>견적</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Task</span></a>
+    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><span>상태 예시</span></a>
+    <div class="p-nav-foot">CHZ CRM 정적 목업 · 가상 데이터</div>
+  </nav>
+
+  <div class="p-main">
+    <header class="p-top">
+      <h1>영업기회</h1>
+      <input class="p-input fill" style="width:230px" placeholder="통합 검색" aria-label="통합 검색">
+      <button class="p-btn outline" type="button">＋ 신규 영업기회</button>
+      <span class="p-spacer"></span>
+      <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+    </header>
+
+    <main class="p-body">
+      <div class="c-boardwrap">
+        <!-- 필터 줄은 흰 띠 위에 둔다(링크·컨트롤을 캔버스에 직접 두지 않음) -->
+        <div class="c-toolbar" role="toolbar" aria-label="영업기회 보기 조건">
+          <div class="p-seg" role="radiogroup" aria-label="보기"><button type="button" role="radio" aria-checked="false" tabindex="-1" disabled title="테이블 보기는 이 목업 범위 밖">테이블</button><button type="button" role="radio" aria-checked="true">Kanban</button></div>
+          <div class="p-seg" role="radiogroup" aria-label="범위"><button type="button" role="radio" aria-checked="false" tabindex="-1">내 것</button><button type="button" role="radio" aria-checked="true">전체</button></div>
+          <button class="p-btn c-dropbtn" type="button">담당자</button>
+          <button class="p-btn c-dropbtn" type="button">예상 수주일</button>
+          <button class="p-btn" type="button">▼ 필터</button>
+          <span class="c-spacer"></span>
+          <span class="p-hint" id="boardSum"></span>
+          <button class="p-btn icon" type="button" aria-label="새로고침">↻</button>
+        </div>
+        <div class="c-board" id="board" aria-label="영업기회 파이프라인 (진행 단계)"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="userMenu" hidden role="dialog" aria-label="사용자 메뉴">
+  <div class="c-who"><b>지은솔</b><span class="p-hint">영업 담당자 · 데모 기업(가상)</span></div>
+  <hr class="c-menu-sep">
+  <div class="c-menu-h" id="themeLbl">화면 테마</div>
+  <div class="c-theme"><div class="p-seg" role="radiogroup" aria-labelledby="themeLbl">
+    <button type="button" role="radio" data-theme-choice="system" aria-checked="true">시스템 설정 따름</button><button type="button" role="radio" data-theme-choice="light" aria-checked="false">라이트</button><button type="button" role="radio" data-theme-choice="dark" aria-checked="false">다크</button>
+  </div></div>
+  <div class="c-menu-note">이 브라우저에 저장됩니다.</div>
+  <hr class="c-menu-sep">
+  <button class="p-menu-item" type="button" disabled>개인 환경설정</button>
+  <button class="p-menu-item" type="button" disabled>로그아웃</button>
+</div>
+
+<div class="p-pop" id="cardMenu" hidden role="menu" aria-label="영업기회 이동"></div>
+
+<div class="p-overlay" id="backModal" hidden>
+  <div class="p-modal confirm" role="dialog" aria-modal="true" aria-labelledby="backTitle">
+    <div class="p-modal-h"><h2 id="backTitle"><span style="color:var(--p-danger)" aria-hidden="true">⚠</span> 앞 단계로 되돌립니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <b id="backQ"></b>
+      <span class="p-hint">앞 순서 단계로 옮길 때는 사유가 필요합니다.</span>
+      <div class="p-field"><label class="p-req" for="backReason">사유</label><input class="p-input" id="backReason"></div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="backOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<div class="p-overlay" id="failModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="failTitle">
+    <div class="p-modal-h"><h2 id="failTitle"></h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-box" id="failQuote"><span class="p-label">함께 철회되는 견적</span><div><b>Q-0098 개정 2 (발송됨)</b> · 공급가액 76,000,000원</div></div>
+      <div class="p-field" id="failQuoteField"><label class="p-req" for="failQReason">견적 철회 사유</label><input class="p-input" id="failQReason"></div>
+      <div class="p-field"><label class="p-req" for="failReason">기회 실패 사유</label>
+        <select class="p-select" id="failReason"><option value="">선택</option><option>가격 경쟁력</option><option>경쟁사 선정</option><option>예산 취소</option><option>일정 보류</option><option>요구사항 불일치</option><option>기타</option></select></div>
+      <div class="p-field"><label for="failMemo">메모</label><input class="p-input" id="failMemo" aria-describedby="failMemoHint"><span class="p-hint" id="failMemoHint">실패 사유가 기타이면 필수입니다.</span></div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="failOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
+
+<script src="assets/mock.js"></script>
+<script>
+"use strict";
+const STAGES = ["자격 확인", "제안", "협상"];   // 표시명·순서는 서버 설정값(목업은 기본값)
+const AV = { 지은솔: ["은솔", ""], 한민재: ["민재", "blue"] };
+const opps = [
+  { id: "OP-0415", name: "설비 교체 건", acct: "한빛정밀", amt: 12000000, due: "2026-12-20", stage: 0, owner: "지은솔" },
+  { id: "OP-0423", name: "포장 라인 점검", acct: "미래산업", amt: 8500000, due: "2027-01-08", stage: 0, owner: "지은솔" },
+  { id: "OP-0420", name: "검사 장비 도입", acct: "청솔물산", amt: 18000000, due: "2027-01-15", stage: 0, owner: "한민재" },
+  { id: "OP-0421", name: "물류 자동화 1차", acct: "다온테크", amt: 9500000, due: "2026-12-28", stage: 0, owner: "지은솔" },
+  { id: "OP-0408", name: "공조 설비 개선", acct: "우진어패럴", amt: 42000000, due: "2026-11-28", stage: 1, owner: "지은솔" },
+  { id: "OP-0410", name: "컨베이어 교체", acct: "대성기계(주)", amt: 36000000, due: "2026-12-12", stage: 1, owner: "한민재" },
+  { id: "OP-0412", name: "라인 증설", acct: "세림전자", amt: 85000000, due: "2026-12-20", stage: 1, owner: "지은솔", quote: true },
+  { id: "OP-0417", name: "예비 부품 공급", acct: "한결금속", amt: 28000000, due: "2026-12-30", stage: 1, owner: "지은솔" },
+  { id: "OP-0419", name: "센서 교체", acct: "가람화학", amt: 22000000, due: "2027-01-20", stage: 1, owner: "지은솔" },
+  { id: "OP-0405", name: "소모품 연간 계약", acct: "세림전자", amt: 30000000, due: "2026-12-10", stage: 2, owner: "지은솔" },
+  { id: "OP-0402", name: "연간 공급", acct: "대성기계(주)", amt: 90000000, due: "2026-12-15", stage: 2, owner: "한민재" },
+];
+const TODAY = "2026-11-30";
+const SELECTED = "OP-0412";
+
+function cardHTML(o) {
+  const late = o.due < TODAY;
+  const [ini, cls] = AV[o.owner];
+  return `<div class="c-kcard" role="listitem" tabindex="0" draggable="true" data-oid="${o.id}"${o.id === SELECTED ? "" : " title=\"목업에서는 라인 증설 카드만 작업면으로 열립니다.\""} aria-selected="${o.id === SELECTED}" aria-label="${esc(o.name)}, ${esc(o.acct)}, ${won(o.amt)}원, 예상 수주일 ${o.due}${late ? " 지남" : ""}">
+    ${o.id === SELECTED ? `<a class="c-cover" href="opportunity-workspace.html" tabindex="-1" aria-hidden="true"></a>` : ""}
+    <span class="l1"><span class="name">${esc(o.name)}</span></span>
+    <span class="l2"><span>${esc(o.acct)}</span><span class="c-spacer"></span><span class="amt">${won(o.amt)}</span></span>
+    <span class="l3"><span>${o.due.slice(5)}</span>${late ? '<span class="p-st wait">지남</span>' : ""}<span class="c-spacer"></span><span class="p-avatar sm ${cls}" title="${o.owner}">${ini}</span></span>
+    <button class="c-iconbtn c-more" type="button" aria-label="${esc(o.name)} 이동 메뉴" aria-haspopup="menu" aria-expanded="false" tabindex="-1">⋯</button>
+  </div>`;
+}
+function render() {
+  const live = opps.filter((o) => !o.failed);
+  $("#board").innerHTML = STAGES.map((s, i) => {
+    const cs = live.filter((o) => o.stage === i).sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
+    const sum = cs.reduce((t, o) => t + o.amt, 0);
+    return `<section class="c-kcol" data-stage="${i}" aria-labelledby="kh${i}">
+      <div class="c-kcol-h"><span class="l1" id="kh${i}">${s} <span class="n">${cs.length}건</span></span><span class="sum">예상 공급가액 ${won(sum)}</span></div>
+      <div class="c-kcol-b" role="list">${cs.length ? cs.map(cardHTML).join("") : '<div class="c-kempty" data-state="empty" data-state-region="kanban-column">이 단계의 영업기회가 없습니다.</div>'}</div></section>`;
+  }).join("");
+  $("#boardSum").textContent = `진행 ${live.length}건 · 예상 공급가액 ${won(live.reduce((t, o) => t + o.amt, 0))}원`;
+}
+function flash(o) {
+  const col = document.querySelector(`.c-kcol[data-stage="${o.stage}"]`);
+  col?.classList.add("c-flash"); setTimeout(() => col?.classList.remove("c-flash"), 1400);
+  document.querySelector(`[data-oid="${o.id}"]`)?.classList.add("c-flash");
+}
+
+let pending = null;
+function requestMove(o, to) {
+  if (to === o.stage) return;
+  if (to < o.stage) {               // 역행은 사유 입력 다이얼로그를 먼저 띄운다
+    pending = { o, to };
+    $("#backQ").textContent = `'${o.name}' 기회를 '${STAGES[to]}' 단계로 옮기시겠습니까?`;
+    $("#backReason").value = ""; $("#backOk").disabled = true;
+    openModal("backModal");
+    return;
+  }
+  doMove(o, to);
+}
+function doMove(o, to) {
+  o.stage = to; render(); flash(o);
+  toast(`'${o.name}' 기회를 '${STAGES[to]}' 단계로 이동했습니다.`);
+  document.querySelector(`[data-oid="${o.id}"]`)?.focus();
+}
+$("#backReason").oninput = (e) => ($("#backOk").disabled = !e.target.value.trim());
+$("#backOk").onclick = () => { closeModal($("#backModal")); doMove(pending.o, pending.to); pending = null; };
+
+let failing = null;
+function openFail(o) {
+  failing = o;
+  $("#failTitle").innerHTML = `<span style="color:var(--p-danger)" aria-hidden="true">⚠</span> '${esc(o.name)}' 기회를 실패 처리합니다.`;
+  $("#failQuote").hidden = $("#failQuoteField").hidden = !o.quote;
+  ["#failQReason", "#failMemo", "#failReason"].forEach((s) => ($(s).value = ""));
+  $("#failOk").disabled = true;
+  openModal("failModal");
+}
+const failValid = () => {
+  const etc = $("#failReason").value === "기타";
+  $("#failOk").disabled = !((!failing.quote || $("#failQReason").value.trim()) && $("#failReason").value && (!etc || $("#failMemo").value.trim()));
+};
+["#failQReason", "#failReason", "#failMemo"].forEach((s) => ($(s).oninput = $(s).onchange = failValid));
+$("#failOk").onclick = () => { failing.failed = true; closeModal($("#failModal")); render(); toast(`'${failing.name}' 기회를 실패 처리했습니다.`); };
+
+function openMenu(card, anchor) {
+  const o = opps.find((x) => x.id === card.dataset.oid);
+  const pop = $("#cardMenu");
+  pop.innerHTML = STAGES.map((s, i) => (i === o.stage ? "" : `<button class="p-menu-item" type="button" role="menuitem" data-to="${i}">'${s}'(으)로 이동${i < o.stage ? "<small>역행 · 사유 필요</small>" : ""}</button>`)).join("")
+    + '<hr class="c-menu-sep"><button class="p-menu-item danger" type="button" role="menuitem" data-fail>실패 처리</button>';
+  pop.onclick = (e) => {
+    const b = e.target.closest(".p-menu-item"); if (!b) return;
+    closePop();
+    if (b.dataset.fail != null) openFail(o); else requestMove(o, +b.dataset.to);
+  };
+  openPop(pop, anchor);
+}
+// 카드 클릭 = 열기, ⋯·우클릭·Shift+F10 = 이동 메뉴
+document.addEventListener("click", (e) => {
+  const more = e.target.closest(".c-more");
+  if (more) { e.stopPropagation(); openMenu(more.closest(".c-kcard"), more); return; }
+  const card = e.target.closest(".c-kcard");
+});
+document.addEventListener("contextmenu", (e) => { const card = e.target.closest(".c-kcard"); if (card) { e.preventDefault(); openMenu(card, card); } });
+document.addEventListener("keydown", (e) => {
+  const card = e.target.closest?.(".c-kcard"); if (!card) return;
+  if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); openMenu(card, card); }
+  if (e.key === "Enter") card.querySelector(".c-cover")?.click();
+});
+// 드래그 이동 (스킬 확장: 드래그 중인 카드만 그림자, 놓을 열에 파랑 2px 링)
+let dragId = null;
+document.addEventListener("dragstart", (e) => { const c = e.target.closest?.(".c-kcard"); if (!c) return; dragId = c.dataset.oid; c.classList.add("c-dragging"); e.dataTransfer.effectAllowed = "move"; });
+document.addEventListener("dragend", () => { document.querySelectorAll(".c-dragging, .c-drop").forEach((x) => x.classList.remove("c-dragging", "c-drop")); });
+document.addEventListener("dragover", (e) => { const col = e.target.closest?.(".c-kcol"); if (!col || !dragId) return; e.preventDefault(); document.querySelectorAll(".c-drop").forEach((x) => x !== col && x.classList.remove("c-drop")); col.classList.add("c-drop"); });
+document.addEventListener("drop", (e) => { const col = e.target.closest?.(".c-kcol"); if (!col || !dragId) return; e.preventDefault(); const o = opps.find((x) => x.id === dragId); dragId = null; requestMove(o, +col.dataset.stage); });
+render();
+</script>
+</body>
+</html>

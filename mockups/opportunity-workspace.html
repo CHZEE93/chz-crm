@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업기회 작업면 · CHZ CRM 목업</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app">
+  <nav class="p-nav" aria-label="주 메뉴">
+    <div class="p-org"><i></i><span>데모 기업(가상)</span></div>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4z"/></svg><span>홈</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg><span>Lead</span></a>
+    <a href="opportunity-kanban.html" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg><span>영업기회</span></a>
+    <a href="accounts-grid.html"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg><span>고객사</span></a>
+    <a href="quotation-editor.html"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>견적</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Task</span></a>
+    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><span>상태 예시</span></a>
+    <div class="p-nav-foot">CHZ CRM 정적 목업 · 가상 데이터</div>
+  </nav>
+
+  <div class="p-main">
+    <header class="p-top">
+      <h1>영업기회</h1>
+      <input class="p-input fill" style="width:230px" placeholder="통합 검색" aria-label="통합 검색">
+      <button class="p-btn outline" type="button">＋ 신규 영업기회</button>
+      <span class="p-spacer"></span>
+      <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+    </header>
+
+    <main class="p-body">
+      <div class="c-split">
+        <!-- 대상 목록 232: 단계별 그룹 (같은 필터 유지) -->
+        <aside class="p-list" aria-label="영업기회 목록">
+          <div class="c-list-h">영업기회 <span class="n" id="qCount"></span></div>
+          <div class="c-list-sub">
+            <div class="p-seg" role="radiogroup" aria-label="범위"><button type="button" role="radio" aria-checked="false" tabindex="-1">내 것</button><button type="button" role="radio" aria-checked="true">전체</button></div>
+            <span>진행중</span>
+          </div>
+          <div class="p-list-scroll" id="queue"></div>
+        </aside>
+
+        <section class="c-work" aria-label="OP-0412 라인 증설 작업면">
+          <div class="p-summary">
+            <span class="p-sum-item"><span class="p-hint">OP-0412</span> <b>라인 증설</b> <span id="sumState"></span></span>
+            <span style="display:inline-flex;gap:6px;align-items:center"><a class="p-chip info" href="accounts-grid.html" title="고객사 열기">세림전자</a><span>지은솔</span></span>
+            <span>예상 공급가액 <b>85,000,000원</b> · 예상 수주일 2026-12-20</span>
+            <span class="p-spacer"></span>
+            <a class="p-btn ghost" href="opportunity-kanban.html">✕ 닫기</a>
+          </div>
+
+          <div class="c-work-cols" data-slot="">
+            <!-- 이력 열: 활동 타임라인 -->
+            <section class="p-col" aria-label="활동 이력">
+              <div class="p-col-h">활동 <span class="p-hint" id="actCount">12</span><span class="p-spacer"></span><span class="p-hint">최신순</span></div>
+              <div class="p-col-b" id="acts">
+                <article class="c-act">
+                  <span class="d">2026-11-30 <small>(오늘)</small></span>
+                  <div class="chips"><span class="p-chip line">미팅</span><span class="p-hint">지은솔</span></div>
+                  <b>사양 협의 미팅</b>
+                  <p>2라인 모터 출력 조건 확정. 설치는 12월 둘째 주 희망.</p>
+                </article>
+                <article class="c-act">
+                  <span class="d">2026-11-28 <small>(2일 전)</small></span>
+                  <div class="chips"><span class="p-chip line">이메일</span><span class="p-hint">지은솔</span></div>
+                  <b>견적서 개정 2 발송</b>
+                  <p>김도윤 부장에게 Q-0098 개정 2 발송.</p>
+                </article>
+                <article class="c-act">
+                  <span class="d">2026-11-26 <small>(4일 전)</small></span>
+                  <div class="chips"><span class="p-chip line">통화</span><span class="p-hint">지은솔</span></div>
+                  <b>예산 범위 확인</b>
+                  <p>상반기 설비 예산 안에서 진행 가능하다는 답변.</p>
+                </article>
+                <article class="c-act">
+                  <span class="d">2026-11-24 <small>(6일 전)</small></span>
+                  <div class="chips"><span class="p-chip line">통화</span><span class="p-chip gray">Lead에서</span><span class="p-hint">지은솔</span></div>
+                  <b>최초 문의 응대</b>
+                  <p>웹 문의 후 요구 사양 확인.</p>
+                </article>
+                <button class="p-link" type="button" style="justify-self:start">더 보기 (12건 중 4건 표시)</button>
+              </div>
+              <div class="c-col-foot"><button class="p-btn outline" type="button" data-modal="actModal" style="justify-content:center">✏ 활동 기록</button></div>
+            </section>
+
+            <!-- 작업 카드 스택 -->
+            <section class="c-main-col" aria-label="작업">
+              <div class="p-col-h"><span class="p-st doing" id="stageChip">제안</span> 단계 · 담당 지은솔<span class="p-spacer"></span></div>
+              <div class="p-col-b">
+                <section class="p-card">
+                  <div class="p-card-h"><h3>기본 정보</h3><span class="p-spacer"></span><button class="p-link" type="button">수정</button></div>
+                  <dl class="c-kv">
+                    <dt>기회명</dt><dd>라인 증설</dd>
+                    <dt>고객사</dt><dd>세림전자 <span class="p-hint">A-0031</span></dd>
+                    <dt>고객 담당자</dt><dd>김도윤 부장 · 구매팀</dd>
+                    <dt>예상 공급가액</dt><dd>85,000,000원</dd>
+                    <dt>예상 수주일</dt><dd>2026-12-20 <span class="p-hint">(20일 남음)</span></dd>
+                    <dt>요구사항</dt><dd>2라인 증설용 모터·감속기 각 10대, 설치 포함</dd>
+                  </dl>
+                </section>
+
+                <section class="p-card">
+                  <div class="p-card-h"><h3>견적 Q-0098</h3><span class="p-count">개정 2</span><span class="p-spacer"></span><a class="p-link" href="quotation-editor.html?state=sent">견적 열기</a></div>
+                  <div class="c-lines">
+                    <div class="c-line">
+                      <a class="c-row-link" href="quotation-editor.html?state=sent"><b>개정 2</b><span class="p-st doing">발송됨</span><span class="sub">유효기한 2026-12-15</span><span class="c-spacer"></span><span>공급가액 76,000,000원 ›</span></a>
+                    </div>
+                    <div class="c-line"><span>개정 1</span><span class="p-chip gray">철회됨</span><span class="sub">2026-11-20 · 수량 변경 요청</span></div>
+                  </div>
+                </section>
+
+                <section class="p-card">
+                  <div class="p-card-h"><h3>Task</h3><span class="p-count">3</span><span class="p-spacer"></span><button class="p-link" type="button">＋ Task 추가</button></div>
+                  <div class="c-lines">
+                    <div class="c-line"><span class="c-check" aria-hidden="true"></span><span>사양서 재확인</span><span class="p-chip request">지연</span><span class="c-spacer"></span><span class="sub">기한 2026-11-27 · 지은솔</span></div>
+                    <div class="c-line"><span class="c-check" aria-hidden="true"></span><span>견적 회신 확인</span><span class="c-spacer"></span><span class="sub">기한 2026-11-30 (오늘) · 지은솔</span></div>
+                    <div class="c-line"><span class="c-check" aria-hidden="true"></span><span>설치 일정 협의</span><span class="c-spacer"></span><span class="sub">기한 2026-12-05 · 지은솔</span></div>
+                  </div>
+                </section>
+              </div>
+              <div class="c-err-line" id="moveErr" role="alert" hidden data-state="error" data-state-region="opportunity-actionbar"></div>
+              <div class="p-actionbar" id="actionbar">
+                <span class="c-here" id="curStage">현재 단계: 제안</span>
+                <span class="p-spacer"></span>
+                <button class="p-btn" type="button" data-modal="acceptModal">고객 수락 기록</button>
+                <button class="p-btn c-dropbtn" type="button" id="stageBtn" data-pop="stageMenu" data-place="up-end" aria-haspopup="menu" aria-expanded="false" aria-label="이동할 단계 선택">협상</button>
+                <button class="p-btn primary" type="button" id="moveBtn">▶ 단계 이동</button>
+              </div>
+            </section>
+
+            <!-- 참고 열 -->
+            <section class="p-col c-aside c-ref" aria-label="참고: 고객사">
+              <div class="p-col-h">고객사<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="참고 패널 닫기">✕</button></div>
+              <div class="p-col-b">
+                <div class="c-block">
+                  <div style="display:flex;align-items:center;gap:6px"><b>세림전자</b><span class="p-hint">A-0031</span><span class="p-chip success">활성</span></div>
+                  <dl class="c-kv narrow"><dt>분류</dt><dd>제조</dd><dt>소유자</dt><dd>지은솔</dd><dt>대표 전화</dt><dd>02-0000-3100</dd></dl>
+                  <a class="p-link" href="accounts-grid.html">고객사 열기</a>
+                </div>
+                <div class="c-block">
+                  <h3>담당자</h3>
+                  <div class="c-person"><b>김도윤 부장</b><span>구매팀 · dykim@serim.example</span></div>
+                  <div class="c-person"><b>이서아 대리</b><span>생산기술팀 · salee@serim.example</span></div>
+                </div>
+                <div class="c-block">
+                  <h3>같은 고객의 다른 기회</h3>
+                  <div class="c-person"><b>소모품 연간 계약</b><span>협상 · 30,000,000원 · 2026-12-10</span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 메모·Task·변경 이력 슬롯 (레일이 내용을 교체) -->
+            <section class="p-col c-slot c-on-sub" aria-label="보조 패널">
+              <div data-slot-panel="memo">
+                <div class="p-col-h">메모<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="메모 패널 닫기">✕</button></div>
+                <div class="p-col-b">
+                  <div class="c-memo"><span class="who"><span class="p-avatar sm">은솔</span><b>지은솔</b><time>11-28 17:40</time></span><span>개정 2는 설치 서비스 단가를 낮춘 안. 검토 요청드립니다.</span></div>
+                  <div class="c-memo"><span class="who"><span class="p-avatar sm blue">민재</span><b>한민재</b><time>11-29 09:12</time></span><span>할인율 5%까지는 승인 가능합니다.</span></div>
+                  <form class="c-memo-form" onsubmit="return false"><input class="p-input" placeholder="메모 입력" aria-label="메모 입력"><button class="p-btn primary icon" type="button" aria-label="메모 남기기">✏</button></form>
+                  <span class="p-hint">팀 메모는 활동 기록·승인 기록을 대신하지 않습니다.</span>
+                </div>
+              </div>
+              <div data-slot-panel="task" hidden>
+                <div class="p-col-h">Task<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="Task 패널 닫기">✕</button></div>
+                <div class="p-col-b">
+                  <div class="c-memo"><b>사양서 재확인</b><span class="p-hint">기한 2026-11-27 · 지연</span></div>
+                  <div class="c-memo"><b>견적 회신 확인</b><span class="p-hint">기한 2026-11-30 (오늘)</span></div>
+                  <div class="c-memo"><b>설치 일정 협의</b><span class="p-hint">기한 2026-12-05</span></div>
+                </div>
+              </div>
+              <div data-slot-panel="log" hidden>
+                <div class="p-col-h">변경 이력<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="변경 이력 패널 닫기">✕</button></div>
+                <div class="p-col-b">
+                  <div class="c-memo"><b>단계 자격 확인 → 제안</b><span class="p-hint">2026-11-25 10:02 · 지은솔</span></div>
+                  <div class="c-memo"><b>예상 공급가액 80,000,000 → 85,000,000</b><span class="p-hint">2026-11-26 16:20 · 지은솔</span></div>
+                  <div class="c-memo"><b>Lead L-0219에서 전환되어 생성</b><span class="p-hint">2026-11-24 15:31 · 지은솔</span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 레일 -->
+            <nav class="c-rail" aria-label="보조 패널 전환">
+              <button type="button" data-slot="ref" aria-pressed="false" aria-label="참고: 고객사" title="참고"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h6M9 11h6M9 15h4"/></svg></button>
+              <button type="button" data-slot="memo" aria-pressed="false" aria-label="메모" title="메모"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+              <button type="button" data-slot="task" aria-pressed="false" aria-label="Task" title="Task"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg></button>
+              <button type="button" data-slot="log" aria-pressed="false" aria-label="변경 이력" title="변경 이력"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></button>
+            </nav>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 사용자(아바타) 메뉴: 화면 테마 -->
+<div class="p-pop" id="userMenu" hidden role="dialog" aria-label="사용자 메뉴">
+  <div class="c-who"><b>지은솔</b><span class="p-hint">영업 담당자 · 데모 기업(가상)</span></div>
+  <hr class="c-menu-sep">
+  <div class="c-menu-h" id="themeLbl">화면 테마</div>
+  <div class="c-theme"><div class="p-seg" role="radiogroup" aria-labelledby="themeLbl">
+    <button type="button" role="radio" data-theme-choice="system" aria-checked="true">시스템 설정 따름</button><button type="button" role="radio" data-theme-choice="light" aria-checked="false">라이트</button><button type="button" role="radio" data-theme-choice="dark" aria-checked="false">다크</button>
+  </div></div>
+  <div class="c-menu-note">이 브라우저에 저장됩니다.</div>
+  <hr class="c-menu-sep">
+  <button class="p-menu-item" type="button" disabled>개인 환경설정</button>
+  <button class="p-menu-item" type="button" disabled>로그아웃</button>
+</div>
+
+<!-- 큐 행 메뉴 (첫 항목 열기, 이어서 이동) -->
+<div class="p-pop" id="rowMenu" hidden role="menu" aria-label="영업기회 행 메뉴"></div>
+
+<!-- 단계 이동 드롭업 -->
+<div class="p-pop" id="stageMenu" hidden role="menu" aria-label="이동할 단계"></div>
+
+<!-- 역행 사유 확인 -->
+<div class="p-overlay" id="backModal" hidden>
+  <div class="p-modal confirm" role="dialog" aria-modal="true" aria-labelledby="backTitle">
+    <div class="p-modal-h"><h2 id="backTitle"><span style="color:var(--p-danger)" aria-hidden="true">⚠</span> 앞 단계로 되돌립니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <b id="backQ">'자격 확인' 단계로 옮기시겠습니까?</b>
+      <span class="p-hint">앞 순서 단계로 옮길 때는 사유가 필요합니다.</span>
+      <div class="p-field"><label class="p-req" for="backReason">사유</label><input class="p-input" id="backReason"></div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="backOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<!-- 실패 처리 (유효 견적 철회와 함께 확정) -->
+<div class="p-overlay" id="failModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="failTitle">
+    <div class="p-modal-h"><h2 id="failTitle"><span style="color:var(--p-danger)" aria-hidden="true">⚠</span> 영업기회를 실패 처리합니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-box" id="failQuote">
+        <span class="p-label">함께 철회되는 견적</span>
+        <div><b>Q-0098 개정 2 (발송됨)</b> · 공급가액 76,000,000원</div>
+      </div>
+      <span class="p-hint" id="failQuoteHint">유효한 견적이 있어 견적 철회와 기회 실패를 함께 확정합니다. 어느 한쪽이라도 확인되지 않으면 둘 다 반영되지 않습니다.</span>
+      <div class="p-field" id="failQuoteField"><label class="p-req" for="failQReason">견적 철회 사유</label><input class="p-input" id="failQReason"></div>
+      <div class="p-field"><label class="p-req" for="failReason">기회 실패 사유</label>
+        <select class="p-select" id="failReason"><option value="">선택</option><option>가격 경쟁력</option><option>경쟁사 선정</option><option>예산 취소</option><option>일정 보류</option><option>요구사항 불일치</option><option>기타</option></select></div>
+      <div class="p-field"><label for="failMemo" id="failMemoLbl">메모</label><input class="p-input" id="failMemo" aria-describedby="failMemoHint"><span class="p-hint" id="failMemoHint">실패 사유가 기타이면 필수입니다.</span><span class="p-hint err" id="failMemoErr" hidden>기타 사유는 메모를 입력해주세요.</span></div>
+    </div>
+    <div class="p-modal-f"><span class="p-hint" id="failWhy">필수 항목을 입력하면 확인할 수 있습니다.</span><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="failOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<!-- 활동 기록 -->
+<div class="p-overlay" id="actModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="actTitle">
+    <div class="p-modal-h"><h2 id="actTitle">활동을 기록합니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-field"><span class="p-label p-req" id="actTypeLbl">유형</span>
+        <div class="p-seg" role="radiogroup" aria-labelledby="actTypeLbl" id="actType"><button type="button" role="radio" aria-checked="true">통화</button><button type="button" role="radio" aria-checked="false" tabindex="-1">이메일</button><button type="button" role="radio" aria-checked="false" tabindex="-1">방문</button><button type="button" role="radio" aria-checked="false" tabindex="-1">미팅</button></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="p-field"><label class="p-req" for="actAt">발생 시각</label><input class="p-input" id="actAt" value="2026-11-30 15:20"></div>
+        <div class="p-field"><label for="actWho">관련 담당자</label><select class="p-select" id="actWho"><option>김도윤 부장</option><option>이서아 대리</option></select></div>
+      </div>
+      <div class="p-field"><label class="p-req" for="actSubj">제목</label><input class="p-input" id="actSubj" autofocus></div>
+      <div class="p-field"><label for="actBody">내용</label><textarea class="p-input" id="actBody" style="height:72px;padding:8px 10px"></textarea></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="actFollow"> 후속 Task 만들기</label>
+      <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px">
+        <div class="p-field"><label class="p-req" for="fuTitle">Task 제목</label><input class="p-input" id="fuTitle" disabled></div>
+        <div class="p-field"><label class="p-req" for="fuDue">기한</label><input class="p-input" id="fuDue" value="2026-12-03" disabled></div>
+        <div class="p-field"><label class="p-req" for="fuOwner">담당자</label><select class="p-select" id="fuOwner" disabled><option>지은솔</option></select></div>
+      </div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="actOk" disabled>기록</button></div>
+  </div>
+</div>
+
+<!-- 고객 수락 기록 (견적 작업면과 같은 모달·같은 개정) -->
+<div class="p-overlay" id="acceptModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <div class="p-modal-h"><h2 id="accTitle">고객 수락을 기록합니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-box"><div><b>Q-0098 개정 2</b> · 공급가액 76,000,000원 · 합계 83,600,000원</div><span class="p-hint">유효기한 2026-12-15 (Asia/Seoul)</span></div>
+      <span class="p-hint">ⓘ 수락을 기록하면 영업기회가 성공으로 종결되고 ERP 수주 요청이 생성됩니다. 기록 후에는 되돌릴 수 없습니다.</span>
+      <div class="p-field"><label class="p-req" for="accWho">고객 담당자</label><select class="p-select" id="accWho"><option>김도윤 부장</option><option>이서아 대리</option></select><span class="p-hint">세림전자의 활성 담당자만 고를 수 있습니다.</span></div>
+      <div class="p-field"><span class="p-label p-req" id="accChLbl">채널</span>
+        <div class="p-seg" role="radiogroup" aria-labelledby="accChLbl" data-acc-ch><button type="button" role="radio" aria-checked="true">이메일</button><button type="button" role="radio" aria-checked="false" tabindex="-1">서명문서</button><button type="button" role="radio" aria-checked="false" tabindex="-1">구매주문서</button><button type="button" role="radio" aria-checked="false" tabindex="-1">기타</button></div></div>
+      <div class="p-field" data-acc-other hidden><label class="p-req" for="accOther">기타 채널 사유</label><input class="p-input" id="accOther"></div>
+      <div class="p-field"><label class="p-req" for="accAt">실제 수락 시각</label><input class="p-input" id="accAt" value="2026-11-29 14:20"><span class="p-hint">발송(2026-11-27 10:00) 이후, 현재 이전. 대시보드의 기간 내 수락 수는 기록한 시각을 기준으로 집계됩니다.</span></div>
+      <div class="p-field"><label class="p-req" for="accRef">증빙 참조</label><input class="p-input" id="accRef" placeholder="문서 번호 또는 URL" data-acc-ref><span class="p-hint">증빙 문서를 나중에 찾을 수 있는 문서 번호나 URL을 적어주세요.</span><span class="p-hint err" data-acc-err hidden>문서 번호나 URL을 입력해주세요. 공백만 입력할 수 없습니다.</span></div>
+      <dl class="c-kv narrow"><dt>기록자</dt><dd>지은솔 (자동)</dd></dl>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" data-acc-ok disabled>수락 기록</button></div>
+  </div>
+</div>
+
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
+
+<script src="assets/mock.js"></script>
+<script src="assets/accept.js"></script>
+<script>
+"use strict";
+const STAGES = ["자격 확인", "제안", "협상"];
+const CURRENT = "OP-0412";
+const opps = [
+  { id: "OP-0415", name: "설비 교체 건", acct: "한빛정밀", amt: 12000000, due: "12-20", stage: 0 },
+  { id: "OP-0420", name: "검사 장비 도입", acct: "청솔물산", amt: 18000000, due: "01-15", stage: 0 },
+  { id: "OP-0421", name: "물류 자동화 1차", acct: "다온테크", amt: 9500000, due: "12-28", stage: 0 },
+  { id: "OP-0423", name: "포장 라인 점검", acct: "미래산업", amt: 8500000, due: "01-08", stage: 0 },
+  { id: "OP-0412", name: "라인 증설", acct: "세림전자", amt: 85000000, due: "12-20", stage: 1 },
+  { id: "OP-0408", name: "공조 설비 개선", acct: "우진어패럴", amt: 42000000, due: "11-28", stage: 1, late: true },
+  { id: "OP-0410", name: "컨베이어 교체", acct: "대성기계(주)", amt: 36000000, due: "12-12", stage: 1 },
+  { id: "OP-0417", name: "예비 부품 공급", acct: "한결금속", amt: 28000000, due: "12-30", stage: 1 },
+  { id: "OP-0419", name: "센서 교체", acct: "가람화학", amt: 22000000, due: "01-20", stage: 1 },
+  { id: "OP-0402", name: "연간 공급", acct: "대성기계(주)", amt: 90000000, due: "12-15", stage: 2 },
+  { id: "OP-0405", name: "소모품 연간 계약", acct: "세림전자", amt: 30000000, due: "12-10", stage: 2 },
+];
+const cur = () => opps.find((o) => o.id === CURRENT);
+let target = 2; // 드롭업에서 고른 목적 단계 (기본: 다음 단계)
+
+function renderQueue() {
+  const live = opps.filter((o) => !o.failed);
+  $("#qCount").textContent = live.length;
+  $("#queue").innerHTML = STAGES.map((s, i) => {
+    const rows = live.filter((o) => o.stage === i);
+    return `<section class="p-group" data-group="${i}"><div class="p-group-h"><span>${s}</span><span class="p-spacer"></span><span class="n">${rows.length}</span></div>
+      ${rows.length ? rows.map((o) => `<button class="p-row2" type="button" data-oid="${o.id}" aria-selected="${o.id === CURRENT}" aria-haspopup="menu">
+        <span class="l1"><span class="name">${esc(o.name)}</span>${o.late ? '<span class="p-st wait">지남</span>' : ""}</span>
+        <span class="l2">${esc(o.acct)} · ${o.due} · ${won(o.amt)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">이 단계의 영업기회가 없습니다.</div>'}</section>`;
+  }).join("");
+}
+
+function renderStage() {
+  const o = cur();
+  if (o.failed) return;
+  $("#stageChip").textContent = STAGES[o.stage];
+  $("#curStage").textContent = `현재 단계: ${STAGES[o.stage]}`;
+  if (target === o.stage) target = o.stage < STAGES.length - 1 ? o.stage + 1 : o.stage - 1;
+  $("#stageBtn").textContent = STAGES[target];
+}
+
+function stageMenuHTML(o, withOpen) {
+  const items = [];
+  if (withOpen) items.push(`<button class="p-menu-item" type="button" role="menuitem" data-act="open" ${o.id === CURRENT ? "" : "disabled"}>열기${o.id === CURRENT ? "" : "<small>목업은 OP-0412만</small>"}</button>`);
+  STAGES.forEach((s, i) => {
+    if (i === o.stage) return;
+    items.push(`<button class="p-menu-item" type="button" role="menuitem" data-act="move" data-to="${i}">${withOpen ? `'${s}'(으)로 이동` : s}${i < o.stage ? "<small>역행 · 사유 필요</small>" : ""}</button>`);
+  });
+  items.push('<hr class="c-menu-sep">');
+  if (!withOpen) items.push('<div class="c-menu-note">성공은 견적의 고객 수락 기록으로 처리됩니다.</div>');
+  items.push('<button class="p-menu-item danger" type="button" role="menuitem" data-act="fail">실패 처리</button>');
+  return items.join("");
+}
+
+function flash(o) {
+  const g = document.querySelector(`[data-group="${o.stage}"]`);
+  g?.classList.add("flash"); setTimeout(() => g?.classList.remove("flash"), 1400);
+  document.querySelector(`[data-oid="${o.id}"]`)?.classList.add("flash");
+}
+
+let pending = null; // { o, to, fromBar }
+function requestMove(o, to, fromBar) {
+  if (to < o.stage) {
+    pending = { o, to, fromBar };
+    $("#backQ").textContent = `'${STAGES[to]}' 단계로 옮기시겠습니까?`;
+    $("#backReason").value = ""; $("#backOk").disabled = true;
+    openModal("backModal");
+    return;
+  }
+  doMove(o, to, fromBar);
+}
+function doMove(o, to, fromBar) {
+  o.stage = to;
+  renderQueue(); renderStage(); flash(o);
+  toast(fromBar ? `'${STAGES[to]}' 단계로 이동했습니다.` : `'${o.name}' 기회를 '${STAGES[to]}' 단계로 이동했습니다.`);
+}
+$("#backReason").oninput = (e) => ($("#backOk").disabled = !e.target.value.trim());
+$("#backOk").onclick = () => { closeModal($("#backModal")); if (pending) doMove(pending.o, pending.to, pending.fromBar); pending = null; };
+
+let failTarget = null;
+function openFail(o) {
+  failTarget = o;
+  const hasQuote = o.id === CURRENT;
+  ["#failQuote", "#failQuoteHint", "#failQuoteField"].forEach((s) => ($(s).hidden = !hasQuote));
+  $("#failTitle").lastChild.textContent = ` '${o.name}' 기회를 실패 처리합니다.`;
+  ["#failQReason", "#failMemo"].forEach((s) => ($(s).value = ""));
+  $("#failReason").value = ""; $("#failMemoErr").hidden = true;
+  validateFail();
+  openModal("failModal");
+}
+function validateFail() {
+  const needQ = !$("#failQuote").hidden;
+  const etc = $("#failReason").value === "기타";
+  $("#failMemoLbl").classList.toggle("p-req", etc);
+  const memoMissing = etc && !$("#failMemo").value.trim();
+  $("#failMemoErr").hidden = !(memoMissing && $("#failMemo").dataset.touched);
+  const ok = (!needQ || $("#failQReason").value.trim()) && $("#failReason").value && !memoMissing;
+  $("#failOk").disabled = !ok;
+  $("#failWhy").hidden = ok;
+}
+["#failQReason", "#failReason", "#failMemo"].forEach((s) => ($(s).oninput = $(s).onchange = (e) => { e.target.dataset.touched = "1"; validateFail(); }));
+$("#failOk").onclick = () => {
+  const o = failTarget;
+  o.failed = true;
+  closeModal($("#failModal"));
+  renderQueue();
+  if (o.id === CURRENT) {
+    $("#sumState").innerHTML = '<span class="p-chip fail">실패</span>';
+    $("#stageChip").className = "p-chip fail"; $("#stageChip").textContent = "실패";
+    $("#actionbar").innerHTML = `<span class="c-here">실패 · 사유: ${esc($("#failReason").value)}</span><span class="p-spacer"></span><span class="p-hint">재개는 영업 관리자만 할 수 있습니다.</span>`;
+    toast(`'${o.name}' 기회를 실패 처리했습니다. Q-0098 개정 2를 철회했습니다.`);
+  } else toast(`'${o.name}' 기회를 실패 처리했습니다.`);
+};
+
+// 큐 행 클릭 → 이동 메뉴
+document.addEventListener("click", (e) => {
+  const row = e.target.closest("#queue .p-row2");
+  if (!row) return;
+  e.stopPropagation();
+  const o = opps.find((x) => x.id === row.dataset.oid);
+  const pop = $("#rowMenu");
+  pop.innerHTML = stageMenuHTML(o, true);
+  pop.onclick = (ev) => {
+    const b = ev.target.closest("[data-act]"); if (!b || b.disabled) return;
+    closePop();
+    if (b.dataset.act === "open") return;
+    if (b.dataset.act === "move") requestMove(o, +b.dataset.to, false);
+    if (b.dataset.act === "fail") openFail(o);
+  };
+  openPop(pop, row);
+});
+
+// 하단 액션 바 드롭업
+window.buildStageMenu = (btn, pop) => {
+  pop.innerHTML = stageMenuHTML(cur(), false);
+  pop.onclick = (ev) => {
+    const b = ev.target.closest("[data-act]"); if (!b) return;
+    closePop(true);
+    if (b.dataset.act === "move") { target = +b.dataset.to; renderStage(); }
+    if (b.dataset.act === "fail") openFail(cur());
+  };
+};
+$("#stageBtn").dataset.popBefore = "buildStageMenu";
+$("#moveBtn").onclick = () => requestMove(cur(), target, true);
+
+// 활동 기록 모달
+const actValid = () => {
+  const follow = $("#actFollow").checked;
+  $("#actOk").disabled = !($("#actSubj").value.trim() && $("#actAt").value.trim() && (!follow || $("#fuTitle").value.trim()));
+};
+$("#actFollow").onchange = () => { ["#fuTitle", "#fuDue", "#fuOwner"].forEach((s) => ($(s).disabled = !$("#actFollow").checked)); actValid(); };
+["#actSubj", "#actAt", "#fuTitle"].forEach((s) => ($(s).oninput = actValid));
+$("#actOk").onclick = () => {
+  const type = $("#actType [aria-checked=true]").textContent;
+  const art = document.createElement("article");
+  art.className = "c-act";
+  art.innerHTML = `<span class="d">${esc($("#actAt").value.slice(0, 10))} <small>(오늘)</small></span><div class="chips"><span class="p-chip line">${esc(type)}</span><span class="p-hint">지은솔</span></div><b>${esc($("#actSubj").value)}</b>${$("#actBody").value ? `<p>${esc($("#actBody").value)}</p>` : ""}`;
+  $("#acts").prepend(art);
+  $("#actCount").textContent = +$("#actCount").textContent + 1;
+  closeModal($("#actModal"));
+  $("#actSubj").value = ""; $("#actBody").value = ""; actValid();
+  toast("활동을 기록했습니다.");
+};
+
+// 수락 기록 성공 → 기회 성공 종결
+window.onAccepted = () => {
+  const o = cur(); o.failed = true; // 진행 목록에서 빠진다
+  renderQueue();
+  $("#sumState").innerHTML = '<span class="p-chip success">성공</span>';
+  $("#stageChip").className = "p-chip success"; $("#stageChip").textContent = "성공";
+  $("#actionbar").innerHTML = '<span class="c-here">성공 · 수락 공급가액 76,000,000원</span><span class="p-spacer"></span><a class="p-btn" href="quotation-editor.html?state=accepted">수락된 견적 보기</a>';
+};
+
+renderQueue();
+renderStage();
+</script>
+</body>
+</html>

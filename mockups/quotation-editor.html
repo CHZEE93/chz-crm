@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>견적 작업면 · CHZ CRM 목업</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app">
+  <nav class="p-nav" aria-label="주 메뉴">
+    <div class="p-org"><i></i><span>데모 기업(가상)</span></div>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4z"/></svg><span>홈</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg><span>Lead</span></a>
+    <a href="opportunity-kanban.html"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg><span>영업기회</span></a>
+    <a href="accounts-grid.html"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg><span>고객사</span></a>
+    <a href="quotation-editor.html" aria-current="page"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>견적</span></a>
+    <a href="#" aria-disabled="true" title="목업 범위 밖"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Task</span></a>
+    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><span>상태 예시</span></a>
+    <div class="p-nav-foot">CHZ CRM 정적 목업 · 가상 데이터</div>
+  </nav>
+
+  <div class="p-main">
+    <header class="p-top">
+      <h1>견적</h1>
+      <input class="p-input fill" style="width:230px" placeholder="통합 검색" aria-label="통합 검색">
+      <span class="p-spacer"></span>
+      <span class="c-mock" title="실제 화면에는 없는 목업 전용 조작입니다.">
+        <span class="p-chip line">목업 전용</span>
+        <label for="mockState">견적 상태</label>
+        <select class="p-select" id="mockState">
+          <option value="draft">작성중</option><option value="pending">승인대기</option><option value="approved">승인됨</option><option value="sent">발송됨</option><option value="accepted">수락됨</option>
+        </select>
+        <label for="mockViewer">보는 사람</label>
+        <select class="p-select" id="mockViewer"><option value="rep">지은솔 (영업 담당자)</option><option value="mgr">한민재 (영업 관리자)</option></select>
+      </span>
+      <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+    </header>
+
+    <main class="p-body">
+      <div class="c-split">
+        <aside class="p-list" aria-label="견적 목록">
+          <div class="c-list-h">견적 <span class="n" id="qCount"></span></div>
+          <div class="c-list-sub"><div class="p-seg" role="radiogroup" aria-label="범위"><button type="button" role="radio" aria-checked="true">내 것</button><button type="button" role="radio" aria-checked="false" tabindex="-1">전체</button></div></div>
+          <div class="p-list-scroll" id="queue"></div>
+        </aside>
+
+        <section class="c-work" aria-label="Q-0098 견적 작업면">
+          <div class="p-summary" id="summary"></div>
+          <div class="c-work-cols" data-slot="">
+            <!-- 이력 열: 개정 이력 -->
+            <section class="p-col" aria-label="개정 이력">
+              <div class="p-col-h">개정 이력<span class="p-spacer"></span><span class="p-hint" id="revCount"></span></div>
+              <div class="p-col-b" id="revs"></div>
+            </section>
+
+            <!-- 작업 카드 스택 -->
+            <section class="c-main-col" aria-label="견적 작업">
+              <div class="p-col-h" id="mainHead"></div>
+              <div class="p-col-b">
+                <div class="p-banner-err" id="erpBanner" hidden role="alert" data-state="error" data-state-region="quote-erp"></div>
+                <section class="p-card">
+                  <div class="p-card-h"><h3>견적 조건</h3><span class="p-spacer"></span><button class="p-link" type="button" data-edit-only>수정</button></div>
+                  <dl class="c-kv">
+                    <dt>유효기한</dt><dd>2026-12-15 <span class="p-hint">(15일 남음 · Asia/Seoul)</span></dd>
+                    <dt>거래 조건</dt><dd>납품 후 30일 현금</dd>
+                    <dt>고객 담당자</dt><dd>김도윤 부장 · 구매팀</dd>
+                    <dt>통화</dt><dd>KRW (원)</dd>
+                  </dl>
+                </section>
+
+                <section class="p-card" aria-labelledby="itemsTitle">
+                  <div class="p-card-h"><h3 id="itemsTitle">품목</h3><span class="p-count" id="itemCount"></span><span id="valChip"></span><span class="p-spacer"></span><span class="c-lock" id="lockMsg"></span></div>
+                  <div style="padding:0 14px 6px" data-edit-only><input class="p-input under" style="width:100%" placeholder="품목 검색 (코드 또는 이름)" aria-label="품목 검색"></div>
+                  <div style="padding:0 10px 8px">
+                    <table class="c-items">
+                      <colgroup><col style="width:20px"><col><col style="width:32px"><col style="width:44px"><col style="width:88px"><col style="width:44px"><col style="width:44px"><col style="width:84px"><col style="width:72px"><col style="width:28px"></colgroup>
+                      <thead><tr>
+                        <th><span class="c-sr">종류</span></th><th>품목</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">할인%</th><th class="num">세율%</th><th class="num">공급가액</th><th class="num">세액</th><th data-edit-only><span class="c-sr">삭제</span></th>
+                      </tr></thead>
+                      <tbody id="rows"></tbody>
+                    </table>
+                  </div>
+                  <div class="c-total-wrap">
+                    <div>
+                      <div class="p-box p-dl" id="totals" aria-live="polite"></div>
+                      <div class="c-calc" id="calcMsg" data-state-region="quote-totals"></div>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="p-card" id="evidence" hidden>
+                  <div class="p-card-h"><h3>수락 증빙</h3></div>
+                  <dl class="c-kv">
+                    <dt>증빙 참조</dt><dd id="evRef">PO-2026-1129-07</dd>
+                    <dt>고객 담당자</dt><dd>김도윤 부장</dd>
+                    <dt>채널</dt><dd>구매주문서</dd>
+                    <dt>수락 시각</dt><dd>2026-11-29 14:20</dd>
+                    <dt>기록자</dt><dd>지은솔 · 2026-11-30 10:05</dd>
+                  </dl>
+                </section>
+              </div>
+              <div class="c-err-line" id="saveErr" role="alert" hidden data-state="error" data-state-region="quote-actionbar"></div>
+              <div class="p-actionbar" id="actionbar"></div>
+            </section>
+
+            <!-- 참고 열: 상품 카탈로그 -->
+            <section class="p-col c-aside c-ref" aria-label="참고: 상품 카탈로그">
+              <div class="p-col-h">상품 카탈로그<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="카탈로그 패널 닫기">✕</button></div>
+              <div class="p-col-b">
+                <input class="p-input under" style="width:100%" placeholder="상품 검색" aria-label="상품 검색">
+                <div class="c-block">
+                  <h3>품목</h3>
+                  <button class="c-cat" type="button" data-add="P-1001|모터 A|EA|5400000|item"><span>▫ 모터 A</span><span class="sub">5,400,000</span></button>
+                  <button class="c-cat" type="button" data-add="P-1002|모터 C|EA|6100000|item"><span>▫ 모터 C</span><span class="sub">6,100,000</span></button>
+                  <button class="c-cat" type="button" data-add="P-1010|감속기 B|EA|2400000|item"><span>▫ 감속기 B</span><span class="sub">2,400,000</span></button>
+                </div>
+                <div class="c-block">
+                  <h3>서비스</h3>
+                  <button class="c-cat" type="button" data-add="S-2001|설치 서비스|식|2800000|svc"><span>◇ 설치 서비스</span><span class="sub">2,800,000</span></button>
+                  <button class="c-cat" type="button" data-add="S-2002|시운전|식|900000|svc"><span>◇ 시운전</span><span class="sub">900,000</span></button>
+                </div>
+                <span class="p-hint">항목을 누르면 품목 행이 추가됩니다(작성중에서만).</span>
+              </div>
+            </section>
+
+            <section class="p-col c-slot c-on-sub" aria-label="보조 패널">
+              <div data-slot-panel="memo">
+                <div class="p-col-h">메모<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="메모 패널 닫기">✕</button></div>
+                <div class="p-col-b">
+                  <div class="c-memo"><span class="who"><span class="p-avatar sm blue">민재</span><b>한민재</b><time>11-29 09:12</time></span><span>할인율 5%까지는 승인 가능합니다.</span></div>
+                  <form class="c-memo-form" onsubmit="return false"><input class="p-input" placeholder="메모 입력" aria-label="메모 입력"><button class="p-btn primary icon" type="button" aria-label="메모 남기기">✏</button></form>
+                </div>
+              </div>
+              <div data-slot-panel="log" hidden>
+                <div class="p-col-h">변경 이력<span class="p-spacer"></span><button class="p-btn ghost icon c-panel-x" type="button" data-slot-close aria-label="변경 이력 패널 닫기">✕</button></div>
+                <div class="p-col-b">
+                  <div class="c-memo"><b>모터 A 단가 5,400,000 → 5,200,000</b><span class="p-hint">2026-11-21 11:02 · 지은솔</span></div>
+                  <div class="c-memo"><b>개정 2 작성 (개정 1 내용 복사)</b><span class="p-hint">2026-11-21 10:40 · 지은솔</span></div>
+                </div>
+              </div>
+            </section>
+
+            <nav class="c-rail" aria-label="보조 패널 전환">
+              <button type="button" data-slot="ref" aria-pressed="false" aria-label="참고: 상품 카탈로그" title="상품 카탈로그"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h6M9 11h6M9 15h4"/></svg></button>
+              <button type="button" data-slot="memo" aria-pressed="false" aria-label="메모" title="메모"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+              <button type="button" data-slot="log" aria-pressed="false" aria-label="변경 이력" title="변경 이력"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></button>
+            </nav>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="userMenu" hidden role="dialog" aria-label="사용자 메뉴">
+  <div class="c-who"><b>지은솔</b><span class="p-hint">영업 담당자 · 데모 기업(가상)</span></div>
+  <hr class="c-menu-sep">
+  <div class="c-menu-h" id="themeLbl">화면 테마</div>
+  <div class="c-theme"><div class="p-seg" role="radiogroup" aria-labelledby="themeLbl">
+    <button type="button" role="radio" data-theme-choice="system" aria-checked="true">시스템 설정 따름</button><button type="button" role="radio" data-theme-choice="light" aria-checked="false">라이트</button><button type="button" role="radio" data-theme-choice="dark" aria-checked="false">다크</button>
+  </div></div>
+  <div class="c-menu-note">이 브라우저에 저장됩니다.</div>
+  <hr class="c-menu-sep">
+  <button class="p-menu-item" type="button" disabled>개인 환경설정</button>
+  <button class="p-menu-item" type="button" disabled>로그아웃</button>
+</div>
+
+<div class="p-pop" id="rowMenu" hidden role="menu" aria-label="견적 행 메뉴"></div>
+
+<!-- 사유 입력 확인 (철회·반려·거절 기록·개정 작성) -->
+<div class="p-overlay" id="reasonModal" hidden>
+  <div class="p-modal confirm" role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+    <div class="p-modal-h"><h2 id="rsTitle"></h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div style="color:var(--p-danger);font-size:20px" aria-hidden="true" id="rsIcon">⚠</div>
+      <b id="rsQ"></b>
+      <span class="p-hint" id="rsBody"></span>
+      <div class="p-field"><label class="p-req" for="rsReason">사유</label><input class="p-input" id="rsReason"></div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="rsOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<!-- 고객 수락 기록 (영업기회 작업면과 같은 모달) -->
+<div class="p-overlay" id="acceptModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <div class="p-modal-h"><h2 id="accTitle">고객 수락을 기록합니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-box"><div><b>Q-0098 개정 2</b> · 공급가액 76,000,000원 · 합계 83,600,000원</div><span class="p-hint">유효기한 2026-12-15 (Asia/Seoul)</span></div>
+      <span class="p-hint">ⓘ 수락을 기록하면 영업기회가 성공으로 종결되고 ERP 수주 요청이 생성됩니다. 기록 후에는 되돌릴 수 없습니다.</span>
+      <div class="p-field"><label class="p-req" for="accWho">고객 담당자</label><select class="p-select" id="accWho"><option>김도윤 부장</option><option>이서아 대리</option></select><span class="p-hint">세림전자의 활성 담당자만 고를 수 있습니다.</span></div>
+      <div class="p-field"><span class="p-label p-req" id="accChLbl">채널</span>
+        <div class="p-seg" role="radiogroup" aria-labelledby="accChLbl" data-acc-ch><button type="button" role="radio" aria-checked="true">이메일</button><button type="button" role="radio" aria-checked="false" tabindex="-1">서명문서</button><button type="button" role="radio" aria-checked="false" tabindex="-1">구매주문서</button><button type="button" role="radio" aria-checked="false" tabindex="-1">기타</button></div></div>
+      <div class="p-field" data-acc-other hidden><label class="p-req" for="accOther">기타 채널 사유</label><input class="p-input" id="accOther"></div>
+      <div class="p-field"><label class="p-req" for="accAt">실제 수락 시각</label><input class="p-input" id="accAt" value="2026-11-29 14:20"><span class="p-hint">발송(2026-11-27 10:00) 이후, 현재 이전. 대시보드의 기간 내 수락 수는 기록한 시각을 기준으로 집계됩니다.</span></div>
+      <div class="p-field"><label class="p-req" for="accRef">증빙 참조</label><input class="p-input" id="accRef" placeholder="문서 번호 또는 URL" data-acc-ref><span class="p-hint">증빙 문서를 나중에 찾을 수 있는 문서 번호나 URL을 적어주세요.</span><span class="p-hint err" data-acc-err hidden>문서 번호나 URL을 입력해주세요. 공백만 입력할 수 없습니다.</span></div>
+      <dl class="c-kv narrow"><dt>기록자</dt><dd>지은솔 (자동)</dd></dl>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" data-acc-ok disabled>수락 기록</button></div>
+  </div>
+</div>
+
+<div class="p-toast" id="toast" hidden role="status" aria-live="polite" data-state="success" data-state-region="toast"><span id="toastText"></span></div>
+
+<script src="assets/mock.js"></script>
+<script src="assets/accept.js"></script>
+<script>
+"use strict";
+/* 금액은 서버 계산 API 결과를 표시한다(ADR-008). 이 목업은 그 응답을 흉내 내려고 정수로 계산한다. */
+const STATES = {
+  draft:    { label: "작성중",  chip: '<span class="p-st wait">작성중</span>', group: 0 },
+  pending:  { label: "승인대기", chip: '<span class="p-st doing">승인대기</span>', group: 1 },
+  approved: { label: "승인됨",  chip: '<span class="p-st doing">승인됨</span>', group: 2 },
+  sent:     { label: "발송됨",  chip: '<span class="p-st doing">발송됨</span>', group: 3 },
+  accepted: { label: "수락됨",  chip: '<span class="p-chip success">수락됨</span>' },
+  withdrawn:{ label: "철회됨",  chip: '<span class="p-chip gray">철회됨</span>' },
+  rejected: { label: "반려됨",  chip: '<span class="p-chip fail">반려됨</span>' },
+  declined: { label: "거절됨",  chip: '<span class="p-chip fail">거절됨</span>' },
+};
+const GROUPS = ["작성중", "승인대기", "승인됨", "발송됨"];
+const others = [
+  { id: "Q-0103", rev: 1, acct: "한빛정밀", total: 12600000, group: 0 },
+  { id: "Q-0101", rev: 1, acct: "대성기계(주)", total: 39600000, group: 1 },
+  { id: "Q-0095", rev: 3, acct: "대성기계(주)", total: 99000000, group: 3 },
+  { id: "Q-0091", rev: 1, acct: "우진어패럴", total: 46200000, group: 3 },
+];
+const q = new URLSearchParams(location.search);
+let state = STATES[q.get("state")] ? q.get("state") : "draft";
+let viewer = "rep";
+let rev = 2;
+let dirty = 0;
+let rows = [
+  { kind: "item", code: "P-1001", name: "모터 A", unit: "EA", qty: "10", price: "5200000", base: 5400000, disc: "5", tax: 10 },
+  { kind: "item", code: "P-1010", name: "감속기 B", unit: "EA", qty: "10", price: "2400000", base: 2400000, disc: "0", tax: 10 },
+  { kind: "svc",  code: "S-2001", name: "설치 서비스", unit: "식", qty: "1", price: "2600000", base: 2800000, disc: "0", tax: 10 },
+];
+const editable = () => state === "draft";
+const num = (s) => Number(String(s).replace(/,/g, ""));
+function calcRow(r) {
+  const qty = num(r.qty), price = num(r.price), disc = num(r.disc);
+  if (!(qty > 0) || !(price >= 0) || !(disc >= 0 && disc <= 100) || Number.isNaN(qty + price + disc)) return null;
+  const supply = Math.round(qty * price * (100 - disc) / 100);
+  return { supply, tax: Math.round(supply * r.tax / 100) };
+}
+function totals() {
+  const calc = rows.map(calcRow);
+  if (!rows.length || calc.some((c) => !c)) return null;
+  const supply = calc.reduce((s, c) => s + c.supply, 0), tax = calc.reduce((s, c) => s + c.tax, 0);
+  return { supply, tax, total: supply + tax };
+}
+const fmt = (n) => (n == null ? "—" : won(n));
+
+function renderQueue() {
+  const mineGroup = STATES[state].group;
+  const list = [...others];
+  if (mineGroup != null) list.unshift({ id: "Q-0098", rev, acct: "세림전자", total: totals()?.total ?? 83600000, group: mineGroup, me: true });
+  $("#qCount").textContent = list.length;
+  $("#queue").innerHTML = GROUPS.map((g, i) => {
+    const rs = list.filter((x) => x.group === i);
+    return `<section class="p-group" data-group="${i}"><div class="p-group-h"><span>${g}</span><span class="p-spacer"></span><span class="n">${rs.length}</span></div>
+      ${rs.length ? rs.map((x) => `<button class="p-row2" type="button" data-qid="${x.id}" aria-selected="${!!x.me}" aria-haspopup="menu"><span class="l1"><span class="name">${x.id} 개정 ${x.rev}</span></span><span class="l2">${esc(x.acct)} · ${won(x.total)}</span></button>`).join("") : '<div class="p-empty-row" data-state="empty" data-state-region="queue-group">해당 견적이 없습니다.</div>'}</section>`;
+  }).join("");
+}
+
+function renderSummary() {
+  const t = totals();
+  const erp = state === "accepted" ? '<span class="p-st wait" title="ERP 수주 요청 상태">ERP 요청 대기</span>' : "";
+  $("#summary").innerHTML = `
+    <span class="p-sum-item"><b>Q-0098</b> <span class="p-chip info">개정 ${rev}</span></span>
+    <span style="display:inline-flex;gap:6px;align-items:center"><a class="p-chip info" href="accounts-grid.html">세림전자</a><a class="p-link" href="opportunity-workspace.html">OP-0412 라인 증설</a></span>
+    <span>합계 <b>${t ? won(t.total) + "원" : "—"}</b> · 유효기한 2026-12-15</span>
+    <span style="display:inline-flex;gap:6px;align-items:center">${STATES[state].chip}${erp}</span>
+    <span class="p-spacer"></span>
+    <a class="p-btn ghost" href="opportunity-workspace.html">✕ 닫기</a>`;
+}
+
+function renderRevs() {
+  const hist = {
+    draft: ["2026-11-21 작성 (개정 1 복사) · 지은솔"],
+    pending: ["2026-11-21 작성 · 지은솔", "2026-11-26 승인 요청 · 지은솔"],
+    approved: ["2026-11-21 작성 · 지은솔", "2026-11-26 승인 요청 · 지은솔", "2026-11-27 승인 · 한민재"],
+    sent: ["2026-11-21 작성 · 지은솔", "2026-11-26 승인 요청 · 지은솔", "2026-11-27 승인 · 한민재", "2026-11-28 발송 기록 · 지은솔"],
+    accepted: ["2026-11-27 승인 · 한민재", "2026-11-28 발송 기록 · 지은솔", "2026-11-30 수락 기록 · 지은솔"],
+  }[state] || ["2026-11-30 " + STATES[state].label + " · 사유 입력됨"];
+  const cards = [];
+  if (rev > 2) cards.push(`<article class="c-act" aria-current="true"><span class="d">개정 ${rev} <small>(오늘)</small></span><div class="chips">${STATES[state].chip}<span class="p-hint">지은솔</span></div><ol><li>2026-11-30 개정 작성 · 지은솔</li></ol></article>`);
+  cards.push(`<article class="c-act" ${rev === 2 ? 'aria-current="true"' : ""}><span class="d">개정 2 <small>(2026-11-21 · 9일 전)</small></span><div class="chips">${rev === 2 ? STATES[state].chip : '<span class="p-chip gray">철회됨</span>'}<span class="p-hint">지은솔</span></div><ol>${hist.map((h) => `<li>${esc(h)}</li>`).join("")}</ol></article>`);
+  cards.push(`<article class="c-act"><span class="d">개정 1 <small>(2026-11-18 · 12일 전)</small></span><div class="chips"><span class="p-chip gray">철회됨</span><span class="p-hint">지은솔</span></div><ol><li>2026-11-19 승인 · 한민재</li><li>2026-11-20 철회 — 사유: 수량 변경 요청</li></ol></article>`);
+  $("#revs").innerHTML = cards.join("");
+  $("#revCount").textContent = `${rev}건`;
+}
+
+function rowHTML(r, i) {
+  const c = calcRow(r);
+  const ic = r.kind === "svc" ? '<span title="서비스">◇</span>' : '<span title="품목">▫</span>';
+  const tag = num(r.price) !== r.base ? '<span class="c-item-tag c-tag-orange">단가 수정됨</span>' : "";
+  const name = `<span class="code">${r.code}</span>${esc(r.name)}`;
+  if (!editable()) {
+    return `<tr><td class="ic">${ic}</td><td title="${r.code} ${esc(r.name)}">${name}</td><td>${r.unit}</td><td class="num">${won(num(r.qty))}</td><td class="num">${won(num(r.price))}${tag}</td><td class="num">${r.disc}</td><td class="num">${r.tax}</td><td class="num supply">${fmt(c?.supply)}</td><td class="num">${fmt(c?.tax)}</td></tr>`;
+  }
+  const inv = (ok) => (ok ? "" : ' aria-invalid="true"');
+  return `<tr data-i="${i}"><td class="ic">${ic}</td><td title="${r.code} ${esc(r.name)}">${name}</td><td>${r.unit}</td>
+    <td><input class="c-uin" inputmode="decimal" data-f="qty" value="${esc(r.qty)}" aria-label="${esc(r.name)} 수량"${inv(num(r.qty) > 0)}></td>
+    <td><input class="c-uin" inputmode="decimal" data-f="price" value="${won(num(r.price))}" aria-label="${esc(r.name)} 단가">${tag}</td>
+    <td><input class="c-uin" inputmode="decimal" data-f="disc" value="${esc(r.disc)}" aria-label="${esc(r.name)} 할인율"${inv(num(r.disc) >= 0 && num(r.disc) <= 100)}></td>
+    <td class="num" title="기업 기본 세율을 복사한 값. 행에서 고칠 수 없습니다.">${r.tax}</td>
+    <td class="num supply" data-out="supply">${fmt(c?.supply)}</td><td class="num" data-out="tax">${fmt(c?.tax)}</td>
+    <td data-edit-only class="c-del"><button class="p-btn ghost icon" type="button" data-del="${i}" aria-label="${esc(r.name)} 삭제">✕</button></td></tr>`;
+}
+
+function renderTotals(pending) {
+  const t = totals();
+  $("#totals").innerHTML = `<div><span>공급가액</span><span class="amt">${t ? won(t.supply) + "원" : "—"}</span></div>
+    <div><span>세액</span><span class="amt">${t ? won(t.tax) + "원" : "—"}</span></div>
+    <div class="c-total"><span>합계</span><span class="amt accent">${t ? won(t.total) + "원" : "—"}</span></div>`;
+  $("#totals").classList.toggle("c-stale", !!pending);
+  const bad = rows.map(calcRow).some((c) => !c);
+  $("#calcMsg").dataset.state = pending ? "loading" : bad ? "error" : ""; $("#calcMsg").setAttribute("aria-busy", String(!!pending));
+  $("#calcMsg").innerHTML = pending ? "계산 중…" : bad ? '<span class="p-hint err">잘못된 행이 있어 합계를 계산하지 못했습니다.</span>' : "";
+}
+
+function renderItems() {
+  $("#itemCount").textContent = `${rows.length} / 200`;
+  const errs = (rows.length ? 0 : 1) + rows.filter((r) => !calcRow(r)).length;
+  $("#valChip").innerHTML = errs ? `<span class="p-chip check">검증 오류 ${errs}</span>` : "";
+  $("#rows").innerHTML = rows.length ? rows.map(rowHTML).join("") : `<tr><td class="ic">▫</td><td colspan="9"><span class="p-placeholder-err" data-state="empty" data-state-region="quote-items">품목을 1개 이상 추가해주세요.</span></td></tr>`;
+  $("#lockMsg").textContent = editable() ? "" : "작성중 상태에서만 수정할 수 있습니다.";
+  document.querySelectorAll("[data-edit-only]").forEach((el) => (el.hidden = !editable()));
+  renderTotals(false);
+}
+
+function actionsHTML() {
+  const t = totals();
+  const errs = !t;
+  switch (state) {
+    case "draft": return `<span class="c-here">작성중</span><span class="p-hint">${dirty ? `저장되지 않은 변경 ${dirty}건` : ""}</span><span class="p-spacer"></span>
+      ${errs ? '<span class="p-hint">검증 오류를 해결하면 승인을 요청할 수 있습니다.</span>' : ""}
+      <button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn" type="button" id="saveBtn">임시 저장</button><button class="p-btn primary" type="button" id="reqBtn" ${errs ? "disabled" : ""}>▶ 승인 요청</button>`;
+    case "pending": return viewer === "mgr"
+      ? `<span class="c-here">승인대기</span><span class="p-hint">제출 지은솔 · 2026-11-26</span><span class="p-spacer"></span><button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn danger" type="button" data-reason="reject">반려</button><button class="p-btn primary" type="button" id="approveBtn">▶ 승인</button>`
+      : `<span class="c-here">승인대기</span><span class="p-hint">영업 관리자의 승인을 기다리고 있습니다.</span><span class="p-spacer"></span><button class="p-btn danger" type="button" data-reason="withdraw">철회</button>`;
+    case "approved": return `<span class="c-here">승인됨</span><span class="p-spacer"></span><button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn primary" type="button" id="sendBtn">▶ 발송 기록</button>`;
+    case "sent": return `<span class="c-here">발송됨</span><span class="p-hint">2026-11-27 10:00 발송</span><span class="p-spacer"></span><button class="p-btn" type="button" data-reason="decline">거절 기록</button><button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn" type="button" data-reason="revise">개정 작성</button><button class="p-btn primary" type="button" data-modal="acceptModal">▶ 고객 수락 기록</button>`;
+    case "accepted": return `<span class="c-here">수락됨</span><span class="p-spacer"></span><span class="p-hint">종결된 견적입니다. 영업기회는 성공 처리되었습니다.</span>`;
+    default: return `<span class="c-here">${STATES[state].label}</span><span class="p-spacer"></span><button class="p-btn primary" type="button" data-reason="revise">▶ 개정 작성</button>`;
+  }
+}
+
+function render() {
+  renderQueue(); renderSummary(); renderRevs(); renderItems();
+  $("#mainHead").innerHTML = `개정 ${rev} ${STATES[state].chip}<span class="p-spacer"></span>`;
+  $("#actionbar").innerHTML = actionsHTML();
+  $("#evidence").hidden = state !== "accepted";
+  $("#mockState").value = STATES[state].group != null || state === "accepted" ? state : $("#mockState").value;
+  bindActions();
+}
+function setState(s, msg) {
+  state = s; render();
+  const g = document.querySelector(`[data-group="${STATES[s].group}"]`);
+  g?.classList.add("flash"); setTimeout(() => g?.classList.remove("flash"), 1400);
+  if (msg) toast(msg);
+}
+
+function bindActions() {
+  $("#reqBtn")?.addEventListener("click", () => { dirty = 0; setState("pending", "승인을 요청했습니다."); });
+  $("#approveBtn")?.addEventListener("click", () => setState("approved", "견적을 승인했습니다."));
+  $("#sendBtn")?.addEventListener("click", () => setState("sent", "발송을 기록했습니다."));
+  $("#saveBtn")?.addEventListener("click", () => { dirty = 0; render(); toast("견적을 저장했습니다."); });
+}
+
+/* 사유 확인 다이얼로그 */
+const REASONS = {
+  withdraw: { title: "견적을 철회합니다.", q: "Q-0098 개정 2를 철회하시겠습니까?", body: "철회한 개정은 다시 사용할 수 없습니다. 이어서 작업하려면 개정을 작성하세요.", to: "withdrawn", msg: "견적을 철회했습니다." },
+  reject:   { title: "견적을 반려합니다.", q: "Q-0098 개정 2를 반려하시겠습니까?", body: "반려 사유는 제출자에게 보이고 개정 이력에 남습니다.", to: "rejected", msg: "견적을 반려했습니다." },
+  decline:  { title: "고객 거절을 기록합니다.", q: "고객이 Q-0098 개정 2를 거절했습니까?", body: "거절을 기록해도 영업기회는 진행 중으로 남습니다.", to: "declined", msg: "거절을 기록했습니다." },
+  revise:   { title: "견적을 개정합니다.", q: "현재 개정을 철회하고 새 개정을 작성하시겠습니까?", body: "내용을 복사한 새 초안이 만들어지며 다시 승인을 받아야 합니다.", to: "draft", msg: "" , revise: true },
+};
+let pendingReason = null;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-reason]");
+  if (!b) return;
+  pendingReason = REASONS[b.dataset.reason];
+  $("#rsTitle").textContent = pendingReason.title;
+  $("#rsQ").textContent = pendingReason.q;
+  $("#rsBody").textContent = pendingReason.body;
+  $("#rsIcon").hidden = pendingReason.revise || b.dataset.reason === "decline";
+  $("#rsReason").value = ""; $("#rsOk").disabled = true;
+  openModal("reasonModal");
+});
+$("#rsReason").oninput = (e) => ($("#rsOk").disabled = !e.target.value.trim());
+$("#rsOk").onclick = () => {
+  closeModal($("#reasonModal"));
+  if (pendingReason.revise) { rev += 1; state = "draft"; render(); toast(`개정 ${rev}을 작성했습니다.`); return; }
+  setState(pendingReason.to, pendingReason.msg);
+};
+
+/* 품목 편집: 입력이 멈추면(약 300ms) 서버 계산을 흉내 낸다 */
+let calcTimer;
+document.addEventListener("input", (e) => {
+  const inp = e.target.closest(".c-uin");
+  if (!inp) return;
+  const tr = inp.closest("tr"); const r = rows[+tr.dataset.i];
+  // 소수 자릿수 제한: 수량·단가 4자리, 할인 2자리 (5번째 소수는 입력 단계에서 막는다)
+  const max = inp.dataset.f === "disc" ? 2 : 4;
+  const m = inp.value.match(/\.(\d+)$/);
+  if (m && m[1].length > max) inp.value = inp.value.slice(0, inp.value.length - (m[1].length - max));
+  r[inp.dataset.f] = inp.value;
+  dirty += 1;
+  tr.querySelectorAll("[data-out]").forEach((td) => td.classList.add("stale"));
+  renderTotals(true);
+  $("#actionbar .p-hint").textContent = `저장되지 않은 변경 ${dirty}건`;
+  clearTimeout(calcTimer);
+  calcTimer = setTimeout(() => {
+    const focused = document.activeElement?.dataset?.f, fi = document.activeElement?.closest?.("tr")?.dataset.i;
+    renderItems(); $("#actionbar").innerHTML = actionsHTML(); bindActions(); renderSummary(); renderQueue();
+    if (focused) { const el = document.querySelector(`tr[data-i="${fi}"] [data-f="${focused}"]`); el?.focus(); const v = el?.value.length; el?.setSelectionRange?.(v, v); }
+  }, 300);
+});
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-del]");
+  if (d) {
+    const i = +d.dataset.del; const [r] = rows.splice(i, 1); dirty += 1; render();
+    toast("품목을 삭제했습니다.", () => { rows.splice(i, 0, r); render(); });   // 저장 전 편집이므로 되돌리기 허용
+    return;
+  }
+  const a = e.target.closest("[data-add]");
+  if (a) {
+    if (!editable()) { return; }
+    const [code, name, unit, price, kind] = a.dataset.add.split("|");
+    rows.push({ kind, code, name, unit, qty: "1", price, base: +price, disc: "0", tax: 10 }); dirty += 1; render();
+    toast("품목을 추가했습니다.");
+  }
+});
+
+/* 큐 행 → 메뉴 */
+document.addEventListener("click", (e) => {
+  const row = e.target.closest("#queue .p-row2");
+  if (!row) return;
+  const me = row.dataset.qid === "Q-0098";
+  const pop = $("#rowMenu");
+  pop.innerHTML = `<button class="p-menu-item" type="button" role="menuitem" ${me ? "" : "disabled"}>열기${me ? "" : "<small>목업은 Q-0098만</small>"}</button>`;
+  pop.onclick = () => closePop();
+  openPop(pop, row);
+});
+
+/* 목업 전용 조작 */
+$("#mockState").onchange = (e) => { state = e.target.value; dirty = 0; render(); };
+$("#mockViewer").onchange = (e) => { viewer = e.target.value; render(); };
+window.onAccepted = () => setState("accepted");
+render();
+</script>
+</body>
+</html>
