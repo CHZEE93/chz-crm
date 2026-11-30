@@ -1,0 +1,33 @@
+/*
+ * CRM 확장 CSS — 스킬(pallet.css)에 없는 것만 둔다. app.css에서 layer(components)로 불러온다.
+ *
+ * 규칙 (ADR-004 v1.0 테마 구조 3, design-system-mapping §7·§10·§11.2)
+ *  - 클래스는 c- 접두사(.c-kanban, .c-pager …). .p-* 클래스를 새로 만들지 않는다.
+ *  - 색은 var(--p-*) 또는 var(--c-*)만 쓴다. 색 값(hex·rgb 등)을 직접 쓰지 않는다
+ *    (scripts/check-built-css.mjs 가 빌드 결과에서 검사한다).
+ *  - --p-* 는 어느 테마에서도 재정의하지 않는다(tests/crm-ext.test.ts 가 검사한다).
+ *  - 스킬에 없는 색이 필요하면 --c-* 를 라이트(:root)·다크(:root[data-theme="dark"]) 두 벌로 둔다.
+ *    값은 통과하는 기존 --p-* 토큰을 가리킨다.
+ *  - 테마 분기는 :root[data-theme="dark"] 한 곳뿐. prefers-color-scheme 미디어 쿼리를 쓰지 않는다.
+ *
+ * FE-05가 이어서 채울 것: 차트 팔레트, 리소스 색 3종, FE-02 고정 색 잔여분(frontend/docs/fe-02-build-check.md §5).
+ */
+
+/* ---------- 글자색 보정 변수 (design-system-mapping §11.2, 오너 결정 2026-11-30) ---------- */
+:root {
+  --c-text-link: var(--p-focus);            /* 링크 글자 — 흰 표면·박스·보조 표면·tint 위에서만 */
+  --c-text-selected: var(--p-focus);        /* 선택 행 이름, 활성 내비·탭 글자 */
+  --c-text-outline: var(--p-focus);         /* 아웃라인 버튼 글자(테두리는 원본 유지) */
+  --c-text-error: var(--p-text);            /* 오류 안내문 — 앞에 --p-danger 색 아이콘을 붙인다 */
+  --c-text-danger-action: var(--p-text);    /* 위험 행위 글자 — 빨강 테두리 또는 앞 아이콘과 함께 */
+}
+
+:root[data-theme="dark"] {
+  --c-text-link: var(--p-link);
+  --c-text-selected: var(--p-primary-strong);
+  --c-text-outline: var(--p-primary-strong);
+  --c-text-error: var(--p-danger);
+  --c-text-danger-action: var(--p-danger);
+}
+
+/* ---------- c- 확장 컴포넌트 자리 (FE-03·FE-05에서 추가) ---------- */
