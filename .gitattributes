@@ -1,0 +1,4 @@
+# 컨테이너(Linux)에서 쓰는 파일은 체크아웃 OS와 무관하게 LF로 둔다 (core.autocrlf=true 환경 대비)
+backend/** text=auto eol=lf
+compose.yaml text eol=lf
+.env.example text eol=lf
