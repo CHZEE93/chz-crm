@@ -3,6 +3,7 @@
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §3.3 수락 트랜잭션(`integration_request`·Outbox 기록은 Integration의 필수 동기 훅 `QuotationAcceptedHandler` 구현, quotation → integration 의존 금지 유지, 훅 예외 시 전체 롤백). 근거: F-09 (05398a6).
 - v1.0 변경: 오너 결정(D-9·D-9a·D-11·D-12·B-2~B-5·DE-1·DE-2, 기본 부가세 10%, Lost 시 유효 DRAFT 자동 철회) 확정 표기, DE 동의 2건(만료 DRAFT는 유효일 수정, 수락 집계는 서버 기록 시각) 확정, Backend T-5(DRAFT→EXPIRED 없음, 만료 검사는 제출 시점) 반영.
 - v0.3 반영: Backend 2차 V-01~V-26, DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 검토, PM 조정안. 공통 트랜잭션·잠금·멱등 규칙은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 있다.
 - 표기: [사실]/[제안]/[가정]/[미확인] — architecture.md §0. DE 요구 ID는 `[DE A1]`, Backend 검토는 `(V-03)`처럼 표기.
@@ -294,6 +295,7 @@ stateDiagram-v2
 - 증빙은 **참조 문자열만**(오너 결정 B-2). 파일 업로드·저장소는 MVP 범위 밖. 보존 1년(DE-1)은 문자열 값 기준.
 - 누락·다른 고객의 담당자·형식이 틀린 참조·시각 경계 위반이면 필드별 422, Accepted·Won·요청 세 가지 모두 생성하지 않음.
 - **수락 트랜잭션** (원자적, `[DE D6, S12]`): 잠금 `opportunity → quotation → quotation_revision` → 업무 멱등 검사(`acceptance_input_hash`) → 개정 ACCEPTED → `quotation.accepted_revision_id` → `sales.public.mark_won(...)`(기회 WON, `won_amount = subtotal`, `won_quotation_revision_id`) → `integration_request` 생성(상업 스냅샷 고정, `event_id` 고정) → Outbox `crm.quotation.accepted` → 상태 이력·Audit. `crm.sales_order.requested`는 Outbox에 넣지 않는다(전달 경로는 integration_request 하나, V-16).
+  - (v1.0.5, F-09 (05398a6)) **`integration_request`·Outbox 기록 경로**: Quotation은 Integration을 import하지 않는다(architecture §4.3). Quotation이 `quotation.public`에 선언한 도메인 이벤트 `QuotationAccepted`(수락 버전 ID, 상업 스냅샷 생성에 필요한 값)를 동기 훅 `QuotationAcceptedHandler`로 호출하고, **Integration의 훅 구현**이 같은 트랜잭션에서 `integration_request`와 Outbox `crm.quotation.accepted`를 삽입한다(rules §4). 이 훅은 필수(미등록 시 앱 시작 실패)이고, 훅이 예외를 내면 수락 트랜잭션 전체가 롤백된다(`[DE D6]` 원자성).
 - 같은 버전에 같은 입력으로 다시 수락 → 첫 결과 200. 다른 입력 → 409 `ALREADY_ACCEPTED`.
 - 연동 실패는 ACCEPTED/WON을 되돌리지 않는다.
 

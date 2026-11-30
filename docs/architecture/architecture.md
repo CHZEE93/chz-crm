@@ -1,6 +1,7 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4.2(레이어 규칙: application → infrastructure 허용, api → infrastructure 금지, domain의 FastAPI·Starlette 금지), §4.3(의존 허용 = 상류 전체, audit → iam 허용, Integration은 동기 훅 구독, 훅 등록 지점 `composition.py`), §7(CI 프론트엔드 단계, 이미지 접두사). 근거: F-09 (05398a6).
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §4.3 import-linter 문서 확인, §7 Compose `migrate`·`test` 서비스와 고정 버전, §8.4 변경 이력, §11 미확인 정리. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 상태: **확정** — 오너가 D-1~D-12·업무 정책·UI 결정을 승인(owner-decisions.md). v0.3까지: Backend 2차 검토(V-01~V-26, P-1~P-10), DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 구현성 검토, PM 조정안 반영. v1.0: Backend 3차(RLS 기준·T-1~T-5), DE 동의 2건, Frontend `calculate` 조건, 다크 모드 MVP 포함, Backend 미정 수치 권장 기본값.
@@ -90,6 +91,12 @@ modules/<module>/
 
 **[제안]** 의존 방향: `api → application → domain`, `infrastructure → domain`(리포지토리 구현). `domain`은 FastAPI·HTTP를 모른다. 단, 과도한 추상화를 피하기 위해 **SQLAlchemy 모델과 도메인 엔터티를 분리하지 않는다**(ORM 모델이 곧 엔터티, 계산·전이 규칙은 `domain/`의 순수 함수/메서드). 순수 DDD의 이중 모델은 MVP 규모에서 비용 대비 이득이 작다.
 
+**레이어 규칙 (v1.0.5, F-09 (05398a6) 검수 판단)** — `backend/.importlinter`의 `layers`·`api-not-infrastructure`·`domain-no-http` 계약으로 강제한다.
+- `application → infrastructure` **허용**: ORM 모델이 곧 엔터티이므로 application이 모델·리포지토리를 직접 쓴다. 리포지토리 포트(인터페이스) 추상화는 두지 않는다. 레이어 순서는 `api → application → infrastructure → domain`(위가 아래를 import, 아래는 위를 import하지 않음).
+- `api → infrastructure` **금지**: api는 같은 모듈의 `application`과 다른 모듈의 `public`만 쓴다(HTTP 계층이 ORM·리포지토리를 직접 쓰지 않는다).
+- `domain`은 FastAPI·Starlette를 import하지 않는다(자동 검사). `domain`은 DB 세션을 직접 쓰지 않는다 — 세션은 application이 다룬다(리뷰 체크, `docs/backend/review-checklist.md`).
+- `public.py`는 레이어 밖(모듈의 facade)이라 레이어 계약의 대상이 아니다.
+
 트랜잭션: 하나의 HTTP 요청 = 하나의 DB 트랜잭션(Unit of Work). 상태 변경, Audit Log, Outbox 이벤트가 **같은 트랜잭션**에 기록된다. 이것이 Outbox 패턴의 전제다. 예외 두 가지(거부하되 만료 기록은 커밋, 보안 이벤트는 독립 트랜잭션)와 잠금 순서·멱등·업무 시각 주입은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 정한다.
 
 ### 4.3 모듈 간 의존 규칙
@@ -107,17 +114,21 @@ flowchart TD
   Quotation --> Customer
   Quotation --> Catalog
   Reporting -.읽기.-> Customer & Sales & Activity & Quotation
-  Integration -.이벤트 구독.-> Customer & Quotation & Catalog
-  Audit -.shared 훅.-> all((모든 쓰기 모듈))
+  Integration -.동기 훅 구독(같은 트랜잭션).-> Customer & Quotation & Catalog
+  Audit --> IAM
+  all((모든 쓰기 모듈)) -.shared 감사 헬퍼.-> AuditLog[(audit_log)]
 ```
+
+- **Integration의 구독** (v1.0.5, F-09 (05398a6)): Integration은 비동기 이벤트 버스로 구독하지 않는다. Customer·Quotation이 `public.py`에 선언한 **동기 훅을 Integration이 구현**해, 업무 변경과 **같은 트랜잭션**에서 `integration_request`·`outbox_event`를 기록한다(rules §4 표의 `QuotationAcceptedHandler`·`CustomerChangedHandler`). 상류(Quotation·Customer)는 Integration을 import하지 않는다.
+- **Audit** (v1.0.5, F-09 (05398a6)): 감사 기록 **쓰기**는 모든 모듈이 `shared`의 감사 헬퍼로 하고 audit 모듈을 import하지 않는다. audit 모듈 자신은 조회 API의 권한 확인을 위해 **`iam.public` import를 허용**한다(audit는 IAM의 하류). 그 밖의 모듈 import는 금지.
 
 규칙 **[제안]**:
 
 1. 다른 모듈의 `infrastructure`·`domain`을 import하지 않는다. **`<module>.public`만** import한다.
-2. 의존은 위 그래프 방향(하류 → 상류)으로만. **순환 금지**. 상류가 하류의 정보를 비동기로 알면 되면 이벤트를 구독하거나 Reporting에서 조회한다. **같은 트랜잭션 안에서 하류를 확인·거부해야 하면 동기 훅**을 쓴다: 상류가 `public.py`에 훅 인터페이스를 선언하고, 하류가 구현을 앱 시작 시 등록한다(예: 고객 보관 가드, 기회 Lost 훅, 기회 담당 변경 훅). 목록은 transaction-and-consistency-rules §4 (V-03).
+2. 의존은 위 그래프 방향(하류 → 상류)으로만. **순환 금지**. (v1.0.5, F-09 (05398a6)) 허용 범위는 그래프의 **직접 화살표뿐 아니라 그 상류 전체**(추이 폐포)다 — 예: Activity·Quotation → IAM은 직접 화살표가 없어도 상류의 상류이므로 허용. 이때도 항상 `<module>.public`만 import하고, 순환은 import-linter `acyclic_siblings` 계약으로 막는다. 상류가 하류의 정보를 비동기로 알면 되면 이벤트를 구독하거나 Reporting에서 조회한다. **같은 트랜잭션 안에서 하류를 확인·거부·기록해야 하면 동기 훅**을 쓴다: 상류가 `public.py`에 훅 인터페이스를 선언하고, 하류가 구현을 앱 시작 시 등록한다(예: 고객 보관 가드, 기회 Lost 훅, 기회 담당 변경 훅, 견적 수락 훅). 목록은 transaction-and-consistency-rules §4 (V-03). **훅 구현의 등록 지점은 composition root `chz_crm/composition.py` 하나**이고, 다른 곳(모듈 내부·`main` 등)에서 등록하지 않는다(v1.0.5).
 3. **DB FK는 같은 방향으로만 허용**한다 (예: `opportunity.account_id → account.id` 허용). 상류가 하류 행을 가리키는 컬럼(예: `opportunity.won_quotation_revision_id`)은 **FK 없는 ID 참조**로 두고, 그 값을 쓰는 단일 트랜잭션이 무결성을 보장한다.
-4. 모든 쓰기 모듈은 연동이 필요한 사실을 **도메인 이벤트**로 발행한다. Integration 모듈이 이를 Outbox로 옮긴다. 쓰기 모듈은 ERP를 모른다.
-5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구)를 CI에 넣는다. F-01에서 문서로 확인됨 [사실]: 계약 종류 Forbidden·Layers·Independence·Protected 등으로 "`public`만 import"(Forbidden/Protected), 의존 방향(Layers/Forbidden), 순환 금지(Independence·Layers)를 표현할 수 있다(근거: tech-facts-verification.md §3.15 (8362723)). [미확인: 실제 설치·계약 실행은 F-09].
+4. 모든 쓰기 모듈은 연동이 필요한 사실을 **도메인 이벤트**로 발행한다. Integration 모듈이 이를 Outbox로 옮긴다. 쓰기 모듈은 ERP를 모른다. (v1.0.5) "발행"은 상류 `public.py`가 선언한 동기 훅 호출이고, Integration의 훅 구현이 같은 트랜잭션에서 `integration_request`·`outbox_event`를 기록한다(규칙 2, rules §4).
+5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구)를 CI에 넣는다. F-01에서 문서로 확인됨 [사실]: 계약 종류 Forbidden·Layers·Independence·Protected 등으로 "`public`만 import"(Forbidden/Protected), 의존 방향(Layers/Forbidden), 순환 금지(Independence·Layers)를 표현할 수 있다(근거: tech-facts-verification.md §3.15 (8362723)). (v1.0.5) F-09 (05398a6)에서 실행 확인 [사실]: 계약 파일 `backend/.importlinter` — 모듈별 `protected`(규칙 1), 모듈별 `forbidden`(규칙 2, 상류 전체 허용), `acyclic_siblings`(순환), `layers`·`api-not-infrastructure`·`domain-no-http`(§4.2). 그래프를 바꾸려면 이 절을 먼저 고친다(Architect 검토).
 
 ## 5. 횡단 관심사 요약
 
@@ -186,6 +197,8 @@ flowchart TD
 - 설정: 환경 변수(12-factor), 비밀은 `.env`(커밋 금지) — master-prompt §8.
 - DB 마이그레이션: Alembic, 마이그레이션은 forward-only 원칙, 파괴적 변경은 오너 승인.
 - CI(저장소 생성 후): lint(ruff, eslint), 타입(mypy/pyright, tsc), 테스트(pytest, vitest), import-linter, OpenAPI diff, Playwright(핵심 시나리오).
+  - v1.0.5 (F-09 (05398a6)): 원격 CI가 없어 **`scripts/ci.sh` 한 명령이 CI 역할**을 한다 — 백엔드 9단계(ruff, ruff format 검사, mypy, import-linter, 업무 시각 검사, float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL)) + 프론트엔드 lint·typecheck·test·build. 한 단계라도 실패하면 실패.
+  - v1.0.5: 이미지는 **고정 태그**를 유지하고(`<접두사>-backend:test`, `<접두사>-frontend:check`), 스크립트는 프로젝트별 이미지 이름 접두사 `CRM_IMAGE_PREFIX`(기본: Compose 프로젝트 이름)를 써서 여러 체크아웃이 이미지를 덮어쓰지 않게 한다.
 - 테스트 DB는 SQLite가 아니라 **실제 PostgreSQL**(컨테이너)로 — RLS, JSONB, NUMERIC 동작을 그대로 검증해야 한다.
 
 ## 8. 변경 이력 (v0.3 · v1.0)

@@ -3,6 +3,7 @@
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2(D-1 RLS 정책 식 형태·미설정 오류 코드, D-2 쓰기 격리 판정, `SET LOCAL` 위치, 슈퍼유저 우회), §3.2 잠금 모드, §7 T-3(`lock_timeout` 뒤 트랜잭션 중단), §9(Outbox 처리 순서, T-4 리더 잠금 상실 쿨다운), §11 flush 순서. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1(`company` 테이블: 기업 컬럼 예외·RLS 적용·권한·로그인 순서, 인덱스 선두 규칙의 큐 점유 예외), §2(역할 표 `crm_owner` RLS 적용·부트스트랩 관리자, `set_config(…, true)`), §3.3(잠금 규칙 위반 검출), §9(큐 점유 조건·인덱스), §11(ORM 자동 필터 한계와 정적 검사 조건). 근거: F-02 (a23e9e6).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4(등록 지점 `composition.py` 하나, 필수 훅·미등록 시 시작 실패·예외 시 전체 롤백, 수락·고객 변경 연동 기록 훅 2행, 필수 판정 "구현 1개 이상"과 PHASE 3 "필수 구현 모듈 목록" 확장). 근거: F-09 (05398a6).
 - 목적: Backend 2차 검토 P-1~P-9(PHASE 2 착수 전 확정 항목)에 대한 답. 공통 기반 코드에 들어가는 규칙만 모았다.
 - v1.0 마감 조정: Backend 최종 대조(§10.5) M-3(lock_timeout 범위)·M-4(기준 4 검증 방법) 반영, M-1·M-2는 Task 배치(phase2-foundation-tasks.md F-02).
 - v1.0 변경: Backend 3차 확인(backend-risk-review.md §9) 반영 — RLS 스파이크 기준 6~9 추가, 기준 5 잠정 수치(p95 2초, 오너 결정 DE-2), 후퇴 판단 시점, T-1 공유 잠금 행 갱신 금지(§3), T-2 보조 커넥션 풀 분리(§5), T-3 멱등 경합·거부+커밋 처리(§7), T-4 Worker 단일 인스턴스 DB 잠금 강제(§9). 관련 Task: F-01·F-02·F-03·F-06·F-07·F-09 (phase2-foundation-tasks.md).
@@ -113,6 +114,14 @@ architecture §4.3의 "하류 → 상류만 의존" 규칙은 유지한다. 그�
 | `sales.public.OpportunityStageChangeGuard` | Quotation | (현재는 경합 잠금으로 충분, 확장용 예약) |
 | `sales.public.OpportunityOwnerChangedHook` | Quotation | 견적 소유자 동기화 |
 | `iam.public.MembershipDeactivationGuard` | Customer, Sales, Activity | 열린 소유 레코드 수 반환 → 관리자 이관 안내 `[DE C2]` |
+| `quotation.public.QuotationAcceptedHandler` (v1.0.5) | Integration | **필수.** 도메인 이벤트 `QuotationAccepted`(수락 버전 ID, 상업 스냅샷 생성에 필요한 값)를 받아 **같은 트랜잭션에서** `integration_request`(상업 스냅샷·`event_id` 고정)와 Outbox `crm.quotation.accepted`를 삽입 (dm §3.3 수락 트랜잭션, ic §2) |
+| `customer.public.CustomerChangedHandler` (v1.0.5) | Integration | **필수.** Customer 생성·연동 대상 변경·비활성화 사실을 받아 **같은 트랜잭션에서** Outbox `crm.customer.*` 기록 (ic §3) |
+
+**등록·실행 규칙 (v1.0.5, F-09 (05398a6) 검수 판단)**
+- **등록 지점은 composition root `chz_crm/composition.py` 하나**다. 훅 자리(`HookPoint`)는 그곳의 `HOOK_POINTS`에 선언 목록으로 모으고, 하류 구현도 그곳의 `register_hook_implementations`에서만 등록한다. 모듈 내부·`main` 등 다른 곳에서 등록하지 않는다.
+- **필수 훅**(`required=True`)에 구현이 없으면 **앱 시작이 실패**한다(`create_app`이 레지스트리 `validate()` 호출). 수락·고객 변경 연동 기록 훅은 필수다 — 미등록 상태로 뜨면 연동 기록이 조용히 빠지기 때문이다.
+- 훅이 예외를 내면 호출한 트랜잭션 **전체가 롤백**된다(훅은 넘겨받은 세션만 쓰고 커밋·롤백하지 않는다). 수락 훅의 경우 ACCEPTED·WON·`integration_request`·Outbox가 함께 롤백되어 원자성이 유지된다(`[DE D6]`). "연동 실패는 ACCEPTED/WON을 되돌리지 않는다"는 커밋 뒤 Worker 전달 실패를 말하며, 같은 트랜잭션의 기록 실패와는 다르다.
+- **필수 판정**: F-09 구현은 "필수 훅 = 구현 1개 이상 등록". PHASE 3에서 여러 모듈의 구현이 **모두** 있어야 하는 가드(예: `AccountArchiveGuard` = Sales·Quotation 둘 다, `MembershipDeactivationGuard` = Customer·Sales·Activity)는 `HookPoint`에 **필수 구현 모듈 목록**을 두고, 목록의 모듈이 하나라도 등록하지 않으면 시작 실패로 확장한다(그 확장은 해당 가드를 추가하는 PHASE 3 Task에서).
 
 하류 → 상류 직접 호출(일반 의존)은 그대로 허용한다. 예: 수락 시 Quotation이 `sales.public.mark_won(opportunity_id, revision_id, won_amount)`를 호출.
 
