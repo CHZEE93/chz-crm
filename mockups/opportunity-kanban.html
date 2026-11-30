@@ -29,7 +29,7 @@
       <button class="p-btn outline" type="button">＋ 신규 영업기회</button>
       <span class="p-spacer"></span>
       <button class="c-iconbtn" type="button" aria-label="알림"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></button>
-      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="사용자 메뉴 (화면 테마)"><span class="p-avatar">은솔</span></button>
+      <button class="c-avatar-btn" type="button" data-pop="userMenu" data-place="end" aria-haspopup="true" aria-expanded="false" aria-label="지은솔 · 사용자 메뉴 (화면 테마)"><span class="p-avatar" aria-hidden="true">은솔</span></button>
     </header>
 
     <main class="p-body">
@@ -118,11 +118,11 @@ const SELECTED = "OP-0412";
 function cardHTML(o) {
   const late = o.due < TODAY;
   const [ini, cls] = AV[o.owner];
-  return `<div class="c-kcard" role="listitem" tabindex="0" draggable="true" data-oid="${o.id}"${o.id === SELECTED ? "" : " title=\"목업에서는 라인 증설 카드만 작업면으로 열립니다.\""} aria-selected="${o.id === SELECTED}" aria-label="${esc(o.name)}, ${esc(o.acct)}, ${won(o.amt)}원, 예상 수주일 ${o.due}${late ? " 지남" : ""}">
+  return `<div class="c-kcard" role="listitem" tabindex="0" draggable="true" data-oid="${o.id}" data-focus-key="opp:${o.id}"${o.id === SELECTED ? "" : " title=\"목업에서는 라인 증설 카드만 작업면으로 열립니다.\""} aria-selected="${o.id === SELECTED}" aria-label="${esc(o.name)}, ${esc(o.acct)}, ${won(o.amt)}원, 예상 수주일 ${o.due}${late ? " 지남" : ""}">
     ${o.id === SELECTED ? `<a class="c-cover" href="opportunity-workspace.html" tabindex="-1" aria-hidden="true"></a>` : ""}
     <span class="l1"><span class="name">${esc(o.name)}</span></span>
     <span class="l2"><span>${esc(o.acct)}</span><span class="c-spacer"></span><span class="amt">${won(o.amt)}</span></span>
-    <span class="l3"><span>${o.due.slice(5)}</span>${late ? '<span class="p-st wait">지남</span>' : ""}<span class="c-spacer"></span><span class="p-avatar sm ${cls}" title="${o.owner}">${ini}</span></span>
+    <span class="l3"><span>${o.due.slice(5)}</span>${late ? '<span class="p-st wait">지남</span>' : ""}<span class="c-spacer"></span><span class="p-avatar sm ${cls}" role="img" aria-label="담당자 ${o.owner}" title="담당자 ${o.owner}">${ini}</span></span>
     <button class="c-iconbtn c-more" type="button" aria-label="${esc(o.name)} 이동 메뉴" aria-haspopup="menu" aria-expanded="false" tabindex="-1">⋯</button>
   </div>`;
 }
@@ -131,7 +131,7 @@ function render() {
   $("#board").innerHTML = STAGES.map((s, i) => {
     const cs = live.filter((o) => o.stage === i).sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
     const sum = cs.reduce((t, o) => t + o.amt, 0);
-    return `<section class="c-kcol" data-stage="${i}" aria-labelledby="kh${i}">
+    return `<section class="c-kcol" data-stage="${i}" id="kcol-${i}" data-focus-region tabindex="-1" aria-labelledby="kh${i}">
       <div class="c-kcol-h"><span class="l1" id="kh${i}">${s} <span class="n">${cs.length}건</span></span><span class="sum">예상 공급가액 ${won(sum)}</span></div>
       <div class="c-kcol-b" role="list">${cs.length ? cs.map(cardHTML).join("") : '<div class="c-kempty" data-state="empty" data-state-region="kanban-column">이 단계의 영업기회가 없습니다.</div>'}</div></section>`;
   }).join("");
@@ -208,7 +208,7 @@ let dragId = null;
 document.addEventListener("dragstart", (e) => { const c = e.target.closest?.(".c-kcard"); if (!c) return; dragId = c.dataset.oid; c.classList.add("c-dragging"); e.dataTransfer.effectAllowed = "move"; });
 document.addEventListener("dragend", () => { document.querySelectorAll(".c-dragging, .c-drop").forEach((x) => x.classList.remove("c-dragging", "c-drop")); });
 document.addEventListener("dragover", (e) => { const col = e.target.closest?.(".c-kcol"); if (!col || !dragId) return; e.preventDefault(); document.querySelectorAll(".c-drop").forEach((x) => x !== col && x.classList.remove("c-drop")); col.classList.add("c-drop"); });
-document.addEventListener("drop", (e) => { const col = e.target.closest?.(".c-kcol"); if (!col || !dragId) return; e.preventDefault(); const o = opps.find((x) => x.id === dragId); dragId = null; requestMove(o, +col.dataset.stage); });
+document.addEventListener("drop", (e) => { const col = e.target.closest?.(".c-kcol"); if (!col || !dragId) return; e.preventDefault(); const o = opps.find((x) => x.id === dragId); document.querySelector(`[data-oid="${dragId}"]`)?.focus(); dragId = null; requestMove(o, +col.dataset.stage); });
 render();
 </script>
 </body>
