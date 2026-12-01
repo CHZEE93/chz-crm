@@ -1,26 +1,33 @@
 """F-09 인수 조건 2: 동기 훅 (rules §4).
 
-- 등록된 구현이 호출한 쪽과 같은 트랜잭션에서 실행되고 거부 사유를 돌려준다.
+- 등록된 구현이 호출한 쪽의 Unit of Work(F-02)와 같은 세션·트랜잭션에서 실행되고 거부 사유를 돌려준다.
+- 훅은 거부 사유만 돌려주고, 결과 타입(롤백 거부 / 거부+커밋 `Rejected`)은 호출한 서비스가 정한다.
 - 필수 훅이 등록되지 않으면 앱이 시작되지 않는다.
 
-예시 훅은 tests/hook_example 에만 있다(제품 코드에 흔적 없음). "같은 트랜잭션"은 F-01의 Database 세션으로
-증명한다. F-02의 Unit of Work가 병합되면 세션 대신 UoW로 같은 시나리오를 다시 맞춘다(보고서 참조).
+예시 훅은 tests/hook_example 에만 있다(제품 코드에 흔적 없음). 테이블은 RLS가 붙은 샘플 기업 테이블이고,
+UoW는 crm_app 역할(`app_database`)·실제 company 행으로 돈다(rls-spike-report §7 픽스처 규칙).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import URL
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from chz_crm import composition
+from chz_crm.devtools.migrations_check import admin_url
 from chz_crm.main import create_app
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
+from chz_crm.shared.db_roles import OWNER_ROLE
 from chz_crm.shared.hooks import (
     HookPoint,
     HookRegistrationError,
@@ -28,8 +35,14 @@ from chz_crm.shared.hooks import (
     HookRejection,
     MissingHookError,
 )
+from chz_crm.shared.migration_ops import enable_tenant_rls
+from chz_crm.shared.model import new_id
+from chz_crm.shared.tenancy import TenantContext
+from chz_crm.shared.uow import Rejected, UnitOfWork
+from tests.conftest import create_companies
 from tests.hook_example import upstream_public as upstream
-from tests.hook_example.downstream import NotAGuard, OpenChildGuard, SecondGuard
+from tests.hook_example.downstream import NotAGuard, OpenChildGuard, SecondGuard, current_txid
+from tests.hook_example.models import HOOK_LOCK_ORDER, HOOK_TABLES, HookBase, HookChild, HookItem
 
 
 def example_registry(*guards: tuple[str, Any]) -> HookRegistry:
@@ -40,97 +53,172 @@ def example_registry(*guards: tuple[str, Any]) -> HookRegistry:
     return registry
 
 
-@pytest.fixture
-def example_tables(admin_engine: Engine, runtime_credentials: tuple[str, str]) -> Iterator[None]:
-    """예시 테이블은 관리자 역할로 만들고, 런타임 역할(F-02 이후 crm_app)에 권한을 준다."""
-    runtime_user = admin_engine.dialect.identifier_preparer.quote(runtime_credentials[0])
-    with admin_engine.connect() as conn:
-        conn.execute(
-            text(
-                "CREATE TABLE f09_example_item (id int PRIMARY KEY, status text NOT NULL);"
-                "CREATE TABLE f09_example_child (id serial PRIMARY KEY, item_id int NOT NULL,"
-                " is_open boolean NOT NULL);"
-                "CREATE TABLE f09_example_hook_log (id serial PRIMARY KEY, item_id int NOT NULL);"
-                "INSERT INTO f09_example_item VALUES (1, 'ACTIVE');"
-                "GRANT SELECT, INSERT, UPDATE ON f09_example_item, f09_example_child,"
-                f" f09_example_hook_log TO {runtime_user};"
-                "GRANT USAGE ON SEQUENCE f09_example_child_id_seq, f09_example_hook_log_id_seq"
-                f" TO {runtime_user};"
-            )
-        )
+@pytest.fixture(scope="module")
+def hook_tables(test_db_url: URL) -> Iterator[None]:
+    """샘플 기업 테이블: crm_owner 소유로 만들고 RLS를 붙인다(tests/f02/conftest.py와 같은 방식)."""
+    engine = create_engine(admin_url(test_db_url.database), poolclass=NullPool)
+    with engine.begin() as conn:
+        conn.execute(text(f"SET LOCAL ROLE {OWNER_ROLE}"))
+        HookBase.metadata.create_all(conn, tables=HOOK_TABLES)
+        for table in HOOK_TABLES:
+            enable_tenant_rls(table.name, conn)
     yield
+    with engine.begin() as conn:
+        conn.execute(text(f"SET LOCAL ROLE {OWNER_ROLE}"))
+        HookBase.metadata.drop_all(conn, tables=HOOK_TABLES)
+    engine.dispose()
+
+
+@pytest.fixture
+def tenant(owner_engine: Engine) -> TenantContext:
+    (company_id,) = create_companies(owner_engine, "훅 예시 기업")
+    return TenantContext(company_id=company_id, user_id=new_id())
+
+
+UowFactory = Callable[[], UnitOfWork]
+
+
+@pytest.fixture
+def make_uow(
+    hook_tables: None, app_database: Database, clock: FrozenClock, tenant: TenantContext
+) -> UowFactory:
+    """crm_app 역할 Unit of Work (기업 컨텍스트 = tenant)."""
+
+    def make() -> UnitOfWork:
+        return app_database.unit_of_work(now=clock.now(), tenant=tenant, lock_order=HOOK_LOCK_ORDER)
+
+    return make
+
+
+@pytest.fixture
+def item_id(make_uow: UowFactory) -> UUID:
+    def seed(s: Session) -> UUID:
+        item = HookItem()
+        s.add(item)
+        s.flush()
+        return item.id
+
+    return make_uow().run(seed)
+
+
+def _count(admin_engine: Engine, table: str, tenant: TenantContext) -> int:
     with admin_engine.connect() as conn:
-        conn.execute(text("DROP TABLE f09_example_item, f09_example_child, f09_example_hook_log"))
+        value: int = conn.execute(
+            text(f"SELECT count(*) FROM {table} WHERE company_id = :c"), {"c": tenant.company_id}
+        ).scalar_one()
+        return value
 
 
-def _scalar(engine: Engine, sql: str) -> Any:
-    with engine.connect() as conn:
-        return conn.execute(text(sql)).scalar_one()
+def _status(admin_engine: Engine, item_id: UUID) -> str:
+    with admin_engine.connect() as conn:
+        value: str = conn.execute(
+            text("SELECT status FROM f09_hook_item WHERE id = :i"), {"i": item_id}
+        ).scalar_one()
+        return value
 
 
 # ------------------------------------------------------------------ 같은 트랜잭션·거부 사유
 
 
-@pytest.mark.usefixtures("example_tables")
-def test_hook_runs_in_callers_transaction_and_rejects(
-    database: Database, admin_engine: Engine
+def test_hook_runs_in_uow_transaction_and_returns_rejection(
+    make_uow: UowFactory, item_id: UUID, tenant: TenantContext, admin_engine: Engine
 ) -> None:
     guard = OpenChildGuard()
     hooks = example_registry(("downstream", guard))
+    seen: dict[str, Any] = {}
 
-    with database.session_factory() as session, session.begin():
-        caller_txid = int(
-            session.execute(text("SELECT pg_current_xact_id()::text::bigint")).scalar_one()
-        )
+    def fn(s: Session) -> Rejected | None:
+        seen["caller_txid"] = current_txid(s)
         # 호출한 쪽이 아직 커밋하지 않은 행 — 다른 트랜잭션에서는 보이지 않는다
-        session.execute(text("INSERT INTO f09_example_child (item_id, is_open) VALUES (1, true)"))
-        assert _scalar(admin_engine, "SELECT count(*) FROM f09_example_child") == 0
+        s.add(HookChild(item_id=item_id, is_open=True))
+        s.flush()
+        seen["visible_outside"] = _count(admin_engine, "f09_hook_child", tenant)
+        seen["rejections"] = upstream.archive_item(s, hooks, item_id)
+        # 서비스가 결과 타입을 정한다: 여기서는 롤백 거부
+        return Rejected("EXAMPLE_HAS_OPEN_CHILDREN", effects_committed=False)
 
-        rejections = upstream.archive_item(session, hooks, item_id=1)
+    result = make_uow().run(fn)
 
-        # 훅이 커밋 전 행을 보고 거부했다 = 같은 트랜잭션
-        assert guard.seen_txids == [caller_txid]
-        assert rejections == [
-            HookRejection(
-                code="EXAMPLE_HAS_OPEN_CHILDREN",
-                message="열린 하위 항목 1건이 있어 보관할 수 없다.",
-                related=({"type": "example_child", "itemId": "1"},),
-            )
-        ]
-        session.rollback()  # 거부 → 호출한 쪽이 끝낸다
-
-    # 거부: 상태 그대로, 훅이 같은 트랜잭션에서 쓴 기록도 함께 롤백
-    assert _scalar(admin_engine, "SELECT status FROM f09_example_item WHERE id = 1") == "ACTIVE"
-    assert _scalar(admin_engine, "SELECT count(*) FROM f09_example_hook_log") == 0
-    assert _scalar(admin_engine, "SELECT count(*) FROM f09_example_child") == 0
-
-
-@pytest.mark.usefixtures("example_tables")
-def test_hook_allows_and_commits_with_caller(database: Database, admin_engine: Engine) -> None:
-    guard = OpenChildGuard()
-    hooks = example_registry(("downstream", guard))
-
-    with database.session_factory() as session, session.begin():
-        caller_txid = int(
-            session.execute(text("SELECT pg_current_xact_id()::text::bigint")).scalar_one()
+    assert isinstance(result, Rejected)
+    assert seen["visible_outside"] == 0
+    # 훅이 커밋 전 행을 보고 거부했다 = 같은 세션·트랜잭션
+    assert guard.seen_txids == [seen["caller_txid"]]
+    assert seen["rejections"] == [
+        HookRejection(
+            code="EXAMPLE_HAS_OPEN_CHILDREN",
+            message="열린 하위 항목 1건이 있어 보관할 수 없다.",
+            related=({"type": "example_child", "itemId": str(item_id)},),
         )
-        assert upstream.archive_item(session, hooks, item_id=1) == []
-        assert guard.seen_txids == [caller_txid]
-        # 커밋 전에는 다른 트랜잭션에서 훅 기록이 보이지 않는다
-        assert _scalar(admin_engine, "SELECT count(*) FROM f09_example_hook_log") == 0
-
-    # 호출한 쪽의 커밋 한 번으로 업무 변경과 훅 기록이 함께 남는다
-    assert _scalar(admin_engine, "SELECT status FROM f09_example_item WHERE id = 1") == "ARCHIVED"
-    assert _scalar(admin_engine, "SELECT count(*) FROM f09_example_hook_log") == 1
+    ]
+    # 롤백 거부: 상태 그대로, 호출한 쪽의 행과 훅이 쓴 기록도 함께 사라진다
+    assert _status(admin_engine, item_id) == "ACTIVE"
+    assert _count(admin_engine, "f09_hook_child", tenant) == 0
+    assert _count(admin_engine, "f09_hook_log", tenant) == 0
 
 
-@pytest.mark.usefixtures("example_tables")
-def test_all_rejection_reasons_are_collected(database: Database) -> None:
+def _add_open_child(make_uow: UowFactory, item_id: UUID) -> None:
+    make_uow().run(lambda s: s.add(HookChild(item_id=item_id, is_open=True)))
+
+
+def test_service_maps_rejection_to_rollback(
+    make_uow: UowFactory, item_id: UUID, tenant: TenantContext, admin_engine: Engine
+) -> None:
+    _add_open_child(make_uow, item_id)
+    result = upstream.archive_service(
+        make_uow(), example_registry(("d", OpenChildGuard())), item_id
+    )
+    assert isinstance(result, Rejected) and result.code == "EXAMPLE_HAS_OPEN_CHILDREN"
+    assert result.effects_committed is False
+    assert result.to_api_error().status == 409
+    assert _status(admin_engine, item_id) == "ACTIVE"
+    assert _count(admin_engine, "f09_hook_log", tenant) == 0
+
+
+def test_service_maps_rejection_to_reject_and_commit(
+    make_uow: UowFactory, item_id: UUID, tenant: TenantContext, admin_engine: Engine
+) -> None:
+    """같은 훅 거부를 서비스가 거부+커밋으로 끝내면 훅의 사실 기록만 남는다(F-02 결과 타입 그대로)."""
+    _add_open_child(make_uow, item_id)
+    result = upstream.archive_service(
+        make_uow(), example_registry(("d", OpenChildGuard())), item_id, keep_hook_records=True
+    )
+    assert isinstance(result, Rejected) and result.effects_committed is True
+    assert _status(admin_engine, item_id) == "ACTIVE"
+    assert _count(admin_engine, "f09_hook_log", tenant) == 1
+
+
+def test_hook_allows_and_commits_with_caller(
+    make_uow: UowFactory, item_id: UUID, tenant: TenantContext, admin_engine: Engine
+) -> None:
+    guard = OpenChildGuard()
+    result = upstream.archive_service(make_uow(), example_registry(("d", guard)), item_id)
+    assert result is None
+    assert len(guard.seen_txids) == 1
+    # UoW의 커밋 한 번으로 업무 변경과 훅 기록이 함께 남는다
+    assert _status(admin_engine, item_id) == "ARCHIVED"
+    assert _count(admin_engine, "f09_hook_log", tenant) == 1
+
+
+def test_hook_exception_rolls_back_whole_uow(
+    make_uow: UowFactory, item_id: UUID, tenant: TenantContext, admin_engine: Engine
+) -> None:
+    """훅이 예외를 내면 호출한 트랜잭션 전체가 롤백된다(rules §4 등록·실행 규칙)."""
+
+    class Boom(OpenChildGuard):
+        def check(self, session: Session, item_id: UUID) -> HookRejection | None:
+            super().check(session, item_id)
+            raise RuntimeError("hook failed")
+
+    with pytest.raises(RuntimeError, match="hook failed"):
+        upstream.archive_service(make_uow(), example_registry(("d", Boom())), item_id)
+    assert _status(admin_engine, item_id) == "ACTIVE"
+    assert _count(admin_engine, "f09_hook_log", tenant) == 0
+
+
+def test_all_rejection_reasons_are_collected(make_uow: UowFactory, item_id: UUID) -> None:
+    _add_open_child(make_uow, item_id)
     hooks = example_registry(("downstream", OpenChildGuard()), ("other", SecondGuard()))
-    with database.session_factory() as session, session.begin():
-        session.execute(text("INSERT INTO f09_example_child (item_id, is_open) VALUES (1, true)"))
-        rejections = upstream.archive_item(session, hooks, item_id=1)
-        session.rollback()
+    rejections = make_uow().run(lambda s: upstream.archive_item(s, hooks, item_id))
     assert [r.code for r in rejections] == ["EXAMPLE_HAS_OPEN_CHILDREN", "EXAMPLE_SECOND"]
     assert hooks.providers(upstream.EXAMPLE_ARCHIVE_GUARD) == ("downstream", "other")
 

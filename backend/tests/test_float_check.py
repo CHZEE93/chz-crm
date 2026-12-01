@@ -23,9 +23,9 @@ def test_repository_business_code_is_clean() -> None:
     [
         "def total(x: float) -> None: ...",
         "amount = float(text)",
+        "x = isinstance(v, str) and float(v)",
         "rate = 0.1",
         "big = 1e3",
-        "ok = isinstance(v, float)",
         "import sqlalchemy as sa\ncol = sa.Column(sa.Float())",
         "from sqlalchemy import Double",
         "from sqlalchemy.dialects.postgresql import DOUBLE_PRECISION",
@@ -49,6 +49,8 @@ def test_detects_float(source: str, tmp_path: Path) -> None:
         'def f():\n    """float는 금지, double precision도 금지 (문서 문자열은 검사하지 않는다)."""',
         "timeout = 0.5  # float: allow  (운영 설정, 업무 값 아님)",
         "n = 10",
+        "ok = isinstance(v, float)",
+        "rej = isinstance(v, int | float) or issubclass(t, (bool, float))",
         'q = "SELECT realname FROM t"',
     ],
 )

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 BACKEND = Path(__file__).resolve().parents[1]
-STATIC_STEPS = ("import-linter", "business-time", "float", "openapi")
+STATIC_STEPS = ("import-linter", "business-time", "raw-sql", "float", "openapi")
 
 
 def _copy_backend(tmp_path: Path) -> Path:
@@ -58,7 +58,7 @@ def test_one_failing_step_fails_the_run_and_others_still_run(tmp_path: Path) -> 
     assert result.returncode == 1, result.stdout + result.stderr
     summary = result.stdout.split("요약", 1)[1]
     assert "FAIL  import-linter" in summary
-    for step in ("business-time", "float", "openapi"):
+    for step in ("business-time", "raw-sql", "float", "openapi"):
         assert f"PASS  {step}" in summary, summary
     assert "결과: 실패" in summary
 

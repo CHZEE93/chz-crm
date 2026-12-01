@@ -7,12 +7,12 @@
 ## 1. 쓰는 법
 
 ```sh
-bash scripts/ci.sh              # 전체 검증(백엔드 9단계 + 프론트엔드 4단계). 실패가 하나라도 있으면 종료 코드 1
+bash scripts/ci.sh              # 전체 검증(백엔드 10단계 + 프론트엔드 4단계). 실패가 하나라도 있으면 종료 코드 1
 bash scripts/ci.sh mypy pytest  # 백엔드 일부 단계 / bash scripts/ci.sh frontend
 bash scripts/compose-smoke.sh   # Compose 기동 스모크
 ```
 
-- 백엔드 단계(`backend/scripts/check-all.sh`): ruff → ruff format --check → mypy → import-linter → 업무 시각 검사 → float 검사 → OpenAPI 변경 검출 → 마이그레이션 검사 → pytest(실제 PostgreSQL). 실패해도 끝까지 돌고 요약을 낸다.
+- 백엔드 단계(`backend/scripts/check-all.sh`): ruff → ruff format --check → mypy → import-linter → 업무 시각 검사 → 직접 SQL 검사(raw_sql_check, F-02) → float 검사 → OpenAPI 변경 검출 → 마이그레이션 검사(F-02 기업 테이블 규약·F-03 RLS 메타 검사 rls_check 포함) → pytest(실제 PostgreSQL). 실패해도 끝까지 돌고 요약을 낸다.
 - 프론트엔드 단계: `node:24.12.0-slim`에서 `npm ci` 후 lint · typecheck · test · build.
 - 격리: Compose 프로젝트 이름(`CRM_CI_PROJECT` 기본 `chz-crm-ci`, `CRM_SMOKE_PROJECT` 기본 `chz-crm-smoke`)과 이미지 이름(`<프로젝트>-backend:dev/test`)을 실행마다 따로 쓴다. `compose.yaml`의 이미지 이름이 고정(`chz-crm-backend:*`)이라 같은 엔진의 다른 작업과 덮어쓰지 않도록 덮어쓰기 파일을 만든다. 호스트 포트도 변수(`CRM_CI_DB_HOST_PORT` 55439, `CRM_SMOKE_API_PORT` 18080, `CRM_SMOKE_DB_PORT` 55438). `chz-crm`, `chz-crm-f02`는 이름으로 거부한다.
 - Docker 접속은 환경(`DOCKER_HOST`)에서 받는다. 이 PC에서는 WSL에서 `export DOCKER_HOST=unix:///mnt/wsl/docker-desktop/shared-sockets/guest-services/docker.sock` 후 저장소 경로(`/mnt/c/...`)에서 실행했다.
@@ -43,8 +43,8 @@ bash scripts/compose-smoke.sh   # Compose 기동 스모크
 | activity | customer, sales, (iam) |
 | quotation | sales, customer, catalog, (iam) |
 | reporting | customer, sales, activity, quotation, (iam, catalog) |
-| integration | customer, quotation, catalog, (sales, iam) |
-| audit | 없음 (§4.3 그림의 "shared 훅"으로 호출된다) |
+| integration | customer, quotation, catalog, (sales, iam) — 상류 public의 동기 훅(수락·고객 변경)을 구현해 composition.py에 등록. quotation·customer → integration 금지 |
+| audit | iam — 조회 권한 확인(architecture §4.3 v1.0.5). 쓰기는 모든 모듈이 shared 감사 헬퍼로, audit를 import하는 모듈은 없다 |
 
 `tests/test_import_contracts.py`가 이 표(`ALLOWED_DEPENDENCIES`)와 `.importlinter`가 같은지, 표가 §4.3 직접 화살표의 추이 폐포인지, 모든 모듈·레이어가 보호되는지 확인한다.
 
@@ -68,11 +68,12 @@ bash scripts/compose-smoke.sh   # Compose 기동 스모크
 - `chz_crm.main.create_app`: 시작 시 `build_hook_registry().validate()`. 필수 훅에 구현이 없으면 `MissingHookError`로 앱 생성이 실패한다(uvicorn `--factory`가 시작하지 못함). `app.state.hooks`에 둔다.
 - 등록 시 검사: 선언되지 않은 훅 자리, Protocol(`@runtime_checkable`) 불일치, 같은 하류의 중복 등록. 타입 검사(mypy)도 Protocol에 맞지 않는 구현 등록을 잡는다(`HookPoint`의 타입 매개변수를 불변으로 둠).
 - 예시 훅은 `backend/tests/hook_example/`에만 있다(상류 `upstream_public.py`, 하류 `downstream.py`). 제품 코드에는 흔적이 없다.
-- "같은 트랜잭션" 증명(`tests/test_sync_hooks.py`, F-01 `Database.session_factory` 세션): 훅 안의 `pg_current_xact_id()`가 호출한 쪽과 같다, 호출한 쪽이 커밋하지 않은 행을 훅이 보고 거부한다, 거부 후 롤백하면 훅이 쓴 기록도 사라진다, 허용 후 한 번의 커밋으로 업무 변경과 훅 기록이 함께 남는다.
+- "같은 트랜잭션" 증명(`tests/test_sync_hooks.py`, F-02 Unit of Work·crm_app·실제 company 행·RLS가 붙은 샘플 기업 테이블 `tests/hook_example/models.py`): 훅 안의 `pg_current_xact_id()`가 UoW와 같다, UoW가 커밋하지 않은 행을 훅이 보고 거부한다, 훅 예외는 UoW 전체 롤백, 허용 시 UoW 커밋 한 번으로 업무 변경과 훅 기록이 함께 남는다.
+- 결과 타입(검수 판단): 훅은 거부 사유(`HookRejection`)만 돌려주고, 호출한 서비스가 F-02 `Rejected`로 끝낼지(`effects_committed=False` 롤백 거부 / `True` 거부+커밋 — 훅의 사실 기록만 남음) 정한다(`tests/hook_example/upstream_public.py` `archive_service`).
 
 ## 4. float 검사 (`chz_crm.devtools.float_check`)
 
-ruff 0.17.6의 banned-api(TID251)는 `sqlalchemy.Float` 같은 import 경로는 막지만 내장 `float`는 막지 못한다(확인: `"builtins.float"`을 금지해도 `x: float`, `float("1")`이 통과). 그래서 AST 검사로 만들었다. 대상: `modules/`, `shared/`(설정 `config.py` 제외), `migrations/`. 잡는 것: 이름 `float`, 부동소수점 리터럴, SQLAlchemy `Float/Double/REAL/DOUBLE/DOUBLE_PRECISION/FLOAT`, SQL 문자열의 `double precision`·`float4/8`·`::float`·`::real`. 예외 줄은 `# float: allow`.
+ruff 0.17.6의 banned-api(TID251)는 `sqlalchemy.Float` 같은 import 경로는 막지만 내장 `float`는 막지 못한다(확인: `"builtins.float"`을 금지해도 `x: float`, `float("1")`이 통과). 그래서 AST 검사로 만들었다. 대상: `modules/`, `shared/`(설정 `config.py` 제외), `migrations/`. 잡는 것: 이름 `float`(단 `isinstance`·`issubclass`의 형 인자는 float 입력 거부 검사라 허용 — F-07 `decimals`·`hashing`), 부동소수점 리터럴, SQLAlchemy `Float/Double/REAL/DOUBLE/DOUBLE_PRECISION/FLOAT`, SQL 문자열의 `double precision`·`float4/8`·`::float`·`::real`. 예외 줄은 `# float: allow`.
 
 ## 5. 실행 기록
 
@@ -88,9 +89,14 @@ ruff 0.17.6의 banned-api(TID251)는 `sqlalchemy.Float` 같은 import 경로는 
 | 검증 스크립트 종료 코드 테스트 | `pytest tests/test_check_all.py` | 4 passed: 깨끗한 복사본 0, 위반 1건 → 1(다른 단계는 PASS로 계속), 여러 위반 모두 보고, 모르는 단계 → 2 |
 | 동기 훅 | `pytest tests/test_sync_hooks.py` | 11 passed |
 
-## 6. F-02 병합 후 맞출 것
+## 6. F-02·F-03·F-07 병합 후 반영 (2026-12-01, develop 21bd3a4로 rebase)
 
-- 동기 훅의 "같은 트랜잭션" 시나리오를 F-02 Unit of Work로 다시 쓴다(Protocol이 `Session` 대신 UoW 또는 UoW의 세션을 받게). 거부 결과를 "거부+커밋" 결과 타입과 어떻게 합칠지(훅 거부는 기본이 롤백) F-02 결과 타입을 보고 정한다.
-- `backend/scripts/check-all.sh`의 단계에 F-02의 `python -m chz_crm.devtools.raw_sql_check`를 추가한다(F-02 병합 전에는 모듈이 없어 넣지 않았다).
+- 동기 훅 예시를 F-02 Unit of Work로 전환(§3). Protocol은 UoW의 `Session`을 받는다. 결과 타입은 서비스가 정한다(새 설계 없음).
+- `check-all.sh`에 `raw-sql` 단계(`python -m chz_crm.devtools.raw_sql_check`) 추가. F-03 RLS 메타 검사(`rls_check`)는 `migrations_check` 안에서 돈다 — 따로 도는 검사 없음.
+- 계약: Architect 결정 반영 — audit → iam.public 허용, 어떤 모듈도 audit를 import하지 않음, quotation·customer → integration 금지 유지(위반 예시 테스트 추가). F-02·F-03·F-07 코드에서 25개 계약 모두 KEPT(느슨하게 한 계약 없음).
+- float 검사: `isinstance(v, int | float)` 같은 float **거부** 형 검사(F-07 `shared/decimals.py`·`shared/hashing.py`)는 허용하도록 검사기를 정밀화.
+- OpenAPI 기준 스냅샷 재생성(F-07 오류 스키마 `Problem` 참조 반영).
+
+이하는 병합 전 기록:
 - 충돌 예상 파일: `backend/README.md`(둘 다 구조·검사 절을 고침, 손으로 합침). F-09는 `compose.yaml`·`.env.example`·`pyproject.toml`의 F-02 변경 부분·`shared/db*`·모델·마이그레이션·`tests/conftest.py`를 건드리지 않았다. `pyproject.toml`·`uv.lock`은 import-linter 추가만(별도 커밋 7459a6c).
 - 시험 병합(2026-11-30, F-02 a23e9e6을 이 브랜치에 임시 병합한 버리는 worktree, 실행 후 삭제): 텍스트 충돌은 README 1건. `bash scripts/ci.sh <백엔드 9단계>`에서 import-linter 25개 계약 KEPT(F-02의 `chz_crm.models` → `integration.infrastructure.models`는 composition root 예외로 이미 허용), 업무 시각·float 0건, 마이그레이션 검사 통과, pytest 225 passed·1 skipped(동기 훅 테스트 포함). 실패는 이 브랜치 자체의 포맷 1건뿐이었고 바로 고쳤다.

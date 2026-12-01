@@ -1,32 +1,36 @@
-"""예시 하류 모듈: 상류 `public`만 import해 훅을 구현한다."""
+"""예시 하류 모듈: 상류 `public`만 import해 훅을 구현한다. 넘겨받은 UoW 세션만 쓴다."""
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from uuid import UUID
+
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from chz_crm.shared.hooks import HookRejection
+from tests.hook_example.models import HookChild, HookLog
 from tests.hook_example.upstream_public import ExampleArchiveGuard
 
 
+def current_txid(session: Session) -> int:
+    """같은 트랜잭션 증명용 (테스트 전용 관찰 SQL)."""
+    return int(session.execute(text("SELECT pg_current_xact_id()::text::bigint")).scalar_one())
+
+
 class OpenChildGuard:
-    """열린 하위 행이 있으면 거부한다. 호출마다 자기가 본 트랜잭션 ID를 기록한다(같은 트랜잭션 증명용)."""
+    """열린 하위 행이 있으면 거부한다. 호출마다 본 트랜잭션 ID를 기록하고, 같은 트랜잭션에 기록을 남긴다."""
 
     def __init__(self) -> None:
         self.seen_txids: list[int] = []
 
-    def check(self, session: Session, item_id: int) -> HookRejection | None:
-        self.seen_txids.append(
-            int(session.execute(text("SELECT pg_current_xact_id()::text::bigint")).scalar_one())
+    def check(self, session: Session, item_id: UUID) -> HookRejection | None:
+        self.seen_txids.append(current_txid(session))
+        session.add(HookLog(item_id=item_id))  # 호출한 쪽이 롤백하면 함께 사라져야 한다
+        open_children = session.scalar(
+            select(func.count())
+            .select_from(HookChild)
+            .where(HookChild.item_id == item_id, HookChild.is_open.is_(True))
         )
-        # 훅이 같은 트랜잭션에서 쓴 기록: 호출한 쪽이 롤백하면 함께 사라져야 한다.
-        session.execute(
-            text("INSERT INTO f09_example_hook_log (item_id) VALUES (:id)"), {"id": item_id}
-        )
-        open_children = session.execute(
-            text("SELECT count(*) FROM f09_example_child WHERE item_id = :id AND is_open"),
-            {"id": item_id},
-        ).scalar_one()
         if open_children:
             return HookRejection(
                 code="EXAMPLE_HAS_OPEN_CHILDREN",
@@ -39,14 +43,14 @@ class OpenChildGuard:
 class SecondGuard:
     """두 번째 하류 구현: 사유를 모두 모으는지 확인용."""
 
-    def check(self, session: Session, item_id: int) -> HookRejection | None:
+    def check(self, session: Session, item_id: UUID) -> HookRejection | None:
         return HookRejection(code="EXAMPLE_SECOND", message="second")
 
 
 class NotAGuard:
     """Protocol을 만족하지 않는 구현 (등록 거부 확인용)."""
 
-    def verify(self, session: Session, item_id: int) -> None: ...
+    def verify(self, session: Session, item_id: UUID) -> None: ...
 
 
 def _typecheck(guard: OpenChildGuard) -> ExampleArchiveGuard:

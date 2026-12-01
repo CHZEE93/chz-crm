@@ -4,14 +4,15 @@
 #   bash scripts/check-all.sh              # 전체
 #   bash scripts/check-all.sh ruff mypy    # 일부 단계만
 #
-# 단계: ruff, ruff-format, mypy, import-linter, business-time, float, openapi, migrations, pytest
+# 단계: ruff, ruff-format, mypy, import-linter, business-time, raw-sql, float, openapi, migrations, pytest
+# (migrations는 F-02 기업 테이블 규약·F-03 RLS 메타 검사(rls_check)를 함께 돈다)
 # migrations·pytest는 실제 PostgreSQL이 필요하다(CRM_TEST_DB_HOST/PORT/ADMIN_USER/ADMIN_PASSWORD/ADMIN_DB).
 # 한 단계가 실패해도 나머지를 끝까지 돌리고 요약을 낸 뒤, 하나라도 실패했으면 종료 코드 1.
 # 호스트에서 Compose로 한 번에 돌리려면 저장소 루트의 scripts/ci.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-ALL_STEPS=(ruff ruff-format mypy import-linter business-time float openapi migrations pytest)
+ALL_STEPS=(ruff ruff-format mypy import-linter business-time raw-sql float openapi migrations pytest)
 
 step_command() {
   case "$1" in
@@ -20,6 +21,7 @@ step_command() {
     mypy)          echo "mypy" ;;
     import-linter) echo "lint-imports --no-cache --no-logo" ;;
     business-time) echo "python -m chz_crm.devtools.business_time_check" ;;
+    raw-sql)       echo "python -m chz_crm.devtools.raw_sql_check" ;;
     float)         echo "python -m chz_crm.devtools.float_check" ;;
     openapi)       echo "python -m chz_crm.devtools.openapi_check" ;;
     migrations)    echo "python -m chz_crm.devtools.migrations_check" ;;

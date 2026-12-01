@@ -3,7 +3,7 @@
 금액·수량·율은 `Decimal`과 DB `NUMERIC`만 쓴다. ruff에는 내장 `float`를 막는 규칙이 없어 AST로 검사한다.
 
 검사 대상: `src/chz_crm/modules/**`, `src/chz_crm/shared/**`(설정 제외), `migrations/**`
-- 이름 `float` (주석·호출·isinstance 등 모든 사용)
+- 이름 `float` (주석·호출 등. 단 `isinstance`·`issubclass`의 형 인자는 float 입력을 거부하는 검사라 허용)
 - 부동소수점 리터럴 (`1.5`, `1e3`)
 - SQLAlchemy 부동소수점 타입: `Float`, `Double`, `REAL`, `DOUBLE`, `DOUBLE_PRECISION`, `FLOAT`
 - SQL 문자열 안의 `double precision`, `float4`, `float8`, `::float`, `::real`
@@ -61,6 +61,23 @@ def _docstring_ids(tree: ast.AST) -> set[int]:
     return ids
 
 
+def _type_test_name_ids(tree: ast.AST) -> set[int]:
+    """`isinstance`/`issubclass` 두 번째 인자(튜플·`|` 결합 포함) 안의 이름 노드.
+
+    `isinstance(value, int | float)`처럼 float 입력을 **거부**하려는 형 검사는 float 사용이 아니다.
+    """
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"isinstance", "issubclass"}
+            and len(node.args) == 2
+        ):
+            ids.update(id(n) for n in ast.walk(node.args[1]) if isinstance(n, ast.Name))
+    return ids
+
+
 def check_python_source(source: str, path: Path) -> list[Violation]:
     tree = ast.parse(source, filename=str(path))
     lines = source.splitlines()
@@ -73,8 +90,12 @@ def check_python_source(source: str, path: Path) -> list[Violation]:
             return
         found.append(Violation(path, lineno, snippet, reason))
 
+    type_tests = _type_test_name_ids(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id == "float":
+            if id(node) in type_tests:
+                continue  # isinstance(v, float): float 입력을 거부하는 검사는 허용
+
             report(node, "float", "float 사용 (Decimal 사용)")
         elif isinstance(node, ast.Constant) and isinstance(node.value, float):
             report(node, repr(node.value), "부동소수점 리터럴 (Decimal('...') 사용)")

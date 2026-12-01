@@ -41,10 +41,10 @@ ALLOWED_DEPENDENCIES: dict[str, frozenset[str]] = {
     "quotation": frozenset({"sales", "customer", "catalog", "iam"}),
     "reporting": frozenset({"customer", "sales", "activity", "quotation", "iam", "catalog"}),
     "integration": frozenset({"customer", "quotation", "catalog", "sales", "iam"}),
-    "audit": frozenset(),
+    "audit": frozenset({"iam"}),
 }
 
-#: architecture §4.3 그림의 직접 화살표 (Audit의 "shared 훅"은 import가 아니므로 제외).
+#: architecture §4.3 그림의 직접 화살표 (v1.0.5. 모든 쓰기 모듈 → audit_log의 "shared 감사 헬퍼"는 import가 아니다).
 DIRECT_EDGES: dict[str, frozenset[str]] = {
     "iam": frozenset(),
     "customer": frozenset({"iam"}),
@@ -54,7 +54,7 @@ DIRECT_EDGES: dict[str, frozenset[str]] = {
     "quotation": frozenset({"sales", "customer", "catalog"}),
     "reporting": frozenset({"customer", "sales", "activity", "quotation"}),
     "integration": frozenset({"customer", "quotation", "catalog"}),
-    "audit": frozenset(),
+    "audit": frozenset({"iam"}),  # v1.0.5: 조회 권한 확인. 쓰기는 shared 감사 헬퍼
 }
 
 
@@ -209,6 +209,35 @@ VIOLATIONS = [
         id="quotation이 integration을 import",
     ),
     pytest.param(
+        {
+            "chz_crm/modules/customer/application/bad.py": (
+                "import chz_crm.modules.integration.public\n"
+            )
+        },
+        "graph-customer",
+        id="customer가 integration을 import(고객 이벤트는 훅으로)",
+    ),
+    pytest.param(
+        {"chz_crm/modules/sales/application/bad.py": "import chz_crm.modules.audit.public\n"},
+        "graph-sales",
+        id="쓰기 모듈이 audit를 import(감사 쓰기는 shared 헬퍼)",
+    ),
+    pytest.param(
+        {"chz_crm/modules/iam/application/bad.py": "import chz_crm.modules.audit.public\n"},
+        "graph-iam",
+        id="iam이 audit를 import",
+    ),
+    pytest.param(
+        {"chz_crm/modules/audit/application/bad.py": "import chz_crm.modules.customer.public\n"},
+        "graph-audit",
+        id="audit가 iam 밖의 모듈을 import",
+    ),
+    pytest.param(
+        {"chz_crm/modules/audit/application/bad.py": "import chz_crm.modules.iam.application\n"},
+        "internals-iam",
+        id="audit가 iam 내부를 import",
+    ),
+    pytest.param(
         {"chz_crm/shared/bad.py": "import chz_crm.modules.customer.public\n"},
         "shared-kernel",
         id="shared가 모듈을 import",
@@ -269,6 +298,13 @@ def test_violation_breaks_contract(tmp_path: Path, files: dict[str, str], contra
         if original.exists():
             assert "bad" not in original.name
             assert files[rel] not in original.read_text(encoding="utf-8")
+
+
+def test_audit_may_import_iam_public(tmp_path: Path) -> None:
+    """Architect 결정(architecture §4.3 v1.0.5): audit → iam.public은 허용."""
+    files = {"chz_crm/modules/audit/application/perm.py": "import chz_crm.modules.iam.public\n"}
+    result = run_lint_imports(tmp_path, files)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_violation_fails_whole_run(tmp_path: Path) -> None:
