@@ -1,8 +1,8 @@
 # CHZ CRM — frontend
 
 React + TypeScript + Vite SPA (ADR-004). 스타일은 디자인 스킬 `pallet.css` 원본(무수정) + 배치용 Tailwind.
-현재는 **FE-03a 앱 셸·라우팅**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`)만 있고 화면 기능·API 연동은 없다.
-결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
+현재는 **FE-03a 앱 셸·라우팅** + **FE-03b API 클라이언트·타입 생성**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`), 공통 API 클라이언트(`src/api/`)가 있고 화면 기능은 없다.
+결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/fe-03b-api-client.md`](docs/fe-03b-api-client.md) (API 클라이언트·타입 생성·오류 매핑표), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
 
 ## 실행
 
@@ -15,6 +15,8 @@ npm run build        # tsc -b → vite build → 빌드 CSS 검사(check-built-c
 npm run lint         # ESLint (chz/no-theme-escape 포함)
 npm run typecheck    # tsc -b
 npm test             # Vitest
+npm run gen:api      # ../backend/openapi/openapi.json → src/api/generated/ (생성물은 커밋)
+npm run check:api    # 다시 생성해 커밋본과 비교 — 다르면 실패 (CI 단계)
 npm run verify:pallet            # pallet.css 해시 검증 (--remote: 원격 원본과 바이트 비교, gh 필요)
 npm run compare                  # devtools 모드로 따로 빌드해 /dev/check를 Playwright로 스킬 조건·예제와 비교, 스크린샷 (docs/compare, docs/screenshots)
 npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
@@ -33,6 +35,7 @@ npm run shell-check              # build 후: 운영 빌드의 셸을 라이트�
 | `src/main.tsx` | 라우터(React Router data mode) + 현재 사용자 주입 |
 | `src/app/` | `screens.ts`(ui-sitemap §4 경로·제목·권한 — 단일 원천), `routes.tsx`(라우트 등록·오류 경계·개발 전용 경로), `menu.ts`(주 메뉴·권한 거르기·활성 판정), `handle.ts` |
 | `src/shell/` | 앱 셸: `AppShell`(.p-app), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자), `Crumbs`(본문 맨 위 브레드크럼·이전·다음 자리, FE-03a2) |
+| `src/api/` | API 공통(FE-03b): `client.ts`(If-Match·멱등 키 `Submission`·CSRF), `problem.ts`(오류 → `ApiError`), `errorCatalog.ts`(오류 코드 → 표시 매핑), `list.ts`·`decimal.ts`·`calculate.ts`·`query.ts`(TanStack Query)·`session.ts`, `generated/`(OpenAPI 생성 타입 — 손으로 고치지 않음) |
 | `src/auth/` | 현재 사용자 형태·권한 판정(`user.ts`), 가짜 사용자 4명(`fakeUsers.ts`), `UserContext` — FE-04가 `/auth/me`로 바꾼다 |
 | `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10) |
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
@@ -71,5 +74,7 @@ npm run shell-check              # build 후: 운영 빌드의 셸을 라이트�
 | @playwright/test | 1.65.1 | 비교 하네스(`npm run compare`, `npm run shell-check`) — 브라우저는 `npx playwright install chromium` |
 | react-router | 8.5.3 | 라우팅 (FE-03a, data mode. `react-router-dom`은 v8에서 없어짐 — `react-router`·`react-router/dom`) |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.13 | 셸 컴포넌트 테스트(jsdom) (FE-03a) |
+| @tanstack/react-query | 5.108.4 | 조회 캐시·재시도(GET만)·412 재조회 (FE-03b, 2026-12-01 설치) |
+| @hey-api/openapi-ts | 0.99.0 | OpenAPI → TypeScript 타입 생성(`@hey-api/typescript` 플러그인만) — `openapi-typescript` 7.13.0은 peer `typescript ^5.x`라 TS 6과 충돌 (FE-03b) |
 
-설치하지 않은 것: TanStack Query·Table — 사용처가 생기는 FE-03b~c에서 그때의 안정 버전으로 넣는다. API 클라이언트·OpenAPI 타입(FE-03b), Docker Compose 통합(F-01 뒤)은 범위 밖.
+설치하지 않은 것: TanStack Table(FE-03c), 요청 가로채기 도구(MSW 등 — 테스트는 fetch 대역, `docs/fe-03b-api-client.md` §6). Docker Compose의 프론트 서비스는 범위 밖.

@@ -1,0 +1,6 @@
+# scripts/ci.sh 의 프론트 이미지: 호스트 산출물이 컨테이너의 npm ci 결과를 덮지 않게 (FE-03b)
+node_modules
+dist
+test-results
+playwright-report
+.compare-tmp
