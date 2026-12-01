@@ -16,9 +16,12 @@ const OUT = path.join(FRONTEND_DIR, 'docs/shell-check');
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-// 1920·1440·1280 + 경계 확인용 1439·1281·721·720
+// 1920·1440·1280 + 경계 확인용 1439·1281·721·720 (FE-03a2: 내비는 스킬 기본 — ≥1281 160 / 721–1280 56 / ≤720 상단 가로 메뉴)
 const WIDTHS = [1920, 1440, 1439, 1281, 1280, 721, 720];
-const SHOT_WIDTHS = new Set([1920, 1440, 1280]);
+const SHOT_WIDTHS = new Set([1920, 1440, 1281, 1280, 720]);
+// 브레드크럼 자리(FE-03a2): 상세 자리 표시 경로에서 폭·테마별로 재고 찍는다
+const CRUMB_PAGE = '/opportunities/OP-0412';
+const CRUMB_SHOT_WIDTHS = new Set([1440, 1281, 1280, 720]);
 const THEMES = ['light', 'dark'];
 const PAGE = '/accounts'; // 고객 묶음 펼침 + 아웃라인 버튼(신규 고객사)이 있는 화면
 
@@ -46,7 +49,39 @@ function measure() {
     '아웃라인 버튼 글자': outline ? cs(outline).color : '(없음)',
     '아웃라인 = --c-text-outline': outline ? String(cs(outline).color === v('--c-text-outline')) : 'n/a',
     '메뉴 이름 보임': String([...document.querySelectorAll('.p-nav a span')].some((s) => s.getClientRects().length > 0)),
+    '메뉴 접기 보임': String(!!document.querySelector('.c-nav-collapse')?.getClientRects().length),
     '상단바 높이': String(Math.round(document.querySelector('.p-top').getBoundingClientRect().height)),
+    '가로 스크롤': String(document.documentElement.scrollWidth > document.documentElement.clientWidth),
+  };
+}
+
+// 브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/c-recnav)
+function measureCrumb() {
+  const v = (name) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    document.body.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  };
+  const body = document.querySelector('main.p-body');
+  const row = document.querySelector('[data-slot="crumbs"]');
+  const nav = document.querySelector('nav[aria-label="위치"]');
+  const link = nav?.querySelector('a');
+  const current = nav?.querySelector('[aria-current="page"]');
+  const btns = [...document.querySelectorAll('[data-slot="record-nav"] button')];
+  const rr = row?.getBoundingClientRect();
+  const br = body?.getBoundingClientRect();
+  return {
+    '브레드크럼': nav ? nav.textContent : '(없음)',
+    '본문 첫 요소': String(body?.firstElementChild === row),
+    '줄 x·폭·높이': rr ? `${Math.round(rr.x)}·${Math.round(rr.width)}·${Math.round(rr.height)}` : '-',
+    '본문 안쪽 폭': br ? String(Math.round(br.width - 24)) : '-',
+    '링크 글자': link ? getComputedStyle(link).color : '-',
+    '링크 = --c-text-link': link ? String(getComputedStyle(link).color === v('--c-text-link')) : 'n/a',
+    '현재 항목 = --p-text': current ? String(getComputedStyle(current).color === v('--p-text')) : 'n/a',
+    '이전·다음 비활성': `${btns.filter((b) => b.disabled).length}/${btns.length}`,
     '가로 스크롤': String(document.documentElement.scrollWidth > document.documentElement.clientWidth),
   };
 }
@@ -233,6 +268,7 @@ async function main() {
   const contrast = [];
   const focusChecks = [];
   const collapsed = [];
+  const crumbs = [];
   let failed = false;
   try {
     for (const theme of THEMES) {
@@ -247,6 +283,16 @@ async function main() {
         const m = await page.evaluate(measure);
         rows.push({ theme, width, ...m });
         if (SHOT_WIDTHS.has(width)) await page.screenshot({ path: path.join(SHOTS, `shell-${width}-${theme}.png`) });
+
+        // 브레드크럼 자리: 상세 경로에만 있고 목록 경로에는 없다
+        await page.goto(new URL(CRUMB_PAGE, base).href, { waitUntil: 'networkidle' });
+        const cm = await page.evaluate(measureCrumb);
+        crumbs.push({ theme, width, '내비 폭': String(Math.round(await page.evaluate(() => document.querySelector('.p-nav').getBoundingClientRect().width))), ...cm });
+        if (CRUMB_SHOT_WIDTHS.has(width)) await page.screenshot({ path: path.join(SHOTS, `shell-crumb-${width}-${theme}.png`) });
+        if (width === 1440 || width === 1280 || width === 720) contrast.push(...(await scanScreen(page, theme, `브레드크럼(${CRUMB_PAGE}, ${width})`)));
+        await page.goto(new URL('/opportunities', base).href, { waitUntil: 'networkidle' });
+        const listCrumb = await page.evaluate(() => !!document.querySelector('nav[aria-label="위치"], [data-slot="record-nav"]'));
+        crumbs[crumbs.length - 1]['목록 경로에 없음'] = String(!listCrumb);
 
         if (width === 1440) {
           contrast.push(...(await scanScreen(page, theme, `기본(${PAGE}, 1440)`)));
@@ -336,10 +382,24 @@ async function main() {
   for (const r of rows) {
     if (r['가로 스크롤'] !== 'false') failed = true;
     if (r['활성 내비 글자 = --c-text-selected'] === 'false' || r['아웃라인 = --c-text-outline'] === 'false') failed = true;
-    const expectWide = r.width >= 1440;
+    const expectWide = r.width >= 1281;
     const expectRow = r.width <= 720;
     const w = Number(r['내비 폭'].split('x')[0]);
     if (expectRow ? r['내비 방향'] !== 'row' : expectWide ? w !== 160 : w !== 56) failed = true;
+    // `메뉴 접기`는 내비가 160일 때(≥1281)만 보인다
+    if (r['메뉴 접기 보임'] !== String(expectWide)) failed = true;
+  }
+  for (const c of crumbs) {
+    const ok =
+      c['브레드크럼'] === '영업기회›OP-0412' &&
+      c['본문 첫 요소'] === 'true' &&
+      c['링크 = --c-text-link'] === 'true' &&
+      c['현재 항목 = --p-text'] === 'true' &&
+      c['이전·다음 비활성'] === '2/2' &&
+      c['가로 스크롤'] === 'false' &&
+      c['목록 경로에 없음'] === 'true';
+    c['통과'] = String(ok);
+    if (!ok) failed = true;
   }
   if (consoleMsgs.length) failed = true;
   const contrastFail = contrast.filter((c) => (c.ratio === null || c.ratio < c.need) && !c.exception);
@@ -352,7 +412,7 @@ async function main() {
     '',
     `- 생성: ${new Date().toISOString()} · 운영 빌드(dist) · 경로 ${PAGE} · 높이 900`,
     `- 콘솔 오류·경고: ${consoleMsgs.length}건${consoleMsgs.length ? '\n' + consoleMsgs.map((c) => `  - ${c}`).join('\n') : ''}`,
-    `- 기대: ≥1440 내비 160, 721–1439 내비 56(아이콘), ≤720 상단 가로 메뉴(pallet.css). 가로 스크롤 없음. 활성 내비·아웃라인 버튼 글자 = --c-text-*`,
+    '- 기대: ≥1281 내비 160(`메뉴 접기` 보임), 721–1280 내비 56(아이콘, `메뉴 접기` 숨김), ≤720 상단 가로 메뉴 — 모두 스킬 pallet.css 기본(FE-03a2에서 1281–1439 접힘 확장 제거). 가로 스크롤 없음. 활성 내비·아웃라인 버튼 글자 = --c-text-*',
     `- 판정: ${failed ? '실패 있음' : '모두 통과'}`,
     '',
     '## 폭 × 테마',
@@ -360,6 +420,14 @@ async function main() {
     `| ${cols.join(' | ')} |`,
     `|${cols.map(() => '---').join('|')}|`,
     ...rows.map((r) => `| ${cols.map((c) => r[c]).join(' | ')} |`),
+    '',
+    `## 브레드크럼 자리 (${CRUMB_PAGE}, FE-03a2)`,
+    '',
+    '기대: 본문 첫 요소로 `영업기회 › OP-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/opportunities)에는 없음.',
+    '',
+    `| ${Object.keys(crumbs[0]).join(' | ')} |`,
+    `|${Object.keys(crumbs[0]).map(() => '---').join('|')}|`,
+    ...crumbs.map((c) => `| ${Object.values(c).join(' | ')} |`),
     '',
     '## 키보드 (처음부터 Tab 6번 → Shift+Tab 4번 → Enter)',
     '',
