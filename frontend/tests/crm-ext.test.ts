@@ -68,12 +68,16 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expectVar(dark, '--c-text-tint', '--p-primary-strong');
   });
 
-  it('셸에서는 활성 내비·상단바 아웃라인 버튼·링크에만 글자색 변수를 적용한다(FE-03a 범위)', () => {
+  it('글자색 변수 적용: 셸(활성 내비·아웃라인 버튼·링크, FE-03a) + 목록(메뉴 위험 항목·아웃라인 버튼, FE-03c)만', () => {
     expect(body).toMatch(/\.p-app \.p-nav a\[aria-current="page"\]\s*\{\s*color:\s*var\(--c-text-selected\)/);
     expect(body).toMatch(/\.p-app \.p-top \.p-btn\.outline\s*\{\s*color:\s*var\(--c-text-outline\)/);
     expect(body).toMatch(/\.p-app \.p-link\s*\{\s*color:\s*var\(--c-text-link\)/);
+    // FE-03c: 위험 메뉴 항목은 본문 색 글자 + 앞 빨강 ⚠(§11.2 C), 목록의 아웃라인 버튼(결과 없음 CTA)도 --c-text-outline
+    expect(body).toMatch(/\.p-app \.p-pop \.p-menu-item\.danger\s*\{\s*color:\s*var\(--c-text-danger-action\)/);
+    expect(body).toMatch(/\.p-app \.p-pop \.p-menu-item\.danger::before\s*\{[^}]*color:\s*var\(--p-danger\)/);
+    expect(body).toMatch(/\.p-app \.p-btn\.outline\s*\{\s*color:\s*var\(--c-text-outline\)/);
     const used = [...body.matchAll(/color:\s*var\((--c-text-[\w-]+)\)/g)].map((m) => m[1]!);
-    expect([...new Set(used)].sort()).toEqual(['--c-text-link', '--c-text-outline', '--c-text-selected']);
+    expect([...new Set(used)].sort()).toEqual(['--c-text-danger-action', '--c-text-link', '--c-text-outline', '--c-text-selected']);
   });
 
   it('셸의 읽는 글자 대비 보정: 내비 하단 문구·빈 상태 보조 글·세그먼트 글자, 아바타 이니셜(라이트만)', () => {
@@ -88,7 +92,8 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect(body).not.toMatch(/1440px/);
     // 그리드 열을 바꾸는 규칙은 `메뉴 접기`(c-nav-collapsed, 1281 이상) 하나뿐 — 폭 구간으로 내비를 접지 않는다
     const gridRules = [...body.matchAll(/([^{}]+)\{[^{}]*grid-template-columns[^{}]*\}/g)].map((m) => m[1]!.trim());
-    expect(gridRules).toEqual(['.p-app.c-nav-collapsed']);
+    // 셸(.p-app) 그리드를 바꾸는 규칙만 본다 — 본문 안 c-page·c-rec(FE-03c) 그리드는 내비와 무관
+    expect(gridRules.filter((r) => r.includes('.p-app'))).toEqual(['.p-app.c-nav-collapsed']);
     expect(body).toMatch(/@media \(min-width: 1281px\)\s*\{\s*\.p-app\.c-nav-collapsed/);
   });
 

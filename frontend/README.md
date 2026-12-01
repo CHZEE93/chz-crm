@@ -1,8 +1,28 @@
 # CHZ CRM — frontend
 
 React + TypeScript + Vite SPA (ADR-004). 스타일은 디자인 스킬 `pallet.css` 원본(무수정) + 배치용 Tailwind.
-현재는 **FE-03a 앱 셸·라우팅** + **FE-03b API 클라이언트·타입 생성**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`), 공통 API 클라이언트(`src/api/`)가 있고 화면 기능은 없다.
-결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/fe-03b-api-client.md`](docs/fe-03b-api-client.md) (API 클라이언트·타입 생성·오류 매핑표), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
+현재는 **FE-03a 앱 셸·라우팅** + **FE-03b API 클라이언트·타입 생성** + **FE-03c 목록 뷰 공통 컴포넌트**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`), 공통 API 클라이언트(`src/api/`), 목록 뷰 공통 컴포넌트(`src/list/`·`src/ui/` — 목록 머리·필터·그리드·페이지네이션·상태 5종·목록↔상세 맥락)와 개발 전용 예시 화면(`/dev/list`)이 있다. 도메인 화면은 아직 없다.
+결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/fe-03b-api-client.md`](docs/fe-03b-api-client.md) (API 클라이언트·타입 생성·오류 매핑표), [`docs/fe-03c-list-view.md`](docs/fe-03c-list-view.md) (목록 뷰 — 사용법·결정·확인 결과), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
+
+## 목록 뷰 예시 화면 보기 (개발 전용, FE-03c)
+
+백엔드 없이 열린다(데이터는 브라우저 안의 가짜 응답 계층 `src/dev/list/fakeServer.ts`).
+
+```sh
+cd frontend
+npm ci
+npm run dev
+# 브라우저: http://localhost:5173/dev/list/opportunities  (고객사: /dev/list/accounts)
+```
+
+| 경로 | 볼 수 있는 것 |
+|---|---|
+| `/dev/list/opportunities` | 영업기회 목록(가짜 137건): `진행중|성공|실패`·`내 것|전체`·검색(입력 후 0.3초)·`담당자 ⌄`·정렬 헤더·행 `⋯`(단계 이동 → 성공 토스트)·페이지네이션 |
+| `/dev/list/accounts` | 고객사 목록(가짜 1,248건, 50건씩 25쪽): 검색·`활성|보관`·`분류 ⌄`·결과 없음 CTA |
+| 행 클릭 → `/dev/list/…/:id` | 상세 자리: 레코드 헤더 첫 줄(브레드크럼 + `‹ n / 전체 ›` 이전·다음). 브레드크럼으로 돌아가면 조건·스크롤·행 초점 복원 |
+
+- 화면 위 `개발용 예시` 줄의 **응답 시나리오**로 `지연(1.5초)`·`빈 결과`·`검색 0건`·`오류 500`·`네트워크 오류`·`느린 재조회`를 고른다. **다음 조회부터** 적용된다 — `↻`(새로고침), 오류 배너의 `다시 시도`, 필터·정렬·페이지 변경 때. 검색 0건은 아무 글자(예: `zzz`)를 검색해도 보인다. `성공 토스트 보기` 버튼도 있다. 테마는 아바타 메뉴 → `화면 테마`.
+- **Compose(통합 실행)로는 보이지 않는다**: `compose.yaml`에 프론트엔드 서비스가 없고(db·migrate·api·worker), 운영 빌드(`npm run build`)에서는 개발 전용 경로가 빠진다. 빌드본으로 보려면 `npx vite build --mode devtools --outDir .compare-tmp/dist-list && npx vite preview --outDir .compare-tmp/dist-list` 후 표시된 주소 + `/dev/list/opportunities`.
 
 ## 실행
 
@@ -20,6 +40,7 @@ npm run check:api    # 다시 생성해 커밋본과 비교 — 다르면 실패
 npm run verify:pallet            # pallet.css 해시 검증 (--remote: 원격 원본과 바이트 비교, gh 필요)
 npm run compare                  # devtools 모드로 따로 빌드해 /dev/check를 Playwright로 스킬 조건·예제와 비교, 스크린샷 (docs/compare, docs/screenshots)
 npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
+npm run list-check               # devtools 모드로 따로 빌드해 /dev/list 목록 뷰를 폭·테마별로 확인(대비 전수·초점·키보드·복원·목업 대조) (docs/list-check, docs/screenshots/list-*)
 ```
 
 ## 구조
@@ -34,14 +55,17 @@ npm run shell-check              # build 후: 운영 빌드의 셸을 라이트�
 | `src/styles/crm-ext.css` | CRM 확장: `c-` 클래스, `--c-*` 변수(라이트·다크 두 벌). `--p-*` 재정의 금지 |
 | `src/main.tsx` | 라우터(React Router data mode) + 현재 사용자 주입 |
 | `src/app/` | `screens.ts`(ui-sitemap §4 경로·제목·권한 — 단일 원천), `routes.tsx`(라우트 등록·오류 경계·개발 전용 경로), `menu.ts`(주 메뉴·권한 거르기·활성 판정), `handle.ts` |
-| `src/shell/` | 앱 셸: `AppShell`(.p-app), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자), `Crumbs`(본문 맨 위 브레드크럼·이전·다음 자리, FE-03a2) |
+| `src/shell/` | 앱 셸: `AppShell`(.p-app, 토스트 라이브 영역), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자), `Crumbs`(브레드크럼·이전·다음, FE-03a2 → FE-03c 목록 맥락 연결), `RecordHeader`(레코드 헤더 첫 줄 최소 틀, FE-03c) |
 | `src/api/` | API 공통(FE-03b): `client.ts`(If-Match·멱등 키 `Submission`·CSRF), `problem.ts`(오류 → `ApiError`), `errorCatalog.ts`(오류 코드 → 표시 매핑), `list.ts`·`decimal.ts`·`calculate.ts`·`query.ts`(TanStack Query)·`session.ts`, `generated/`(OpenAPI 생성 타입 — 손으로 고치지 않음) |
+| `src/list/` | 목록 뷰 공통(FE-03c): `listState.ts`(URL ↔ 조건, 단일 원천), `listDef.ts`(목록 정의), `useListQuery.ts`·`useListView.ts`(조회·그리드 상태·복귀 복원), `ListParts.tsx`(목록 머리·필터 줄·페이지네이션), `DataGrid.tsx`(TanStack Table), `listContext.ts`·`useRecordNav.ts`(목록 ↔ 상세 맥락, 이전·다음) |
+| `src/ui/` | 화면 상태 5종(`states.tsx` — `StateRegion` 등), 성공 토스트(`toast.tsx` — `useToast`), 메뉴 버튼(`Menu.tsx`) |
+| `src/dev/list/` | FE-03c 목록 뷰 예시 — **개발 전용 경로 `/dev/list/…`**(운영 빌드에는 없음). 가짜 응답 계층(`fakeServer.ts`, fetch 대역)·가짜 데이터·예시 목록 정의 |
 | `src/auth/` | 현재 사용자 형태·권한 판정(`user.ts`), 가짜 사용자 4명(`fakeUsers.ts`), `UserContext` — FE-04가 `/auth/me`로 바꾼다 |
-| `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10) |
+| `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10, 틀은 FE-03c `StateRegion`) |
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
 | `src/styles/crm-base.css` | base 레이어: 브라우저 기본 바깥 여백(margin)만 0 (`docs/fe-03a-shell.md` §3) |
 | `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지 규칙 |
-| `scripts/` | 해시 검증, 빌드 CSS 검사, 고정 색 목록, 비교 하네스 |
+| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰 브라우저 확인(`shell-check`·`list-check`, 대비 검사 함수 `contrast-in-page.mjs`) |
 | `tests/` | Vitest |
 
 ## 스타일 규칙 (ADR-004 v0.3·v1.0)
@@ -75,6 +99,7 @@ npm run shell-check              # build 후: 운영 빌드의 셸을 라이트�
 | react-router | 8.5.3 | 라우팅 (FE-03a, data mode. `react-router-dom`은 v8에서 없어짐 — `react-router`·`react-router/dom`) |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.13 | 셸 컴포넌트 테스트(jsdom) (FE-03a) |
 | @tanstack/react-query | 5.108.4 | 조회 캐시·재시도(GET만)·412 재조회 (FE-03b, 2026-12-01 설치) |
+| @tanstack/react-table | 9.3.1 | 데이터 그리드(headless, 서버 정렬 상태) (FE-03c, 2026-12-01 설치. v9 API — 패키지의 `skills/`·`dist/*.d.ts`로 확인) |
 | @hey-api/openapi-ts | 0.99.0 | OpenAPI → TypeScript 타입 생성(`@hey-api/typescript` 플러그인만) — `openapi-typescript` 7.13.0은 peer `typescript ^5.x`라 TS 6과 충돌 (FE-03b) |
 
-설치하지 않은 것: TanStack Table(FE-03c), 요청 가로채기 도구(MSW 등 — 테스트는 fetch 대역, `docs/fe-03b-api-client.md` §6). Docker Compose의 프론트 서비스는 범위 밖.
+설치하지 않은 것: 요청 가로채기 도구(MSW 등 — 테스트와 개발 예시는 fetch 대역, `docs/fe-03b-api-client.md` §6·`docs/fe-03c-list-view.md`). Docker Compose의 프론트 서비스는 범위 밖.

@@ -30,6 +30,7 @@ function renderAt(path: string, user: CurrentUser = ALL, routes: RouteObject[] =
 }
 
 const nav = () => screen.getByRole('navigation', { name: '주 메뉴' });
+const pageRegion = () => document.querySelector<HTMLElement>('[data-state-region="page"]')!;
 const h1 = () => screen.getByRole('heading', { level: 1 });
 
 beforeEach(() => {
@@ -77,7 +78,9 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
   it.each(SITEMAP)('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
-    const region = screen.getByRole('status');
+    // 셸에는 토스트 라이브 영역(role=status, data-state-region="toast")도 늘 있다(FE-03c) — 화면 영역으로 찾는다
+    const region = pageRegion();
+    expect(region.getAttribute('role')).toBe('status');
     expect(region.getAttribute('data-state')).toBe('empty');
     expect(region.textContent).toContain(MSG.preparing);
     expect(nav()).toBeTruthy();
@@ -85,7 +88,7 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
 
   it('상세 경로는 경로 값을 받는다(/quotes/:lineageId?rev=n — 검색 파라미터는 유지)', () => {
     const { router } = renderAt('/quotes/Q-7?rev=3');
-    expect(screen.getByRole('status').textContent).toContain('Q-7');
+    expect(pageRegion().textContent).toContain('Q-7');
     expect(router.state.location.search).toBe('?rev=3');
   });
 
@@ -318,10 +321,17 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
     const current = n.querySelector('[aria-current="page"]')!;
     expect(current.textContent).toBe('OP-0412');
     expect(n.textContent).toBe('영업기회›OP-0412');
-    // 본문(.p-body)의 첫 요소이고, 그 아래 화면 자리 표시가 온다
+    // FE-03c: 줄은 레코드 헤더 첫 줄(.c-rec > .c-rh.c-first)이다 — 본문의 첫 내용이고, 그 아래 화면 자리 표시가 온다.
+    // 헤더가 첫 줄뿐이라 c-last도 붙는다. FE-03a2의 임시 흰 바탕(.p-body > .c-crumbrow)은 더 이상 맞지 않는다.
     const body = document.querySelector('main.p-body')!;
-    expect(body.firstElementChild?.getAttribute('data-slot')).toBe('crumbs');
-    expect(body.querySelector('[role="status"]')).toBeTruthy();
+    const header = body.firstElementChild!.firstElementChild!;
+    expect(header.className).toBe('c-rec');
+    const row = header.firstElementChild!;
+    expect(row.getAttribute('data-slot')).toBe('crumbs');
+    expect(row.className).toBe('c-rh c-first c-last c-crumbrow');
+    expect(row.parentElement?.parentElement?.parentElement).toBe(body);
+    expect(body.querySelector(':scope > .c-crumbrow')).toBeNull();
+    expect(body.querySelector('[data-state-region="page"][role="status"]')).toBeTruthy();
   });
 
   it('이전·다음은 목록 맥락 연결 전(FE-03c)이라 비활성 버튼 두 개, 위치 숫자 없음', () => {

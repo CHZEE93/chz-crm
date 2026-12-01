@@ -2,11 +2,12 @@
  * 화면 단위 상태 화면 (FE-03a 자리). 문구는 docs/ux/screen-spec-draft.md §10.
  * 모양은 스킬 빈 상태(.p-empty: 진한 한 줄 + 보조 한 줄)를 흰 카드 안에 둔다.
  * 상태 식별(screen-spec §1 상태 식별, Q05): role + data-state + data-state-region="page".
- * 영역 단위 상태 5종 컴포넌트(로딩·빈·결과 없음·오류·성공)는 FE-03c.
+ * FE-03c: 틀은 화면 상태 5종 컴포넌트의 `StateRegion`(src/ui/states.tsx)으로 바꿨다 — 속성 규칙이 한 곳에 있다.
  */
 import { useState } from 'react';
 import { Link, useRevalidator } from 'react-router';
 import { describeError, FE_DEFAULT_MESSAGES_KO, MESSAGES_KO, type ApiError } from '../api';
+import { EmptyContent, StateRegion } from '../ui/states';
 
 export const MSG = {
   notFound: '찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.',
@@ -38,19 +39,16 @@ export function TraceRef({ traceId }: { traceId?: string }) {
 
 export function PlaceholderScreen({ title, detail }: { title: string; detail?: string }) {
   return (
-    <section className="p-card c-page-state" role="status" data-state="empty" data-state-region="page">
-      <div className="p-empty">
-        <b>{MSG.preparing}</b>
-        <span>{detail ?? `${title} 화면은 이후 작업에서 만듭니다.`}</span>
-      </div>
-    </section>
+    <StateRegion as="section" className="p-card c-page-state" kind="empty" region="page">
+      <EmptyContent icon={false} title={MSG.preparing} hint={detail ?? `${title} 화면은 이후 작업에서 만듭니다.`} />
+    </StateRegion>
   );
 }
 
 /** 없는 경로 / 없는 대상 / 범위 밖 / 다른 기업 — 같은 화면·같은 문구(404 구분 없음) */
 export function NotFoundState({ listPath, traceId }: { listPath: string; traceId?: string }) {
   return (
-    <section className="p-card c-page-state" role="alert" data-state="error" data-state-region="page" data-error="not-found">
+    <StateRegion as="section" className="p-card c-page-state" kind="error" region="page" data-error="not-found">
       <div className="p-empty">
         <b>{MSG.notFound}</b>
         <TraceRef traceId={traceId} />
@@ -58,24 +56,24 @@ export function NotFoundState({ listPath, traceId }: { listPath: string; traceId
           목록으로
         </Link>
       </div>
-    </section>
+    </StateRegion>
   );
 }
 
 export function ForbiddenState({ traceId }: { traceId?: string }) {
   return (
-    <section className="p-card c-page-state" role="alert" data-state="error" data-state-region="page" data-error="forbidden">
+    <StateRegion as="section" className="p-card c-page-state" kind="error" region="page" data-error="forbidden">
       <div className="p-empty">
         <b>{MSG.forbidden}</b>
         <TraceRef traceId={traceId} />
       </div>
-    </section>
+    </StateRegion>
   );
 }
 
 export function RenderErrorState({ traceId }: { traceId?: string }) {
   return (
-    <section className="p-card c-page-state" role="alert" data-state="error" data-state-region="page" data-error="render">
+    <StateRegion as="section" className="p-card c-page-state" kind="error" region="page" data-error="render">
       <div className="p-empty">
         <b>{MSG.renderError}</b>
         <span>{MSG.renderErrorNext}</span>
@@ -84,7 +82,7 @@ export function RenderErrorState({ traceId }: { traceId?: string }) {
           새로고침
         </button>
       </div>
-    </section>
+    </StateRegion>
   );
 }
 
@@ -94,12 +92,12 @@ export function RenderErrorState({ traceId }: { traceId?: string }) {
  */
 export function SessionExpiredState({ traceId }: { traceId?: string }) {
   return (
-    <section className="p-card c-page-state" role="alert" data-state="error" data-state-region="page" data-error="unauthenticated">
+    <StateRegion as="section" className="p-card c-page-state" kind="error" region="page" data-error="unauthenticated">
       <div className="p-empty">
         <b>{MSG.sessionExpired}</b>
         <TraceRef traceId={traceId} />
       </div>
-    </section>
+    </StateRegion>
   );
 }
 
@@ -111,11 +109,11 @@ export function ApiErrorState({ error }: { error: ApiError }) {
   const d = describeError(error);
   const revalidator = useRevalidator();
   return (
-    <section
+    <StateRegion
+      as="section"
       className="p-card c-page-state"
-      role="alert"
-      data-state="error"
-      data-state-region="page"
+      kind="error"
+      region="page"
       data-error={d.kind === 'server' ? 'server' : 'api'}
       data-error-code={d.code ?? d.kind}
     >
@@ -126,6 +124,6 @@ export function ApiErrorState({ error }: { error: ApiError }) {
           {d.action?.label ?? '새로고침'}
         </button>
       </div>
-    </section>
+    </StateRegion>
   );
 }

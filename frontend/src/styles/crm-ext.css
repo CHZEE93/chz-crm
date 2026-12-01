@@ -135,8 +135,8 @@
 .p-pop .p-menu-item:disabled { cursor: default; color: var(--p-text-2); }
 .p-pop .p-menu-item:disabled:hover { background: none; }
 
-/* ---------- 브레드크럼 + 이전·다음 레코드 자리 (FE-03a2) — 2차 목업 crm-ext.css의 .c-crumbrow/.c-crumb/.c-recnav와 같음 ----------
- * 본문(.p-body) 맨 위, 경로 정의(screens.ts crumbs)에 항목이 있을 때만 그린다(Crumbs.tsx). 이전·다음의 목록 맥락 연결은 FE-03c.
+/* ---------- 브레드크럼 + 이전·다음 레코드 (FE-03a2 → FE-03c) — 2차 목업 crm-ext.css의 .c-crumbrow/.c-crumb/.c-recnav와 같음 ----------
+ * FE-03c: 레코드 헤더 첫 줄(.c-rec > .c-rh.c-first, RecordHeader.tsx) 안에 그린다. 목록 맥락은 src/list/useRecordNav.ts.
  * 링크 글자는 --c-text-link(§11.2), .p-app 범위. */
 .c-crumbrow { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-top: 4px; }
 .c-crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--p-text-2); min-width: 0; flex-wrap: wrap; flex: 1; }
@@ -146,10 +146,90 @@
 .c-recnav { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--p-text-2); white-space: nowrap; }
 .c-recnav b { color: var(--p-text); font-weight: 600; }
 .c-recnav .p-btn.icon { width: 28px; height: 28px; }
-/* 목업에서는 이 줄이 흰 레코드 헤더(.c-rh.c-first)의 첫 행이다. 레코드 헤더(FE-03c) 전에는 본문 바로 아래에 혼자 놓이므로
- * 같은 흰 표면·선·radius를 이 줄에 준다 — 캔버스(--p-canvas) 위에서는 링크 4.4·구분자 4.1로 4.5 미달(shell-check 실측).
- * FE-03c가 .c-rh 안으로 옮기면 .p-body의 직계 자식이 아니게 되어 이 규칙은 저절로 빠진다. */
-.p-body > .c-crumbrow { background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-card); padding: 0 16px; margin-bottom: 12px; }
-@media (max-width: 720px) {
-  .p-body > .c-crumbrow { padding: 0 12px; }
+/* FE-03a2의 임시 흰 바탕(.p-body > .c-crumbrow)은 FE-03c에서 없앴다 — 줄이 흰 레코드 헤더(.c-rh.c-first) 안으로 들어갔다. */
+
+/* ---------- 레코드 헤더 최소 틀 (FE-03c) — 2차 목업 §9.2의 .c-rec/.c-rh 그대로 ----------
+ * 첫 줄(브레드크럼 + 이전·다음)만 FE-03c, 이름·상태·액션 줄·핵심 필드·진행 바·탭은 FE-03d가 이 틀에 더한다. */
+.c-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+.c-page.c-fill { height: 100%; grid-template-rows: minmax(0, 1fr); }
+.c-page.c-fill2 { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+.c-rec { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }
+.c-rh { background: var(--p-surface); border: 1px solid var(--p-line); border-top: 0; border-bottom: 0; padding: 0 16px; min-width: 0; }
+.c-rh.c-first { border-top: 1px solid var(--p-line); border-radius: var(--p-r-card) var(--p-r-card) 0 0; }
+.c-rh.c-last { border-bottom: 1px solid var(--p-line); border-radius: 0 0 var(--p-r-card) var(--p-r-card); padding-bottom: 12px; }
+/* [FE-03c 추가] 헤더가 첫 줄뿐일 때(아직 FE-03d 전) 아래 여백을 위(4)와 맞춘다. 목업에는 이 경우가 없다 */
+.c-rh.c-first.c-last.c-crumbrow { padding-bottom: 4px; }
+
+/* ---------- 목록 뷰 (FE-03c) — 2차 목업 crm-ext.css §6·§8·§9.1·§9.7 ----------
+ * 목록 머리(.c-listhead) · 필터 줄(.c-filters) · 전체 폭 표(.c-gridbody + 스킬 .p-table) · 페이지네이션(.c-pager) · 상태 5종 */
+.c-spacer { flex: 1; }
+.c-gridcard { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.c-listhead { display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 56px; flex-wrap: wrap; }
+.c-listhead h1, .c-listhead h2 { font-size: 18px; font-weight: 700; margin: 0; }
+.c-listhead .c-count { color: var(--p-text-2); font-weight: 600; }
+.c-filters { display: flex; align-items: center; gap: 8px; padding: 0 14px 12px; flex-wrap: wrap; }
+.c-filters .c-search { width: 320px; }   /* 목업 계산값(§6 .c-filters .p-input.under 320이 §9.1 280보다 특이도가 높다) */
+.c-dropbtn::after { content: "⌄"; margin-left: 2px; position: relative; top: -3px; }
+.c-dropwrap { display: inline-flex; }
+.c-gridbody { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--p-line); }
+.c-gridbody .p-table th { position: sticky; top: 0; background: var(--p-surface); z-index: 1; }
+.c-gridbody .p-table tbody tr { cursor: pointer; }
+.c-gridbody .p-table tbody tr.c-loading-row { cursor: default; }
+.c-gridbody .p-table td a.c-rowlink { color: inherit; text-decoration: none; font-weight: 600; }
+.c-gridbody .p-table td a.c-rowlink:hover { text-decoration: underline; }
+.c-gridbody .p-table td.c-more-cell, .c-gridbody .p-table th.c-more-cell { width: 44px; padding: 0 6px; text-align: right; }
+.c-gridbody .p-table tbody tr.c-flash { animation: p-flash 1.2s ease 2; }
+.c-gridbody .p-table th button.c-sortbtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; gap: 2px; align-items: center; height: 28px; }
+.c-sort { font-size: 11px; color: var(--p-text-2); margin-left: 2px; }
+.c-pager { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-top: 1px solid var(--p-line); font-size: 12px; color: var(--p-text-2); flex: none; }
+.c-pager b { color: var(--p-text); font-weight: 600; }
+/* 보기 전환(페이지 이동이라 링크): 스킬 세그먼트 모양 그대로. 링크가 없는 자리(Kanban P1)는 흐린 글자 — 비활성 컨트롤 예외 */
+.c-segnav { display: inline-flex; background: var(--p-track); border-radius: 999px; padding: 3px; gap: 2px; }
+.c-segnav a { height: 26px; padding: 0 12px; border-radius: 999px; color: var(--p-text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
+.c-segnav a[aria-current="page"] { background: var(--p-surface); box-shadow: 0 0 0 1px var(--p-line); }
+.c-segnav a[aria-disabled="true"] { color: var(--p-text-3); cursor: not-allowed; }
+/* aria-disabled 버튼(이유 툴팁을 보여야 해서 disabled 대신): 스킬 비활성 입력과 같은 흐린 글자(비활성 컨트롤 예외) — 목업과 같음 */
+.p-app .p-btn[aria-disabled="true"] { color: var(--p-text-3); cursor: not-allowed; background: var(--p-surface); }
+a.p-btn { text-decoration: none; }
+.c-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--p-line); border-top-color: var(--p-primary); animation: c-spin .8s linear infinite; flex: none; }
+@keyframes c-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .c-spin { animation-duration: 2.4s; } }
+
+/* 상태 5종 (목업 §8, states.html) */
+.c-loading-row td { color: var(--p-text-2); }
+.c-loading-box { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 32px 16px; color: var(--p-text-2); }
+.c-empty-ic { width: 32px; height: 32px; stroke: var(--p-text-2); fill: none; stroke-width: 1.5; margin-bottom: 4px; }
+.c-cta-bar { margin-top: auto; border-top: 1px solid var(--p-line); padding: 10px 14px; display: flex; align-items: center; gap: 8px; flex: none; }
+.c-ref-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.c-gridbody-pad { padding: 12px 14px; }
+.c-gridbody .p-banner-err { flex-wrap: wrap; }
+.c-ico-danger { color: var(--p-danger); }
+.c-err-text b { font-weight: 600; }
+/* 성공 토스트의 라이브 영역(늘 DOM에 있음) — 흐름에서 빼서 셸 그리드 칸을 차지하지 않게. 토스트 자체는 스킬 .p-toast(fixed) */
+.c-toast-live { position: fixed; left: 0; bottom: 0; width: 0; height: 0; }
+
+/* 대비(design-system-mapping §11.2, 목업 §2와 같은 규칙을 .p-app 범위로) */
+.p-app .p-table tbody tr:not([aria-selected="true"]):hover { background: var(--p-surface-box); }   /* 스킬 hover(--p-surface-sub) 위 보조 글자 4.46 */
+.p-app .p-table tbody tr[aria-selected="true"] .p-hint { color: var(--p-text); }                   /* tint 위 보조 글자 */
+.p-app .p-pop .p-menu-item.danger { color: var(--c-text-danger-action); }                          /* 위험 항목: 본문 색 + 앞 빨강 ⚠ */
+.p-app .p-pop .p-menu-item.danger::before { content: "⚠" / ""; color: var(--p-danger); margin-right: 6px; }
+.p-app .p-btn.outline { color: var(--c-text-outline); }
+
+@media (max-width: 1099px) {
+  /* 720–1099: 카드 안 가로 스크롤 + 첫 열 고정(screen-spec §11) */
+  .c-gridbody .p-table td:first-child, .c-gridbody .p-table th:first-child { position: sticky; left: 0; background: var(--p-surface); z-index: 1; }
+  .c-gridbody .p-table th:first-child { z-index: 2; }
+  .c-gridbody .p-table tbody tr[aria-selected="true"] td:first-child { background: var(--p-tint); }
 }
+@media (max-width: 720px) {
+  /* 720 미만: 우선순위 낮은 열 숨김 + 카드 안 가로 스크롤(페이지 가로 스크롤 없음) — 목업과 같음 */
+  .c-hide-sm { display: none !important; }
+  .c-filters .c-search { width: 100%; }
+  .c-listhead h1, .c-listhead h2 { font-size: 16px; }
+  .c-rh { padding: 0 12px; }
+}
+
+/* 개발 전용 예시 화면(/dev/list)의 설정 줄 — 운영 화면에는 없다 */
+.c-devpanel { display: flex; align-items: center; gap: 10px; padding: 8px 14px; flex-wrap: wrap; }
+.c-devpanel .p-select { width: auto; min-width: 220px; }
+.c-owner { display: inline-flex; gap: 6px; align-items: center; }
