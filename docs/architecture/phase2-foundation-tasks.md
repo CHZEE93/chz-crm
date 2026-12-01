@@ -6,6 +6,7 @@
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — F-02 설계 이탈 5건 수용·결과, 보류 FK 목록, `next_attempt_at` NOT NULL 후속, 큐 점유 인덱스 예외 목록, F-03 시드 경로·`company` 정책 검사·정적 검사 조건, F-04 `company` 테이블·로그인 순서, F-09 정적 검사 게이트 조건. 근거: F-02 (a23e9e6).
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — F-06 audit → iam 계약 조정, F-09 결과(의존 = 상류 전체, 레이어 규칙, 훅 등록 지점·필수 판정, CI 프론트엔드 단계·이미지 접두사), §4 PHASE 3 착수 조건(F-03 판정 + 수락 경로 결정 반영). 근거: F-09 (05398a6).
 - v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — F-02b(F-02 후속: `next_attempt_at` NOT NULL 미반영 확인, Compose `shm_size`), 보류 FK 목록(`company_id → company` 완료, `company.base_currency` 추가, 추가 방식), F-03 결과(도입 판정·설계 이탈 수용·후속 인수 조건), F-04 `company` 선행 반영, F-07 결과(설계 이탈 수용·잠정값 확정·rebase 인수 조건), F-09 정적 검사 조건 정리, §4 조건 1 충족. 근거: F-03 (a9b5147), F-07 (733627d).
+- v1.0.7 · 2026-12-01 · F-07 nil 정리 컨텍스트·F-02b 판단 — F-02b 결과(`next_attempt_at` NOT NULL, 점유 부분 인덱스 2개, 규약 검사, `shm_size` 256mb), F-02c 신규(`enable_worker_claim()` 멱등화), F-07 정리 방식 보완(nil UUID 정리 컨텍스트·안전장치), §4 조건 3 추가. 근거: F-07 (d65a74b), F-02b (100d208).
 - 대상: 통합 계획 v1 [`integrated-plan.md`](../project/integrated-plan.md) §5의 F-01~F-09, FE-01~FE-04 (PM 작성). 이 문서는 각 Task의 선행 관계가 설계와 맞는지 확인하고, 설계 기준의 인수 조건을 붙인다. 작업 분할·담당·단위 수는 PM·Backend·Frontend 소관이라 바꾸지 않았고, 선행 관계는 **조정 제안**으로만 적었다.
 - 설계 근거 약칭: rules = transaction-and-consistency-rules.md, dm = data-model.md, api = api-conventions.md, ic = integration-contract.md.
 
@@ -65,6 +66,16 @@
   - 큐 테이블 `next_attempt_at`을 **NOT NULL**로 바꾸고 생성 시 Clock 생성 시각으로 채운다(0003은 NULL 허용 — forward-only 후속 마이그레이션). 처리 상태값(`claimed_at`, `claim_expires_at`, `external_order_ref`, `action_code`, `action_detail`, `last_error`, `sent_at`)은 NULL 허용 그대로(dm §3.4). **(v1.0.6 확인) F-03 (a9b5147) 보고서 §5-5: 아직 코드에 없음(다른 Task와 겹쳐 F-03은 고치지 않음) — 미해결 후속으로 유지.** 큐 테이블에 컬럼을 바꾸는 마이그레이션이므로 `enable_worker_claim()` 재호출 규칙(rules §1)을 따른다.
   - 큐 테이블 Worker 점유 인덱스 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`를 두고, 규약 검사(`schema_conventions`)에 **인덱스 선두 검사 + 이름 단위 예외 목록**을 넣는다. 목록 밖에서 `company_id`가 선두가 아닌 인덱스는 실패(rules §1). (점유 인덱스는 Worker 점유 쿼리를 구현하는 Task에서 만들어도 되지만, 선두 검사와 예외 목록 자리는 규약 검사에 먼저 둔다.)
   - (v1.0.6, F-03 (a9b5147) 수용) **개발 Compose `db`에 `shm_size`(예: `256mb`)**를 둔다. 기본 64MB에서 동시 병렬 쿼리가 `DiskFull: could not resize shared memory segment`로 실패했다(RLS 무관, 보고서 §4.4). 운영 배포 설정은 범위 밖.
+  - (v1.0.7) **결과 — F-02b (100d208)**: 구현 완료. 판단:
+    1. `next_attempt_at` **NOT NULL 반영**(마이그레이션 0005, 위 v1.0.6 "미해결 후속" 해소). 기존 NULL 행은 `created_at`(생성 시 Clock 값)으로 채운 뒤 NOT NULL. 채우기는 부트스트랩 관리자(RLS 우회), DDL은 `run_as_owner()` — 이 방식을 rules §11 "여러 기업 행을 고치는 데이터 마이그레이션" 규칙으로 올린다. 컬럼 추가가 없어 `enable_worker_claim()` 재호출은 필요 없었다(컬럼 권한 테스트로 확인). 모델은 `ClaimQueued` 믹스인(DB 기본값 없음, flush 때 Clock 값).
+    2. **점유 부분 인덱스 2개** `(status, next_attempt_at)`: `ix_integration_request_claim` `WHERE status IN ('PENDING', 'RETRYABLE_FAILURE')`, `ix_outbox_event_claim` `WHERE status IN ('PENDING', 'FAILED')`(ic §5.0·§5.1). 큐 점유 예외 목록은 이 둘뿐이다.
+    3. **규약 검사**(`schema_conventions`): 인덱스 `company_id` 선두 검사 + 이름 단위 허용 목록, **PK `(id)`는 검사 제외**(단건 조회, RLS가 기업 조건을 더함 — rules §1). 규약 FK(`company_id`·`created_by`·`updated_by`) 누락은 실패, 보류 목록은 경고.
+    4. 개발 Compose `db` **`shm_size: 256mb`** 반영(56fb0cb).
+    5. PROCESSING 점유 만료 회수용 교차 기업 인덱스는 두지 않는다(PROCESSING 행 극소). 성능 문제가 관측되면 `WHERE status = 'PROCESSING'` 부분 인덱스를 예외 목록에 추가한다(rules §9).
+- **F-02c `enable_worker_claim()` 멱등화 — PHASE 3 착수 전** (v1.0.7, F-02b (100d208) 검수 판단 — 신규):
+  - 큐 테이블 컬럼을 바꾸는 마이그레이션은 `enable_worker_claim()`을 다시 호출해야 한다(rules §1). 그러므로 이 함수는 **이미 적용된 테이블에 다시 호출해도 오류 없이 같은 결과**(정책·컬럼 권한)가 되어야 한다 — 이미 있는 정책을 다시 만들다 실패하거나, 새 컬럼 권한이 빠지거나, 지운 컬럼 권한이 남으면 안 된다.
+  - 인수 조건: 같은 테이블에 두 번 호출 테스트(오류 없음, 정책 수 불변), 컬럼 추가 후 재호출 시 새 컬럼 UPDATE 가능·`id`·`company_id`는 여전히 `42501`, `rls_check` 통과.
+  - PHASE 3 착수 조건이다(§4 조건 3). PHASE 3 업무 단위가 큐 테이블에 컬럼을 추가할 수 있기 때문이다.
 
 #### 보류 FK 목록 (v1.0.3)
 
@@ -140,6 +151,7 @@
   - 마이그레이션 `idempotency_record`의 `down_revision`을 병합된 head로 다시 잇는다.
   - **RLS 정책 추가**: `create_table` 직후 `enable_tenant_rls("idempotency_record")`(일반 기업 정책) + **`crm_worker` 전용 만료 정리 정책** `FOR SELECT`·`FOR DELETE` `USING (expires_at < now())`. `rls_check` 허용 정책 목록에 이 정책을 올리고, `business_time_check` 허용 목록에 근거와 함께 추가한다.
   - `purge_expired`를 현재 기업 컨텍스트 안 삭제에서 Worker의 컨텍스트 없는 묶음 삭제로 바꾸고, 유효 기록이 Worker에 보이지 않음(SELECT 0행)과 `crm_app`에는 정책이 없음을 테스트한다.
+  - (v1.0.7, F-07 (d65a74b)) **보완: "컨텍스트 없는" 삭제는 `42704`·`22P02`로 실패한다** [사실, F-07 재현] — 허용 정책이 OR로 합쳐져 일반 기업 정책 식도 평가되기 때문이다. 정리 트랜잭션에서만 기업 컨텍스트를 **nil UUID**로 설정한다(rules §7 "만료 멱등 기록 정리"). 필수 안전장치: ① `company.id <> nil` CHECK(dm §3.1, forward-only 마이그레이션) ② 일반 컨텍스트 설정 함수는 nil 거부 ③ nil 설정은 정리 모듈의 전용 함수 하나만(정적 테스트) ④ 정리 트랜잭션은 만료 삭제 외 다른 문장 없음 ⑤ nil 상태에서 다른 기업 테이블 읽기·쓰기가 막힘을 테스트. 정리 전용 역할(janitor) 대안은 MVP에서 채택하지 않음(정리 대상 테이블이 늘면 재검토).
   - 모델은 `CompanyScoped` 상속(`company_id → company` FK 자동). `user_id → app_user` FK는 보류 목록(F-04).
 
 ### F-08 기준 정보·채번·시드
@@ -220,7 +232,8 @@ Python·PostgreSQL·SQLAlchemy·Pydantic·FastAPI 버전 고정 / UUIDv7 생성 
 
 ## 4. PHASE 3 착수 조건 (v1.0.5, F-09 (05398a6))
 
-PHASE 3(업무 수직 단위)는 아래 두 조건을 모두 만족한 뒤 착수한다.
+PHASE 3(업무 수직 단위)는 아래 조건을 모두 만족한 뒤 착수한다(v1.0.7: 조건 3 추가).
 
 1. **F-03 판정 완료** — RLS 도입 여부 판정(오너 결정 2026-11-30: F-03 판정 전 PHASE 3 착수 금지, §2 F-03). → (v1.0.6) **충족**: 2026-12-01 도입 판정, F-03 (a9b5147).
 2. **수락 경로 결정 반영** — 견적 수락 트랜잭션의 연동 기록 경로(Quotation이 선언한 필수 동기 훅 `QuotationAcceptedHandler`를 Integration이 구현해 같은 트랜잭션에서 `integration_request`·Outbox 기록, quotation → integration 의존 금지)와 Customer 변경 기록 경로(`CustomerChangedHandler`)가 설계 문서에 반영되어 있을 것 — 본 문서 v1.0.5 및 rules §4·dm §3.3·ic §2·architecture §4.3.
+3. **F-02c 완료** (v1.0.7, F-02b (100d208)) — `enable_worker_claim()` 멱등화. 큐 테이블 컬럼 변경 마이그레이션이 이 함수를 재호출할 수 있어야 한다(§2 F-02c, rules §1).

@@ -4,6 +4,7 @@
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
 - v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1.1(`company_id → company` FK 믹스인 자동 부여, 나중에 추가하는 FK의 검증), §2(RLS 도입 판정, 시드 경로), §3.1(`company` 최소 컬럼·`status`·후속 컬럼), §3.4(큐 테이블 Worker 컬럼 권한, `idempotency_record.response_headers`·만료 정리 정책). 근거: F-03 (a9b5147), F-07 (733627d).
+- v1.0.7 · 2026-12-01 · F-07 nil 정리 컨텍스트·F-02b 판단 — §3.1(`company.id` nil UUID 금지 CHECK). 근거: F-07 (d65a74b), F-02b (100d208).
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §3.3 수락 트랜잭션(`integration_request`·Outbox 기록은 Integration의 필수 동기 훅 `QuotationAcceptedHandler` 구현, quotation → integration 의존 금지 유지, 훅 예외 시 전체 롤백). 근거: F-09 (05398a6).
 - v1.0 변경: 오너 결정(D-9·D-9a·D-11·D-12·B-2~B-5·DE-1·DE-2, 기본 부가세 10%, Lost 시 유효 DRAFT 자동 철회) 확정 표기, DE 동의 2건(만료 DRAFT는 유효일 수정, 수락 집계는 서버 기록 시각) 확정, Backend T-5(DRAFT→EXPIRED 없음, 만료 검사는 제출 시점) 반영.
 - v0.3 반영: Backend 2차 V-01~V-26, DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 검토, PM 조정안. 공통 트랜잭션·잠금·멱등 규칙은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 있다.
@@ -134,6 +135,7 @@ erDiagram
 - `code_value.requires_note`: 손실 사유 "기타"처럼 메모가 필수인 코드를 화면과 서버가 같은 속성으로 판단한다(Frontend §2.6). 표시명은 설정, 코드와 `requires_note`는 시스템 코드셋에서 변경 불가.
 - `company`: 테넌트 루트. 기업 컬럼 없음, RLS 적용(`id = current_setting('app.company_id')::uuid`), 런타임 역할은 UPDATE만(§2, v1.0.3).
   - (v1.0.6, F-03 (a9b5147) 수용) 지금은 위 ERD의 **최소 컬럼만** 둔다(`id, name, base_currency, timezone, locale, settings, status`). `status`는 `ACTIVE|INACTIVE`. 공통 감사 컬럼·`version`은 없다 — **기업 설정 변경(PATCH, `If-Match`)을 구현하는 Task에서 `version`과 `updated_at`/`updated_by`를 추가**한다(phase2-foundation-tasks §2 인수 조건). `base_currency → currency` FK는 보류(F-08).
+  - (v1.0.7, F-07 (d65a74b)) `CHECK (id <> '00000000-0000-0000-0000-000000000000')` — nil UUID는 만료 멱등 기록 정리 전용 컨텍스트라 실제 기업 ID가 될 수 없다(규칙 문서 §2·§7).
 - `company.settings` jsonb: `quotation_validity_days`, 기본 세율 등. 키 목록은 코드에서 스키마로 검증. 시간대는 `company.timezone` 컬럼.
 - `number_sequence`: 견적 계보 번호만 결번 없이, 고객·기회 번호는 결번 허용(오너 결정 B-5, 규칙 문서 §8).
 - `team`, `team_member`는 P1 기능용으로 테이블만 둔다(B-4).
@@ -346,7 +348,7 @@ erDiagram
 - **Worker 점유 인덱스**: `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`. `company_id`가 선두가 아닌 유일한 허용 인덱스이며(규칙 문서 §1·§9), 규약 검사(`schema_conventions`)의 이름 단위 허용 목록에 올린다. 유일 제약은 위대로 `company_id`를 포함하고, 화면·API의 기업 범위 조회 인덱스는 `company_id` 선두다.
 - `integration_request.source_revision_id → quotation_revision` 복합 FK는 PHASE 3 견적 수직 단위에서 건다(보류 FK).
 - **Worker 점유 권한** (v1.0.6, F-03 (a9b5147)): `crm_worker`는 큐 테이블에서 교차 기업 SELECT·UPDATE 정책을 갖고(`USING (true)` — 컨텍스트를 설정해도 큐 테이블은 모든 기업 행이 보임), UPDATE는 **컬럼 권한으로 `id`·`company_id` 제외**다. 큐 테이블에 컬럼을 추가하는 마이그레이션은 `enable_worker_claim()`을 다시 호출해 권한을 맞추고, `rls_check`가 검사한다(규칙 문서 §1).
-- (v1.0.6 확인) `next_attempt_at` NOT NULL은 F-03 (a9b5147) 시점에도 코드에 반영되지 않았다(0003 NULL 허용 그대로) — phase2-foundation-tasks §2 F-02b 후속으로 남아 있다.
+- (v1.0.7) `next_attempt_at` NOT NULL은 F-02b (100d208)에서 반영됨 — NOT NULL, 기존 NULL은 `created_at`으로 채움(마이그레이션 0005, phase2-foundation-tasks §2 F-02b 결과).
 
 ## 4. 사용자 정의 필드 (ADR-006)
 

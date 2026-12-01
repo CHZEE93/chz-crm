@@ -5,6 +5,7 @@
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1(`company` 테이블: 기업 컬럼 예외·RLS 적용·권한·로그인 순서, 인덱스 선두 규칙의 큐 점유 예외), §2(역할 표 `crm_owner` RLS 적용·부트스트랩 관리자, `set_config(…, true)`), §3.3(잠금 규칙 위반 검출), §9(큐 점유 조건·인덱스), §11(ORM 자동 필터 한계와 정적 검사 조건). 근거: F-02 (a23e9e6).
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4(등록 지점 `composition.py` 하나, 필수 훅·미등록 시 시작 실패·예외 시 전체 롤백, 수락·고객 변경 연동 기록 훅 2행, 필수 판정 "구현 1개 이상"과 PHASE 3 "필수 구현 모듈 목록" 확장). 근거: F-09 (05398a6).
 - v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1(큐 테이블 Worker 점유 정책 범위·컬럼 권한), §2(RLS 도입 판정 [사실], 역할 표 시드 경로, 후퇴 대비 조항 정리), §6(보존 정리의 DB `now()` 예외), §7(저장소 `response_headers`, 만료 멱등 기록의 교차 기업 정리), §9(정리 작업), §11(나중에 추가하는 FK의 검증, 정적 검사 조건 정리). 근거: F-03 (a9b5147), F-07 (733627d).
+- v1.0.7 · 2026-12-01 · F-07 nil 정리 컨텍스트·F-02b 판단 — §1(인덱스 선두 규칙의 PK 제외), §2(nil UUID 컨텍스트 예외), §7(만료 멱등 기록 정리: nil UUID 컨텍스트·안전장치·검토한 대안), §9(PROCESSING 회수 인덱스 보류, 정리 작업), §11(여러 기업 행 데이터 마이그레이션). 근거: F-07 (d65a74b), F-02b (100d208).
 - 목적: Backend 2차 검토 P-1~P-9(PHASE 2 착수 전 확정 항목)에 대한 답. 공통 기반 코드에 들어가는 규칙만 모았다.
 - v1.0 마감 조정: Backend 최종 대조(§10.5) M-3(lock_timeout 범위)·M-4(기준 4 검증 방법) 반영, M-1·M-2는 Task 배치(phase2-foundation-tasks.md F-02).
 - v1.0 변경: Backend 3차 확인(backend-risk-review.md §9) 반영 — RLS 스파이크 기준 6~9 추가, 기준 5 잠정 수치(p95 2초, 오너 결정 DE-2), 후퇴 판단 시점, T-1 공유 잠금 행 갱신 금지(§3), T-2 보조 커넥션 풀 분리(§5), T-3 멱등 경합·거부+커밋 처리(§7), T-4 Worker 단일 인스턴스 DB 잠금 강제(§9). 관련 Task: F-01·F-02·F-03·F-06·F-07·F-09 (phase2-foundation-tasks.md).
@@ -21,6 +22,7 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 - 유일 제약은 예외 없이 `company_id` 포함. `outbox_event`는 `UNIQUE(company_id, event_type, idempotency_key)`로 고친다.
 - **인덱스 선두 규칙** (v1.0.3, F-02 (a23e9e6)): 모든 인덱스의 선두 컬럼은 `company_id`다. **예외는 큐 테이블(`integration_request`, `outbox_event`)의 Worker 교차 기업 점유용 인덱스뿐**이고, 형태는 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`로 고정한다(§9). 유일 제약은 예외 없이 `company_id`를 포함하고, 화면·API가 쓰는 기업 범위 조회 인덱스는 큐 테이블이어도 `company_id` 선두 그대로다.
   - 규약 검사(`schema_conventions`)는 이 예외를 **인덱스 이름 단위 명시 목록**으로 둔다. 목록 밖에서 `company_id`가 선두가 아닌 인덱스는 실패.
+  - (v1.0.7, F-02b (100d208)) **PK `(id)`는 선두 검사에서 제외**한다. 단건 조회용이고, RLS가 기업 조건을 더하므로 다른 기업 행으로 새지 않는다.
 - **기업 컬럼 예외**: `company`(테넌트 루트), `app_user`, `user_session`, `currency`는 `company_id` 컬럼이 없다. 다른 테이블의 `company_id → company(id)` FK는 **단순 FK**(복합 아님)다.
 
 ### RLS 적용 구분
@@ -62,6 +64,7 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 - **`SET LOCAL`은 트랜잭션을 시작한 뒤에 실행한다.** [사실] 트랜잭션 밖에서 쓰면 경고만 나고 효과가 없다(근거: tech-facts-verification.md §1·§3.3 (8362723), PG-2, PostgreSQL 18 `SET` 문서). Unit of Work가 트랜잭션 시작 직후 설정한다(F-02 인수 조건). F-02 구현: 세션 `after_begin`에서 `set_config`, AUTOCOMMIT 커넥션은 거부(F-02 (a23e9e6)).
 - 컨텍스트 없이 실행된 쿼리는 0행이 아니라 **오류**가 나야 한다. F-01에서 확인됨 [사실]: `current_setting('app.company_id')`(missing_ok 없음)는 **그 세션에서 한 번도 설정하지 않았을 때만** `42704 unrecognized configuration parameter`를 낸다. 같은 세션에서 `SET LOCAL`을 한 번이라도 쓴 뒤에는 트랜잭션이 끝나도 값이 **빈 문자열 `''`**로 남아 `current_setting`은 오류를 내지 않고, 정책 식의 `::uuid` 변환에서 `22P02`(invalid input syntax for type uuid)가 난다. 풀에서 재사용되는 커넥션(SQLAlchemy reset-on-return = ROLLBACK 뒤 포함)이 바로 이 경우다(근거: tech-facts-verification.md §1 D-1·§3.3 (8362723), PG-1·PG-2. 빈 문자열로 남는 동작은 실행으로만 확인, 문서 문장 없음).
 - **규칙: RLS 정책 식은 정확히 `company_id = current_setting('app.company_id')::uuid` 형태로 쓴다.** `current_setting`에 `missing_ok`(두 번째 인자 `true`)를 주거나, `NULLIF(…, '')`·`COALESCE`로 감싸거나, text로 비교하지 않는다. 감싸면 컨텍스트 미설정이 오류가 아니라 **0행으로 조용히 통과**한다(PG-2 마지막 줄). F-03은 모든 정책 식이 이 형태인지 `pg_policies`로 검사하는 테스트를 둔다(phase2-foundation-tasks.md F-03).
+- (v1.0.7, F-07 (d65a74b)) **nil UUID(`00000000-0000-0000-0000-000000000000`) 컨텍스트는 만료 멱등 기록 정리 전용 예외다**(§7 "만료 멱등 기록 정리"). 일반 컨텍스트 설정 함수는 nil을 거부하고, `company.id`는 nil일 수 없다(dm §3.1 CHECK).
 
 ### RLS 스파이크 합격 기준 (PHASE 2 Foundation 첫 주)
 
@@ -214,8 +217,17 @@ idempotency_record(
 
 ### 만료 멱등 기록 정리 (v1.0.6, F-07 (733627d) 검수 판단 — (a) 방식 확정)
 
-- `idempotency_record`는 일반 기업 테이블(RLS 적용)이고 큐 테이블이 아니다. 교차 기업 정리를 위해 **`crm_worker`에만 SELECT·DELETE 정책 `USING (expires_at < now())`**를 추가한다. Worker는 이 정책으로 **일 1회, 작은 묶음으로** 만료 행을 삭제한다(기업 컨텍스트 없이).
+- `idempotency_record`는 일반 기업 테이블(RLS 적용)이고 큐 테이블이 아니다. 교차 기업 정리를 위해 **`crm_worker`에만 SELECT·DELETE 정책 `USING (expires_at < now())`**를 추가한다. Worker는 이 정책으로 **일 1회, 작은 묶음으로** 만료 행을 삭제한다.
+- (v1.0.7, F-07 (d65a74b)) **기업 컨텍스트 없이는 실패한다** [사실, F-07 재현]: 허용 정책은 OR로 합쳐지므로 만료 정책과 함께 일반 기업 정책 식도 평가되고, 컨텍스트가 없으면 그 식의 `current_setting`·`::uuid`에서 `42704`·`22P02`가 난다(§2). v1.0.6의 "기업 컨텍스트 없이"는 이 점을 빠뜨렸다.
+- **해결 (v1.0.7): 정리 트랜잭션에서만 기업 컨텍스트를 nil UUID(`00000000-0000-0000-0000-000000000000`)로 설정한다.** 이 값은 어떤 기업과도 일치하지 않으므로 기업 정책은 모든 행에서 거짓이 되고, `crm_worker` 만료 정책으로 만료 행만 보인다.
+- **안전장치 (필수)**:
+  1. `company.id <> '00000000-0000-0000-0000-000000000000'` CHECK(dm §3.1) — nil이 실제 기업이 될 수 없다.
+  2. 일반 컨텍스트 설정 함수(Unit of Work 등)는 nil을 거부한다.
+  3. nil 설정은 **정리 모듈의 전용 함수 하나만** 한다. 다른 곳에서 nil을 쓰지 않음을 정적 테스트로 검사한다.
+  4. 정리 트랜잭션은 **만료 삭제 외 다른 문장을 실행하지 않는다.**
+  5. nil 컨텍스트 상태에서 다른 기업 테이블의 읽기·쓰기가 막힘(0행·삽입 거부)을 테스트한다.
 - 이 정책으로는 만료 행만 보이므로 유효 기록은 Worker에게 노출되지 않는다. INSERT·UPDATE와 `crm_app`의 접근은 일반 기업 정책 그대로다. `now()` 사용은 §6 예외(보존 정리)다.
+- 검토한 대안 (v1.0.7, 채택 안 함): 정리 전용 DB 역할(janitor)을 두고 일반 기업 정책을 런타임 역할로 한정(`TO crm_app, crm_worker`)하면 정리 역할에는 만료 정책만 적용된다. 구조상 더 깔끔하지만 역할·자격 증명이 하나 늘어나 MVP에서는 택하지 않는다. **정리 대상 테이블이 늘어나면 재검토**한다.
 - 택하지 않은 (b) 기업별 반복: `company` 테이블도 RLS라 Worker가 기업 목록을 얻을 경로가 없다.
 - **같은 방식(Worker 전용·만료 행만 보이는 정리 정책)이 앞으로 다른 보존 정리의 기준**이다. 정책 식 검사(`rls_check`)의 허용 정책 목록에 이 정책을 올린다.
 - F-07 구현(733627d)의 `purge_expired`는 현재 기업 컨텍스트 안에서만 지운다 — F-07 rebase 때 이 정책과 Worker 정리로 바꾼다(phase2-foundation-tasks §2 F-07).
@@ -243,7 +255,8 @@ idempotency_record(
 - 점유는 그래도 `FOR UPDATE SKIP LOCKED` + `claimed_at`/`claim_expires_at`으로 한다. Worker가 재시작해도 안전하고, 나중에 다중화할 때 코드가 바뀌지 않는다.
 - 점유 조건은 `status IN (처리 대상 상태) AND next_attempt_at <= :now`(`:now`는 Clock 바인드, §6) 하나로 끝낸다. 이를 위해 `next_attempt_at`은 **NOT NULL**이고 생성 시 생성 시각(Clock)으로 채운다(dm §3.4). 인덱스는 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)` — §1 인덱스 선두 규칙의 유일한 예외다. 종결 상태(SUCCEEDED·SENT 등)는 부분 인덱스에서 빠지므로 `next_attempt_at` 값이 남아 있어도 된다 (v1.0.3, F-02 (a23e9e6)).
 - 점유가 만료된 PROCESSING(Worker 중단)은 회수한다. `integration_request`는 RETRYABLE_FAILURE로 바꾸고 시도 결과는 `CLAIM_EXPIRED`로 남긴다. 다음 시도는 `lookup`부터 한다.
-- 정리 작업도 같은 Worker가 맡는다: 멱등 기록 정리, (선택) 만료 정리. 멱등 기록 정리는 `crm_worker` 전용 만료 행 정책으로 기업 컨텍스트 없이 일 1회 작은 묶음 삭제한다(§7 "만료 멱등 기록 정리", v1.0.6). 다른 보존 정리를 추가할 때도 같은 방식을 쓴다.
+  - (v1.0.7, F-02b (100d208)) 회수 쿼리(`status = 'PROCESSING' AND claim_expires_at < :now`)용 교차 기업 인덱스는 **지금 두지 않는다.** PROCESSING 행은 단일 Worker 기준 극소라 점유 부분 인덱스 밖에서 찾아도 비용이 작다. 성능 문제가 관측되면 `WHERE status = 'PROCESSING'` 부분 인덱스를 큐 점유 예외 목록(§1)에 추가한다.
+- 정리 작업도 같은 Worker가 맡는다: 멱등 기록 정리, (선택) 만료 정리. 멱등 기록 정리는 `crm_worker` 전용 만료 행 정책과 **nil UUID 정리 컨텍스트**로 일 1회 작은 묶음 삭제한다(§7 "만료 멱등 기록 정리", v1.0.6·v1.0.7). 다른 보존 정리를 추가할 때도 같은 방식을 쓴다.
 
 ## 10. 이중 저장 값의 일치 (V-20)
 
@@ -263,3 +276,4 @@ idempotency_record(
   - RLS 테이블의 FK는 **`create_table`에서 함께 만든다.**
   - 기존 RLS 테이블에 FK를 추가할 때는 **`SET ROLE` 없이 부트스트랩 관리자(슈퍼유저, RLS 우회)로** 실행해 모든 기업의 기존 행을 검증한다. 기존 행 검증 쿼리도 FORCE RLS를 받기 때문이다 — 컨텍스트가 없으면 `42704`로 실패하고, **어떤 기업 컨텍스트를 설정해 통과시키면 다른 기업의 고아 행이 있어도 `convalidated = true`로 검증된 것으로 표시된다** [사실] (scratch DB 재현, 보고서 §5-2).
   - 보류 FK(F-04 `created_by`/`updated_by` → `app_user` 등, phase2-foundation-tasks §2 보류 FK 목록)는 이 규칙으로 추가한다.
+- **여러 기업 행을 고치는 데이터 마이그레이션** (v1.0.7, F-02b (100d208)): 기존 NULL 채우기처럼 모든 기업의 기존 행을 고치는 마이그레이션은 **FK 추가와 같이 부트스트랩 관리자 접속(`SET ROLE` 없이)으로 실행**한다. `crm_owner`로 하면 FORCE RLS를 받아 컨텍스트 없이는 실패하고, 한 기업 컨텍스트로는 그 기업 행만 고쳐진다. DDL은 위대로 `crm_owner`로 실행한다(F-02b 0005: 채우기는 부트스트랩 관리자, DDL은 `run_as_owner()`).
