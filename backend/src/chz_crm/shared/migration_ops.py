@@ -9,6 +9,8 @@
 - `enable_tenant_rls(table)`: 새 기업 테이블에 RLS 정책 + FORCE를 붙인다(F-03). `create_table` 직후 한 줄.
 - `enable_company_rls()`, `enable_worker_claim(table)`: `company`·큐 테이블 전용(F-03 마이그레이션 0004).
 - `enable_idempotency_purge()`: `idempotency_record` 전용 crm_worker 만료 정리 정책(F-07 마이그레이션 0005).
+- `make_append_only(table)`: 런타임 역할의 UPDATE·DELETE·TRUNCATE 권한 회수
+  (추가 전용, F-06 0008: `audit_log`·`security_event`).
 - `create_company(conn, …)`: 기업 생성(마이그레이션·시드 경로, `crm_owner` + 그 기업 컨텍스트).
 - `add_foreign_keys_as_bootstrap(...)`: 이미 있는 RLS 테이블에 FK 추가(rules §11 — `SET ROLE` 없이 부트스트랩 관리자).
 - `assume_owner_role(conn)`: 시드 명령이 부트스트랩 관리자로 접속했을 때 `SET LOCAL ROLE crm_owner`.
@@ -188,6 +190,27 @@ def enable_worker_claim(table: str, conn: Connection | None = None) -> None:
             sql.SQL(", ").join(sql.Identifier(c) for c in updatable),
             sql.Identifier(table),
             sql.Identifier(WORKER_ROLE),
+        ),
+    )
+
+
+APPEND_ONLY_PRIVILEGES = ("UPDATE", "DELETE", "TRUNCATE")
+
+
+def make_append_only(table: str, conn: Connection | None = None) -> None:
+    """추가 전용 테이블: 런타임 역할(crm_app·crm_worker)의 UPDATE·DELETE·TRUNCATE 권한을 회수한다.
+
+    0002의 기본 권한(`ALTER DEFAULT PRIVILEGES`)이 새 테이블에 UPDATE·DELETE를 붙이므로 `create_table` 뒤에
+    명시적으로 부른다. 소유자(`crm_owner`)로 실행한다. 대상은 `model.APPEND_ONLY_TABLES`이고
+    `rls_check`가 권한이 남아 있으면 실패로 잡는다.
+    """
+    bind = conn if conn is not None else op.get_bind()
+    _exec(
+        bind,
+        sql.SQL("REVOKE {} ON {} FROM {}").format(
+            sql.SQL(", ").join(sql.SQL(p) for p in APPEND_ONLY_PRIVILEGES),
+            sql.Identifier(table),
+            sql.SQL(", ").join(sql.Identifier(r) for r in RUNTIME_ROLES),
         ),
     )
 

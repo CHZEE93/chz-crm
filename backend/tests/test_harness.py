@@ -17,7 +17,7 @@ def test_runs_on_real_postgresql(database: Database, admin_engine: Engine) -> No
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert version_num >= 180000
     assert dbname.startswith("crm_test_")
-    assert head == "0007"  # F-04 auth identity (0006: F-02b queue claim index)
+    assert head == "0008"  # F-06 audit_log·security_event (0007: F-04 auth identity)
 
 
 def test_default_harness_connects_as_crm_app(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]

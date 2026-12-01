@@ -9,7 +9,8 @@
   커밋 직전 콜백(`on_rejected_commit`)이 먼저 돈다 — 멱등 `IN_PROGRESS` 행 삭제(rules §7 T-3, F-07)를
   붙이는 자리다. 그 뒤 트랜잭션에 **실제로 남는 변경**(같은 트랜잭션에서 삽입 후 삭제한 행은 제외)이 모두
   `__commit_on_rejection__ = True`(사실 기록) 엔터티인지 검사하고, 아니면 `RejectionScopeViolation`으로
-  전체 롤백한다.
+  전체 롤백한다. 사실 기록 클래스가 `__rejection_offenders__(session, scope)`를 두면 행 단위로 더 좁힌다
+  (`audit_log`: `commit_on_rejection` 행위의 감사만 남을 수 있다, F-06 `chz_crm.shared.audit`).
 - 낙관적 잠금 충돌(`version`)은 `VersionConflict`로 바꿔 올린다. HTTP 변환(412)은
   `chz_crm.shared.concurrency`(F-07).
 - 세션을 직접 `commit()`할 수 없다(`CrmSession`).
@@ -132,7 +133,7 @@ class UnitOfWork:
                     for hook in self._rejected_hooks:
                         hook(session, result)
                     session.flush()
-                    _check_rejection_scope(scope)
+                    _check_rejection_scope(session, scope)
             return result
         except _RollbackSignal:
             return result
@@ -142,12 +143,15 @@ class UnitOfWork:
             session.close()
 
 
-def _check_rejection_scope(scope: SessionScope) -> None:
-    offenders = sorted(
-        c.__name__
-        for c in scope.net_changed_classes()
-        if not getattr(c, "__commit_on_rejection__", False)
-    )
+def _check_rejection_scope(session: Session, scope: SessionScope) -> None:
+    classes = scope.net_changed_classes()
+    offenders = [c.__name__ for c in classes if not getattr(c, "__commit_on_rejection__", False)]
+    # 사실 기록 테이블이 행 단위로 더 좁힐 수 있다(예: audit_log는 commit_on_rejection 행위의 감사만, F-06)
+    for c in classes:
+        row_check = getattr(c, "__rejection_offenders__", None)
+        if row_check is not None and getattr(c, "__commit_on_rejection__", False):
+            offenders.extend(row_check(session, scope))
+    offenders.sort()
     if offenders:
         raise RejectionScopeViolation(
             f"거부+커밋에서 사실 기록이 아닌 엔터티가 바뀌었다: {offenders} (rules §5 방식 A)"

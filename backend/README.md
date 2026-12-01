@@ -22,6 +22,7 @@ src/chz_crm/
                        command(검사 순서 강제 실행기), idempotency(전송 멱등 저장소), concurrency(ETag·If-Match),
                        listing(필터·정렬·페이지), decimals(고정 자릿수), api_model(camelCase), hashing(정규 해시),
                        error_codes(422 업무 코드), lock_timeout(구간 한정 lock_timeout), openapi(오류 스키마)
+                       F-06 감사: audit(audit_log 모델·감사 헬퍼 record_audit·행위 목록 AUDIT_ACTIONS)
   ops/health.py        GET /api/v1/health (DB 연결 확인)
   modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
     api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
@@ -148,6 +149,34 @@ docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEE
 
 기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에 붙인다.
 같은 이메일이 있으면 아무것도 바꾸지 않는다. 역할(ADMIN) 부여는 F-05.
+
+## 감사·보안 이벤트 (F-06)
+
+```python
+# 업무 변경과 같은 트랜잭션. 변경한 뒤에 부른다. 행위는 shared/audit.py의 AUDIT_ACTIONS에 먼저 선언한다
+# (AuditAction(name, entity_type, description, owner_module="<소유 모듈>")).
+record_audit(s, "account.update", account, context=AuditContext(reason=..., request_ref=...))
+record_audit(s, "x.y", entity_id=..., changes={"field": (old, new)})  # ORM 엔터티가 아닌 대상
+
+# 보안 이벤트: iam 훅 SECURITY_EVENT_RECORDER를 audit의 SecurityEventWriter가 구현(composition 등록).
+# 로그인·로그아웃은 iam이 연 보조 풀 세션에 기록된다. 세션 없는 호출자만:
+record_security_event(
+    database, writer, occurred_at=now, event_type="PERMISSION_DENIED", outcome="DENIED"
+)
+```
+
+- `audit_log`: 기업 테이블(RLS), 변경 필드만 `{field: [old, new]}`, 민감 필드(password·token·secret 등)와
+  모델의 `__audit_exclude__`는 기록하지 않는다. 추가 전용(런타임 역할 UPDATE·DELETE 권한 회수, `rls_check`).
+  모듈은 audit 모듈을 import하지 않고 이 shared 헬퍼만 쓴다.
+- 거부 + 커밋(rules §5 방식 A)에서는 `commit_on_rejection=True` 행위의 감사만 사실 기록과 함께 커밋된다.
+- 행위를 추가하면 `tests/f06/audit_coverage.py`의 `BUSINESS_SCENARIOS`에 시나리오를 함께 등록한다(없으면 테스트 실패).
+- **상태 전이 명령**(제출·승인·수락·보관 등)은 같은 파일의 `TRANSITION_CASES`에 `TransitionCase(행위, prepare, command,
+  expected=(이전, 이후))`를 등록한다 — 공통 테스트가 명령을 실행해 그 행위의 감사와 `status` [이전, 이후]를 확인한다.
+- `security_event`: RLS 제외·`company_id` NULL 허용·추가 전용, 전용 리포지토리
+  (`modules/audit/infrastructure/security_event_repository.py`)만 접근한다.
+  상태(잠금 등)는 담지 않는다(iam `login_throttle`). 기록 실패는 요청을 막지 않고(iam SAVEPOINT), 기록기가
+  오류 로그(`traceId`·이벤트 유형)와 연속 실패 횟수를 남기며 `CRM_SECURITY_EVENT_ALERT_AFTER_FAILURES`(기본 3) 이상이면
+  `CRITICAL` `security_event.write_failing`(`alert=true`) 로그를 낸다.
 
 ## 실행 (저장소 루트에서)
 

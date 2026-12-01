@@ -17,7 +17,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.iam import public as iam
+from chz_crm.shared.config import Settings
 from chz_crm.shared.hooks import HookPoint, HookRegistry
 
 #: 앱에 선언된 훅 자리. 각 항목은 상류 모듈 `public.py`의 `HookPoint`다.
@@ -28,17 +30,28 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
 )
 
 
-def register_hook_implementations(registry: HookRegistry) -> None:
-    """하류 모듈의 훅 구현을 등록한다."""
+def register_hook_implementations(registry: HookRegistry, settings: Settings | None = None) -> None:
+    """하류 모듈의 훅 구현을 등록한다. `settings`가 없으면(도구·테스트) 구현의 기본 설정값을 쓴다."""
     # F-04 기본 구현. F-06(audit)·F-05(iam RBAC)·F-08(기준 정보)이 실제 구현을 더 등록한다.
     registry.register(iam.SECURITY_EVENT_RECORDER, iam.NoopSecurityEventRecorder(), provider="iam")
     registry.register(iam.AUTHORIZATION_PROVIDER, iam.EmptyAuthorizationProvider(), provider="iam")
     registry.register(
         iam.COMPANY_REFERENCE_PROVIDER, iam.EmptyCompanyReferenceProvider(), provider="iam"
     )
+    # F-06: security_event 기록기 (audit가 iam 훅을 구현). iam은 audit를 import하지 않는다.
+    alert_after = settings.security_event_alert_after_failures if settings is not None else None
+    writer = (
+        SecurityEventWriter(alert_after_failures=alert_after)
+        if alert_after is not None
+        else SecurityEventWriter()
+    )
+    registry.register(iam.SECURITY_EVENT_RECORDER, writer, provider="audit")
 
 
-def build_hook_registry() -> HookRegistry:
+def build_hook_registry(settings: Settings | None = None) -> HookRegistry:
     registry = HookRegistry(HOOK_POINTS)
-    register_hook_implementations(registry)
+    if settings is None:
+        register_hook_implementations(registry)
+    else:
+        register_hook_implementations(registry, settings)
     return registry

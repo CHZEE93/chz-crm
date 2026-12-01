@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     db_aux_pool_size: int = Field(default=3, ge=1, le=5)
     db_aux_pool_max_overflow: int = Field(default=0, ge=0)
     db_aux_pool_timeout_seconds: float = Field(default=5.0, gt=0)
+    #: 보안 이벤트 기록이 연속 이 횟수 이상 실패하면 CRITICAL 구조화 로그로 운영 경보 대상 표시 (F-06)
+    security_event_alert_after_failures: int = Field(default=3, ge=1)
 
     # Worker (rules §9)
     worker_poll_interval_seconds: float = Field(default=1.0, gt=0)
