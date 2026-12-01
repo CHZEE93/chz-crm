@@ -84,6 +84,17 @@ class CompanyScoped:
         )
 
 
+class ClaimQueued:
+    """Worker 점유 큐 테이블(`CROSS_COMPANY_CLAIM_TABLES`)의 점유 기준 시각 (data-model §3.4, rules §9).
+
+    `next_attempt_at`은 NOT NULL이다. 새 행에 값이 없으면 Unit of Work 세션이 flush 직전에 **업무 시각(Clock,
+    `created_at`과 같은 값)**으로 채운다(`chz_crm.shared.tenancy`). DB 기본값(`now()`)은 두지 않는다(rules §6).
+    재시도 예약처럼 값을 직접 넣은 경우는 그대로 둔다.
+    """
+
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Versioned:
     """집계 루트의 낙관적 잠금 버전 (ADR-009). UPDATE마다 1 증가, 충돌 시 `VersionConflict`."""
 

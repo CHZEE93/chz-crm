@@ -12,6 +12,8 @@ x-backend-env: &backend-env
 services:
   db:
     image: postgres:18.7
+    # 기본 /dev/shm 64MB에서는 동시 25 병렬 쿼리가 DiskFull로 실패했다(rls-spike-report §4.4).
+    shm_size: 256mb
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
