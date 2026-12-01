@@ -9,6 +9,7 @@ ORM 문장(SELECT·UPDATE·DELETE)이 이 테이블을 건드리면, WHERE 절�
 | `app_user` | `id`, `email` |
 | `company_membership` | `id`, `user_id`, `company_id` |
 | `user_session` | `id`, `token_hash`, `user_id`, `company_id` |
+| `login_throttle` | `key_hash` |
 
 - 컬럼끼리 비교(`user_session.user_id = app_user.id`)는 조건으로 치지 않는다(범위를 좁히지 않으므로).
 - 관계·지연 컬럼 로드는 원 조회의 PK로 돈다 — 검사하지 않는다.
@@ -34,6 +35,13 @@ IDENTITY_KEYS: dict[str, frozenset[str]] = {
     "app_user": frozenset({"id", "email"}),
     "company_membership": frozenset({"id", "user_id", "company_id"}),
     "user_session": frozenset({"id", "token_hash", "user_id", "company_id"}),
+    "login_throttle": frozenset({"key_hash"}),
+}
+#: 실행 옵션: 키 조건 없는 정리 문장을 이름 단위로 허용한다. 값은 `ALLOWED_SCANS` 중 하나.
+IDENTITY_SCAN = "crm_identity_scan"
+#: 허용된 정리 문장 → 근거
+ALLOWED_SCANS: dict[str, str] = {
+    "login_throttle.purge_expired": "끝난 잠금 행 정리(만료되면 횟수 0과 같다), 한 번에 최대 100건",
 }
 
 _KEY_OPERATORS = (operator.eq, operators.eq, operators.in_op)
@@ -102,4 +110,6 @@ def _guard_identity_tables(state: ORMExecuteState) -> None:
     if state.is_column_load or state.is_relationship_load:
         return
     if state.is_select or state.is_update or state.is_delete:
+        if state.execution_options.get(IDENTITY_SCAN) in ALLOWED_SCANS:
+            return
         check_statement(state.statement)

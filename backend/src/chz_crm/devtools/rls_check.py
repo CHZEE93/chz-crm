@@ -2,7 +2,8 @@
 
 실제 DB 카탈로그(`pg_class`·`pg_policies`·권한)를 읽어 검사한다. 대상 스키마의 테이블마다:
 
-1. **RLS 제외 목록**(rules §1 `PRE_COMPANY_TABLES`)과 도구 테이블(`alembic_version`) 밖의 모든 테이블은
+1. **RLS 제외 목록**(rules §1 `PRE_COMPANY_TABLES` + F-04 `login_throttle`, Architect 확정)과 도구 테이블
+   (`alembic_version`) 밖의 모든 테이블은
    `ENABLE` + `FORCE ROW LEVEL SECURITY`.
 2. 기업 테이블(`company_id` 보유)은 `tenant_isolation` FOR ALL 정책이 있고, `USING`·`WITH CHECK` 식이
    **정확히** `company_id = current_setting('app.company_id')::uuid` (deparse 형태 문자열 일치).

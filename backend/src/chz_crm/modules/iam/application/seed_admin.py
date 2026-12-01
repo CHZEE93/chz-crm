@@ -86,7 +86,6 @@ def seed_admin(conn: Connection, seed: SeedAdminSettings, *, now: datetime) -> U
         display_name=seed.admin_display_name,
         status=ACTIVE,
         is_system=False,
-        failed_login_count=0,
         created_at=now,
         updated_at=now,
     )

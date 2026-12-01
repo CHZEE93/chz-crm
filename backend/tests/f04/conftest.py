@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 
 from chz_crm.composition import build_hook_registry
 from chz_crm.main import create_app
+from chz_crm.modules.iam.application.tokens import login_key
+from chz_crm.modules.iam.domain.auth import normalize_email
 from chz_crm.modules.iam.infrastructure.passwords import hash_password
 from chz_crm.modules.iam.public import (
     SECURITY_EVENT_RECORDER,
@@ -33,6 +35,10 @@ PASSWORD = "correct horse battery staple"  # 테스트용 가상 비밀번호
 LOGIN = "/api/v1/auth/login"
 LOGOUT = "/api/v1/auth/logout"
 ME = "/api/v1/auth/me"
+#: 브라우저가 같은 출처 POST에 붙이는 Origin (로그인 자기 출처 확인)
+SAME_ORIGIN = {"Origin": "https://testserver"}
+#: tests.conftest.make_settings의 테스트 전용 실패 제한 키
+TEST_THROTTLE_KEY = "test-only-login-throttle-key-0123456789abcdef"
 
 
 @dataclass
@@ -62,7 +68,12 @@ class AuthApp:
     recorder: RecordingRecorder
 
     def new_client(self) -> TestClient:
-        return TestClient(self.app, base_url="https://testserver", raise_server_exceptions=False)
+        return TestClient(
+            self.app,
+            base_url="https://testserver",
+            headers=SAME_ORIGIN,
+            raise_server_exceptions=False,
+        )
 
 
 AuthAppFactory = Callable[..., AuthApp]
@@ -84,7 +95,9 @@ def make_auth_app(test_db_url: URL, clock: FrozenClock) -> Iterator[AuthAppFacto
         app = create_app(
             settings, clock=clock, database=database, configure_logs=False, hooks=hooks
         )
-        client = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+        client = TestClient(
+            app, base_url="https://testserver", headers=SAME_ORIGIN, raise_server_exceptions=False
+        )
         created.append((database, client))
         return AuthApp(app, client, database, clock, recorder)
 
@@ -180,3 +193,20 @@ def sessions_of(admin_engine: Engine, user_id: UUID) -> list[dict[str, Any]]:
             {"u": user_id},
         )
         return [dict(r) for r in rows.mappings()]
+
+
+def throttle_key(email: str) -> str:
+    return login_key(TEST_THROTTLE_KEY, normalize_email(email))
+
+
+def throttle_row(admin_engine: Engine, email: str) -> dict[str, Any]:
+    """그 이메일 키의 실패 제한 상태. 행이 없으면 횟수 0·잠금 없음."""
+    with admin_engine.connect() as conn:
+        row = (
+            conn.execute(
+                text("SELECT * FROM login_throttle WHERE key_hash = :k"), {"k": throttle_key(email)}
+            )
+            .mappings()
+            .one_or_none()
+        )
+    return dict(row) if row is not None else {"failed_count": 0, "locked_until": None}

@@ -413,6 +413,16 @@
             },
             "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
           "422": {
             "content": {
               "application/problem+json": {

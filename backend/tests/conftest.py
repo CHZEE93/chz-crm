@@ -88,6 +88,8 @@ def make_settings(url: URL, credentials: tuple[str, str], **overrides: object) -
         "db_aux_pool_size": 2,
         "db_aux_pool_max_overflow": 0,
         "db_aux_pool_timeout_seconds": 2.0,
+        # 테스트 전용 값(가상). 실제 키는 환경 변수로만 받는다.
+        "login_throttle_key": "test-only-login-throttle-key-0123456789abcdef",
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]

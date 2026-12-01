@@ -116,6 +116,13 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
   (`crm_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 절대 12시간). 실패는 이유와 관계없이 같은 401
   `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `RATE_LIMITED` + `Retry-After`),
   같은 IP 분당 20회 초과 → 429. 수치는 모두 설정(`.env.example`).
+- 실패 횟수·잠금은 **정규화 이메일의 HMAC 키**(`login_throttle`, 비밀 키 `CRM_LOGIN_THROTTLE_KEY` 필수 — 없으면 API가
+  시작하지 않는다)로 센다. 없는 계정도 똑같이 잠기고 같은 응답을 받는다. 성공하면 그 행을 지우고, 끝난 잠금 행은
+  로그인 시도 때 최대 100건씩 함께 지운다.
+- **IP 시도 제한은 API 프로세스 메모리에 있다.** 재시작하면 초기화되고, API 인스턴스가 여럿이면 인스턴스마다 따로
+  센다 — 여러 인스턴스로 늘릴 때는 공유 저장소(DB 등)로 옮겨야 한다.
+- 로그인 POST는 `Origin`(없으면 `Referer`)의 출처가 허용 출처(`CRM_AUTH_ALLOWED_ORIGINS`, 비우면 요청 자신의 출처)
+  여야 한다. 둘 다 없거나 다르면 403 `CSRF_FAILED`.
 - `GET /api/v1/auth/me` → 사용자, 현재 기업, `roles`·`permissions`(F-05 제공자), `companySettings`
   `{baseCurrency, currencyMinorUnit(F-08 제공자), timezone, locale}`, `stages`(F-08 제공자), `csrfToken`.
 - `POST /api/v1/auth/logout` (인증 → `X-CSRF-Token`) → 204, 세션 즉시 무효.

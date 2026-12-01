@@ -3,7 +3,7 @@
 - 세션 쿠키: `HttpOnly; Secure; SameSite=Lax; Path=/`, `Max-Age` = 절대 만료(12시간).
 - 로그인 실패는 이유와 관계없이 같은 401(`UNAUTHENTICATED`, 같은 문구). 잠긴 계정은 429 `RATE_LIMITED`
   + `Retry-After`, 같은 IP 분당 시도 초과도 429 `RATE_LIMITED` + `Retry-After`.
-- 로그인은 세션이 없으므로 CSRF 검사 밖이다(토큰은 세션에 묶여 발급된다). 로그아웃은 인증 → CSRF.
+- 로그인은 세션이 없어 세션 CSRF 토큰 대신 `Origin`(없으면 `Referer`) 자기 출처 확인을 한다. 로그아웃은 인증 → CSRF.
 - `/auth/me`: 사용자, 현재 기업, 역할·권한(행위·범위, F-05 제공자), 기업 설정 요약
   `{baseCurrency, currencyMinorUnit, timezone, locale}`(자릿수는 F-08 제공자), 단계 목록(F-08 제공자), CSRF 토큰.
 """
@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -132,6 +133,35 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client is not None else None
 
 
+def _origin_of(url: str) -> str | None:
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.netloc:
+        return None
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+
+
+def check_login_origin(request: Request, settings: Settings) -> None:
+    """로그인 POST의 자기 출처 확인(로그인 CSRF 방지). `Origin`, 없으면 `Referer`의 출처가 허용 출처여야 한다.
+
+    허용 출처는 설정(`auth_allowed_origins`), 비어 있으면 요청 자신의 출처. 둘 다 없는 요청은 거부한다
+    (api-conventions·ADR-012에 근거 없음 — 보수적으로 거부). 403 `CSRF_FAILED`.
+    """
+    origin_header = request.headers.get("origin")
+    candidate = origin_header if origin_header is not None else request.headers.get("referer")
+    origin = _origin_of(candidate) if candidate else None
+    allowed = {o.rstrip("/").lower() for o in settings.auth_allowed_origins} or {
+        f"{request.url.scheme}://{request.url.netloc}".lower()
+    }
+    if origin is None or origin not in allowed:
+        raise ApiError(
+            403,
+            "CSRF_FAILED",
+            "Forbidden",
+            detail="허용되지 않은 출처의 로그인 요청입니다.",
+            next_action="RELOAD",
+        )
+
+
 def _rate_limited(retry_after: int, detail: str) -> ApiError:
     return ApiError(
         429,
@@ -158,9 +188,10 @@ def _set_session_cookie(response: Response, settings: Settings, token: str) -> N
 # ---------------------------------------------------------------- 라우트
 
 
-@router.post("/login", response_model=MeOut, responses=problem_responses(401, 422, 429))
+@router.post("/login", response_model=MeOut, responses=problem_responses(401, 403, 422, 429))
 def login(body: LoginIn, request: Request, response: Response) -> MeOut:
     settings: Settings = request.app.state.settings
+    check_login_origin(request, settings)
     now = request.state.business_now
     ip = client_ip(request)
     limiter: LoginRateLimiter = request.app.state.login_rate_limiter
@@ -224,6 +255,7 @@ def me(_: AuthenticatedTenant, request: Request) -> MeOut:
 def install_auth(app: FastAPI, *, prefix: str) -> None:
     """인증 가드·로그인 시도 제한기·라우터를 앱에 설치한다 (composition root `chz_crm.main`이 부른다)."""
     settings: Settings = app.state.settings
+    auth_service.throttle_secret(settings)  # 실패 제한 키가 없으면 시작하지 않는다
     install_request_guards(app, guards.build_request_guards())
     app.state.login_rate_limiter = LoginRateLimiter(
         max_attempts=settings.login_ip_max_attempts,

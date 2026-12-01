@@ -82,6 +82,7 @@ def test_rls_exempt_tables_are_the_documented_list() -> None:
         "company_membership",
         "security_event",
         "currency",
+        "login_throttle",  # F-04 설계 이탈(Architect 확정)
     }
     assert CROSS_COMPANY_CLAIM_TABLES == {"integration_request", "outbox_event"}
 

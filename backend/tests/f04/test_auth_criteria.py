@@ -37,6 +37,7 @@ from tests.f04.conftest import (
     create_account,
     login,
     sessions_of,
+    throttle_row,
     user_row,
 )
 
@@ -316,10 +317,10 @@ def test_c6_twenty_failures_lock_for_one_minute(
 ) -> None:
     for i in range(19):
         assert login(auth.client, account, f"bad-{i}").status_code == 401
-    assert user_row(admin_engine, account.user_id)["failed_login_count"] == 19
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 19
     last = login(auth.client, account, "bad-19")  # 20번째 실패 → 잠금
     assert last.status_code == 401
-    assert user_row(admin_engine, account.user_id)["locked_until"] is not None
+    assert throttle_row(admin_engine, account.email)["locked_until"] is not None
     assert E.ACCOUNT_LOCKED in auth.recorder.types()
 
     locked = login(auth.client, account)  # 맞는 비밀번호도 거부
@@ -328,15 +329,13 @@ def test_c6_twenty_failures_lock_for_one_minute(
     assert "set-cookie" not in locked.headers
     auth.clock.advance(timedelta(seconds=59))
     assert login(auth.client, account).status_code == 429
-    assert (
-        user_row(admin_engine, account.user_id)["failed_login_count"] == 20
-    )  # 잠금 중엔 늘지 않음
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 20  # 잠금 중엔 늘지 않음
 
     auth.clock.advance(timedelta(seconds=1))  # 1분 경과 → 해제
     ok = login(auth.client, account)
     assert ok.status_code == 200
-    row = user_row(admin_engine, account.user_id)
-    assert row["failed_login_count"] == 0 and row["locked_until"] is None
+    row = throttle_row(admin_engine, account.email)
+    assert row["failed_count"] == 0 and row["locked_until"] is None
     types = auth.recorder.types()
     assert types.index(E.ACCOUNT_UNLOCKED) < types.index(E.LOGIN_SUCCEEDED)
     unlocked = next(e for e in auth.recorder.events if e.event_type is E.ACCOUNT_UNLOCKED)
@@ -350,8 +349,8 @@ def test_c6_lock_expiry_without_success_restarts_count(
         login(auth.client, account, f"bad-{i}")
     auth.clock.advance(timedelta(minutes=1))
     assert login(auth.client, account, "bad-again").status_code == 401  # 해제 뒤 첫 실패 = 1회
-    row = user_row(admin_engine, account.user_id)
-    assert row["failed_login_count"] == 1 and row["locked_until"] is None
+    row = throttle_row(admin_engine, account.email)
+    assert row["failed_count"] == 1 and row["locked_until"] is None
 
 
 def test_c6_success_resets_failure_count(
@@ -360,7 +359,7 @@ def test_c6_success_resets_failure_count(
     for i in range(19):
         login(auth.client, account, f"bad-{i}")
     assert login(auth.client, account).status_code == 200
-    assert user_row(admin_engine, account.user_id)["failed_login_count"] == 0
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 0
     for i in range(19):
         assert login(auth.client, account, f"bad2-{i}").status_code == 401
     assert login(auth.client, account).status_code == 200  # 연속 19회라 잠기지 않았다
@@ -382,7 +381,7 @@ def test_c6_failure_records_survive_failed_requests(
     """실패 요청(401)이어도 실패 횟수와 보안 이벤트는 보조 풀 독립 트랜잭션으로 커밋된다."""
     res = login(auth.client, account, "bad")
     assert res.status_code == 401
-    assert user_row(admin_engine, account.user_id)["failed_login_count"] == 1
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 1
     assert auth.recorder.types() == [E.LOGIN_FAILED]
     # 기록기가 받은 세션은 보조 풀(T-2) 커넥션이다
     assert all(engine is auth.database.aux_engine for engine in auth.recorder.engines)
@@ -397,10 +396,10 @@ def test_c6_security_event_failure_does_not_fail_login(
     caplog.set_level(logging.ERROR, logger="chz_crm.iam.security_event")
     bad = login(auth.client, account, "bad")
     assert bad.status_code == 401
-    assert user_row(admin_engine, account.user_id)["failed_login_count"] == 1
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 1
     ok = login(auth.client, account)
     assert ok.status_code == 200
-    assert user_row(admin_engine, account.user_id)["failed_login_count"] == 0
+    assert throttle_row(admin_engine, account.email)["failed_count"] == 0
     failures = [r for r in caplog.records if r.name == "chz_crm.iam.security_event"]
     assert [r.fields["securityEventType"] for r in failures] == [  # type: ignore[attr-defined]
         "LOGIN_FAILED",
@@ -440,7 +439,12 @@ def test_manual_unlock(auth: AuthApp, account: Account, admin_engine: Engine) ->
     hooks = auth.app.state.hooks
     assert auth.database.unit_of_work(now=now, tenant=None).run(
         lambda s: unlock_account(
-            s, hooks, user_id=account.user_id, now=now, actor_user_id=account.user_id
+            s,
+            hooks,
+            user_id=account.user_id,
+            now=now,
+            actor_user_id=account.user_id,
+            settings=auth.app.state.settings,
         )
     )
     assert login(auth.client, account).status_code == 200

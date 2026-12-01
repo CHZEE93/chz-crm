@@ -1,6 +1,6 @@
 """인증·세션·membership 테이블과 `app_user` 보류 FK (F-04, ADR-012, data-model §3.1).
 
-- `app_user`, `company_membership`, `user_session`: RLS 제외(기업 이전 단계, rules §1 `PRE_COMPANY_TABLES`).
+- `app_user`, `company_membership`, `user_session`, `login_throttle`: RLS 제외(기업 이전 단계, rules §1 `PRE_COMPANY_TABLES`).
   정책을 붙이지 않는다. 접근은 iam 전용 리포지토리만, 키 조건은 코드로 강제한다(`identity_guard`).
   새 테이블의 FK는 `create_table`에서 함께 만든다(rules §11).
 - 보류 FK(phase2-foundation-tasks §2 보류 FK 목록): 이미 있는 RLS 테이블(큐 테이블 2개, `idempotency_record`)의
@@ -49,15 +49,12 @@ def upgrade() -> None:
         sa.Column("status", sa.String(16), nullable=False),
         sa.Column("is_system", sa.Boolean(), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("failed_login_count", sa.Integer(), server_default="0", nullable=False),
-        sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_app_user"),
         sa.UniqueConstraint("email", name="uq_app_user_email"),
         sa.CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="ck_app_user_status"),
         sa.CheckConstraint("email = lower(email)", name="ck_app_user_email_lowercase"),
-        sa.CheckConstraint("failed_login_count >= 0", name="ck_app_user_failed_login_count"),
     )
     op.create_table(
         "company_membership",
@@ -122,6 +119,18 @@ def upgrade() -> None:
     )
     op.create_index("ix_user_session_user_id", "user_session", ["user_id"])
     op.create_index("ix_user_session_company_id_user_id", "user_session", ["company_id", "user_id"])
+
+    # 로그인 실패 제한 상태 (설계 이탈, Architect 확정): 키 = 정규화 이메일의 HMAC, 원문 없음. RLS 제외.
+    op.create_table(
+        "login_throttle",
+        sa.Column("key_hash", sa.String(64), nullable=False),
+        sa.Column("failed_count", sa.Integer(), nullable=False),
+        sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("key_hash", name="pk_login_throttle"),
+        sa.CheckConstraint("failed_count >= 0", name="ck_login_throttle_failed_count"),
+    )
+    op.create_index("ix_login_throttle_locked_until", "login_throttle", ["locked_until"])
 
     # 보류 FK: 기존 RLS 테이블 → 부트스트랩 관리자(SET ROLE 없음)로 모든 기업 행 검증 (rules §11)
     add_foreign_keys_as_bootstrap(DEFERRED_APP_USER_FKS)

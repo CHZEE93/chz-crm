@@ -43,8 +43,18 @@ from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
 #: 기업 이전 단계 테이블 (rules §1 "RLS 제외"). 규약 검사(company_id·UNIQUE·복합 FK)에서 제외한다.
 #: 바꾸려면 rules §1과 함께 Architect 검토를 받는다.
+#: `login_throttle`(F-04): 로그인 실패 제한 상태 — 설계 이탈(Architect 확정 반영, 2026-12-01).
+#: rules §1 표에는 아직 없다.
+LOGIN_THROTTLE_TABLE = "login_throttle"
 PRE_COMPANY_TABLES: frozenset[str] = frozenset(
-    {"app_user", "user_session", "company_membership", "security_event", "currency"}
+    {
+        "app_user",
+        "user_session",
+        "company_membership",
+        "security_event",
+        "currency",
+        LOGIN_THROTTLE_TABLE,
+    }
 )
 #: 기업 자체 테이블. 기업 컬럼 규약(company_id·UNIQUE(company_id, id))의 예외지만 RLS는 적용한다
 #: (정책 식 `id = current_setting('app.company_id')::uuid`, F-03).

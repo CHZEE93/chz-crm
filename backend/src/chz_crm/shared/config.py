@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     #: 리버스 프록시가 넣는 클라이언트 IP 헤더(예: X-Real-IP). 비우면 TCP 연결 주소를 쓴다.
     #: 프록시가 이 헤더를 항상 덮어쓰는 배치에서만 설정한다(클라이언트가 위조할 수 있으므로).
     auth_client_ip_header: str | None = None
+    #: 로그인 실패 제한 키(정규화 이메일의 HMAC-SHA256) 비밀 키. API는 없으면 시작하지 않는다(32자 이상).
+    #: 값은 환경 변수로만 받고 로그·응답에 내보내지 않는다. 바꾸면 진행 중인 실패 횟수·잠금이 초기화된다.
+    login_throttle_key: SecretStr | None = None
+    #: 로그인 POST의 허용 출처(Origin, 없으면 Referer의 출처). 비우면 요청 자신의 출처(scheme://host)만 허용.
+    #: 예: CRM_AUTH_ALLOWED_ORIGINS='["https://crm.example.com"]'
+    auth_allowed_origins: list[str] = Field(default_factory=list)
 
     def database_url(self) -> URL:
         """런타임 역할 접속 URL."""

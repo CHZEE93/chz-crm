@@ -17,7 +17,7 @@ F-04가 여는 자리 — 세 자리 모두 필수 `HookPoint`이고, 기본 구
 보안 이벤트 세션: 로그인·로그아웃은 iam이 연 **보조 풀 독립 트랜잭션**(rules §5 방식 B, T-2)이고 기업
 컨텍스트가 없다(`security_event`는 RLS 제외, `company_id` NULL 허용). iam은 기록 호출을 **SAVEPOINT로 감싸**
 기록기가 예외를 던져도 그 부분만 되돌리고 오류 로그(`traceId`·이벤트 유형)를 남긴 뒤 요청을 계속한다
-(Architect 결정 2026-12-01). 로그인 실패 횟수·잠금 상태는 보안 이벤트가 아니라 `app_user` 컬럼이며, 그 기록이
+(Architect 결정 2026-12-01). 로그인 실패 횟수·잠금 상태는 보안 이벤트가 아니라 `login_throttle` 행이며, 그 기록이
 실패하면 요청이 실패한다.
 
 그 밖의 진입점
@@ -39,6 +39,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from chz_crm.shared.config import Settings
 from chz_crm.shared.hooks import HookPoint, HookRegistry
 from chz_crm.shared.tenancy import TenantContext
 
@@ -246,13 +247,19 @@ def deactivate_membership(
 
 
 def unlock_account(
-    session: Session, hooks: HookRegistry, *, user_id: UUID, now: datetime, actor_user_id: UUID
+    session: Session,
+    hooks: HookRegistry,
+    *,
+    user_id: UUID,
+    now: datetime,
+    actor_user_id: UUID,
+    settings: Settings,
 ) -> bool:
     """운영 관리자의 수동 잠금 해제(owner-decisions §6). 잠겨 있지 않으면 False."""
     from chz_crm.modules.iam.application import auth_service
 
     return auth_service.unlock_account(
-        session, hooks, user_id=user_id, now=now, actor_user_id=actor_user_id
+        session, hooks, user_id=user_id, now=now, actor_user_id=actor_user_id, settings=settings
     )
 
 

@@ -5,21 +5,22 @@
   1. 주 풀, 기업 컨텍스트 없음: `app_user`(이메일) → 기본 `company_membership` (RLS 제외 테이블).
   2. 주 풀, **그 기업 컨텍스트 설정 뒤** `company` 조회(RLS) — 컨텍스트 전에 `company`를 읽지 않는다(rules §1).
   3. 비밀번호 검증(트랜잭션 밖, Argon2id). 없는 계정도 더미 해시를 검증한다.
-  4. **보조 풀 독립 트랜잭션**(rules §5 방식 B, T-2): 사용자 행 `FOR UPDATE` → 잠금 판정·실패 횟수·잠금·해제·
-     성공 초기화 + 보안 이벤트 기록(`SECURITY_EVENT_RECORDER`, 기록기마다 SAVEPOINT — 기록 실패는 오류 로그만
+  4. **보조 풀 독립 트랜잭션**(rules §5 방식 B, T-2): `login_throttle` 행(키 = 정규화 이메일 HMAC, 없는 계정도
+     같음) `FOR UPDATE` → 잠금 판정·실패 횟수·잠금·해제·성공 시 행 삭제·끝난 잠금 행 정리(최대 100건)
+     + 보안 이벤트 기록(`SECURITY_EVENT_RECORDER`, 기록기마다 SAVEPOINT — 기록 실패는 오류 로그만
      남기고 계속). 실패 횟수·잠금 상태 갱신이 실패하면 요청이 실패한다. 요청이 뒤에서 실패해도 남는다.
   5. 주 풀, 기업 컨텍스트: membership 재확인 → `user_session` 생성.
 - **요청 인증** (`authenticate`): 주 풀 짧은 트랜잭션. 토큰 해시로 세션 조회 → 무효·만료 판정 → 사용자·
   membership 활성 재확인(비활성이면 그 자리에서 세션 무효화) → 마지막 활동·유휴 만료 갱신. 업무 트랜잭션 전.
 - **로그아웃**: 주 풀에서 세션 무효화 → 보조 풀에서 보안 이벤트.
 - 실패 응답: 없는 계정·틀린 비밀번호·비활성 사용자·비활성 membership·시스템 사용자는 **모두 같은 401**.
-  잠금 중(맞는 비밀번호 포함)은 429 `RATE_LIMITED` + `Retry-After`(api §6.1 "로그인 시도 제한").
+  잠금 중(맞는 비밀번호 포함, 없는 계정도 같음)은 429 `RATE_LIMITED` + `Retry-After`(api §6.1 "로그인 시도 제한").
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -56,10 +57,19 @@ Reason = contracts.SecurityEventReason
 EventType = contracts.SecurityEventType
 
 
+class LoginThrottleKeyMissing(RuntimeError):
+    """로그인 실패 제한 키(`CRM_LOGIN_THROTTLE_KEY`)가 없거나 짧다. API를 시작하지 않는다."""
+
+
+MIN_THROTTLE_KEY_LENGTH = 32
+
+
 @dataclass(frozen=True)
 class AuthPolicy:
     session: SessionPolicy
     lockout: LockoutPolicy
+    #: 정규화 이메일 HMAC 비밀 키 (repr에 나오지 않게)
+    throttle_secret: str = field(repr=False, default="")
 
 
 @dataclass(frozen=True)
@@ -169,11 +179,16 @@ def _apply_attempt(
     *,
     now: datetime,
     email: str,
+    key: str,
     client_ip: str | None,
     candidate: _Candidate | None,
     password_ok: bool,
 ) -> _Verdict:
-    """보조 풀 독립 트랜잭션 안: 잠금 판정·실패 횟수·이벤트. 결과와 무관하게 커밋된다."""
+    """보조 풀 독립 트랜잭션 안: 잠금 판정·실패 횟수(`login_throttle`)·이벤트. 결과와 무관하게 커밋된다.
+
+    실패 횟수·잠금은 **정규화 이메일 키** 기준이다 — 없는 계정도 같은 규칙으로 세고 잠긴다(계정 존재 노출 방지).
+    로그인할 수 없는 계정(비활성·시스템 등)은 비밀번호가 맞아도 실패로 센다(어느 경우든 같은 응답).
+    """
 
     def event(event_type: EventType, reason: Reason | None = None, **kw: object) -> None:
         _record(
@@ -190,53 +205,49 @@ def _apply_attempt(
             ),
         )
 
-    if candidate is None:
-        event(EventType.LOGIN_FAILED, Reason.UNKNOWN_ACCOUNT)
-        return _Verdict(ok=False, reason=Reason.UNKNOWN_ACCOUNT)
-
-    user = repo.get_user(session, candidate.user_id, for_update=True)
-    if user is None:  # 그사이 삭제(사용자 삭제 기능은 없음)
-        event(EventType.LOGIN_FAILED, Reason.UNKNOWN_ACCOUNT)
-        return _Verdict(ok=False, reason=Reason.UNKNOWN_ACCOUNT)
-
-    state = LockoutState(failed_count=user.failed_login_count, locked_until=user.locked_until)
+    throttle = repo.lock_throttle(session, key, now)
+    state = LockoutState(failed_count=throttle.failed_count, locked_until=throttle.locked_until)
     if state.is_locked(now):
         event(EventType.LOGIN_FAILED, Reason.ACCOUNT_LOCKED)
         assert state.locked_until is not None  # noqa: S101 - is_locked가 보장
         wait = math.ceil((state.locked_until - now).total_seconds())
+        repo.purge_expired_locks(session, now=now, keep=key)
         return _Verdict(ok=False, reason=Reason.ACCOUNT_LOCKED, retry_after=max(1, wait))
     if state.lock_expired(now):
-        _set_lockout(user, CLEARED, now)
         state = CLEARED
         event(EventType.ACCOUNT_UNLOCKED, Reason.LOCK_EXPIRED)
 
-    if not password_ok:
+    reason: Reason | None = None
+    user: AppUser | None = None
+    if candidate is None:
+        reason = Reason.UNKNOWN_ACCOUNT
+    elif not password_ok:
+        reason = Reason.WRONG_PASSWORD
+    else:
+        # 비밀번호는 맞다. 사용자 상태는 잠근 행으로 다시 본다(1단계 뒤 바뀌었을 수 있음).
+        user = repo.get_user(session, candidate.user_id, for_update=True)
+        reason = candidate.ineligible
+        if reason is None and (user is None or user.status != ACTIVE):
+            reason = Reason.USER_INACTIVE
+
+    if reason is not None:
         nxt = after_failure(state, policy, now)
-        _set_lockout(user, nxt, now)
-        event(EventType.LOGIN_FAILED, Reason.WRONG_PASSWORD)
+        throttle.failed_count = nxt.failed_count
+        throttle.locked_until = nxt.locked_until
+        throttle.updated_at = now
+        event(EventType.LOGIN_FAILED, reason)
         if nxt.locked_until is not None:
             event(EventType.ACCOUNT_LOCKED, Reason.TOO_MANY_FAILURES)
-        return _Verdict(ok=False, reason=Reason.WRONG_PASSWORD)
+        repo.purge_expired_locks(session, now=now, keep=key)
+        return _Verdict(ok=False, reason=reason)
 
-    # 비밀번호는 맞다. 사용자 상태는 잠근 행으로 다시 본다(1단계 뒤 바뀌었을 수 있음).
-    ineligible = candidate.ineligible
-    if ineligible is None and user.status != ACTIVE:
-        ineligible = Reason.USER_INACTIVE
-    if ineligible is not None:
-        event(EventType.LOGIN_FAILED, ineligible)
-        return _Verdict(ok=False, reason=ineligible)
-
-    _set_lockout(user, CLEARED, now)
+    assert candidate is not None and user is not None  # noqa: S101 - 위 분기가 보장
+    session.delete(throttle)  # 성공: 그 이메일 키의 횟수 초기화 = 행 삭제
     user.last_login_at = now
+    user.updated_at = now
     event(EventType.LOGIN_SUCCEEDED, company_id=candidate.company_id)
+    repo.purge_expired_locks(session, now=now, keep=key)
     return _Verdict(ok=True)
-
-
-def _set_lockout(user: AppUser, state: LockoutState, now: datetime) -> None:
-    if user.failed_login_count != state.failed_count or user.locked_until != state.locked_until:
-        user.failed_login_count = state.failed_count
-        user.locked_until = state.locked_until
-        user.updated_at = now
 
 
 def login(
@@ -252,9 +263,11 @@ def login(
     """성공하면 새 세션. 실패는 `LoginFailed`(401) 또는 `AccountLocked`(429)."""
     login_id = normalize_email(email)
     candidate = _load_candidate(database, now, login_id)
+    # 없는 계정도 같은 파라미터의 더미 해시로 Argon2 검증을 한 번 한다(응답 시간 차이 방지)
     password_ok = passwords.verify_password(
         candidate.password_hash if candidate is not None else None, password
     )
+    key = tokens.login_key(policy.throttle_secret, login_id)
 
     verdict: _Verdict = database.unit_of_work(now=now, tenant=None, aux=True).run(
         lambda s: _apply_attempt(
@@ -263,6 +276,7 @@ def login(
             policy.lockout,
             now=now,
             email=login_id,
+            key=key,
             client_ip=client_ip,
             candidate=candidate,
             password_ok=password_ok,
@@ -473,16 +487,24 @@ def unlock_account(
     user_id: UUID,
     now: datetime,
     actor_user_id: UUID,
+    settings: Settings,
 ) -> bool:
-    """운영 관리자의 수동 잠금 해제(owner-decisions §6). 잠겨 있지 않으면 False.
+    """운영 관리자의 수동 잠금 해제(owner-decisions §6). 그 사용자 이메일 키의 실패 횟수·잠금을 지운다.
+    잠겨 있지 않으면 False. `settings`는 실패 제한 키(HMAC 비밀 키)를 얻는 데 쓴다.
 
     호출하는 쪽 트랜잭션(관리 행위)에서 부르고, 보안 이벤트도 같은 세션에 기록한다(행위가 롤백되면 함께 롤백).
     사용자 관리 API는 이 Task 범위 밖이다.
     """
-    user = repo.get_user(session, user_id, for_update=True)
-    if user is None or user.locked_until is None:
+    user = repo.get_user(session, user_id)
+    if user is None:
         return False
-    _set_lockout(user, CLEARED, now)
+    key = tokens.login_key(policy_from_settings(settings).throttle_secret, user.email)
+    throttle = repo.lock_throttle(session, key, now)
+    if not LockoutState(throttle.failed_count, throttle.locked_until).is_locked(now):
+        if throttle.failed_count == 0:
+            session.delete(throttle)  # 방금 만든 빈 행을 남기지 않는다
+        return False
+    session.delete(throttle)
     _record(
         hooks,
         session,
@@ -558,4 +580,16 @@ def policy_from_settings(settings: Settings) -> AuthPolicy:
             max_failures=settings.login_max_failures,
             lock_duration=timedelta(seconds=settings.login_lock_seconds),
         ),
+        throttle_secret=throttle_secret(settings),
     )
+
+
+def throttle_secret(settings: Settings) -> str:
+    """설정의 실패 제한 키. 없거나 32자 미만이면 `LoginThrottleKeyMissing`(값은 메시지에 넣지 않는다)."""
+    secret = settings.login_throttle_key
+    value = secret.get_secret_value() if secret is not None else ""
+    if len(value) < MIN_THROTTLE_KEY_LENGTH:
+        raise LoginThrottleKeyMissing(
+            f"CRM_LOGIN_THROTTLE_KEY가 없거나 {MIN_THROTTLE_KEY_LENGTH}자 미만이다 — API를 시작하지 않는다"
+        )
+    return value

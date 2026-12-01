@@ -11,8 +11,9 @@
   `identity_guard`가 오류로 막는다.
 
 설계 이탈(F-04, 보고서 참조):
-- `app_user.failed_login_count`·`locked_until`: 로그인 실패 제한(owner-decisions §6)의 상태 저장 자리.
-  data-model §3.1 ERD에 없는 컬럼이다. 요청이 실패해도 남아야 하므로 보조 풀 독립 트랜잭션으로 갱신한다.
+- `login_throttle`(Architect 확정 반영): 로그인 실패 제한(owner-decisions §6)의 유일한 상태 저장소. 키는
+  정규화 이메일의 HMAC-SHA256(원문 저장 없음)이라 없는 계정도 같은 규칙으로 센다. RLS 제외(`PRE_COMPANY_TABLES`),
+  요청이 실패해도 남아야 하므로 보조 풀 독립 트랜잭션으로 갱신한다. data-model §3.1 ERD에 없는 테이블이다.
 - 세 테이블에 `created_at`(·`updated_at`), `user_session.revoked_reason`을 더했다(운영 추적용).
 - `company_membership` `UNIQUE(company_id, user_id)`(소유자 복합 FK 대상, data-model §1.1)와
   기본 membership 하나(`UNIQUE(user_id) WHERE is_default`), `user_session (company_id, user_id)` →
@@ -42,7 +43,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from chz_crm.modules.iam.infrastructure import identity_guard as _identity_guard  # noqa: F401 - 키 조건 가드 등록
 from chz_crm.shared.db import Base
-from chz_crm.shared.model import APP_USER_TABLE, COMPANY_TABLE, new_id
+from chz_crm.shared.model import APP_USER_TABLE, COMPANY_TABLE, LOGIN_THROTTLE_TABLE, new_id
 
 COMPANY_STATUSES = ("ACTIVE", "INACTIVE")
 USER_STATUSES = ("ACTIVE", "INACTIVE")
@@ -83,7 +84,6 @@ class AppUser(Base):
         UniqueConstraint("email"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="status"),
         CheckConstraint("email = lower(email)", name="email_lowercase"),
-        CheckConstraint("failed_login_count >= 0", name="failed_login_count"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
@@ -96,12 +96,6 @@ class AppUser(Base):
     #: 시스템 사용자(Worker 행위자 등, F-08 시드). 로그인할 수 없다.
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    #: 연속 로그인 실패 횟수(성공·잠금 해제 시 0). 설계 이탈: data-model ERD에 없음
-    failed_login_count: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
-    #: 잠금 만료 시각. 이 시각 전에는 맞는 비밀번호도 거부한다. 설계 이탈: data-model ERD에 없음
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
@@ -162,6 +156,28 @@ class UserSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: LOGOUT · MEMBERSHIP_DEACTIVATED · USER_DEACTIVATED · ROLES_CHANGED · ...
     revoked_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class LoginThrottle(Base):
+    """로그인 실패 제한 상태 (owner-decisions §6: 같은 계정 연속 20회 실패 → 1분 잠금).
+
+    키는 정규화 이메일의 HMAC-SHA256(`application.tokens.login_key`) — 이메일 원문을 저장하지 않고, 계정 존재와
+    무관하게 같은 규칙으로 센다(계정 존재 노출 방지). 행은 실패가 있을 때만 있다: 성공하면 지우고, 잠금이 끝난
+    행은 다음 시도 때 초기화하거나 로그인 시도마다 최대 100건씩 함께 지운다(만료되면 어차피 횟수 0).
+    """
+
+    __tablename__ = LOGIN_THROTTLE_TABLE
+    __table_args__ = (
+        CheckConstraint("failed_count >= 0", name="failed_count"),
+        Index("ix_login_throttle_locked_until", "locked_until"),
+    )
+
+    #: HMAC-SHA256 16진 64자
+    key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: 잠금 만료 시각. 이 시각 전에는 맞는 비밀번호도 거부한다
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 # 사용자당 기본 membership은 하나 (부분 유일 인덱스)

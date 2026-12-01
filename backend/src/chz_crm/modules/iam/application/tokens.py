@@ -32,3 +32,8 @@ def matches(candidate: str | None, expected_hash: str) -> bool:
     if not candidate:
         return False
     return hmac.compare_digest(token_hash(candidate), expected_hash)
+
+
+def login_key(secret: str, normalized_email: str) -> str:
+    """로그인 실패 제한 키: 정규화 이메일의 HMAC-SHA256 16진. 이메일 원문은 저장하지 않는다."""
+    return hmac.new(secret.encode(), normalized_email.encode(), hashlib.sha256).hexdigest()

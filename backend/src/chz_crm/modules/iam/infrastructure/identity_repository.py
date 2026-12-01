@@ -10,14 +10,17 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.iam.infrastructure.identity_guard import IDENTITY_SCAN
 from chz_crm.modules.iam.infrastructure.models import (
     ACTIVE,
     AppUser,
     Company,
     CompanyMembership,
+    LoginThrottle,
     UserSession,
 )
 
@@ -116,3 +119,49 @@ def get_company(session: Session, company_id: UUID) -> Company | None:
 
 def is_active(status: str) -> bool:
     return status == ACTIVE
+
+
+# ---------------------------------------------------------------- login_throttle (보조 풀 독립 트랜잭션에서만)
+
+PURGE_BATCH = 100
+
+
+def lock_throttle(session: Session, key_hash: str, now: datetime) -> LoginThrottle:
+    """그 키의 행을 (없으면 횟수 0으로 만들고) `FOR UPDATE`로 잠가 돌려준다. 같은 이메일 동시 시도는 줄을 선다."""
+    session.execute(
+        pg_insert(LoginThrottle)
+        .values(key_hash=key_hash, failed_count=0, locked_until=None, updated_at=now)
+        .on_conflict_do_nothing(index_elements=[LoginThrottle.key_hash])
+    )
+    return session.scalars(
+        select(LoginThrottle)
+        .where(LoginThrottle.key_hash == key_hash)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+
+
+def delete_throttle(session: Session, key_hash: str) -> None:
+    session.execute(
+        delete(LoginThrottle)
+        .where(LoginThrottle.key_hash == key_hash)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def purge_expired_locks(session: Session, *, now: datetime, keep: str) -> int:
+    """잠금이 끝난 다른 키의 행을 최대 `PURGE_BATCH`건 지운다(끝난 잠금 = 횟수 0과 같다). 잠긴 행은 건너뛴다."""
+    victims = (
+        select(LoginThrottle.key_hash)
+        .where(LoginThrottle.locked_until <= now, LoginThrottle.key_hash != keep)
+        .limit(PURGE_BATCH)
+        .with_for_update(skip_locked=True)
+    )
+    result = session.execute(
+        delete(LoginThrottle)
+        .where(LoginThrottle.key_hash.in_(victims.scalar_subquery()))
+        .execution_options(
+            synchronize_session=False, **{IDENTITY_SCAN: "login_throttle.purge_expired"}
+        )
+    )
+    return int(result.rowcount)  # type: ignore[attr-defined]

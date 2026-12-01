@@ -52,6 +52,7 @@ def test_pre_company_exemptions_are_the_documented_list() -> None:
         "company_membership",
         "security_event",
         "currency",
+        "login_throttle",  # F-04 설계 이탈(Architect 확정)
     }
 
 
