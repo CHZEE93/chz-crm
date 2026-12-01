@@ -171,8 +171,10 @@ broken_contract_guidance = 다른 모듈은 chz_crm.modules.reporting.public 만
 #   activity    → customer, sales, (iam)
 #   quotation   → sales, customer, catalog, (iam)
 #   reporting   → customer, sales, activity, quotation, (iam, catalog)       [읽기]
-#   integration → customer, quotation, catalog, (sales, iam)                 [이벤트 구독]
-#   audit       → (없음) — 쓰기 모듈은 shared의 감사 훅으로 호출한다(§4.3 그림)
+#   integration → customer, quotation, catalog, (sales, iam)  — 상류 public의 동기 훅(QuotationAcceptedHandler·
+#                 CustomerChangedHandler)을 구현하고 composition.py에 등록한다. quotation·customer → integration은 금지
+#   audit       → iam — 조회 권한 확인용(architecture §4.3 v1.0.5). 쓰기는 모든 모듈이 shared 감사 헬퍼로 하고
+#                 audit를 import하지 않는다(다른 모든 graph-* 계약이 audit를 금지)
 # 괄호는 그래프에 직접 화살표는 없지만 상류의 상류라 방향을 거스르지 않는 것.
 # 상류가 하류를 같은 트랜잭션에서 확인해야 하면 import 대신 동기 훅(chz_crm.shared.hooks, rules §4).
 # ---------------------------------------------------------------------------------------------
@@ -270,7 +272,7 @@ forbidden_modules =
     chz_crm.modules.audit
 
 [importlinter:contract:graph-integration]
-name = integration → customer, quotation, catalog (, sales, iam) 만 (이벤트 구독)
+name = integration → customer, quotation, catalog (, sales, iam) 만 (상류 훅 구현)
 type = forbidden
 source_modules =
     chz_crm.modules.integration
@@ -280,12 +282,11 @@ forbidden_modules =
     chz_crm.modules.audit
 
 [importlinter:contract:graph-audit]
-name = audit은 다른 모듈에 의존하지 않는다 (shared 감사 훅으로 호출됨)
+name = audit → iam 만 (조회 권한 확인). 쓰기는 shared 감사 헬퍼라 어떤 모듈도 audit를 import하지 않는다
 type = forbidden
 source_modules =
     chz_crm.modules.audit
 forbidden_modules =
-    chz_crm.modules.iam
     chz_crm.modules.customer
     chz_crm.modules.catalog
     chz_crm.modules.sales
