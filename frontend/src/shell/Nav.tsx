@@ -1,6 +1,6 @@
 /**
  * 내비 160 (스킬 patterns §1): 기업명 자리 → 주 메뉴(하위 메뉴 ⌄ 펼침) → 하단 버전 문구·`메뉴 접기`·`환경설정`·`로그아웃`.
- * 1281–1439와 `메뉴 접기` 상태에서는 56(아이콘만) — crm-ext.css. 이름은 aria-label·title로 남는다.
+ * 1280 이하(스킬 pallet.css)와 `메뉴 접기` 상태(1281 이상)에서는 56(아이콘만) — crm-ext.css. 720 이하는 상단 가로 메뉴. 이름은 aria-label·title로 남는다.
  * 키보드: 모든 항목이 링크·버튼이라 Tab/Shift+Tab으로 이동하고 Enter(링크)·Enter/Space(버튼)로 연다.
  * 활성 항목: aria-current="page" (스킬 .p-nav a[aria-current="page"] 모양).
  */

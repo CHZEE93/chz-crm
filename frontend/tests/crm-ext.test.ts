@@ -83,9 +83,23 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect(body).toMatch(/:root\[data-theme="light"\] \.p-app \.p-avatar\s*\{\s*color:\s*var\(--p-text\)/);
   });
 
-  it('내비 접힘(1281–1439)은 721px 이상에서만 — 720 이하 상단 가로 메뉴(pallet.css)를 덮지 않는다', () => {
-    expect(body).toMatch(/@media \(min-width: 721px\) and \(max-width: 1439px\)/);
-    expect(body).not.toMatch(/@media \(max-width: 1439px\)/);
+  it('내비 폭은 스킬 기본(≤1280 접힘)만 — 1281–1439 접힘 확장은 없다(FE-03a2, 2차 목업)', () => {
+    expect(body).not.toMatch(/1439px/);
+    expect(body).not.toMatch(/1440px/);
+    // 그리드 열을 바꾸는 규칙은 `메뉴 접기`(c-nav-collapsed, 1281 이상) 하나뿐 — 폭 구간으로 내비를 접지 않는다
+    const gridRules = [...body.matchAll(/([^{}]+)\{[^{}]*grid-template-columns[^{}]*\}/g)].map((m) => m[1]!.trim());
+    expect(gridRules).toEqual(['.p-app.c-nav-collapsed']);
+    expect(body).toMatch(/@media \(min-width: 1281px\)\s*\{\s*\.p-app\.c-nav-collapsed/);
+  });
+
+  it('스킬이 모르는 내비 요소의 이름 숨김은 721–1280에서만 — 720 이하 상단 가로 메뉴(pallet.css)를 덮지 않는다', () => {
+    expect(body).toMatch(/@media \(min-width: 721px\) and \(max-width: 1280px\)\s*\{\s*\.c-nav-btn span, \.c-nav-btn \.c-chev \{ display: none; \}/);
+  });
+
+  it('브레드크럼(2차 목업 c-crumb/c-recnav): 링크는 .p-app 범위에서 --c-text-link, 현재 항목은 본문 글자색', () => {
+    expect(body).toMatch(/\.p-app \.c-crumb a\s*\{\s*color:\s*var\(--c-text-link\)/);
+    expect(block('.c-crumb [aria-current="page"]')).toMatch(/color:\s*var\(--p-text\)/);
+    expect(block('.c-recnav .p-btn.icon')).toMatch(/width: 28px/);
   });
 
   it('테마 분기는 data-theme 하나뿐이다(prefers-color-scheme 없음)', () => {

@@ -8,7 +8,7 @@ import { Nav } from './Nav';
 import { TopBar } from './TopBar';
 
 export function AppShell() {
-  // `메뉴 접기`(1440 이상에서만 의미 있음 — 그보다 좁으면 CSS가 늘 접는다). 저장은 하지 않는다.
+  // `메뉴 접기`(1281 이상에서만 의미 있음 — 1280 이하는 스킬 CSS가 늘 접는다). 저장은 하지 않는다.
   const [collapsed, setCollapsed] = useState(false);
   return (
     <div className={collapsed ? 'p-app c-nav-collapsed' : 'p-app'} data-testid="app-shell">

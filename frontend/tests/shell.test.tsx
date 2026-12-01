@@ -15,6 +15,7 @@ import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
 import { MSG } from '../src/pages/states';
 import { AppShell } from '../src/shell/AppShell';
+import { RecordNav } from '../src/shell/Crumbs';
 
 const ALL: CurrentUser = { ...FAKE_USERS.SALES_MANAGER, id: 'all', permissions: Object.values(PERM) };
 
@@ -302,6 +303,95 @@ describe('내비 활성 표시·키보드', () => {
     fireEvent.click(screen.getByRole('button', { name: '메뉴 접기' }));
     expect(screen.getByTestId('app-shell').className).toContain('c-nav-collapsed');
     expect(screen.getByRole('button', { name: '메뉴 펼치기' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/c-recnav)', () => {
+  const crumbNav = () => screen.queryByRole('navigation', { name: '위치' });
+
+  it('상세 경로: 본문 맨 위에 목록 링크 › 현재 항목(aria-current=page)', () => {
+    renderAt('/opportunities/OP-0412');
+    const n = crumbNav()!;
+    expect(n.className).toBe('c-crumb');
+    const link = within(n).getByRole('link', { name: '영업기회' });
+    expect(link.getAttribute('href')).toBe('/opportunities');
+    const current = n.querySelector('[aria-current="page"]')!;
+    expect(current.textContent).toBe('OP-0412');
+    expect(n.textContent).toBe('영업기회›OP-0412');
+    // 본문(.p-body)의 첫 요소이고, 그 아래 화면 자리 표시가 온다
+    const body = document.querySelector('main.p-body')!;
+    expect(body.firstElementChild?.getAttribute('data-slot')).toBe('crumbs');
+    expect(body.querySelector('[role="status"]')).toBeTruthy();
+  });
+
+  it('이전·다음은 목록 맥락 연결 전(FE-03c)이라 비활성 버튼 두 개, 위치 숫자 없음', () => {
+    renderAt('/opportunities/OP-0412');
+    const rn = document.querySelector('[data-slot="record-nav"]')!;
+    expect(rn.className).toBe('c-recnav');
+    const prev = within(rn as HTMLElement).getByRole('button', { name: '이전 영업기회 없음' });
+    const next = within(rn as HTMLElement).getByRole('button', { name: '다음 영업기회 없음' });
+    expect((prev as HTMLButtonElement).disabled).toBe(true);
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect(prev.className).toBe('p-btn icon');
+    expect(rn.querySelector('b')).toBeNull();
+  });
+
+  it('브레드크럼 링크를 누르면 목록으로 간다', () => {
+    const { router } = renderAt('/accounts/A-1');
+    fireEvent.click(within(crumbNav()!).getByRole('link', { name: '고객사' }));
+    expect(router.state.location.pathname).toBe('/accounts');
+    expect(crumbNav()).toBeNull();
+  });
+
+  it.each(['/', '/opportunities', '/accounts', '/quotes/approvals', '/settings'])('%s(목록·브레드크럼 없는 경로)에서는 그리지 않는다', (path) => {
+    renderAt(path);
+    expect(crumbNav()).toBeNull();
+    expect(document.querySelector('[data-slot="record-nav"]')).toBeNull();
+  });
+
+  it('견적 상세는 브레드크럼만(이전·다음 자리 없음), 검색 파라미터 유지', () => {
+    const { router } = renderAt('/quotes/Q-7?rev=3');
+    expect(crumbNav()!.textContent).toBe('견적›Q-7');
+    expect(document.querySelector('[data-slot="record-nav"]')).toBeNull();
+    expect(router.state.location.search).toBe('?rev=3');
+  });
+
+  it('권한 없음·없는 경로·오류 화면에는 그리지 않는다', async () => {
+    renderAt('/opportunities/OP-1', { ...ALL, permissions: [PERM.homeRead] });
+    expect(screen.getByRole('alert').textContent).toContain(MSG.forbidden);
+    expect(crumbNav()).toBeNull();
+    cleanup();
+    renderAt('/opportunities/OP-1/no-such');
+    expect(crumbNav()).toBeNull();
+    cleanup();
+    const routes = buildRoutes([]);
+    // 상세 경로의 loader가 서버 404를 던지면 오류 경계가 화면 틀째 바꾼다
+    const frame = routes[0]!.children![0]!;
+    const opp = frame.children!.find((r) => r.path === 'opportunities/:id')!;
+    opp.loader = () => {
+      throw data({ traceId: 't-1' }, { status: 404 });
+    };
+    renderAt('/opportunities/OP-404', ALL, routes);
+    await screen.findByRole('alert');
+    expect(crumbNav()).toBeNull();
+  });
+
+  it('RecordNav: 목록 맥락이 있으면 링크(이름에 대상 레코드명)와 위치 n / 전체', () => {
+    const routes: RouteObject[] = [
+      {
+        path: '/',
+        element: (
+          <RecordNav
+            noun="영업기회"
+            state={{ index: 2, total: 11, prev: { to: '/opportunities/OP-0411', label: '설비 교체' }, next: { to: '/opportunities/OP-0413', label: '라인 증설' } }}
+          />
+        ),
+      },
+    ];
+    renderAt('/', ALL, routes);
+    expect(screen.getByRole('link', { name: '이전 영업기회: 설비 교체' }).getAttribute('href')).toBe('/opportunities/OP-0411');
+    expect(screen.getByRole('link', { name: '다음 영업기회: 라인 증설' }).className).toBe('p-btn icon');
+    expect(document.querySelector('.c-recnav')!.textContent).toBe('‹3 / 11›');
   });
 });
 

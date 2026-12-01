@@ -32,7 +32,7 @@ npm run shell-check              # build 후: 운영 빌드의 셸을 라이트�
 | `src/styles/crm-ext.css` | CRM 확장: `c-` 클래스, `--c-*` 변수(라이트·다크 두 벌). `--p-*` 재정의 금지 |
 | `src/main.tsx` | 라우터(React Router data mode) + 현재 사용자 주입 |
 | `src/app/` | `screens.ts`(ui-sitemap §4 경로·제목·권한 — 단일 원천), `routes.tsx`(라우트 등록·오류 경계·개발 전용 경로), `menu.ts`(주 메뉴·권한 거르기·활성 판정), `handle.ts` |
-| `src/shell/` | 앱 셸: `AppShell`(.p-app), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자) |
+| `src/shell/` | 앱 셸: `AppShell`(.p-app), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자), `Crumbs`(본문 맨 위 브레드크럼·이전·다음 자리, FE-03a2) |
 | `src/auth/` | 현재 사용자 형태·권한 판정(`user.ts`), 가짜 사용자 4명(`fakeUsers.ts`), `UserContext` — FE-04가 `/auth/me`로 바꾼다 |
 | `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10) |
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
