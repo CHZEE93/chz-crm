@@ -10,7 +10,8 @@
   붙이는 자리다. 그 뒤 트랜잭션에 **실제로 남는 변경**(같은 트랜잭션에서 삽입 후 삭제한 행은 제외)이 모두
   `__commit_on_rejection__ = True`(사실 기록) 엔터티인지 검사하고, 아니면 `RejectionScopeViolation`으로
   전체 롤백한다.
-- 낙관적 잠금 충돌(`version`)은 `VersionConflict`로 바꿔 올린다. HTTP 변환(412/409)은 F-07 소관.
+- 낙관적 잠금 충돌(`version`)은 `VersionConflict`로 바꿔 올린다. HTTP 변환(412)은
+  `chz_crm.shared.concurrency`(F-07).
 - 세션을 직접 `commit()`할 수 없다(`CrmSession`).
 """
 
@@ -35,10 +36,19 @@ T = TypeVar("T")
 class VersionConflict(RuntimeError):
     """낙관적 잠금 충돌: 읽은 뒤 다른 트랜잭션이 같은 행을 바꿨다."""
 
-    def __init__(self, message: str, *, entity: str | None = None, entity_id: Any = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        entity: str | None = None,
+        entity_id: Any = None,
+        current_version: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.entity = entity
         self.entity_id = entity_id
+        #: 알 수 있을 때만 채운다. flush 시점 경합(StaleDataError)에서는 None. HTTP 412 `currentVersion`.
+        self.current_version = current_version
 
 
 class _RollbackSignal(Exception):  # 내부 제어 흐름 전용
@@ -75,6 +85,7 @@ def ensure_version(obj: Any, expected: int) -> None:
             f"{type(obj).__name__} 버전 불일치: 현재 {current}, 요청 {expected}",
             entity=type(obj).__name__,
             entity_id=getattr(obj, "id", None),
+            current_version=current,
         )
 
 

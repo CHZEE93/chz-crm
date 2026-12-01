@@ -18,6 +18,10 @@ src/chz_crm/
                        SET LOCAL·공통 컬럼), uow(UnitOfWork·Rejected·VersionConflict), locking(상위 행 잠금·
                        순서·T-1), sql(tenant_sql 직접 SQL 헬퍼), db_roles·migration_ops(DB 역할 3종·RLS 헬퍼·기업 생성),
                        rls(RLS 정책 정의, F-03)
+                       F-07 API 공통:
+                       command(검사 순서 강제 실행기), idempotency(전송 멱등 저장소), concurrency(ETag·If-Match),
+                       listing(필터·정렬·페이지), decimals(고정 자릿수), api_model(camelCase), hashing(정규 해시),
+                       error_codes(422 업무 코드), lock_timeout(구간 한정 lock_timeout), openapi(오류 스키마)
   ops/health.py        GET /api/v1/health (DB 연결 확인)
   modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
     api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
@@ -50,6 +54,52 @@ tenant_sql(s, "SELECT … WHERE company_id = :company_id", {...})  # 직접 SQL�
 - DB 역할: 마이그레이션은 부트스트랩 관리자로 접속하고(0002가 역할 생성), 테이블 DDL은
   `run_as_owner()`(= `SET LOCAL ROLE crm_owner`)로 실행한다. api = `crm_app`, worker = `crm_worker`.
 - 새 마이그레이션에서 테이블을 만들면 `upgrade()` 첫 줄에 `run_as_owner()`를 부른다(소유자 검사).
+
+## API 공통 사용법 (F-07)
+
+```python
+# 생성·행위 POST/PATCH: 검사 순서(인증→CSRF→전송 멱등 재생→권한→범위→업무 멱등→If-Match→실행)는 실행기가 강제
+@router.post(
+    "/x/{id}/actions/close", response_model=XOut, responses=problem_responses(409, 412, 428)
+)
+def close(id: UUID, runner: VersionedCommandRunnerDep) -> Response:  # If-Match·Idempotency-Key 헤더
+    return runner.run(
+        Command(
+            authorize=require(...),  # F-05. 재생할 때도 다시 부른다
+            scope=lambda ctx: ctx.load_target(X, id),  # 없음·다른 기업 = 404, FOR UPDATE
+            current_version=lambda ctx: ctx.target.version,  # 있으면 If-Match 검사(428/412/400)
+            execute=lambda ctx: CommandResult(
+                XOut.of(ctx.target), version=ctx.target.version
+            ),  # 또는 Rejected
+            idempotency=IdempotencyMode.OPTIONAL,  # 전환·수락·재시도는 REQUIRED
+        )
+    )
+
+
+# 단건 GET: 본문 version + 강한 ETag
+return versioned_response(XOut.of(x), x.version)
+
+# 목록: 선언 한 번 → 파서(의존성) + OpenAPI 파라미터
+X_LIST = ListSpec(
+    id_column=X.id,
+    filters={"status": FilterField(X.status, FieldType.ENUM, choices=...)},
+    sorts={"name": SortField(X.name, FieldType.STRING)},
+    default_sort=("name",),
+)
+
+
+@router.get("/x", response_model=Page[XItem], openapi_extra=X_LIST.openapi_extra())
+def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: UnitOfWorkDep):
+    ...
+    # rows, total = uow.run(lambda s: query.fetch_offset(s, select(X))); return query.to_page(items, total)
+```
+
+- 스키마: 응답 `ApiModel`/`VersionedModel`, 요청 `ApiRequest`(camelCase만, 선언 밖 필드 422).
+  Decimal은 `Quantity`·`UnitPrice`·`Rate`·`Money`(`shared.decimals`) — 문자열만, 고정 자릿수.
+- 업무 멱등 입력 해시: `shared.hashing.input_hash(...)`. 422 코드 매핑: `shared.error_codes`.
+- `lock_timeout`은 `shared.lock_timeout.lock_timeout_window`로 구간에만 건다(멱등 삽입 전용).
+- 멱등 기록 만료 정리: Worker 리더가 `worker/idempotency_purge.py`로 일 1회 배치 삭제(crm_worker 전용 정책
+  `worker_purge_*` + 정리 트랜잭션 한정 sentinel 컨텍스트. 설계 이탈, Architect 검수 대상).
 
 ## 실행 (저장소 루트에서)
 

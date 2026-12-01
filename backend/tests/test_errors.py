@@ -100,17 +100,21 @@ def test_422_validation_errors_with_field_paths(err_client: TestClient) -> None:
     body = assert_problem(res, 422, "VALIDATION_ERROR")
     assert body["nextAction"] == "FIX_FIELDS"
     fields = {e["field"]: e["code"] for e in body["errors"]}
-    assert fields["lines[0].quantity"] == "INT_PARSING"
+    assert (
+        fields["lines[0].quantity"] == "INVALID_FORMAT"
+    )  # F-07 업무 코드 매핑(F-01 임시 INT_PARSING)
     assert fields["expectedCloseDate"] == "REQUIRED"
     for e in body["errors"]:
         assert set(e) == {"field", "code", "message"}
 
 
-def test_422_malformed_json(err_client: TestClient) -> None:
+def test_400_malformed_json(err_client: TestClient) -> None:
+    """F-07: 본문이 JSON이 아니면 400 형식 오류(api §3·§6.1). F-01은 422였다."""
     res = err_client.post(
         "/test/validate", content=b"{not json", headers={"content-type": "application/json"}
     )
-    assert_problem(res, 422, "VALIDATION_ERROR")
+    body = assert_problem(res, 400, "BAD_REQUEST")
+    assert body["errors"][0]["code"] == "MALFORMED_JSON"
 
 
 def test_api_error_with_next_action_and_related(err_client: TestClient) -> None:

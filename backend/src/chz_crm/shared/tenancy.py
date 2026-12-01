@@ -131,6 +131,9 @@ def set_db_company_context(connection: Connection, company_id: UUID) -> None:
         raise TenantError("AUTOCOMMIT 커넥션에는 기업 컨텍스트를 설정할 수 없다 (SET LOCAL 무효)")
     if not connection.in_transaction():
         raise TenantError("기업 컨텍스트는 트랜잭션 시작 뒤에만 설정한다")
+    if company_id.int == 0:
+        # nil UUID는 Worker 멱등 정리 전용 sentinel이다(worker/idempotency_purge.py). 기업 컨텍스트로 쓰지 않는다.
+        raise TenantError("nil UUID는 기업 컨텍스트로 설정할 수 없다")
     connection.execute(
         text("SELECT set_config(:name, :value, true)"),
         {"name": DB_COMPANY_SETTING, "value": str(company_id)},

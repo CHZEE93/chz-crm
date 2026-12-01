@@ -29,6 +29,12 @@ ALLOWED_FILES: dict[str, str] = {
     "shared/model.py": "version_id_col 매핑(__table__.c.version), 실행 없음",
     "shared/tenancy.py": "DB 기업 컨텍스트 set_config (SET LOCAL)",
     "shared/migration_ops.py": "DB 역할 DDL (마이그레이션 전용)",
+    "shared/lock_timeout.py": (
+        "멱등 행 삽입 구간 한정 SET LOCAL lock_timeout과 복원 (rules §7 T-3, M-3). 기업 데이터 접근 없음"
+    ),
+    "worker/idempotency_purge.py": (
+        "멱등 기록 만료 정리: sentinel 컨텍스트 + 만료 행 DELETE (rules §7 방식 (a), crm_worker 전용 정책)"
+    ),
     "worker/leader.py": "Worker 리더 advisory lock (기업 무관, rules §9 T-4)",
     "ops/health.py": "헬스 체크 SELECT 1 (기업 무관)",
 }

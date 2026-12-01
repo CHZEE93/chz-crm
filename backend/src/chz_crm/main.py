@@ -13,10 +13,13 @@ from fastapi import FastAPI
 
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
+from chz_crm.shared.command import install_request_guards
+from chz_crm.shared.concurrency import install_concurrency_handlers
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
 from chz_crm.shared.errors import install_error_handlers
 from chz_crm.shared.logging import configure_logging
+from chz_crm.shared.openapi import install_openapi
 from chz_crm.shared.request_context import RequestContextMiddleware
 
 API_PREFIX = "/api/v1"
@@ -48,6 +51,9 @@ def create_app(
     app.state.database = database
 
     install_error_handlers(app)
+    install_concurrency_handlers(app)  # VersionConflict → 412 (F-07)
+    install_request_guards(app)  # 인증·CSRF 가드 자리 (F-04가 바꾼다)
+    install_openapi(app)  # 오류 problem+json 스키마 (F-07)
     app.add_middleware(RequestContextMiddleware, clock=clock)
 
     app.include_router(health.router, prefix=API_PREFIX)
