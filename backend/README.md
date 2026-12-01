@@ -207,6 +207,9 @@ docker compose --profile test run --rm -T test python -m chz_crm.devtools.openap
 # 의존성을 직접 설치한 환경이면: cd backend && python -m chz_crm.devtools.openapi_check --update
 ```
 
+스냅샷을 바꾸면 같은 브랜치에서 프론트 생성 타입도 갱신해 함께 커밋한다(`cd frontend && npm run gen:api` →
+`frontend/src/api/generated/`만 바뀌어야 한다. 그 밖의 frontend 수정은 Frontend 소관). 안 하면 ci.sh의 `frontend:check:api`가 실패한다.
+
 개별 단계:
 
 ```sh
