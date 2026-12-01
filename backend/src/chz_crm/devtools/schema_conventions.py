@@ -46,12 +46,8 @@ CONVENTION_FOREIGN_KEYS: dict[str, str] = {
 #: 보류 FK 목록 (phase2-foundation-tasks §2 F-02 "보류 FK 목록"): (테이블, 컬럼) → (참조 테이블, 거는 Task).
 #: 이 목록의 누락은 경고만, 목록 밖 누락은 실패. FK를 건 Task가 항목을 지운다.
 DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {
-    (ANY_COMPANY_TABLE, "created_by"): ("app_user", "F-04"),
-    (ANY_COMPANY_TABLE, "updated_by"): ("app_user", "F-04"),
     ("integration_request", "source_revision_id"): ("quotation_revision", "PHASE 3"),
     (COMPANY_TABLE, "base_currency"): ("currency", "F-08"),
-    # 멱등 키 소유 사용자 (rules §7 저장소). F-04는 SET ROLE 없이 부트스트랩 관리자로 추가한다(RLS 테이블 FK 규칙).
-    ("idempotency_record", "user_id"): ("app_user", "F-04"),
 }
 
 #: `company_id` 선두 규칙의 예외 — 인덱스 이름 단위 허용 목록 (rules §1·§9, data-model §3.4).

@@ -13,8 +13,8 @@
 - 일반 거부(422·409·412·403)는 업무 트랜잭션 롤백으로 행이 사라진다 — 키를 다시 쓸 수 있다.
 - 만료 기록 정리는 Worker(`chz_crm.worker.idempotency_purge`)가 crm_worker 전용 정책으로 한다(rules §7 방식 (a)).
 
-RLS: 기업 정책 + crm_worker 만료 정리 정책(마이그레이션 0005). `user_id` → `app_user` FK는 보류 목록
-(`schema_conventions.DEFERRED_FOREIGN_KEYS`, F-04).
+RLS: 기업 정책 + crm_worker 만료 정리 정책(마이그레이션 0005). `user_id` → `app_user` FK는 F-04 마이그레이션
+0007이 부트스트랩 관리자로 추가했다(rules §11).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from uuid import UUID
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     String,
@@ -41,7 +42,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from chz_crm.shared.db import Base
 from chz_crm.shared.errors import ApiError
 from chz_crm.shared.lock_timeout import is_lock_timeout, lock_timeout_window
-from chz_crm.shared.model import CompanyScoped
+from chz_crm.shared.model import APP_USER_TABLE, CompanyScoped
 
 IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 IN_PROGRESS = "IN_PROGRESS"
@@ -72,8 +73,8 @@ class IdempotencyRecord(CompanyScoped, Base):
         Index("ix_idempotency_record_company_id_expires_at", "company_id", "expires_at"),
     )
 
-    #: 키 소유 사용자. FK → app_user는 보류(F-04, `DEFERRED_FOREIGN_KEYS`).
-    user_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    #: 키 소유 사용자 (FK → app_user, F-04 0007)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey(f"{APP_USER_TABLE}.id"), nullable=False)
     idem_key: Mapped[str] = mapped_column(String(KEY_MAX_LENGTH), nullable=False)
     #: 요청 해시(메서드·경로·쿼리·본문, `chz_crm.shared.hashing.request_hash`)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)

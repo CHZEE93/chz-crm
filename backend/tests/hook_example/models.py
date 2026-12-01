@@ -23,6 +23,8 @@ class HookBase(DeclarativeBase):
 
 #: `company_id → company(id)` FK 해석용 자리표시. 실제 테이블은 마이그레이션이 만든 `company`.
 COMPANY_STUB = Table("company", HookBase.metadata, Column("id", Uuid, primary_key=True))
+#: `created_by`·`updated_by` → app_user(id) FK(믹스인, F-04) 해석용 자리표시. 실제 테이블은 마이그레이션의 app_user.
+APP_USER_STUB = Table("app_user", HookBase.metadata, Column("id", Uuid, primary_key=True))
 
 
 class HookItem(CompanyScoped, Versioned, HookBase):

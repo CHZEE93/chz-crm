@@ -12,9 +12,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from chz_crm.composition import build_hook_registry
+from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
-from chz_crm.shared.command import install_request_guards
 from chz_crm.shared.concurrency import install_concurrency_handlers
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
@@ -59,7 +59,7 @@ def create_app(
 
     install_error_handlers(app)
     install_concurrency_handlers(app)  # VersionConflict → 412 (F-07)
-    install_request_guards(app)  # 인증·CSRF 가드 자리 (F-04가 바꾼다)
+    install_auth(app, prefix=API_PREFIX)  # 세션 쿠키 인증·CSRF 가드 + /auth 라우터 (F-04)
     install_openapi(app)  # 오류 problem+json 스키마 (F-07)
     app.add_middleware(RequestContextMiddleware, clock=clock)
 

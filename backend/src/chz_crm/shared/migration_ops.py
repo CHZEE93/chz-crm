@@ -10,10 +10,13 @@
 - `enable_company_rls()`, `enable_worker_claim(table)`: `company`·큐 테이블 전용(F-03 마이그레이션 0004).
 - `enable_idempotency_purge()`: `idempotency_record` 전용 crm_worker 만료 정리 정책(F-07 마이그레이션 0005).
 - `create_company(conn, …)`: 기업 생성(마이그레이션·시드 경로, `crm_owner` + 그 기업 컨텍스트).
+- `add_foreign_keys_as_bootstrap(...)`: 이미 있는 RLS 테이블에 FK 추가(rules §11 — `SET ROLE` 없이 부트스트랩 관리자).
+- `assume_owner_role(conn)`: 시드 명령이 부트스트랩 관리자로 접속했을 때 `SET LOCAL ROLE crm_owner`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from alembic import op
@@ -68,6 +71,39 @@ def ensure_roles(conn: Connection) -> None:
 
 def run_as_owner() -> None:
     op.execute(f"SET LOCAL ROLE {OWNER_ROLE}")
+
+
+def assume_owner_role(conn: Connection) -> None:
+    """열린 트랜잭션에서 `crm_owner`로 전환한다(이미 `crm_owner` 접속이면 그대로). 시드 경로 전용."""
+    if not conn.in_transaction():
+        raise RuntimeError("SET LOCAL ROLE은 트랜잭션 안에서만 효과가 있다")
+    if conn.execute(text("SELECT current_user")).scalar_one() != OWNER_ROLE:
+        conn.execute(text(f"SET LOCAL ROLE {OWNER_ROLE}"))
+
+
+def add_foreign_keys_as_bootstrap(foreign_keys: Sequence[tuple[str, str, str, str]]) -> None:
+    """이미 만들어진 RLS 테이블에 단순 FK `(name, table, column, referred_table)` → `referred_table(id)`를 건다.
+
+    rules §11 "나중에 추가하는 FK의 검증": 기존 행 검증 쿼리도 FORCE RLS를 받으므로 **`SET ROLE` 없이
+    부트스트랩 관리자(슈퍼유저, RLS 우회)로** 실행해 모든 기업 행을 검증한다. 기업 컨텍스트를 설정해 통과시키면
+    다른 기업의 고아 행이 있어도 검증된 것으로 표시된다(F-03 보고서 §5-2) — 그 방식은 쓰지 않는다.
+    앞에서 `run_as_owner()`를 불렀으면 역할을 되돌리고(`RESET ROLE`), 슈퍼유저가 아니면 실패한다.
+    호출 뒤 테이블 DDL을 더 하려면 `run_as_owner()`를 다시 부른다.
+    """
+    op.execute("RESET ROLE")
+    bind = op.get_bind()
+    is_super = bind.execute(
+        text(
+            "SELECT r.rolsuper FROM pg_roles r "
+            "WHERE r.rolname = current_user AND current_user = session_user"
+        )
+    ).scalar_one_or_none()
+    if not is_super:
+        raise RuntimeError(
+            "기존 RLS 테이블의 FK 추가는 부트스트랩 관리자(슈퍼유저) 접속으로 실행한다 (rules §11)"
+        )
+    for name, table, column, referred in foreign_keys:
+        op.create_foreign_key(name, table, referred, [column], ["id"])
 
 
 # ---------------------------------------------------------------- RLS (F-03)

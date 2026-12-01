@@ -11,14 +11,16 @@ class Quotation(CompanyScoped, Versioned, Base):          # 집계 루트: Versi
 
 - `id` UUIDv7(`uuid.uuid7()`, 앱 생성), `company_id NOT NULL`, `created_at`/`updated_at`(Clock 값),
   `created_by`/`updated_by`. 값은 Unit of Work 세션이 flush 직전에 채운다(`chz_crm.shared.tenancy`).
-- `UNIQUE(company_id, id)`와 `company_id → company(id)` FK는 믹스인이 자동으로 붙인다.
+- `UNIQUE(company_id, id)`, `company_id → company(id)`, `created_by`·`updated_by` → `app_user(id)` FK는
+  믹스인이 자동으로 붙인다.
   테이블별 추가 제약은 `__table_args__`가 아니라 `__company_table_args__`에 둔다
   (`__table_args__`를 직접 쓰면 자동 제약이 빠지고 규약 검사가 실패한다).
 - 하위 FK는 `company_fk(...)`로 복합 FK `(company_id, parent_id) → parent(company_id, id)`를 만든다.
 - 유일 제약은 예외 없이 `company_id`를 포함한다(rules §1).
 - 규약 검사: `chz_crm.devtools.schema_conventions` (마이그레이션 검사에 포함).
 
-- `created_by`/`updated_by` → `app_user` FK는 `app_user`가 생기는 Task(F-04)에서 붙인다.
+- `created_by`/`updated_by` → `app_user(id)` FK도 믹스인이 자동으로 붙인다(F-04, F-03의 company FK와 같은 방식).
+  규약 검사가 누락을 실패로 본다. 테스트 전용 metadata는 `company`처럼 `app_user` 자리표시 테이블을 둔다.
 - RLS 정책은 마이그레이션에서 `migration_ops.enable_tenant_rls("<table>")` 한 줄로 붙인다
   (F-03, `chz_crm.shared.rls`). 빠뜨리면 `chz_crm.devtools.rls_check`가 실패한다.
 """
@@ -47,6 +49,10 @@ PRE_COMPANY_TABLES: frozenset[str] = frozenset(
 #: 기업 자체 테이블. 기업 컬럼 규약(company_id·UNIQUE(company_id, id))의 예외지만 RLS는 적용한다
 #: (정책 식 `id = current_setting('app.company_id')::uuid`, F-03).
 COMPANY_TABLE = "company"
+#: 전역 사용자 테이블 (F-04). 기업 테이블의 `created_by`/`updated_by`가 가리킨다.
+APP_USER_TABLE = "app_user"
+#: 기업 테이블 공통 컬럼 중 `app_user(id)`를 가리키는 컬럼 (믹스인 FK, 규약 검사)
+AUDIT_USER_COLUMNS: tuple[str, ...] = ("created_by", "updated_by")
 #: 도구가 만드는 테이블. 규약 검사에서 제외한다.
 INFRASTRUCTURE_TABLES: frozenset[str] = frozenset({"alembic_version"})
 
@@ -80,6 +86,7 @@ class CompanyScoped:
         return (
             UniqueConstraint("company_id", "id"),
             ForeignKeyConstraint(["company_id"], [f"{COMPANY_TABLE}.id"]),
+            *(ForeignKeyConstraint([c], [f"{APP_USER_TABLE}.id"]) for c in AUDIT_USER_COLUMNS),
             *cls.__company_table_args__,
         )
 

@@ -20,9 +20,8 @@ from chz_crm.shared.command import RequestGuards, install_request_guards
 from chz_crm.shared.db import Database
 from chz_crm.shared.db_roles import APP_ROLE, OWNER_ROLE
 from chz_crm.shared.migration_ops import enable_tenant_rls
-from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
-from tests.conftest import create_companies, make_settings, role_credentials
+from tests.conftest import create_companies, create_users, make_settings, role_credentials
 from tests.f07.sample_app import F07_TABLES, F07Base, Hooks, build_router
 
 APP_NAME = "crm-test-f07"
@@ -66,9 +65,10 @@ class Tenants:
 def tenants(owner_engine: Engine) -> Tenants:
     """매 테스트 새 기업 2개(시드 경로로 만든 실제 company 행, 가상 데이터)."""
     a, b = create_companies(owner_engine, "F07 기업 A", "F07 기업 B")
+    ua, ub = create_users(owner_engine, 2)
     return Tenants(
-        a=Tenant(TenantContext(company_id=a, user_id=new_id())),
-        b=Tenant(TenantContext(company_id=b, user_id=new_id())),
+        a=Tenant(TenantContext(company_id=a, user_id=ua)),
+        b=Tenant(TenantContext(company_id=b, user_id=ub)),
     )
 
 
@@ -105,8 +105,8 @@ def make_f07_app(test_db_url: URL, clock: FrozenClock) -> Iterator[AppFactory]:
         hooks = Hooks()
         app.state.f07_hooks = hooks
         app.include_router(build_router())
-        if guards is not None:
-            install_request_guards(app, guards)
+        # 인증은 테스트 헤더 대역(sample_app.tenant_from_headers) — 앱의 세션 쿠키 가드(F-04) 대신 상태 기반 기본 가드
+        install_request_guards(app, guards or RequestGuards())
         client = TestClient(app, raise_server_exceptions=False)
         created.append((database, client))
         return F07App(app=app, hooks=hooks, database=database, client=client)

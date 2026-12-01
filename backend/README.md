@@ -35,7 +35,7 @@ migrations/            Alembic (forward-only: downgrade는 NotImplementedError)
 openapi/openapi.json   OpenAPI 기준 스냅샷 (openapi_check가 비교)
 scripts/check-all.sh   백엔드 전체 검증 (CI 단계 목록)
 .importlinter          모듈 경계 계약 (lint-imports)
-tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션),
+tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션), f04/(인증·세션),
                        hook_example/(테스트 전용 예시 훅)
 ```
 
@@ -109,6 +109,38 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
 - `lock_timeout`은 `shared.lock_timeout.lock_timeout_window`로 구간에만 건다(멱등 삽입 전용).
 - 멱등 기록 만료 정리: Worker 리더가 `worker/idempotency_purge.py`로 일 1회 배치 삭제(crm_worker 전용 정책
   `worker_purge_*` + 정리 트랜잭션 한정 sentinel 컨텍스트. 설계 이탈, Architect 검수 대상).
+
+## 인증·세션 사용법 (F-04)
+
+- `POST /api/v1/auth/login` `{email, password}` → 200 `/auth/me`와 같은 본문 + 세션 쿠키
+  (`crm_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 절대 12시간). 실패는 이유와 관계없이 같은 401
+  `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `RATE_LIMITED` + `Retry-After`),
+  같은 IP 분당 20회 초과 → 429. 수치는 모두 설정(`.env.example`).
+- `GET /api/v1/auth/me` → 사용자, 현재 기업, `roles`·`permissions`(F-05 제공자), `companySettings`
+  `{baseCurrency, currencyMinorUnit(F-08 제공자), timezone, locale}`, `stages`(F-08 제공자), `csrfToken`.
+- `POST /api/v1/auth/logout` (인증 → `X-CSRF-Token`) → 204, 세션 즉시 무효.
+- 세션: DB(`user_session`)에 토큰·CSRF 토큰 해시만. 유휴 30분·절대 12시간 중 먼저 닿는 쪽(401 `SESSION_EXPIRED`).
+  요청마다 사용자·membership 활성을 다시 확인한다.
+- 라우트에서: 명령(POST·PATCH)은 명령 실행기가 인증 → CSRF를 먼저 부른다. 그 밖의 라우트는
+  `AuthenticatedTenant`(조회)·`AuthenticatedMutation`(상태 변경) 의존성(`shared.command`). 기업 컨텍스트는
+  `request.state.tenant`, 주체는 `request.state.principal`.
+- 다른 Task가 붙일 자리(`modules/iam/public.py`): 보안 이벤트 기록기(F-06), 역할·권한 제공자(F-05),
+  통화 자릿수·단계 제공자(F-08), 세션 무효화 `revoke_membership_sessions`(역할 변경)·`deactivate_membership`.
+- `app_user`·`company_membership`·`user_session`은 RLS 제외 — `iam/infrastructure/identity_repository.py`만
+  접근하고, 키 조건(`id`·`user_id`·`company_id`·`token_hash`·`email`)이 없는 ORM 문장은 오류(`identity_guard`).
+
+### 최초 관리자 (시드 명령)
+
+비밀번호는 환경 변수로만 넘긴다(코드·저장소·`.env`에 두지 않는다). 부트스트랩 자격 증명이 있는 `migrate` 서비스로 실행:
+
+```sh
+read -rs CRM_SEED_ADMIN_PASSWORD && export CRM_SEED_ADMIN_PASSWORD   # 12자 이상
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \
+  migrate python -m chz_crm.modules.iam.application.seed_admin
+```
+
+기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에 붙인다.
+같은 이메일이 있으면 아무것도 바꾸지 않는다. 역할(ADMIN) 부여는 F-05.
 
 ## 실행 (저장소 루트에서)
 
