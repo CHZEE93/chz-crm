@@ -167,7 +167,7 @@ npm run dev
 
 ### 8a. 전체 CI
 
-(CI 결과는 아래에 적는다)
+커밋 `64be7fc` 상태에서 실행 — **통과**(`[ci] 결과: 통과`, 종료 코드 0). 백엔드: ruff·검사 단계 통과, pytest 423 통과·1 건너뜀. 프론트엔드(node:24.12.0-slim 이미지): lint·typecheck·test(298개 중 294 통과·4 건너뜀 — live-backend 3 + 문서 문구 대조 1(이미지에 `docs/ux` 없음))·check:api(일치)·build(빌드 CSS 검사, 개발 전용 코드 없음) 통과. 명령: WSL에서 `DOCKER_HOST=unix:///mnt/wsl/docker-desktop/shared-sockets/guest-services/docker.sock CRM_CI_PROJECT=fe03c CRM_CI_DB_HOST_PORT=55471 bash scripts/ci.sh`. (작업 중간 스냅숏에서 한 번 더 돌린 1차 실행도 통과.)
 
 ## 9. 다음 작업에 넘길 것
 
