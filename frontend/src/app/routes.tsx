@@ -2,16 +2,19 @@
  * 라우터 경로 등록 (React Router 8, data mode — createBrowserRouter/RouterProvider).
  *
  *  /            앱 셸(AppShell) — 내비·상단바는 화면이 바뀌어도 유지
- *    (경로 없음) ScreenFrame — 본문 맨 위 브레드크럼 자리(경로 정의에 crumbs가 있고 볼 권한이 있을 때만) + 화면
- *               화면 단위 오류 경계(ScreenErrorBoundary): 화면 렌더링 오류·404·403을 셸 안에서 안내(브레드크럼 없이)
- *      SCREENS  ui-sitemap §4 경로 → 지금은 자리 표시 화면(ScreenPage)
+ *    (경로 없음) ScreenFrame — 화면 단위 오류 경계(ScreenErrorBoundary): 화면 렌더링 오류·404·403을 셸 안에서 안내(브레드크럼 없이)
+ *      SCREENS  ui-sitemap §4 경로 → 지금은 자리 표시 화면(ScreenPage). 상세 경로는 레코드 헤더 첫 줄(브레드크럼 + 이전·다음) + 자리 표시
+ *      DEV      개발 전용 예시(/dev/list/…) — 셸 안. 운영 빌드에는 들어가지 않는다
  *      *        없는 경로 → '찾을 수 없습니다' (없는 대상·범위 밖과 같은 화면)
  *  /login       로그인 자리(FE-04)
  *  /dev/check   FE-02 확인 페이지 — 개발 전용(개발 서버, devtools 모드 빌드). 운영 빌드에는 들어가지 않는다
+ *  /dev/list/…  FE-03c 목록 뷰 예시(셸 안) — 개발 전용, 같은 조건
  */
+import type { ReactNode } from 'react';
 import {
   Navigate,
   Outlet,
+  type Params,
   isRouteErrorResponse,
   useLocation,
   useParams,
@@ -30,7 +33,8 @@ import {
   SessionExpiredState,
 } from '../pages/states';
 import { AppShell } from '../shell/AppShell';
-import { CrumbRow } from '../shell/Crumbs';
+import { RecordHeader } from '../shell/RecordHeader';
+import { listReturnHref, readListContext } from '../list/listContext';
 import { useCurrentHandle, type RouteHandle } from './handle';
 import { flattenMenu, visibleMenu } from './menu';
 import { NOT_FOUND_TITLE, SCREENS, listPathFor, type ScreenDef } from './screens';
@@ -48,25 +52,39 @@ function ScreenPage() {
     return <ForbiddenState />;
   }
   const id = Object.entries(params).find(([k]) => k !== '*')?.[1];
-  return <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 작업면은 이후 작업에서 만듭니다.` : undefined} />;
+  const placeholder = <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 화면은 이후 작업에서 만듭니다.` : undefined} />;
+  if (!screen.crumbs) return placeholder;
+  return (
+    <DetailPlaceholder screen={screen} params={params} id={id}>
+      {placeholder}
+    </DetailPlaceholder>
+  );
 }
 
 /**
- * 화면 틀: 본문(.p-body) 맨 위 브레드크럼 + 이전·다음 자리, 그 아래 화면.
- * 브레드크럼은 경로 정의(screens.ts)의 crumbs에서 받고, 없으면(목록 화면 등) 그리지 않는다.
- * 권한 없음·오류 화면에는 그리지 않는다(오류는 같은 경로의 ErrorBoundary가 이 틀째 바꾼다).
+ * 상세 경로의 자리 표시: 레코드 헤더 첫 줄(브레드크럼 + 이전·다음) + 화면 자리.
+ * 목록에서 열었으면(기록 상태의 목록 맥락) 브레드크럼 목록 링크가 그 조건 + `#r=<id>`로 돌아간다.
+ * 이전·다음은 목록 정의(조회)가 있는 화면만 연결된다(PHASE 3 화면이 useRecordNav로) — 자리 표시는 비활성.
+ */
+function DetailPlaceholder({ screen, params, id, children }: { screen: ScreenDef; params: Readonly<Params>; id?: string; children: ReactNode }) {
+  const location = useLocation();
+  const items = screen.crumbs!(params);
+  const ctx = screen.listPath ? readListContext(location.state, screen.listPath) : null;
+  const crumbs = ctx && id && items.length > 1 ? items.map((c, i) => (i === 0 ? { ...c, to: listReturnHref(ctx, id, c.to ?? '/') } : c)) : items;
+  return (
+    <div className="c-page">
+      <RecordHeader crumbs={crumbs} recordNav={screen.recordNav} />
+      {children}
+    </div>
+  );
+}
+
+/**
+ * 화면 틀(오류 경계 자리). FE-03c부터 브레드크럼은 화면이 레코드 헤더(RecordHeader) 첫 줄에 직접 그린다 —
+ * 레코드 이름·목록 맥락이 화면 데이터에 있기 때문이다. 권한 없음·오류 화면에는 없다(오류는 이 틀째 바뀐다).
  */
 function ScreenFrame() {
-  const screen = useCurrentHandle()?.screen;
-  const user = useCurrentUser();
-  const params = useParams();
-  const items = screen?.crumbs && canAny(user, screen.perm) ? screen.crumbs(params) : [];
-  return (
-    <>
-      {items.length > 0 && <CrumbRow items={items} recordNav={screen?.recordNav} />}
-      <Outlet />
-    </>
-  );
+  return <Outlet />;
 }
 
 function NotFoundPage() {
@@ -144,7 +162,20 @@ export const DEV_ROUTES: RouteObject[] =
       ]
     : [];
 
-export function buildRoutes(devRoutes: RouteObject[] = DEV_ROUTES): RouteObject[] {
+/** 개발 전용 경로 중 셸 안에 두는 것(FE-03c 목록 뷰 예시). 같은 조건식 — 운영 빌드에서 빠진다 */
+export const DEV_SHELL_ROUTES: RouteObject[] =
+  import.meta.env.DEV || import.meta.env.MODE === 'devtools'
+    ? [
+        {
+          path: 'dev/list/*',
+          handle: { title: '목록 뷰 예시 (개발 전용)' } satisfies RouteHandle,
+          lazy: async () => ({ Component: (await import('../dev/list/DevListApp')).DevListApp }),
+          HydrateFallback: () => null,
+        },
+      ]
+    : [];
+
+export function buildRoutes(devRoutes: RouteObject[] = DEV_ROUTES, devShellRoutes: RouteObject[] = DEV_SHELL_ROUTES): RouteObject[] {
   return [
     {
       path: '/',
@@ -154,7 +185,7 @@ export function buildRoutes(devRoutes: RouteObject[] = DEV_ROUTES): RouteObject[
         {
           Component: ScreenFrame,
           ErrorBoundary: ScreenErrorBoundary,
-          children: [...SCREENS.map(screenRoute), { path: '*', Component: NotFoundPage, handle: { title: NOT_FOUND_TITLE } }],
+          children: [...SCREENS.map(screenRoute), ...devShellRoutes, { path: '*', Component: NotFoundPage, handle: { title: NOT_FOUND_TITLE } }],
         },
       ],
     },

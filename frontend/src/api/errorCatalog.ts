@@ -36,6 +36,16 @@ export const MESSAGES_KO = {
   'error.lineCountExceeded': '한 견적에 품목은 200개까지 넣을 수 있습니다.', // screen-spec §7.1
   'error.inactiveProduct': '대체하거나 제거해주세요.', // screen-spec §7.1, user-flows 흐름 3
   'error.validUntilPassed': '유효기한을 오늘 이후로 고쳐주세요.', // screen-spec §7.2
+  // 409 업무 규칙 9개 — screen-spec §10 "409 업무 규칙 문구" 표(PM 결정 2026-12-01, FE-03c에서 문서에 추가). 뒤에 요청 참조를 붙인다
+  'error.invalidStateTransition': '다른 변경으로 상태가 바뀌어 이 작업을 할 수 없습니다. 최신 내용을 불러와 확인해주세요.',
+  'error.accountHasOpenWork': '진행 중인 영업기회나 견적이 있어 보관할 수 없습니다. 아래 거래를 먼저 정리해주세요.',
+  'error.openQuotationExists': '진행 중인 견적이 있습니다. 견적 철회 사유를 함께 입력해 실패 처리해주세요.',
+  'error.secondQuotationLineage': '이 영업기회에는 이미 견적이 있습니다. 기존 견적에서 개정을 작성해주세요.',
+  'error.quotationExpired': '유효기한이 지난 견적입니다. 개정을 작성해주세요.',
+  'error.notLatestRevision': '최신 개정이 아닙니다. 최신 개정에서 진행해주세요.',
+  'error.leadStepSkipped': '접촉을 시작한 뒤에 적격 처리할 수 있습니다.',
+  'error.taskClosed': '이미 완료되었거나 취소된 Task입니다. 다시 해야 하면 후속 Task를 만들어주세요.',
+  'error.integrationNotRetryable': '지금은 재시도할 수 없는 요청입니다. 최신 상태를 확인해주세요.',
   // 버튼
   'action.reload': '최신 내용 불러오기', // screen-spec §10 동시 수정
   'action.refresh': '새로고침', // screen-spec §10 중복 요청
@@ -43,6 +53,7 @@ export const MESSAGES_KO = {
   'action.selectExistingSwitch': '기존 고객 연결로 바꾸기', // user-flows 흐름 1
   'action.openConversion': '전환 결과 보기', // user-flows 흐름 1
   'action.openQuotation': '견적 열기', // screen-spec §10 예
+  'action.openExistingQuotation': '기존 견적 열기', // screen-spec §10 409 업무 규칙 문구(SECOND_QUOTATION_LINEAGE)
   'action.openLatest': '최신 개정 열기', // screen-spec §10 예
   'action.revise': '개정 작성', // user-flows 흐름 3
   'action.openOpportunity': '기회 열기', // screen-spec §7.2
@@ -111,8 +122,8 @@ export interface CodeDef {
   display: Display;
   /** null = 서버 문구 그대로 */
   messageKey: keyof typeof MESSAGES_KO | null;
-  /** nextAction 버튼 이름을 코드에 맞게 덮어쓸 때 */
-  actionLabelKey?: keyof typeof MESSAGES_KO;
+  /** nextAction 버튼 이름을 코드에 맞게 덮어쓸 때. null = 이 코드에서는 버튼 없음(문구로 안내) */
+  actionLabelKey?: keyof typeof MESSAGES_KO | null;
   /** 클라이언트 구현 오류로만 생기는 코드(화면 문구보다 로그·요청 참조가 중요) */
   clientBug?: true;
 }
@@ -139,26 +150,26 @@ export const RESPONSE_CODES: Readonly<Record<string, CodeDef>> = {
   PAYLOAD_TOO_LARGE: { status: 413, display: 'banner', messageKey: null },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, display: 'banner', messageKey: null, clientBug: true },
   // 409 업무 규칙 (§6.2)
-  INVALID_STATE_TRANSITION: { status: 409, display: 'banner', messageKey: null },
+  INVALID_STATE_TRANSITION: { status: 409, display: 'banner', messageKey: 'error.invalidStateTransition' }, // 버튼: RELOAD → 최신 내용 불러오기
   DUPLICATE_ACCOUNT: { status: 409, display: 'field', messageKey: 'error.duplicateAccount', actionLabelKey: 'action.selectExistingSwitch' },
   DUPLICATE_REQUIRES_ADMIN: { status: 409, display: 'banner', messageKey: 'error.duplicateRequiresAdmin' },
   ALREADY_CONVERTED: { status: 409, display: 'banner', messageKey: 'error.alreadyConverted', actionLabelKey: 'action.openConversion' },
   ALREADY_ACCEPTED: { status: 409, display: 'banner', messageKey: 'error.alreadyAccepted', actionLabelKey: 'action.reload' },
-  ACCOUNT_HAS_OPEN_WORK: { status: 409, display: 'dialog', messageKey: null },
+  ACCOUNT_HAS_OPEN_WORK: { status: 409, display: 'dialog', messageKey: 'error.accountHasOpenWork' }, // related[] 거래 링크 목록
   ACCOUNT_ARCHIVED: { status: 409, display: 'field', messageKey: 'error.accountArchived' },
   CONTACT_NOT_IN_ACCOUNT: { status: 409, display: 'field', messageKey: 'error.contactNotInAccount' },
-  OPEN_QUOTATION_EXISTS: { status: 409, display: 'dialog', messageKey: null },
-  SECOND_QUOTATION_LINEAGE: { status: 409, display: 'banner', messageKey: null },
+  OPEN_QUOTATION_EXISTS: { status: 409, display: 'dialog', messageKey: 'error.openQuotationExists', actionLabelKey: null }, // PM 문구에 버튼 없음 — 철회 사유는 실패 처리 다이얼로그 안(FE-03e)
+  SECOND_QUOTATION_LINEAGE: { status: 409, display: 'banner', messageKey: 'error.secondQuotationLineage', actionLabelKey: 'action.openExistingQuotation' },
   QUOTATION_NOT_EDITABLE: { status: 409, display: 'banner', messageKey: 'error.quotationNotEditable' },
-  QUOTATION_EXPIRED: { status: 409, display: 'banner', messageKey: null },
+  QUOTATION_EXPIRED: { status: 409, display: 'banner', messageKey: 'error.quotationExpired' }, // 버튼: REVISE → 개정 작성
   IDEMPOTENCY_IN_PROGRESS: { status: 409, display: 'banner', messageKey: 'error.idempotencyInProgress' },
-  NOT_LATEST_REVISION: { status: 409, display: 'banner', messageKey: null },
+  NOT_LATEST_REVISION: { status: 409, display: 'banner', messageKey: 'error.notLatestRevision' }, // 버튼: OPEN_LATEST → 최신 개정 열기
   SELF_DECISION_FORBIDDEN: { status: 409, display: 'banner', messageKey: 'error.selfDecision' },
   STAGE_NOT_ALLOWED: { status: 409, display: 'banner', messageKey: 'error.stageNotAllowed' },
-  LEAD_STEP_SKIPPED: { status: 409, display: 'banner', messageKey: null },
-  TASK_CLOSED: { status: 409, display: 'banner', messageKey: null },
+  LEAD_STEP_SKIPPED: { status: 409, display: 'banner', messageKey: 'error.leadStepSkipped' },
+  TASK_CLOSED: { status: 409, display: 'banner', messageKey: 'error.taskClosed' }, // 버튼: CREATE_FOLLOW_UP → 후속 Task 만들기
   INACTIVE_ASSIGNEE: { status: 409, display: 'field', messageKey: 'error.inactiveAssignee' },
-  INTEGRATION_NOT_RETRYABLE: { status: 409, display: 'banner', messageKey: null },
+  INTEGRATION_NOT_RETRYABLE: { status: 409, display: 'banner', messageKey: 'error.integrationNotRetryable', actionLabelKey: 'action.refresh' },
   // 412·428
   VERSION_CONFLICT: { status: 412, display: 'banner', messageKey: 'error.versionConflict' },
   PRECONDITION_REQUIRED: { status: 428, display: 'banner', messageKey: null, clientBug: true },
@@ -306,7 +317,7 @@ export function describeError(error: unknown): ErrorDisplay {
   let action: ErrorAction | null = null;
   if (p.nextAction) {
     const na = NEXT_ACTIONS[p.nextAction];
-    const labelKey = def?.actionLabelKey ?? na?.labelKey ?? null;
+    const labelKey = def && def.actionLabelKey !== undefined ? def.actionLabelKey : (na?.labelKey ?? null);
     action = { nextAction: p.nextAction, effect: na?.effect ?? 'none', label: labelKey ? MESSAGES_KO[labelKey] : null };
   } else if (p.kind === 'network' && error.request.method === 'GET') {
     action = { nextAction: 'RETRY', effect: 'reload', label: MESSAGES_KO['action.retry'] };

@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
+import { contrastInPage } from './contrast-in-page.mjs';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(FRONTEND_DIR, 'docs/screenshots');
@@ -75,7 +76,8 @@ function measureCrumb() {
   const br = body?.getBoundingClientRect();
   return {
     '브레드크럼': nav ? nav.textContent : '(없음)',
-    '본문 첫 요소': String(body?.firstElementChild === row),
+    // FE-03c: 줄은 레코드 헤더 첫 줄(.c-page > .c-rec > .c-rh.c-first) — 본문의 첫 내용
+    '본문 첫 내용(레코드 헤더 첫 줄)': String(body?.firstElementChild?.firstElementChild?.firstElementChild === row && !!row?.matches('.c-rec > .c-rh.c-first')),
     '줄 x·폭·높이': rr ? `${Math.round(rr.x)}·${Math.round(rr.width)}·${Math.round(rr.height)}` : '-',
     '본문 안쪽 폭': br ? String(Math.round(br.width - 24)) : '-',
     '링크 글자': link ? getComputedStyle(link).color : '-',
@@ -91,107 +93,6 @@ function measureCrumb() {
 // 토큰 조합이 아니라 실제 그려진 값이라 pallet.css의 고정 색(hex)도 잡힌다.
 // 승인 예외(design-system-mapping §11.2 B·D + 비활성): Primary 버튼 글자, 상태 글자, 상태 칩, placeholder, 비활성 컨트롤.
 // placeholder는 텍스트 노드가 아니라 아래 따로 잰다(예외로 기록).
-function contrastInPage() {
-  const parse = (c) => {
-    const m = /rgba?\(([^)]+)\)/.exec(c);
-    if (!m) return null;
-    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
-  };
-  const over = (top, bottom) => ({
-    r: top.r * top.a + bottom.r * (1 - top.a),
-    g: top.g * top.a + bottom.g * (1 - top.a),
-    b: top.b * top.a + bottom.b * (1 - top.a),
-    a: 1,
-  });
-  const lum = ({ r, g, b }) => {
-    const f = (v) => {
-      v /= 255;
-      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-  };
-  const ratio = (a, b) => {
-    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-    return (x + 0.05) / (y + 0.05);
-  };
-  const hex = ({ r, g, b }) => '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
-  const bgOf = (el) => {
-    const layers = [];
-    let image = false;
-    for (let e = el; e; e = e.parentElement) {
-      const cs = getComputedStyle(e);
-      if (cs.backgroundImage && cs.backgroundImage !== 'none') image = true;
-      const c = parse(cs.backgroundColor);
-      if (c && c.a > 0) {
-        layers.push(c);
-        if (c.a >= 1) break;
-      }
-    }
-    let bg = { r: 255, g: 255, b: 255, a: 1 };
-    for (const l of layers.reverse()) bg = over(l, bg);
-    return { bg, image };
-  };
-  const opacityOf = (el) => {
-    let o = 1;
-    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-    return o;
-  };
-  const exceptionOf = (el) => {
-    if (el.closest(':disabled, [aria-disabled="true"]')) return '비활성 컨트롤';
-    if (el.closest('.p-btn.primary')) return 'Primary 버튼 글자';
-    if (el.closest('.p-chip')) return '상태 칩';
-    if (el.closest('.p-st, [class*="p-tag"]')) return '상태 글자';
-    return '';
-  };
-  const describe = (el) => {
-    const cls = [...el.classList].slice(0, 3).join('.');
-    const p = el.parentElement;
-    const pc = p ? `${p.tagName.toLowerCase()}${p.classList.length ? '.' + [...p.classList].slice(0, 2).join('.') : ''} > ` : '';
-    return `${pc}${el.tagName.toLowerCase()}${cls ? '.' + cls : ''}`;
-  };
-  const measureEl = (el, text, kind) => {
-    const cs = getComputedStyle(el);
-    const fg0 = parse(kind === 'placeholder' ? getComputedStyle(el, '::placeholder').color : cs.color);
-    const { bg, image } = bgOf(el);
-    if (!fg0) return { text, where: describe(el), fg: cs.color, bg: hex(bg), ratio: null, need: 4.5, exception: 'unparsed' };
-    const fg = over({ ...fg0, a: fg0.a * opacityOf(el) }, bg);
-    const size = parseFloat(cs.fontSize);
-    const bold = Number(cs.fontWeight) >= 700;
-    const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
-    return {
-      text,
-      where: describe(el),
-      fg: hex(fg),
-      bg: hex(bg) + (image ? ' (+배경 이미지)' : ''),
-      size: `${size}px/${cs.fontWeight}`,
-      ratio: Math.round(ratio(fg, bg) * 100) / 100,
-      need,
-      exception: kind === 'placeholder' ? 'placeholder' : exceptionOf(el),
-    };
-  };
-  const out = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const text = n.textContent.replace(/\s+/g, ' ').trim();
-    if (!text) continue;
-    const el = n.parentElement;
-    if (!el || el.closest('[hidden], script, style')) continue;
-    const cs = getComputedStyle(el);
-    if (cs.visibility !== 'visible' || Number(cs.opacity) === 0) continue;
-    const range = document.createRange();
-    range.selectNodeContents(n);
-    const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
-    if (!rects.length) continue; // display:none, 접힌 내비의 숨긴 이름, 시각적으로 숨긴 글자
-    out.push(measureEl(el, text.slice(0, 40), 'text'));
-  }
-  for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
-    if (!el.getClientRects().length || el.value) continue;
-    out.push(measureEl(el, `(placeholder) ${el.placeholder}`, 'placeholder'));
-  }
-  return out;
-}
-
 async function scanScreen(page, theme, screen) {
   const rows = await page.evaluate(contrastInPage);
   return rows.map((r) => ({ theme, screen, ...r }));
@@ -392,7 +293,7 @@ async function main() {
   for (const c of crumbs) {
     const ok =
       c['브레드크럼'] === '영업기회›OP-0412' &&
-      c['본문 첫 요소'] === 'true' &&
+      c['본문 첫 내용(레코드 헤더 첫 줄)'] === 'true' &&
       c['링크 = --c-text-link'] === 'true' &&
       c['현재 항목 = --p-text'] === 'true' &&
       c['이전·다음 비활성'] === '2/2' &&
@@ -423,7 +324,7 @@ async function main() {
     '',
     `## 브레드크럼 자리 (${CRUMB_PAGE}, FE-03a2)`,
     '',
-    '기대: 본문 첫 요소로 `영업기회 › OP-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/opportunities)에는 없음.',
+    '기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `영업기회 › OP-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/opportunities)에는 없음.',
     '',
     `| ${Object.keys(crumbs[0]).join(' | ')} |`,
     `|${Object.keys(crumbs[0]).map(() => '---').join('|')}|`,
