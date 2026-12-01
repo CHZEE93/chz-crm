@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from sqlalchemy import MetaData
 
+from chz_crm.modules.iam.infrastructure import models as iam_models
 from chz_crm.modules.integration.infrastructure import models as integration_models
 from chz_crm.shared.db import Base
 
 target_metadata: MetaData = Base.metadata
 
-__all__ = ["integration_models", "target_metadata"]
+__all__ = ["iam_models", "integration_models", "target_metadata"]

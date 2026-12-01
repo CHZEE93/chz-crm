@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from chz_crm.shared.db import Database
+from chz_crm.shared.db_roles import OWNER_ROLE
 from tests.conftest import backend_pids, make_settings
 
 
@@ -33,8 +34,10 @@ def small_db(test_db_url, runtime_credentials) -> Iterator[Database]:  # type: i
 
 @pytest.fixture
 def scratch_table(admin_engine: Engine) -> Iterator[str]:
+    """기업 무관 임시 테이블. crm_owner 소유로 만들어 기본 권한으로 런타임 역할(crm_app)이 쓴다."""
     name = "f01_pool_probe"
     with admin_engine.connect() as conn:
+        conn.execute(text(f"SET ROLE {OWNER_ROLE}"))
         conn.execute(text(f"CREATE TABLE {name} (src text NOT NULL)"))
     yield name
     with admin_engine.connect() as conn:

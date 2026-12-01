@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import MetaData, String, Uuid
+from sqlalchemy import Column, MetaData, String, Table, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from chz_crm.shared.db import NAMING_CONVENTION
@@ -18,6 +18,11 @@ from chz_crm.shared.model import CompanyScoped, Versioned, company_fk
 
 class SampleBase(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+#: `company_id → company(id)` FK(믹스인) 해석용 자리표시. 실제 테이블은 마이그레이션이 만든 `company`다.
+#: create_all/drop_all에서는 `SAMPLE_TABLES`만 다룬다.
+COMPANY_STUB = Table("company", SampleBase.metadata, Column("id", Uuid, primary_key=True))
 
 
 class SampleParent(CompanyScoped, Versioned, SampleBase):
@@ -52,3 +57,6 @@ class SampleFact(CompanyScoped, SampleBase):
 
 #: 테스트용 잠금 순서 (부모 → 자식). SampleFact는 일부러 넣지 않는다.
 SAMPLE_LOCK_ORDER = LockOrder(["f02_sample_parent", "f02_sample_child"])
+
+#: 테스트 DB에 만들 샘플 테이블 (company 자리표시 제외)
+SAMPLE_TABLES = [SampleParent.__table__, SampleChild.__table__, SampleFact.__table__]

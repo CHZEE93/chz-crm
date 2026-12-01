@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, delete, func, insert, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, aliased
 
 from chz_crm.modules.integration.infrastructure.models import OutboxEvent
@@ -170,13 +171,21 @@ def test_plain_session_without_unit_of_work_is_also_blocked(app_database: Databa
 
 
 def test_cross_company_claim_option_only_for_queue_tables(
-    uow: UowFactory, companies: Companies
+    uow: UowFactory, companies: Companies, worker_database: Database, clock: FrozenClock
 ) -> None:
-    uow(None).run(
+    worker_database.unit_of_work(now=clock.now(), tenant=None).run(
         lambda s: s.scalars(
             select(OutboxEvent).execution_options(**{CROSS_COMPANY_CLAIM: True})
         ).all()
     )
+    # F-03: 앱 가드는 옵션만 보지만, DB 점유 정책은 crm_worker에만 있다 → crm_app은 컨텍스트 없이 오류.
+    with pytest.raises(DBAPIError) as exc:
+        uow(None).run(
+            lambda s: s.scalars(
+                select(OutboxEvent).execution_options(**{CROSS_COMPANY_CLAIM: True})
+            ).all()
+        )
+    assert exc.value.orig is not None and exc.value.orig.sqlstate in {"42704", "22P02"}
     with pytest.raises(TenantGuardError):
         uow(None).run(
             lambda s: s.scalars(

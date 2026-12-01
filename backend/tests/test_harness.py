@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 
 from chz_crm.shared.db import Database
 
 
-def test_runs_on_real_postgresql(database: Database) -> None:
+def test_runs_on_real_postgresql(database: Database, admin_engine: Engine) -> None:
     assert database.engine.dialect.name == "postgresql"
     assert database.engine.dialect.driver == "psycopg"
     with database.engine.connect() as conn:
         version_num = int(conn.execute(text("SHOW server_version_num")).scalar_one())
         dbname = conn.execute(text("SELECT current_database()")).scalar_one()
+    with admin_engine.connect() as conn:  # crm_app은 alembic_version 권한이 없다(관찰은 관리자)
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert version_num >= 180000
     assert dbname.startswith("crm_test_")
-    assert head == "0003"
+    assert head == "0004"
 
 
-def test_runtime_role_is_configurable(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]
-    """접속 역할이 설정 값에서 온다 (F-02에서 crm_app/crm_worker로 바꿀 자리)."""
+def test_default_harness_connects_as_crm_app(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]
+    """기본 하네스 접속 역할은 crm_app이다 (F-03 범위 6, rules §2 기준 8)."""
     user, _ = runtime_credentials
+    assert user == "crm_app"
     db = Database(settings)
     try:
         with db.engine.connect() as conn:

@@ -71,6 +71,8 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
 "src/chz_crm/shared/clock.py" = ["TID251"]
 "tests/**" = ["S101", "S608", "S105", "S106", "S108", "S311", "S603", "S607", "TID251", "DTZ"]
 "migrations/**" = ["E501"]
+# 측정 도구(F-03 기준 5): 상수로 만든 스파이크 전용 SQL, 비암호 난수(부하 분포)
+"tools/**" = ["S608", "S311"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

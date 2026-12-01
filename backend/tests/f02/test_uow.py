@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from chz_crm.main import create_app
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.db import Database
+from chz_crm.shared.tenancy import set_db_company_context
 from chz_crm.shared.uow import (
     Rejected,
     RejectionScopeViolation,
@@ -47,6 +48,9 @@ def test_db_rejects_cross_company_child_even_for_direct_sql(
     """앱을 거치지 않은 삽입(소유 역할 직접 SQL)도 DB 제약이 막는다."""
     parent_a = seed_parent(uow, companies.a, "A")
     with owner_engine.connect() as conn, pytest.raises(IntegrityError) as exc:
+        # F-03: 소유 역할도 FORCE RLS를 받으므로 B 컨텍스트로 넣는다(WITH CHECK 통과 → FK가 막는지 확인).
+        conn.begin()
+        set_db_company_context(conn, companies.b.company_id)
         conn.execute(
             text(
                 "INSERT INTO f02_sample_child (id, company_id, parent_id, note, created_at, "
@@ -294,10 +298,12 @@ def test_parent_unique_company_id_id_enables_fk(admin_engine: Engine) -> None:
                 "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
                 "WHERE conrelid = 'f02_sample_child'::regclass AND contype = 'f'"
             )
-        ).scalar_one()
-    assert cols == (
-        "FOREIGN KEY (company_id, parent_id) REFERENCES f02_sample_parent(company_id, id)"
-    )
+        ).scalars()
+        defs = set(cols)
+    assert defs == {
+        "FOREIGN KEY (company_id, parent_id) REFERENCES f02_sample_parent(company_id, id)",
+        "FOREIGN KEY (company_id) REFERENCES company(id)",  # F-03: 믹스인이 붙이는 기업 FK
+    }
 
 
 def test_fastapi_dependency_builds_request_scoped_unit_of_work(

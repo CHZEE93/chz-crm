@@ -21,7 +21,7 @@ from chz_crm.shared.model import PRE_COMPANY_TABLES, CompanyScoped, Versioned
 BAD_SCHEMA = "f02_bad"
 
 COMMON = (
-    "id uuid PRIMARY KEY, company_id uuid NOT NULL, created_at timestamptz NOT NULL, "
+    "id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES public.company(id), created_at timestamptz NOT NULL, "
     "updated_at timestamptz NOT NULL, created_by uuid NOT NULL, updated_by uuid NOT NULL"
 )
 
@@ -57,8 +57,8 @@ def bad_schema(admin_engine: Engine) -> Iterator[str]:
         # 1. company_id 없음
         f"CREATE TABLE {BAD_SCHEMA}.no_company (id uuid PRIMARY KEY)",
         # 2. company_id NULL 허용
-        f"CREATE TABLE {BAD_SCHEMA}.nullable_company (id uuid PRIMARY KEY, company_id uuid, "
-        "UNIQUE (company_id, id))",
+        f"CREATE TABLE {BAD_SCHEMA}.nullable_company (id uuid PRIMARY KEY, "
+        "company_id uuid REFERENCES public.company(id), UNIQUE (company_id, id))",
         # 3. UNIQUE(company_id, id) 없음
         f"CREATE TABLE {BAD_SCHEMA}.no_company_unique ({COMMON})",
         # 4. company_id 없는 유일 제약
@@ -76,6 +76,9 @@ def bad_schema(admin_engine: Engine) -> Iterator[str]:
         # 8. 전역 테이블 참조 FK는 단일 컬럼이어도 된다
         f"CREATE TABLE {BAD_SCHEMA}.refs_global ({COMMON}, user_id uuid "
         f"REFERENCES {BAD_SCHEMA}.app_user(id), UNIQUE (company_id, id))",
+        # 9. company_id → company FK 없음 (F-03)
+        f"CREATE TABLE {BAD_SCHEMA}.no_company_fk (id uuid PRIMARY KEY, company_id uuid NOT NULL, "
+        "UNIQUE (company_id, id))",
     ]
     with admin_engine.connect() as conn:
         for stmt in ddl:
@@ -94,9 +97,10 @@ def test_violations_are_detected(admin_engine: Engine, bad_schema: str) -> None:
     assert "no_company_unique: UNIQUE(company_id, id) 없음" in problems
     assert "global_unique: 유일 제약 ('code',)에 company_id 없음" in problems
     assert any(p.startswith("single_fk: FK ['parent_id']") for p in problems), joined
+    assert "no_company_fk: FK company_id → company(id) 없음" in problems
     for ok in ("good_parent", "good_child", "app_user", "refs_global"):
         assert not any(p.startswith(f"{ok}:") for p in problems), joined
-    assert len(problems) == 5, joined
+    assert len(problems) == 6, joined
 
 
 def test_owner_check_detects_tables_not_owned_by_crm_owner(
