@@ -86,6 +86,12 @@ def company_rls_statements() -> list[str]:
     ]
 
 
+def worker_claim_reset_statements(table: str) -> list[str]:
+    """점유 정책을 지운다(없으면 무시). `enable_worker_claim()`을 다시 부를 때 정책을 한 벌로 맞추는 데 쓴다."""
+    t = _ident(table)
+    return [f"DROP POLICY IF EXISTS {p} ON {t}" for p in (CLAIM_SELECT_POLICY, CLAIM_UPDATE_POLICY)]
+
+
 def worker_claim_statements(table: str) -> list[str]:
     """큐 테이블에 crm_worker 점유 정책(교차 기업 SELECT/UPDATE)을 더한다. 기업 정책 뒤에 부른다."""
     if table not in CROSS_COMPANY_CLAIM_TABLES:
