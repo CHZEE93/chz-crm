@@ -348,7 +348,7 @@ erDiagram
 - **Worker 점유 인덱스**: `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`. `company_id`가 선두가 아닌 유일한 허용 인덱스이며(규칙 문서 §1·§9), 규약 검사(`schema_conventions`)의 이름 단위 허용 목록에 올린다. 유일 제약은 위대로 `company_id`를 포함하고, 화면·API의 기업 범위 조회 인덱스는 `company_id` 선두다.
 - `integration_request.source_revision_id → quotation_revision` 복합 FK는 PHASE 3 견적 수직 단위에서 건다(보류 FK).
 - **Worker 점유 권한** (v1.0.6, F-03 (a9b5147)): `crm_worker`는 큐 테이블에서 교차 기업 SELECT·UPDATE 정책을 갖고(`USING (true)` — 컨텍스트를 설정해도 큐 테이블은 모든 기업 행이 보임), UPDATE는 **컬럼 권한으로 `id`·`company_id` 제외**다. 큐 테이블에 컬럼을 추가하는 마이그레이션은 `enable_worker_claim()`을 다시 호출해 권한을 맞추고, `rls_check`가 검사한다(규칙 문서 §1).
-- (v1.0.6 확인) `next_attempt_at` NOT NULL은 F-03 (a9b5147) 시점에도 코드에 반영되지 않았다(0003 NULL 허용 그대로) — phase2-foundation-tasks §2 F-02b 후속으로 남아 있다.
+- (v1.0.7) `next_attempt_at` NOT NULL은 F-02b (100d208)에서 반영됨 — NOT NULL, 기존 NULL은 `created_at`으로 채움(마이그레이션 0005, phase2-foundation-tasks §2 F-02b 결과).
 
 ## 4. 사용자 정의 필드 (ADR-006)
 
