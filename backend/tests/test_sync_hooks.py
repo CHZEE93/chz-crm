@@ -36,10 +36,9 @@ from chz_crm.shared.hooks import (
     MissingHookError,
 )
 from chz_crm.shared.migration_ops import enable_tenant_rls
-from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import Rejected, UnitOfWork
-from tests.conftest import create_companies
+from tests.conftest import create_companies, create_users
 from tests.hook_example import upstream_public as upstream
 from tests.hook_example.downstream import NotAGuard, OpenChildGuard, SecondGuard, current_txid
 from tests.hook_example.models import HOOK_LOCK_ORDER, HOOK_TABLES, HookBase, HookChild, HookItem
@@ -72,7 +71,8 @@ def hook_tables(test_db_url: URL) -> Iterator[None]:
 @pytest.fixture
 def tenant(owner_engine: Engine) -> TenantContext:
     (company_id,) = create_companies(owner_engine, "훅 예시 기업")
-    return TenantContext(company_id=company_id, user_id=new_id())
+    (user_id,) = create_users(owner_engine, 1)
+    return TenantContext(company_id=company_id, user_id=user_id)
 
 
 UowFactory = Callable[[], UnitOfWork]
@@ -239,11 +239,15 @@ def test_default_composition_root_validates_required_hooks(
     settings: Settings, clock: FrozenClock, database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """create_app의 기본 경로(hooks 미지정)가 composition의 선언 목록으로 필수 훅을 검사한다."""
-    monkeypatch.setattr(composition, "HOOK_POINTS", (upstream.EXAMPLE_ARCHIVE_GUARD,))
+    original_register = composition.register_hook_implementations
+    monkeypatch.setattr(
+        composition, "HOOK_POINTS", (*composition.HOOK_POINTS, upstream.EXAMPLE_ARCHIVE_GUARD)
+    )
     with pytest.raises(MissingHookError):
         create_app(settings, clock=clock, database=database, configure_logs=False)
 
     def register(registry: HookRegistry) -> None:
+        original_register(registry)  # 제품 훅(F-04 iam 기본 구현)
         registry.register(upstream.EXAMPLE_ARCHIVE_GUARD, OpenChildGuard(), provider="downstream")
 
     monkeypatch.setattr(composition, "register_hook_implementations", register)
@@ -262,7 +266,8 @@ def test_app_starts_with_required_hook_registered(
 
 
 def test_product_composition_has_no_example_hooks() -> None:
-    """PHASE 2 제품 코드에는 훅 선언·구현이 없다(예시는 테스트 전용). 모든 선언은 모듈 public에서 온다."""
+    """제품 composition에 예시 훅은 없다(예시는 테스트 전용). 모든 선언은 모듈 public에서 온다(F-04: iam 자리 3개)."""
+    assert upstream.EXAMPLE_ARCHIVE_GUARD not in composition.HOOK_POINTS
     registry = composition.build_hook_registry()
     registry.validate()
     for point in composition.HOOK_POINTS:

@@ -18,8 +18,11 @@ def lose(opp_id: UUID, body: LoseIn, runner: VersionedCommandRunnerDep) -> Respo
     ))
 ```
 
-- 인증·CSRF는 요청 단위 가드(`RequestGuards`, `app.state.request_guards`)다. F-04가 실제 가드로 바꾼다.
-  기본 인증 가드는 `request.state.tenant`가 없으면 401, 기본 CSRF 가드는 아무것도 하지 않는다(F-04 전).
+- 인증·CSRF는 요청 단위 가드(`RequestGuards`, `app.state.request_guards`)다. 앱(`create_app`)에는 F-04의 세션 쿠키
+  인증·`X-CSRF-Token` 가드가 설치된다(`chz_crm.modules.iam.api.guards`). 이 모듈의 기본 가드
+  (`request.state.tenant`가 없으면 401, CSRF 검사 없음)는 가드를 갈아 끼우는 테스트용 대역이다.
+- 명령 실행기를 쓰지 않는 라우트는 의존성 `AuthenticatedTenant`(조회) 또는 `AuthenticatedMutation`
+  (상태 변경: 인증 → CSRF)으로 같은 가드를 부른다.
 - 전송 멱등부터 실행까지는 **한 트랜잭션**(Unit of Work)이다. 멱등 `IN_PROGRESS` 행은 업무 변경과 같이
   커밋·롤백된다. 거부 + 커밋(`Rejected`, rules §5 방식 A)이면 커밋 전에 그 행을 지운다.
 - 같은 키 경합: 뒤 요청은 삽입에서 대기 → 앞 요청 커밋 시 **새 트랜잭션에서** 다시 읽어 재생,
@@ -196,7 +199,7 @@ def _default_authenticate(request: Request) -> TenantContext:
 
 
 def _default_csrf(request: Request) -> None:
-    """F-04 전 자리표시자. F-04가 `X-CSRF-Token` 검사로 바꾼다."""
+    """테스트 대역용 자리표시자. 앱의 실제 CSRF 가드는 F-04(`iam.api.guards`)가 설치한다."""
 
 
 @dataclass(frozen=True)
@@ -207,6 +210,28 @@ class RequestGuards:
 
 def install_request_guards(app: FastAPI, guards: RequestGuards | None = None) -> None:
     app.state.request_guards = guards or RequestGuards()
+
+
+def request_guards(request: Request) -> RequestGuards:
+    guards: RequestGuards = getattr(request.app.state, "request_guards", RequestGuards())
+    return guards
+
+
+def require_authenticated(request: Request) -> TenantContext:
+    """조회 라우트의 인증(검사 순서 첫 단계). 기업 컨텍스트를 돌려주고 `request.state.tenant`에도 둔다."""
+    return request_guards(request).authenticate(request)
+
+
+def require_authenticated_mutation(request: Request) -> TenantContext:
+    """명령 실행기를 쓰지 않는 상태 변경 라우트(예: 로그아웃): 인증 → CSRF (rules §7 검사 순서)."""
+    guards = request_guards(request)
+    tenant = guards.authenticate(request)
+    guards.csrf(request)
+    return tenant
+
+
+AuthenticatedTenant = Annotated[TenantContext, Depends(require_authenticated)]
+AuthenticatedMutation = Annotated[TenantContext, Depends(require_authenticated_mutation)]
 
 
 # ------------------------------------------------------------------ 실행기
@@ -227,7 +252,7 @@ class CommandRunner:
 
     def run(self, command: Command) -> Response:
         request = self._request
-        guards: RequestGuards = getattr(request.app.state, "request_guards", RequestGuards())
+        guards = request_guards(request)
         self.trail = []
         request.state.command_trail = self.trail
 

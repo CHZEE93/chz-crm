@@ -16,10 +16,9 @@ from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.db import Database
 from chz_crm.shared.db_roles import OWNER_ROLE
 from chz_crm.shared.migration_ops import enable_tenant_rls
-from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import UnitOfWork
-from tests.conftest import create_companies
+from tests.conftest import create_companies, create_users
 from tests.f02.sample_models import (
     SAMPLE_LOCK_ORDER,
     SAMPLE_TABLES,
@@ -58,9 +57,10 @@ class Companies:
 def companies(owner_engine: Engine) -> Companies:
     """매 테스트 새 기업 2개(가상 데이터, 시드 경로로 생성). 테스트 간 데이터가 섞이지 않는다."""
     a, b = create_companies(owner_engine, "샘플 A", "샘플 B")
+    ua, ub = create_users(owner_engine, 2)
     return Companies(
-        a=TenantContext(company_id=a, user_id=new_id()),
-        b=TenantContext(company_id=b, user_id=new_id()),
+        a=TenantContext(company_id=a, user_id=ua),
+        b=TenantContext(company_id=b, user_id=ub),
     )
 
 

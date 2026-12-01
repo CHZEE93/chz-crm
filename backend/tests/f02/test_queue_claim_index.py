@@ -212,7 +212,7 @@ def test_migration_backfills_null_rows_with_created_at() -> None:
             conn.execute(text(_REQUEST_INSERT), {**params, "id": rid})
             conn.execute(text(_EVENT_INSERT), {**params, "id": eid})
         with engine.begin() as conn:
-            command.upgrade(mc.alembic_config(conn), "head")
+            command.upgrade(mc.alembic_config(conn), "0006")  # 0007(F-04)은 app_user FK를 건다
         with engine.connect() as conn:  # 관리자(슈퍼유저): RLS 우회 관찰
             values = {
                 t: conn.execute(

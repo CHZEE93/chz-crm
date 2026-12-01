@@ -38,6 +38,8 @@ def current_schema() -> dict[str, Any]:
         db_name="unused",
         db_user="unused",
         db_password=SecretStr("unused-not-a-secret"),
+        # 스키마 생성 전용 자리표시(로그인 실패 제한 키는 API 시작 조건, F-04). 실제 키 아님
+        login_throttle_key=SecretStr("openapi-export-placeholder-not-a-secret-0000"),
     )
     app = create_app(settings, configure_logs=False)
     try:

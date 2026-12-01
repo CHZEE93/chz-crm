@@ -73,12 +73,15 @@ def test_error_responses_use_problem_schema(f07: F07App) -> None:
     assert "version" in components["ItemOut"]["required"]
 
 
-def test_user_fk_is_deferred_in_f03_list(admin_engine: Engine) -> None:
-    """보류 FK는 F-03 장치(DEFERRED_FOREIGN_KEYS) 하나로 관리한다. company FK는 create_table에서 함께."""
-    assert DEFERRED_FOREIGN_KEYS[("idempotency_record", "user_id")] == ("app_user", "F-04")
+def test_user_fk_was_added_by_f04(admin_engine: Engine) -> None:
+    """보류였던 `user_id → app_user` FK는 F-04(0007)가 부트스트랩 관리자로 걸었다."""
+    assert not any(t == "idempotency_record" for t, _ in DEFERRED_FOREIGN_KEYS)
     fks = inspect(admin_engine).get_foreign_keys("idempotency_record")
-    assert [(fk["constrained_columns"], fk["referred_table"]) for fk in fks] == [
-        (["company_id"], "company")
+    assert sorted((tuple(fk["constrained_columns"]), fk["referred_table"]) for fk in fks) == [
+        (("company_id",), "company"),
+        (("created_by",), "app_user"),
+        (("updated_by",), "app_user"),
+        (("user_id",), "app_user"),
     ]
 
 

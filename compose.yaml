@@ -55,6 +55,9 @@ services:
       CRM_APP_NAME: crm-api
       CRM_DB_USER: crm_app
       CRM_DB_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      # 로그인 실패 제한 키(정규화 이메일 HMAC, F-04). 없으면 api가 시작하지 않는다.
+      CRM_LOGIN_THROTTLE_KEY: ${CRM_LOGIN_THROTTLE_KEY:?CRM_LOGIN_THROTTLE_KEY must be set in .env}
+      CRM_AUTH_ALLOWED_ORIGINS: ${CRM_AUTH_ALLOWED_ORIGINS:-[]}
     ports:
       - "127.0.0.1:${CRM_API_HOST_PORT:-8000}:8000"
     depends_on:

@@ -17,7 +17,7 @@
    - PK `(id)`는 이 검사 대상이 아니다: `id uuid PK`는 data-model §1.1이 정한 필수 제약이다.
      `UNIQUE(company_id, id)`는 선두가 `company_id`라 그대로 통과한다. PK가 `(id)`가 아니면 일반 인덱스처럼 검사한다.
 
-제외: `PRE_COMPANY_TABLES`(rules §1 "RLS 제외", 명시 목록)와 `company`(기업 자체)는 1~4·6·7을,
+제외: `PRE_COMPANY_TABLES`(rules §1 "RLS 제외" + F-04 `login_throttle`, 명시 목록)와 `company`(기업 자체)는 1~4·6·7을,
 `INFRASTRUCTURE_TABLES`는 전부. RLS 정책 검사는 `chz_crm.devtools.rls_check`.
 `python -m chz_crm.devtools.migrations_check`가 이 검사를 함께 돈다.
 """
@@ -46,12 +46,8 @@ CONVENTION_FOREIGN_KEYS: dict[str, str] = {
 #: 보류 FK 목록 (phase2-foundation-tasks §2 F-02 "보류 FK 목록"): (테이블, 컬럼) → (참조 테이블, 거는 Task).
 #: 이 목록의 누락은 경고만, 목록 밖 누락은 실패. FK를 건 Task가 항목을 지운다.
 DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {
-    (ANY_COMPANY_TABLE, "created_by"): ("app_user", "F-04"),
-    (ANY_COMPANY_TABLE, "updated_by"): ("app_user", "F-04"),
     ("integration_request", "source_revision_id"): ("quotation_revision", "PHASE 3"),
     (COMPANY_TABLE, "base_currency"): ("currency", "F-08"),
-    # 멱등 키 소유 사용자 (rules §7 저장소). F-04는 SET ROLE 없이 부트스트랩 관리자로 추가한다(RLS 테이블 FK 규칙).
-    ("idempotency_record", "user_id"): ("app_user", "F-04"),
 }
 
 #: `company_id` 선두 규칙의 예외 — 인덱스 이름 단위 허용 목록 (rules §1·§9, data-model §3.4).

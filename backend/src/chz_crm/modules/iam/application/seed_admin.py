@@ -1,0 +1,128 @@
+"""최초 관리자 시드 명령 (F-04 인수 조건 9). 비밀번호는 환경 변수에서만 받는다 — 코드·저장소에 없다.
+
+    docker compose run --rm \\
+      -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \\
+      migrate python -m chz_crm.modules.iam.application.seed_admin
+
+환경 변수
+- `CRM_SEED_ADMIN_EMAIL` (필수), `CRM_SEED_ADMIN_PASSWORD` (필수, 12자 이상), `CRM_SEED_ADMIN_DISPLAY_NAME`
+  (기본 "관리자")
+- `CRM_SEED_COMPANY_ID`: 이미 있는 기업에 붙일 때. 없으면 새 기업을 만든다(`CRM_SEED_COMPANY_NAME`, 기본
+  "기본 기업", 통화 KRW·Asia/Seoul·ko-KR — `migration_ops.create_company` 기본값).
+- DB 접속은 마이그레이션 접속(`CRM_DB_MIGRATION_*`, `migrate` 서비스와 같은 부트스트랩 자격 증명)을 쓴다.
+  런타임 역할에는 `company` INSERT 권한이 없다(rules §2 시드 경로).
+
+동작
+- 같은 이메일의 사용자가 이미 있으면 아무것도 바꾸지 않고 끝난다(멱등, 종료 코드 0). 비밀번호를 덮어쓰지 않는다.
+- 한 트랜잭션에서 `crm_owner`로 전환 → (필요하면) 기업 생성(그 기업 컨텍스트) → `app_user`(Argon2id) →
+  기본 `company_membership`(ACTIVE, is_default).
+- 역할(ADMIN) 부여는 F-05 소관이라 하지 않는다. F-05 시드가 이 사용자에게 ADMIN을 붙인다.
+- 시스템 사용자(Worker 행위자)는 F-08 소관이다. 지금은 `app_user`를 가리키는 쓰기 경로가 없어 만들지 않는다.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import Connection, create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from chz_crm.modules.iam.domain.auth import normalize_email
+from chz_crm.modules.iam.infrastructure import passwords
+from chz_crm.modules.iam.infrastructure.models import (
+    ACTIVE,
+    AppUser,
+    Company,
+    CompanyMembership,
+)
+from chz_crm.shared.clock import Clock, SystemClock
+from chz_crm.shared.config import Settings
+from chz_crm.shared.migration_ops import assume_owner_role, create_company
+from chz_crm.shared.model import new_id
+from chz_crm.shared.tenancy import set_db_company_context
+
+logger = logging.getLogger("chz_crm.seed_admin")
+
+MIN_PASSWORD_LENGTH = 12
+
+
+class SeedAdminSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CRM_SEED_", extra="ignore", frozen=True)
+
+    admin_email: str = Field(min_length=3, max_length=320)
+    admin_password: SecretStr = Field(min_length=MIN_PASSWORD_LENGTH, max_length=1024)
+    admin_display_name: str = Field(default="관리자", min_length=1, max_length=200)
+    company_id: UUID | None = None
+    company_name: str = Field(default="기본 기업", min_length=1, max_length=200)
+
+
+def seed_admin(conn: Connection, seed: SeedAdminSettings, *, now: datetime) -> UUID | None:
+    """열린 트랜잭션에서 관리자를 만든다. 만든 사용자 id, 이미 있으면 None."""
+    assume_owner_role(conn)
+    email = normalize_email(seed.admin_email)
+    session = Session(bind=conn)
+    if session.scalars(select(AppUser).where(AppUser.email == email)).one_or_none() is not None:
+        return None
+
+    if seed.company_id is None:
+        company_id = new_id()
+        create_company(conn, company_id=company_id, name=seed.company_name)
+    else:
+        company_id = seed.company_id
+        set_db_company_context(conn, company_id)  # company는 RLS — 컨텍스트 설정 뒤 확인
+        if session.scalars(select(Company).where(Company.id == company_id)).one_or_none() is None:
+            raise SystemExit(f"CRM_SEED_COMPANY_ID 기업이 없다: {company_id}")
+
+    user = AppUser(
+        id=new_id(),
+        email=email,
+        password_hash=passwords.hash_password(seed.admin_password.get_secret_value()),
+        display_name=seed.admin_display_name,
+        status=ACTIVE,
+        is_system=False,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(user)
+    session.flush()
+    session.add(
+        CompanyMembership(
+            id=new_id(),
+            company_id=company_id,
+            user_id=user.id,
+            status=ACTIVE,
+            is_default=True,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    session.flush()
+    session.close()
+    return user.id
+
+
+def main(clock: Clock | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    seed = SeedAdminSettings()
+    settings = Settings()
+    engine = create_engine(settings.migration_database_url(), poolclass=NullPool)
+    try:
+        with engine.begin() as conn:
+            user_id = seed_admin(conn, seed, now=(clock or SystemClock()).now())
+    finally:
+        engine.dispose()
+    if user_id is None:
+        logger.info("관리자 %s 이미 있음 — 변경 없음", normalize_email(seed.admin_email))
+    else:
+        logger.info("관리자 생성: %s (user_id=%s)", normalize_email(seed.admin_email), user_id)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -67,6 +67,30 @@ class Settings(BaseSettings):
     idempotency_purge_batch_size: int = Field(default=500, ge=1, le=10000)
     idempotency_purge_max_batches: int = Field(default=100, ge=1)
 
+    # 인증·세션 (ADR-012, owner-decisions §6). 모두 설정 값.
+    #: 유휴 만료(분). 마지막 활동 뒤 이 시간이 지나면 401 SESSION_EXPIRED (DE-1: 30분)
+    session_idle_timeout_minutes: int = Field(default=30, ge=1)
+    #: 절대 만료(시간). 발급 뒤 활동과 무관하게 만료 (12시간, 유휴와 먼저 닿는 쪽)
+    session_absolute_timeout_hours: int = Field(default=12, ge=1)
+    #: 세션 쿠키 이름. 쿠키는 HttpOnly·Secure·SameSite=Lax, Path=/
+    session_cookie_name: str = Field(default="crm_session", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    #: 같은 계정 연속 실패 허용 횟수. 이 횟수에 닿으면 잠근다 (20회)
+    login_max_failures: int = Field(default=20, ge=1)
+    #: 계정 잠금 시간(초) (1분)
+    login_lock_seconds: int = Field(default=60, ge=1)
+    #: 같은 IP의 로그인 시도 허용 횟수(창마다). 넘으면 429 RATE_LIMITED (분당 20회)
+    login_ip_max_attempts: int = Field(default=20, ge=1)
+    login_ip_window_seconds: int = Field(default=60, ge=1)
+    #: 리버스 프록시가 넣는 클라이언트 IP 헤더(예: X-Real-IP). 비우면 TCP 연결 주소를 쓴다.
+    #: 프록시가 이 헤더를 항상 덮어쓰는 배치에서만 설정한다(클라이언트가 위조할 수 있으므로).
+    auth_client_ip_header: str | None = None
+    #: 로그인 실패 제한 키(정규화 이메일의 HMAC-SHA256) 비밀 키. API는 없으면 시작하지 않는다(32자 이상).
+    #: 값은 환경 변수로만 받고 로그·응답에 내보내지 않는다. 바꾸면 진행 중인 실패 횟수·잠금이 초기화된다.
+    login_throttle_key: SecretStr | None = None
+    #: 로그인 POST의 허용 출처(Origin, 없으면 Referer의 출처). 비우면 요청 자신의 출처(scheme://host)만 허용.
+    #: 예: CRM_AUTH_ALLOWED_ORIGINS='["https://crm.example.com"]'
+    auth_allowed_origins: list[str] = Field(default_factory=list)
+
     def database_url(self) -> URL:
         """런타임 역할 접속 URL."""
         return URL.create(

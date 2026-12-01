@@ -303,6 +303,8 @@ def test_parent_unique_company_id_id_enables_fk(admin_engine: Engine) -> None:
     assert defs == {
         "FOREIGN KEY (company_id, parent_id) REFERENCES f02_sample_parent(company_id, id)",
         "FOREIGN KEY (company_id) REFERENCES company(id)",  # F-03: 믹스인이 붙이는 기업 FK
+        "FOREIGN KEY (created_by) REFERENCES app_user(id)",  # F-04: 믹스인이 붙이는 사용자 FK
+        "FOREIGN KEY (updated_by) REFERENCES app_user(id)",
     }
 
 

@@ -23,6 +23,8 @@ class SampleBase(DeclarativeBase):
 #: `company_id → company(id)` FK(믹스인) 해석용 자리표시. 실제 테이블은 마이그레이션이 만든 `company`다.
 #: create_all/drop_all에서는 `SAMPLE_TABLES`만 다룬다.
 COMPANY_STUB = Table("company", SampleBase.metadata, Column("id", Uuid, primary_key=True))
+#: `created_by`·`updated_by` → app_user(id) FK(믹스인, F-04) 해석용 자리표시. 실제 테이블은 마이그레이션의 app_user.
+APP_USER_STUB = Table("app_user", SampleBase.metadata, Column("id", Uuid, primary_key=True))
 
 
 class SampleParent(CompanyScoped, Versioned, SampleBase):

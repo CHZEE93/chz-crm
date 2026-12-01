@@ -312,7 +312,7 @@ def test_c4_two_worker_transactions_process_different_companies_concurrently(
                 conn,
                 f"INSERT INTO {NOTE} (id, company_id, body, created_at, updated_at, created_by, "
                 "updated_by) VALUES (:id, :c, 'x', :t, :t, :u, :u)",
-                {"id": new_id(), "c": other, "t": "2026-11-30T00:00Z", "u": new_id()},
+                {"id": new_id(), "c": other, "t": "2026-11-30T00:00Z", "u": seeded.a.user_id},
             )
             assert code == INSUFFICIENT_PRIVILEGE
         # 5) 자기 기업 처리: 노트 추가, 큐 행 완료
@@ -322,7 +322,7 @@ def test_c4_two_worker_transactions_process_different_companies_concurrently(
                     f"INSERT INTO {NOTE} (id, company_id, body, created_at, updated_at, "
                     "created_by, updated_by) VALUES (:id, :c, 'processed', :t, :t, :u, :u)"
                 ),
-                {"id": new_id(), "c": comp, "t": "2026-11-30T00:00Z", "u": new_id()},
+                {"id": new_id(), "c": comp, "t": "2026-11-30T00:00Z", "u": seeded.a.user_id},
             )
             assert (
                 conn.execute(

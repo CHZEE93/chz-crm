@@ -28,6 +28,7 @@ from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantError, set_db_company_context
 from chz_crm.worker.idempotency_purge import purge_batch, purge_expired_records
 from chz_crm.worker.jobs import PollingJobs
+from tests.conftest import create_users
 from tests.f07.conftest import Tenants
 
 NIL = "00000000-0000-0000-0000-000000000000"
@@ -37,6 +38,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 
 def _insert_records(admin: Engine, company_id: UUID, *, expired: int, live: int) -> None:
     """관찰용 관리자(슈퍼유저)로 직접 넣는다. 만료 여부는 DB 시각 기준(정책과 같은 기준)."""
+    (user_id,) = create_users(admin, 1)
     with admin.begin() as conn:
         for i in range(expired + live):
             offset = "- interval '1 hour'" if i < expired else "+ interval '1 hour'"
@@ -47,7 +49,7 @@ def _insert_records(admin: Engine, company_id: UUID, *, expired: int, live: int)
                     "response_status, expires_at) VALUES (:id, :c, now(), now(), :u, :u, :u, :k, "
                     f"repeat('0', 64), 'COMPLETED', 201, now() {offset})"
                 ),
-                {"id": new_id(), "c": company_id, "u": new_id(), "k": f"k-{new_id()}"},
+                {"id": new_id(), "c": company_id, "u": user_id, "k": f"k-{new_id()}"},
             )
 
 
@@ -174,7 +176,12 @@ def test_worker_sentinel_cannot_touch_other_company_tables(
                 "updated_by, version, name, status, quantity, currency, total_amount, occurred_at) "
                 "VALUES (:id, :c, :t, :t, :u, :u, 1, 'x', 'OPEN', 1, 'KRW', 1, :t)"
             ),
-            {"id": new_id(), "c": tenants.a.ctx.company_id, "t": FAR_FUTURE, "u": new_id()},
+            {
+                "id": new_id(),
+                "c": tenants.a.ctx.company_id,
+                "t": FAR_FUTURE,
+                "u": tenants.a.ctx.user_id,
+            },
         )
     assert getattr(exc.value.orig, "sqlstate", None) == "42501"  # WITH CHECK 위반
     with admin_engine.connect() as conn:

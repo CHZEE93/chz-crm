@@ -21,13 +21,14 @@ from chz_crm.shared.errors import PROBLEM_JSON, Problem
 
 _DESCRIPTIONS: dict[int, str] = {
     400: "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)",
-    401: "인증 필요",
-    403: "권한 없음",
+    401: "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)",
+    403: "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)",
     404: "없음 또는 범위 밖",
     409: "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)",
     412: "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)",
     422: "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)",
     428: "If-Match 없음 (PRECONDITION_REQUIRED)",
+    429: "로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)",
 }
 
 _PROBLEM_REF = "#/components/schemas/Problem"

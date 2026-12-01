@@ -30,6 +30,7 @@ from tests.conftest import (
     T0,
     assert_runtime_role_engine,
     create_companies,
+    create_users,
     guarded,
     make_settings,
     role_credentials,
@@ -108,8 +109,9 @@ def insert_request(conn: Connection, company: TenantContext, key: str) -> UUID:
 def seeded(owner_engine: Engine, app_engine: Engine) -> Seeded:
     """기업 2개(시드 경로) + 기업별 노트 3건·큐 행 2건. 업무 행은 crm_app이 자기 기업 컨텍스트로 넣는다."""
     a_id, b_id = create_companies(owner_engine, "RLS 가상기업 A", "RLS 가상기업 B")
-    a = TenantContext(company_id=a_id, user_id=new_id())
-    b = TenantContext(company_id=b_id, user_id=new_id())
+    ua, ub = create_users(owner_engine, 2)
+    a = TenantContext(company_id=a_id, user_id=ua)
+    b = TenantContext(company_id=b_id, user_id=ub)
     notes: dict[UUID, list[UUID]] = {}
     requests: dict[UUID, list[UUID]] = {}
     for company in (a, b):

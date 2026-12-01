@@ -7,20 +7,35 @@
 1. 상류 `public.py`에 Protocol(`@runtime_checkable`)과 `HookPoint(..., required=True)`를 선언한다.
 2. `HOOK_POINTS`에 그 `HookPoint`를 추가한다.
 3. 하류 모듈에 구현을 만들고 `register_hook_implementations`에서 `registry.register(..., provider="<하류>")`.
+
+F-04 iam 자리(`chz_crm.modules.iam.public`): 보안 이벤트 기록기(F-06), 역할·권한 제공자(F-05),
+기업 기준 정보 제공자(F-08). 지금은 iam의 기본 구현(아무것도 하지 않음·빈 값)만 등록한다. 뒤 Task는 자기 구현을
+**추가로** 등록한다 — 결과가 합쳐지므로 기본 구현은 그대로 둬도 된다.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from chz_crm.modules.iam import public as iam
 from chz_crm.shared.hooks import HookPoint, HookRegistry
 
-#: 앱에 선언된 훅 자리. 각 항목은 상류 모듈 `public.py`의 `HookPoint`다. (PHASE 2: 없음)
-HOOK_POINTS: tuple[HookPoint[Any], ...] = ()
+#: 앱에 선언된 훅 자리. 각 항목은 상류 모듈 `public.py`의 `HookPoint`다.
+HOOK_POINTS: tuple[HookPoint[Any], ...] = (
+    iam.SECURITY_EVENT_RECORDER,
+    iam.AUTHORIZATION_PROVIDER,
+    iam.COMPANY_REFERENCE_PROVIDER,
+)
 
 
 def register_hook_implementations(registry: HookRegistry) -> None:
-    """하류 모듈의 훅 구현을 등록한다. (PHASE 2: 없음)"""
+    """하류 모듈의 훅 구현을 등록한다."""
+    # F-04 기본 구현. F-06(audit)·F-05(iam RBAC)·F-08(기준 정보)이 실제 구현을 더 등록한다.
+    registry.register(iam.SECURITY_EVENT_RECORDER, iam.NoopSecurityEventRecorder(), provider="iam")
+    registry.register(iam.AUTHORIZATION_PROVIDER, iam.EmptyAuthorizationProvider(), provider="iam")
+    registry.register(
+        iam.COMPANY_REFERENCE_PROVIDER, iam.EmptyCompanyReferenceProvider(), provider="iam"
+    )
 
 
 def build_hook_registry() -> HookRegistry:

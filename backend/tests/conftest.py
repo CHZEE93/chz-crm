@@ -88,6 +88,8 @@ def make_settings(url: URL, credentials: tuple[str, str], **overrides: object) -
         "db_aux_pool_size": 2,
         "db_aux_pool_max_overflow": 0,
         "db_aux_pool_timeout_seconds": 2.0,
+        # 테스트 전용 값(가상). 실제 키는 환경 변수로만 받는다.
+        "login_throttle_key": "test-only-login-throttle-key-0123456789abcdef",
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
@@ -261,3 +263,34 @@ def seed_companies(test_db_url: URL) -> tuple[UUID, UUID]:
     finally:
         engine.dispose()
     return a, b
+
+
+# ---------------------------------------------------------------- 최소 시드: 사용자 (F-04)
+
+
+def create_users(owner_engine: Engine, count: int = 1) -> list[UUID]:
+    """`app_user` 행을 만든다(로그인 불가: 비밀번호 해시 없음). 기업 테이블의 `created_by`·`updated_by`·
+    멱등 기록 `user_id`가 `app_user`를 가리키므로(F-04 FK) 테스트 행위자는 실제 사용자여야 한다.
+    `app_user`는 RLS 제외라 기업 컨텍스트 없이 crm_owner로 넣는다."""
+    ids = [new_id() for _ in range(count)]
+    with owner_engine.begin() as conn:
+        for uid in ids:
+            conn.execute(
+                text(
+                    "INSERT INTO app_user (id, email, display_name, status, is_system, "
+                    "created_at, updated_at) VALUES (:id, :email, '테스트 사용자', 'ACTIVE', false, :t, :t)"
+                ),
+                {"id": uid, "email": f"user-{uid}@test.invalid", "t": T0},
+            )
+    return ids
+
+
+@pytest.fixture(scope="session")
+def seed_user(test_db_url: URL) -> UUID:
+    """세션 동안 유지되는 테스트 행위자 1명 (가상 데이터)."""
+    engine = create_engine(role_url(test_db_url, OWNER_ROLE), poolclass=NullPool)
+    try:
+        (uid,) = create_users(engine, 1)
+    finally:
+        engine.dispose()
+    return uid

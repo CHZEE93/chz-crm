@@ -217,7 +217,7 @@ def test_common_columns_filled_from_context_and_clock(
     assert p.version == 1
 
     clock.advance(timedelta(minutes=5))
-    editor = companies.a.__class__(company_id=companies.a.company_id, user_id=new_id())
+    editor = companies.a.__class__(company_id=companies.a.company_id, user_id=companies.b.user_id)
 
     def rename(s: Session) -> SampleParent:
         obj = s.get(SampleParent, pid)

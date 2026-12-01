@@ -22,6 +22,12 @@ BAD_SCHEMA = "f02_bad"
 
 COMMON = (
     "id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES public.company(id), created_at timestamptz NOT NULL, "
+    "updated_at timestamptz NOT NULL, created_by uuid NOT NULL REFERENCES public.app_user(id), "
+    "updated_by uuid NOT NULL REFERENCES public.app_user(id)"
+)
+#: `created_by`·`updated_by` → app_user FK 없는 공통 컬럼(보류 FK 동작 확인용)
+COMMON_WITHOUT_USER_FK = (
+    "id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES public.company(id), created_at timestamptz NOT NULL, "
     "updated_at timestamptz NOT NULL, created_by uuid NOT NULL, updated_by uuid NOT NULL"
 )
 
@@ -46,6 +52,7 @@ def test_pre_company_exemptions_are_the_documented_list() -> None:
         "company_membership",
         "security_event",
         "currency",
+        "login_throttle",  # F-04 설계 이탈(Architect 확정)
     }
 
 
@@ -79,6 +86,10 @@ def bad_schema(admin_engine: Engine) -> Iterator[str]:
         # 9. company_id → company FK 없음 (F-03)
         f"CREATE TABLE {BAD_SCHEMA}.no_company_fk (id uuid PRIMARY KEY, company_id uuid NOT NULL, "
         "UNIQUE (company_id, id))",
+        # 10. created_by·updated_by → app_user FK 없음 (F-04)
+        f"CREATE TABLE {BAD_SCHEMA}.no_user_fk (id uuid PRIMARY KEY, company_id uuid NOT NULL "
+        "REFERENCES public.company(id), created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, "
+        "created_by uuid NOT NULL, updated_by uuid NOT NULL, UNIQUE (company_id, id))",
     ]
     with admin_engine.connect() as conn:
         for stmt in ddl:
@@ -98,6 +109,8 @@ def test_violations_are_detected(admin_engine: Engine, bad_schema: str) -> None:
     assert "global_unique: 유일 제약 ('code',)에 company_id 없음" in problems
     assert any(p.startswith("single_fk: FK ['parent_id']") for p in problems), joined
     assert "no_company_fk: FK company_id → company(id) 없음" in problems
+    assert "no_user_fk: FK created_by → app_user(id) 없음" in problems, joined
+    assert "no_user_fk: FK updated_by → app_user(id) 없음" in problems, joined
     # UNIQUE (code)는 company_id 선두 규칙도 어긴다 (F-02b)
     assert any(
         p.startswith("global_unique: 인덱스 ") and p.endswith("의 선두가 company_id가 아님")
@@ -105,7 +118,7 @@ def test_violations_are_detected(admin_engine: Engine, bad_schema: str) -> None:
     ), joined
     for ok in ("good_parent", "good_child", "app_user", "refs_global"):
         assert not any(p.startswith(f"{ok}:") for p in problems), joined
-    assert len(problems) == 7, joined
+    assert len(problems) == 9, joined
 
 
 def test_owner_check_detects_tables_not_owned_by_crm_owner(
@@ -122,9 +135,7 @@ def test_migrated_schema_warns_only_for_deferred_foreign_keys(admin_engine: Engi
     with admin_engine.connect() as conn:
         assert check_schema_conventions(conn, warnings=warnings) == []
     joined = "\n".join(warnings)
-    for table in ("integration_request", "outbox_event"):
-        for col in ("created_by", "updated_by"):
-            assert f"{table}: 보류 FK {col} → app_user(id) 아직 없음 (F-04)" in warnings, joined
+    assert not any("app_user" in w for w in warnings), joined  # F-04가 걸었다(0007)
     assert (
         "integration_request: 보류 FK source_revision_id → quotation_revision 아직 없음 (PHASE 3)"
         in warnings
@@ -145,7 +156,7 @@ def index_schema(admin_engine: Engine) -> Iterator[str]:
     s = IX_SCHEMA
     ddl = [
         f"CREATE SCHEMA {s}",
-        f"CREATE TABLE {s}.q ({COMMON}, status text NOT NULL, code text, "
+        f"CREATE TABLE {s}.q ({COMMON_WITHOUT_USER_FK}, status text NOT NULL, code text, "
         "next_attempt_at timestamptz NOT NULL, UNIQUE (company_id, id), UNIQUE (code, company_id))",
         # 선두 company_id: 통과
         f"CREATE INDEX ix_q_company_status ON {s}.q (company_id, status)",
@@ -157,7 +168,7 @@ def index_schema(admin_engine: Engine) -> Iterator[str]:
         # 허용 목록 이름이지만 부분 인덱스가 아님: 실패
         f"CREATE INDEX ix_q_fake_claim ON {s}.q (status, next_attempt_at)",
         # 보류 목록 개별 항목 (참조 테이블은 아직 없음)
-        f"CREATE TABLE {s}.r ({COMMON}, rev_id uuid NOT NULL, UNIQUE (company_id, id))",
+        f"CREATE TABLE {s}.r ({COMMON_WITHOUT_USER_FK}, rev_id uuid NOT NULL, UNIQUE (company_id, id))",
     ]
     with admin_engine.connect() as conn:
         for stmt in ddl:
@@ -185,7 +196,14 @@ def test_index_leading_company_id_rule(admin_engine: Engine, index_schema: str) 
     # PK (id), UNIQUE(company_id, id), company_id 선두 인덱스, 허용 목록 점유 인덱스는 통과
     for ok in ("_pkey", "ix_q_company_status", "ix_q_claim("):
         assert not any(ok in p for p in problems), joined
-    assert len(problems) == 4, joined
+    # 샘플 q·r은 app_user FK가 없다(보류 FK 동작 확인용) — F-04 뒤 그 누락은 실패로 따로 나온다
+    assert len([p for p in problems if "인덱스" in p]) == 4, joined
+    assert sorted(p for p in problems if "인덱스" not in p) == [
+        "q: FK created_by → app_user(id) 없음",
+        "q: FK updated_by → app_user(id) 없음",
+        "r: FK created_by → app_user(id) 없음",
+        "r: FK updated_by → app_user(id) 없음",
+    ], joined
 
 
 def test_index_outside_allowlist_fails_even_if_claim_shaped(

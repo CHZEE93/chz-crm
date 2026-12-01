@@ -19,6 +19,8 @@ class F03Base(DeclarativeBase):
 
 #: company FK 해석용 자리표시 (실제 테이블은 마이그레이션의 company)
 COMPANY_STUB = Table("company", F03Base.metadata, Column("id", Uuid, primary_key=True))
+#: `created_by`·`updated_by` → app_user(id) FK(믹스인, F-04) 해석용 자리표시. 실제 테이블은 마이그레이션의 app_user.
+APP_USER_STUB = Table("app_user", F03Base.metadata, Column("id", Uuid, primary_key=True))
 
 
 class RlsNote(CompanyScoped, F03Base):
