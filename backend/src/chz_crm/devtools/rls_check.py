@@ -18,6 +18,8 @@
    (점유 UPDATE로 기업을 바꾸지 못함).
 5. `company`: 런타임 역할에 INSERT·DELETE 권한 없음.
 6. 런타임 역할은 SUPERUSER·BYPASSRLS가 아니고 어떤 대상 테이블의 소유자도 아니다.
+7. 추가 전용 테이블(`APPEND_ONLY_TABLES`: `audit_log`·`security_event`, F-06): 런타임 역할에 UPDATE·DELETE·TRUNCATE
+   권한이 없다(INSERT·SELECT만).
 
 `python -m chz_crm.devtools.migrations_check`가 이 검사를 함께 돈다. 메타 테스트: tests/f03/test_rls_meta.py.
 """
@@ -32,6 +34,7 @@ from sqlalchemy import Connection, text
 from chz_crm.shared import rls
 from chz_crm.shared.db_roles import RUNTIME_ROLES, WORKER_ROLE
 from chz_crm.shared.model import (
+    APPEND_ONLY_TABLES,
     COMPANY_TABLE,
     CROSS_COMPANY_CLAIM_TABLES,
     INFRASTRUCTURE_TABLES,
@@ -186,6 +189,14 @@ def check_rls(
                     {"r": role, "t": f"{schema}.{COMPANY_TABLE}", "p": priv},
                 ).scalar_one():
                     problems.append(f"{COMPANY_TABLE}: {role}에 {priv} 권한이 있다")
+    for table in sorted(APPEND_ONLY_TABLES & present):
+        for role in RUNTIME_ROLES:
+            for priv in ("UPDATE", "DELETE", "TRUNCATE"):
+                if conn.execute(
+                    text("SELECT has_table_privilege(:r, :t, :p)"),
+                    {"r": role, "t": f"{schema}.{table}", "p": priv},
+                ).scalar_one():
+                    problems.append(f"{table}: 추가 전용인데 {role}에 {priv} 권한이 있다")
     problems.extend(_runtime_role_problems(conn))
     return problems
 

@@ -69,6 +69,10 @@ INFRASTRUCTURE_TABLES: frozenset[str] = frozenset({"alembic_version"})
 #: Worker가 기업 컨텍스트 없이 점유(교차 기업 SELECT/UPDATE)할 수 있는 큐 테이블 (rules §1).
 CROSS_COMPANY_CLAIM_TABLES: frozenset[str] = frozenset({"integration_request", "outbox_event"})
 
+#: 추가 전용 테이블 (ADR-010, F-06). 런타임 역할(crm_app·crm_worker)에 UPDATE·DELETE·TRUNCATE 권한이 없다
+#: (마이그레이션 `migration_ops.make_append_only`, 검사 `rls_check`).
+APPEND_ONLY_TABLES: frozenset[str] = frozenset({"audit_log", "security_event"})
+
 
 def new_id() -> UUID:
     """UUIDv7 (ADR-014, 기술 사실 확인서 §3.1)."""

@@ -246,8 +246,8 @@ def test_default_composition_root_validates_required_hooks(
     with pytest.raises(MissingHookError):
         create_app(settings, clock=clock, database=database, configure_logs=False)
 
-    def register(registry: HookRegistry) -> None:
-        original_register(registry)  # 제품 훅(F-04 iam 기본 구현)
+    def register(registry: HookRegistry, settings: Settings | None = None) -> None:
+        original_register(registry, settings)  # 제품 훅(F-04 iam 기본 구현)
         registry.register(upstream.EXAMPLE_ARCHIVE_GUARD, OpenChildGuard(), provider="downstream")
 
     monkeypatch.setattr(composition, "register_hook_implementations", register)

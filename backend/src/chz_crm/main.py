@@ -36,9 +36,9 @@ def create_app(
     hooks: HookRegistry | None = None,
 ) -> FastAPI:
     # 동기 훅(rules §4): 필수 훅이 빠졌으면 MissingHookError로 시작하지 않는다. DB 연결보다 먼저 확인한다.
-    hooks = hooks if hooks is not None else build_hook_registry()
+    settings = settings or Settings()  # 값은 환경 변수에서 (DB 연결 없음)
+    hooks = hooks if hooks is not None else build_hook_registry(settings)
     hooks.validate()
-    settings = settings or Settings()  # 값은 환경 변수에서
     clock = clock or SystemClock()
     owns_database = database is None
     database = database or Database(settings)
