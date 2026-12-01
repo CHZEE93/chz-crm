@@ -4,6 +4,8 @@
   `UNIQUE(company_id, request_type, idempotency_key)`, 키 = 수락 버전 ID.
 - `outbox_event`: 알림성 이벤트 전용. `id` = event_id. `UNIQUE(company_id, event_type, idempotency_key)` (V-01).
 
+`next_attempt_at`(NOT NULL, 생성 시 Clock 값)은 `ClaimQueued` 믹스인, 점유 인덱스는 `claim_index`(F-02b).
+
 Worker는 이 두 테이블에서만 기업 컨텍스트 없이 점유할 수 있다(`CROSS_COMPANY_CLAIM_TABLES`,
 RLS 점유 정책은 F-03). `source_revision_id` → `quotation_revision` 복합 FK는 그 테이블이 생기는
 PHASE 3(Quotation)에서 붙인다.
@@ -19,6 +21,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Index,
     Integer,
     String,
     Text,
@@ -30,7 +33,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from chz_crm.shared.db import Base
-from chz_crm.shared.model import CompanyScoped, Versioned
+from chz_crm.shared.model import ClaimQueued, CompanyScoped, Versioned
 
 INTEGRATION_REQUEST_STATUSES = (
     "PENDING",
@@ -41,12 +44,26 @@ INTEGRATION_REQUEST_STATUSES = (
 )
 OUTBOX_EVENT_STATUSES = ("PENDING", "PROCESSING", "SENT", "FAILED", "DEAD")
 
+# Worker 점유 대상 = 상태 머신에서 Worker가 next_attempt_at 도달로 PROCESSING으로 옮기는 상태
+# (integration-contract §5.0·§5.1, rules §9). PROCESSING 점유 만료 회수는 claim_expires_at 기준이라 제외.
+INTEGRATION_REQUEST_CLAIMABLE_STATUSES = ("PENDING", "RETRYABLE_FAILURE")
+OUTBOX_EVENT_CLAIMABLE_STATUSES = ("PENDING", "FAILED")
+
+#: Worker 점유 인덱스 이름. `company_id` 선두 규칙의 유일한 예외(rules §1·§9) — 규약 검사 허용 목록과 같다.
+INTEGRATION_REQUEST_CLAIM_INDEX = "ix_integration_request_claim"
+OUTBOX_EVENT_CLAIM_INDEX = "ix_outbox_event_claim"
+
 
 def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
 
 
-class IntegrationRequest(CompanyScoped, Versioned, Base):
+def claim_index(name: str, statuses: tuple[str, ...]) -> Index:
+    """Worker 점유 부분 인덱스 `(status, next_attempt_at) WHERE status IN (점유 대상 상태)` (rules §9)."""
+    return Index(name, "status", "next_attempt_at", postgresql_where=_in("status", statuses))
+
+
+class IntegrationRequest(CompanyScoped, ClaimQueued, Versioned, Base):
     __tablename__ = "integration_request"
     __company_table_args__ = (
         UniqueConstraint("company_id", "request_type", "idempotency_key"),
@@ -54,6 +71,7 @@ class IntegrationRequest(CompanyScoped, Versioned, Base):
         CheckConstraint(_in("target_system", ("ERP",)), name="target_system"),
         CheckConstraint(_in("status", INTEGRATION_REQUEST_STATUSES), name="status"),
         CheckConstraint("auto_attempts >= 0", name="auto_attempts"),
+        claim_index(INTEGRATION_REQUEST_CLAIM_INDEX, INTEGRATION_REQUEST_CLAIMABLE_STATUSES),
     )
 
     request_type: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -74,7 +92,6 @@ class IntegrationRequest(CompanyScoped, Versioned, Base):
     auto_attempts: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     external_order_ref: Mapped[str | None] = mapped_column(String(200))
@@ -83,12 +100,13 @@ class IntegrationRequest(CompanyScoped, Versioned, Base):
     )
 
 
-class OutboxEvent(CompanyScoped, Base):
+class OutboxEvent(CompanyScoped, ClaimQueued, Base):
     __tablename__ = "outbox_event"
     __company_table_args__ = (
         UniqueConstraint("company_id", "event_type", "idempotency_key"),
         CheckConstraint(_in("status", OUTBOX_EVENT_STATUSES), name="status"),
         CheckConstraint("attempts >= 0", name="attempts"),
+        claim_index(OUTBOX_EVENT_CLAIM_INDEX, OUTBOX_EVENT_CLAIMABLE_STATUSES),
     )
 
     event_type: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -104,7 +122,6 @@ class OutboxEvent(CompanyScoped, Base):
         String(32), nullable=False, default="PENDING", server_default="PENDING"
     )
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)

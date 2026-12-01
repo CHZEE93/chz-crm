@@ -9,8 +9,9 @@ Unit of Work 세션(`CrmSession`)에 아래를 건다. 개별 쿼리·개별 서
    없으면 오류는 나지만, 있으면 걸러지지 않는다. 그래서 `__table__` 직접 사용은 `raw_sql_check`가 잡는다.
 2. **DB 기업 컨텍스트** (`after_begin`): 트랜잭션이 시작된 **뒤에** `set_config('app.company_id', …, true)`
    (= `SET LOCAL`)를 실행한다. 세션 수준 `SET`은 쓰지 않는다. 트랜잭션이 끝나면 값이 사라진다.
-3. **공통 컬럼** (`before_flush`): 새 행의 `id`(UUIDv7)·`company_id`·`created_*`·`updated_*`,
-   변경 행의 `updated_*`를 컨텍스트·Clock 값으로 채운다. `company_id`가 컨텍스트와 다르거나 바뀌면 오류.
+3. **공통 컬럼** (`before_flush`): 새 행의 `id`(UUIDv7)·`company_id`·`created_*`·`updated_*`
+   (큐 테이블은 비어 있는 `next_attempt_at`도), 변경 행의 `updated_*`를 컨텍스트·Clock 값으로 채운다.
+   `company_id`가 컨텍스트와 다르거나 바뀌면 오류.
 4. **T-1 검사** (`before_flush`, `do_orm_execute`): `FOR SHARE`로 잠근 행의 갱신·삭제를 잡는다.
 5. 거부+커밋 검사용으로 flush된 엔터티 종류를 기록한다(`chz_crm.shared.uow`).
 
@@ -37,6 +38,7 @@ from chz_crm.shared.locking import LOCK_TRACKER_KEY, LockTracker, SharedLockedRo
 from chz_crm.shared.model import (
     CROSS_COMPANY_CLAIM_TABLES,
     PRE_COMPANY_TABLES,
+    ClaimQueued,
     CompanyScoped,
     new_id,
 )
@@ -237,6 +239,8 @@ def _fill_common_columns(
             obj.id = new_id()
         obj.created_at = obj.updated_at = scope.now
         obj.created_by = obj.updated_by = tenant.user_id
+        if isinstance(obj, ClaimQueued) and obj.next_attempt_at is None:
+            obj.next_attempt_at = scope.now  # 생성 시각(Clock) — data-model §3.4
 
     for obj in session.dirty:
         if not session.is_modified(obj):
