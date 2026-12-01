@@ -86,13 +86,15 @@
 
 | 확인 | 명령 | 결과 |
 |---|---|---|
-| 단위 테스트 | `npm test` | 12파일 222개 통과(신규: `api-client` 39, `api-values` 25, `error-catalog` 15, `api-query` 8, `api-boundary` 7; `live-backend` 3은 건너뜀) |
+| 단위 테스트 | `npm test` | develop(FE-03a2 병합) 위로 rebase 후 12파일 235개 통과, 1파일 3개 건너뜀(아래). FE-03b 신규: `api-client` 39, `api-values` 25, `error-catalog` 15, `api-query` 8, `api-boundary` 7 |
 | 타입 생성 일치 | `npm run check:api` | 일치 |
 | 빌드·린트·타입 | `npm run build`, `npm run lint`, `npm run typecheck` | 통과 |
-| 스킬 비교 | `npm run compare` (`SKILL_EXAMPLE_DIR` 없이) | 계산 스타일 차이 0건·Tailwind 실패 0건·콘솔 0건. 스킬 예제 실측(선택)은 외부 폴더가 없어 생략 — 결과 파일은 시각만 바뀌어 커밋하지 않음 |
-| 셸 확인 | `npm run shell-check` | 모두 통과·콘솔 0건·대비 미달 0건(결과 파일은 시각만 바뀌어 커밋하지 않음) |
+| 스킬 비교 | `SKILL_EXAMPLE_DIR=<폴더> npm run compare` (폴더는 `fe-02-build-check.md` §1의 `gh api` 방법으로 CHZ_SKILLS `dfa09e8`의 `index.html`·`preview.js`·`theme.js`·`assets/pallet.css`를 받음, pallet.css sha256이 `source.json`과 같음) | rebase 후: 계산 스타일 차이 0건·Tailwind 실패 0건·콘솔 0건, 스킬 예제 실측 라이트 170/170·다크 170/170 같음, 예제 콘솔 0건 |
+| 셸 확인 | `npm run build && npm run shell-check` | rebase 후: 모두 통과·콘솔 0건·대비 미달 0건 |
+
+**건너뛰는 테스트**: `tests/live-backend.test.ts`(3개)는 실제 백엔드가 떠 있어야 도는 선택 확인이라 `CRM_LIVE_API`(예: `http://127.0.0.1:18080`)가 없으면 `describe.skipIf`로 건너뛴다 — `npm test`와 `scripts/ci.sh`(프론트 컨테이너에 API가 없음) 모두에서 건너뛰고, 실행은 아래 "실제 백엔드" 행의 명령으로 따로 한다.
 | 실제 백엔드 | `CRM_KEEP=1 bash scripts/compose-smoke.sh`(프로젝트·포트 분리) 후 `CRM_LIVE_API=http://127.0.0.1:18093 npx vitest run tests/live-backend.test.ts` | 3개 통과: `GET /health` 200 `{status:'ok',database:'ok'}` + `X-Trace-Id` 32자 16진, 없는 경로 404 `NOT_FOUND`(필드 9개 모두, errors·related 빈 배열, nextAction null), `POST /health` 405 `METHOD_NOT_ALLOWED`(kind `client`) |
-| 전체 CI | `CRM_CI_PROJECT=fe03b CRM_CI_DB_HOST_PORT=55463 bash scripts/ci.sh` (WSL, Docker Desktop 소켓) | 통과: backend(9단계, pytest 409 통과·1 건너뜀), frontend lint·typecheck·test(222 통과, live 3 건너뜀)·check:api·build |
+| 전체 CI | `CRM_CI_PROJECT=fe03b CRM_CI_DB_HOST_PORT=55463 bash scripts/ci.sh` (WSL, Docker Desktop 소켓) | rebase 후 재실행 통과: backend(pytest 423 통과·1 건너뜀), frontend lint·typecheck·test(235 통과, live 3 건너뜀)·check:api·build. (rebase 전 1차: pytest 409, 프론트 222 — 통과) |
 | `check:api` 실패 확인 | 생성 파일에 한 줄 추가 후 `node scripts/gen-api.mjs --check` | 종료 코드 1, `내용 다름: src/api/generated/types.gen.ts` |
 
 ## 7. 문서와 구현의 차이 · 계약에 더 필요한 것 (고치지 않고 기록)
@@ -111,7 +113,9 @@
 ## 8. 설계 이탈
 
 - 없음(구조 결정은 문서 범위 안). 참고로 정한 것: 타입 생성 도구 hey-api(§2 이유), 생성물 커밋, 스냅샷 사본 없음, fetch 대역 테스트, `Submission`의 같은 키 재전송 허용 범위에 **게이트웨이 502~504**를 넣은 것(요청이 서버에 닿았는지 알 수 없는 응답이라 "응답을 받지 못함"으로 보았다 — 다르게 정하려면 `client.ts` `allowsSameKeyResend` 한 곳).
-- `scripts/ci.sh` 프론트 부분 변경(지시된 예외): `check:api` 단계 추가, 계약 원천 3곳을 이미지에 넣는 BuildKit 이름 있는 컨텍스트.
+- `scripts/ci.sh` 프론트 부분 변경(지시된 예외) — 아래 단락.
+
+**`scripts/ci.sh` 변경과 이유 (검수용, Architect 확인 필요)** — ① `FRONTEND_STEPS`에 `check:api`를 넣었다: 생성 타입이 OpenAPI 기준 스냅샷과 어긋나면 CI가 실패해야 한다는 인수 조건 때문이다. ② 프론트 검사 이미지의 빌드 컨텍스트는 `frontend/`뿐이라, BuildKit 이름 있는 컨텍스트(`--build-context`)로 `backend/openapi/openapi.json`(check:api 입력), `backend/src/`·`docs/architecture/api-conventions.md`(오류 코드 매핑표 동기화 테스트의 원천)를 `/backend/…`·`/docs/…`에 넣었다 — 컨테이너 `/app` 기준 상대 경로가 저장소와 같아 로컬·CI가 같은 코드로 돈다. ③ `frontend/.dockerignore`(`node_modules`·`dist` 등 제외): 없으면 `COPY . .`가 호스트(Windows)의 `node_modules`로 컨테이너의 `npm ci` 결과를 덮어 네이티브 바이너리가 맞지 않게 된다(작업 트리에 `node_modules`가 있을 때만 드러나던 기존 위험). **검토한 대안**: 스냅샷을 `frontend/`에 복사 — 사본끼리 어긋날 수 있어 다시 동기화 검사가 필요해 버림. 빌드 컨텍스트를 저장소 루트로 — 저장소 전체가 데몬으로 가고 Dockerfile의 경로가 모두 바뀌어 버림. `docker run -v` 바인드 마운트 — 이 환경(WSL 소켓)에서는 엔진 쪽 경로가 달라 스크립트가 환경에 묶여 버림. 호스트에서 직접 실행 — CI가 고정 이미지(Node 24.12.0)에서 도는 의미가 없어져 버림. **Architect가 볼 점**: 이로써 프론트 테스트(`error-catalog.test.ts`)가 백엔드 소스(`shared/error_codes.py` 등)를 정규식으로 읽는다 — 모듈 경계를 넘는 결합이고 백엔드 코드 모양이 바뀌면 깨질 수 있다. OpenAPI에 오류 코드·nextAction 열거값(또는 백엔드가 내보내는 코드 목록 파일)이 생기면(§7-4) 백엔드 소스 컨텍스트와 정규식 추출을 빼고 OpenAPI만 읽도록 바꾸는 것이 맞다.
 
 ## 9. 다음 작업에 넘길 것
 
