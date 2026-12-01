@@ -3,6 +3,7 @@
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1 필터 선언 방식, §2 헬스 엔드포인트, §6 오류 본문 필드 항상 포함·RFC 9457 확인·`traceId` 형식, §6.1 상태 코드 5개 추가, §6.2 422 `errors[].code` 임시 규칙, §7 `W/` 수용을 RFC 9110 이탈로 명시(D-3), §9 `X-Trace-Id`. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac의 설계 이탈 8건 중 해당 항목.
+- v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1(필터 파라미터 OpenAPI를 `ListSpec`에서 자동 생성), §6.1(깨진 JSON 400, 422는 필드 검증), §6.3 공통 검증 코드 표(신규, F-01 임시 규칙 대체), §7(`If-Match` `*`·여러 태그·형식 오류 = 400 확정, 412 `currentVersion`), §8(키 누락 400 `IDEMPOTENCY_KEY_REQUIRED` 확정, 재생 헤더 허용 목록). 근거: F-07 (733627d).
 - v1.0 변경: `calculate` 응답 조건(Frontend 동의 조건) 확정, 매핑 정정 권한 = 연동 운영자 명시, 만료 DRAFT 제출은 422, 멱등 경합 코드 추가, D-11(요약 응답) 확정.
 - v0.3 반영: Frontend 검토(availableActions, 목록 version, 강한 ETag, 집계 필터, 멱등 키 규칙, 자릿수, 연동 요약, Task 지연, 라인 일괄 저장, `/auth/me`), Backend 2차 V-05·V-08·V-13·V-15·V-23·V-26, DE 인수 기준·Frontend 화면 규칙 7건.
 - 범위: 브라우저 SPA ↔ CRM API (REST/JSON). 시스템 간 이벤트 계약은 integration-contract.md, 트랜잭션·멱등 공통 규칙은 transaction-and-consistency-rules.md.
@@ -11,9 +12,10 @@
 
 - Base path `/api/v1`. URL 메이저 버전만. 하위 호환 변경(필드·선택 파라미터 추가)은 버전 유지, 필드 제거·의미 변경은 `v2`.
 - `application/json; charset=utf-8`, 오류는 `application/problem+json`(§6).
-- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. 예외: `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고 OpenAPI 설명을 수동으로 보강한다(V-23).
+- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고, OpenAPI 파라미터는 **리소스별 목록 선언(`ListSpec`)에서 자동 생성**한다(V-23, v1.0.6 F-07 (733627d)). 선언과 OpenAPI가 한 원천이라 어긋나지 않는다.
   - F-01에서 확인됨 [사실]: FastAPI는 고정 키 `field[op]`를 `Query(alias="amount[gte]")` 또는 쿼리 파라미터 모델(`Annotated[Model, Query()]`, 필드 alias, `extra="forbid"`면 선언 밖 키 422)로 선언할 수 있고 OpenAPI에 그 이름이 자동으로 나온다(쿼리 모델은 FastAPI 0.115.0+). 임의 조합(동적 키)은 선언할 수 없어 `Request.query_params` 파서로 읽어야 하고, 그때는 OpenAPI를 수동으로 보강해야 한다(근거: tech-facts-verification.md §3.11 (8362723), PY-5).
   - **리소스별 허용 필터가 고정 목록이면 쿼리 모델 방식을 우선한다**(OpenAPI 자동). 동적 조합이 꼭 필요한 리소스만 공통 파서 + 수동 보강. 최종 판단은 F-07.
+  - **F-07 판단 (v1.0.6, F-07 (733627d) 수용)**: 화이트리스트는 고정이지만 필드 × 연산자 조합이 많고 같은 키 반복(= IN)도 받아야 해서 쿼리 모델 대신 **공통 파서**를 쓴다. 대신 파서가 쓰는 같은 선언(`ListSpec`)에서 OpenAPI 파라미터를 자동으로 만들어 넣는다 — 수동 보강은 없다. 선언 밖 쿼리 파라미터는 400 `INVALID_FILTER`(§6.3).
 
 ## 2. 명명
 
@@ -174,7 +176,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 
 | HTTP | code (예) | 상황 |
 |---|---|---|
-| 400 | `BAD_REQUEST`, `INVALID_FILTER` | 형식 오류, 허용되지 않은 필터 |
+| 400 | `BAD_REQUEST`, `INVALID_FILTER`, `INVALID_SORT`, `PAGE_SIZE_EXCEEDED`, `IDEMPOTENCY_KEY_REQUIRED` | 형식 오류(**본문이 JSON으로 해석되지 않음** = `BAD_REQUEST` + `errors[].code` `MALFORMED_JSON`, 헤더 형식 오류), 허용되지 않은 필터·정렬, 페이지 크기 초과, 필수 멱등 키 누락 (v1.0.6, §6.3) |
 | 401 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | 세션 없음/만료 → 재로그인 안내 |
 | 403 | `FORBIDDEN`, `CSRF_FAILED` | 행위 권한 없음 |
 | 404 | `NOT_FOUND` | 없음 또는 범위 밖 |
@@ -184,7 +186,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | 412 | `VERSION_CONFLICT` | `If-Match` 불일치. `currentVersion` 포함 → 최신 데이터 새로고침 |
 | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문 크기 초과 (v1.0.2) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 `Content-Type` (v1.0.2) |
-| 422 | `VALIDATION_ERROR` + `errors[].code` | 입력을 고치면 해결 |
+| 422 | `VALIDATION_ERROR` + `errors[].code`, `IDEMPOTENCY_KEY_REUSED` | 입력을 고치면 해결 — **필드 검증**(JSON으로는 해석된 본문의 값 오류). 깨진 JSON은 400 |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` 없음 |
 | 429 | `RATE_LIMITED` | 로그인 시도 제한 |
 | 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만 |
@@ -217,9 +219,54 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `INACTIVE_ASSIGNEE` | 비활성 사용자 배정 | `CHOOSE_ASSIGNEE` |
 | `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
 
-**422 세부 코드(예)**: `DECIMAL_SCALE_EXCEEDED`, `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`.
+**422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
 
-**422 `errors[].code` 임시 규칙 (v1.0.2, F-01 구현 be72aac)**: F-01에서는 요청 검증 오류를 누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 이름을 대문자로 바꾼 값(예: `missing` → `REQUIRED`, `decimal_max_places` → `DECIMAL_MAX_PLACES`)으로 낸다. **Pydantic 내부 유형 이름은 계약이 아니다.** F-07에서 위 업무 코드(`DECIMAL_SCALE_EXCEEDED` 등)로 매핑을 완료하는 것을 인수 조건으로 한다(phase2-foundation-tasks.md F-07). 화면은 F-07 전의 임시 코드에 의존하지 않는다.
+**422 `errors[].code` 임시 규칙 (v1.0.2, F-01 구현 be72aac)**: F-01에서는 요청 검증 오류를 누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 이름을 대문자로 바꾼 값(예: `missing` → `REQUIRED`, `decimal_max_places` → `DECIMAL_MAX_PLACES`)으로 냈다. → **v1.0.6: F-07 (733627d)에서 매핑을 완료해 이 임시 규칙은 폐기한다.** 코드 체계는 §6.3.
+
+### 6.3 공통 검증 코드 (v1.0.6, F-07 (733627d))
+
+F-07 공통 모듈(`shared/error_codes.py`·`decimals.py`·`listing.py`·`concurrency.py`·`idempotency.py`·`errors.py`)이 실제로 내는 코드다. **Pydantic 내부 오류 유형 이름(`missing`, `decimal_max_places` 등)은 계약이 아니며 응답에 나가지 않는다.** Pydantic 기본 유형은 명시 매핑 → 접미사 규칙(`*_type` → `INVALID_TYPE`, `*_parsing` → `INVALID_FORMAT`) → `INVALID_VALUE` 순으로 바꾸고, 업무 검증이 대문자 코드로 직접 올린 오류는 등록된 코드(`FIELD_CODES`)일 때만 그대로 나간다(미등록은 `INVALID_VALUE`). 새 코드는 코드의 등록 목록과 이 표(업무 코드는 §6.2)에 함께 추가한다. `calculate`의 200 `errors[]`도 같은 코드를 쓴다(§3).
+
+**응답 `code` (최상위)**
+
+| code | HTTP | 의미 |
+|---|---|---|
+| `BAD_REQUEST` | 400 | 형식 오류: 본문이 JSON으로 해석되지 않음(`errors[]`에 `MALFORMED_JSON`), `If-Match` 형식 오류·`*`·여러 태그(§7), `Idempotency-Key` 형식 오류(공백 없는 ASCII 1~200자 아님)·키를 받지 않는 요청에 키를 보냄, 그 밖의 목록 파라미터 오류(페이지·커서·중복 파라미터) |
+| `INVALID_FILTER` | 400 | 화이트리스트 밖 필터 필드·연산자, `cf.*`(P2), 필터 값 해석 실패, 선언 밖 쿼리 파라미터 |
+| `INVALID_SORT` | 400 | 화이트리스트 밖 정렬 필드, `id`가 마지막 정렬 기준이 아님 |
+| `PAGE_SIZE_EXCEEDED` | 400 | `pageSize`·`limit`가 상한 200 초과(잘라내지 않음). 목록 오류가 섞이면 이 코드가 우선(그다음 `INVALID_FILTER` → `INVALID_SORT` → `BAD_REQUEST`) |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | 키 필수 엔드포인트(Lead `convert`·견적 `accept`·연동 `retry`)에서 `Idempotency-Key` 누락 (§8) |
+| `VALIDATION_ERROR` | 422 | 필드 검증 실패. 상세는 `errors[]` |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | 같은 키로 다른 요청 (§8) |
+
+409 `IDEMPOTENCY_IN_PROGRESS`는 §6.2, 412 `VERSION_CONFLICT`·428 `PRECONDITION_REQUIRED`는 §6.1·§7.
+
+**`errors[].code` (필드 단위)**
+
+| code | HTTP | 의미 |
+|---|---|---|
+| `REQUIRED` | 422 | 필수 항목 누락 |
+| `UNKNOWN_FIELD` | 422 | 선언되지 않은 필드(요청 모델은 선언 밖 필드를 거부) |
+| `INVALID_TYPE` | 422 | 형이 다름(문자열 자리에 객체 등) |
+| `INVALID_FORMAT` | 422 | 형식 해석 실패(날짜·UUID·정수 문자열·통화 코드 형식 등) |
+| `INVALID_CHOICE` | 422 | 허용 값(열거·리터럴) 밖 |
+| `TOO_SHORT` | 422 | 문자열·목록 최소 길이 미만 |
+| `TOO_LONG` | 422 | 문자열·목록 최대 길이 초과 |
+| `OUT_OF_RANGE` | 422 | 수 범위·날짜 과거/미래 조건 위반 |
+| `INVALID_VALUE` | 422 | 그 밖의 값 오류(매핑되지 않은 유형의 기본값) |
+| `DECIMAL_STRING_REQUIRED` | 422 | Decimal을 JSON number로 보냄 — 문자열만 받는다(§5) |
+| `INVALID_DECIMAL` | 422 | 숫자 문자열 형식 아님(지수 표기·부호·앞자리 0 등) |
+| `DECIMAL_SCALE_EXCEEDED` | 422 | 소수 자릿수 초과(data-model §1.4) |
+| `DECIMAL_PRECISION_EXCEEDED` | 422 | 정수부 자릿수가 DB 정밀도 초과(`numeric(19,4)` → 15자리 등) |
+| `CURRENCY_NOT_SUPPORTED` | 422 | 자릿수를 알 수 없는 통화 |
+| `MALFORMED_JSON` | 400 | 본문이 JSON으로 해석되지 않음(최상위 `BAD_REQUEST`, `field`는 빈 문자열) |
+| `FILTER_NOT_ALLOWED` | 400 | 화이트리스트 밖 필터 필드·연산자, `cf.*`, 선언 밖 파라미터(최상위 `INVALID_FILTER`) |
+| `INVALID_FILTER_VALUE` | 400 | 필터 값 해석 실패(최상위 `INVALID_FILTER`) |
+| `DUPLICATE_PARAMETER` | 400 | 한 번만 올 수 있는 키가 반복됨 |
+| `SORT_NOT_ALLOWED` | 400 | 정렬할 수 없는 필드·`id` 위치 위반(최상위 `INVALID_SORT`) |
+| `PAGE_SIZE_EXCEEDED` | 400 | 페이지 크기 상한 초과(최상위 코드도 같음) |
+| `INVALID_PAGINATION` | 400 | `page`·`pageSize`·`limit`이 1 이상의 정수가 아님 |
+| `INVALID_CURSOR` | 400 | 커서 해석 실패·정렬 불일치 |
 
 ## 7. 동시성 (ADR-009)
 
@@ -227,7 +274,8 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 - `PATCH`·행위는 `If-Match: "<version>"` 필수 → 없으면 428, 불일치 412. 압축 프록시가 `W/`를 붙여 돌려보내는 경우를 대비해 서버는 `"3"`와 `W/"3"`를 모두 받아 정수 버전만 비교한다.
 - **`W/` 수용은 RFC 9110 §13.1.1 이탈이다(v1.0.2, D-3 결정).** [사실] RFC 9110 §13.1.1은 `If-Match`에 강한 비교를 요구하고, 강한 비교에서 `W/"3"`은 어떤 태그와도 일치하지 않는다(§8.8.3.2)(근거: tech-facts-verification.md §1 D-3·§3.8 (8362723)). 그래도 수용을 유지하는 이유: 이 ETag는 바이트 표현 검증자가 아니라 리소스 `version` 값을 실은 **낙관적 잠금 토큰**이고, 서버는 태그 문자열이 아니라 정수 버전만 비교한다. 압축 프록시가 `W/`를 붙여도 동시성 판단은 바뀌지 않는다.
   - 발급은 계속 강한 형태 `ETag: "<version>"`로 한다.
-  - `If-Match` 처리: `"3"`·`W/"3"` 모두 버전 3으로 비교(일치 → 진행, 불일치 → 412). 그 밖의 형식(따옴표 없음, 숫자 아님), `*`, 여러 태그 목록은 받지 않는다 — 형식 오류는 400, 버전으로 해석할 수 없는 `*`·목록은 412/400으로 처리하고 F-07에서 테스트로 고정한다.
+  - `If-Match` 처리: `"3"`·`W/"3"` 모두 버전 3으로 비교(일치 → 진행, 불일치 → 412). 그 밖의 형식(따옴표 없음, 숫자 아님, 빈 값), `*`, 여러 태그 목록은 받지 않는다 — **모두 400 `BAD_REQUEST`** (v1.0.6 확정, F-07 (733627d)). `*`는 "어떤 버전이든 일치"라 낙관적 잠금을 우회하므로 받지 않는다. (v1.0.2의 "412/400"을 400으로 정했다.)
+  - 412 본문에 `currentVersion`과 현재 `ETag`를 넣는다(설계와 같음, F-07 확인). flush 시점 경합처럼 현재 버전을 알 수 없는 412는 `currentVersion: null`이다.
   - `If-None-Match`(캐시 검증)는 MVP에서 쓰지 않는다.
 - 목록 항목의 `version`으로 상세 조회 없이 행위 호출 가능.
 - 412 수신 시 화면은 최신 데이터를 다시 불러와 비교 후 재시도(자동 덮어쓰기 금지).
@@ -235,7 +283,8 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 
 ## 8. 멱등성 (transaction-and-consistency-rules §7)
 
-- `Idempotency-Key`: 모든 생성·행위 POST에서 허용, Lead `convert`·견적 `accept`·연동 `retry`에서 필수.
+- `Idempotency-Key`: 모든 생성·행위 POST에서 허용, Lead `convert`·견적 `accept`·연동 `retry`에서 필수. **필수 엔드포인트에서 키가 없으면 400 `IDEMPOTENCY_KEY_REQUIRED`** (v1.0.6 확정, F-07 (733627d)). 키 형식은 공백 없는 ASCII 1~200자, 어기면 400 `BAD_REQUEST`. 키를 받지 않는 요청에 키를 보내도 무시하지 않고 400 `BAD_REQUEST`.
+- 재생 응답은 저장된 상태 코드·본문과 **허용 목록 헤더 `ETag`·`Location`만** 복원한다(`idempotency_record.response_headers`, v1.0.6). `Set-Cookie` 등 다른 헤더는 저장하지 않는다.
 - **성공한 응답만 키에 묶인다.** 검증 오류(422)·업무 거부(409)·버전 충돌(412)은 트랜잭션이 롤백되면서 멱등 기록도 사라진다. 그래서 입력을 고쳐 같은 키로 다시 보내도 처음 요청처럼 처리된다. 예외: 만료 기록을 커밋하는 409(`QUOTATION_EXPIRED`)도 키에 응답을 묶지 않는다.
 - 같은 키 + 같은 본문(성공 후) → 저장된 응답 재생(권한 재검사). 같은 키 + 다른 본문(성공 후) → 422 `IDEMPOTENCY_KEY_REUSED`.
 - 화면 규칙(Frontend §2.3 제안에 동의): "보내기" 한 번마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송, 본문이 바뀌면 새 키. 이미 처리된 대상은 업무 멱등이 판정한다(같은 입력 200, 다른 입력 409).
@@ -261,4 +310,4 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 
 ## 12. 쟁점
 
-남은 쟁점 없음. `field[op]=` 필터 파서(V-23)는 Frontend·Backend 수용, `calculate` 응답 형식은 §3 조건으로 확정.
+남은 쟁점 없음. `field[op]=` 필터 파서(V-23)는 Frontend·Backend 수용(OpenAPI는 `ListSpec` 자동 생성, v1.0.6), `calculate` 응답 형식은 §3 조건으로 확정.
