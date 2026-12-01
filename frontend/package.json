@@ -13,18 +13,22 @@
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "test": "vitest run",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/gen-api.mjs --check",
     "verify:pallet": "node scripts/verify-pallet.mjs",
     "compare": "node scripts/compare.mjs",
     "shell-check": "node scripts/shell-check.mjs",
     "check:css": "node scripts/check-built-css.mjs"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.3"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",

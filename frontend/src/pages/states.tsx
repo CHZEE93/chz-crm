@@ -5,7 +5,8 @@
  * 영역 단위 상태 5종 컴포넌트(로딩·빈·결과 없음·오류·성공)는 FE-03c.
  */
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useRevalidator } from 'react-router';
+import { describeError, FE_DEFAULT_MESSAGES_KO, MESSAGES_KO, type ApiError } from '../api';
 
 export const MSG = {
   notFound: '찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.',
@@ -13,6 +14,9 @@ export const MSG = {
   renderError: '화면을 표시하지 못했습니다.',
   renderErrorNext: '새로고침하거나 잠시 후 다시 시도해주세요. 계속되면 관리자에게 요청 참조와 함께 알려주세요.',
   preparing: '준비 중입니다.',
+  /** 문서 문구 없음 — FE 기본(FE-04가 로그인 모달로 대신한다) */
+  sessionExpired: FE_DEFAULT_MESSAGES_KO['fallback.sessionExpired'],
+  serverError: MESSAGES_KO['error.internal'],
 } as const;
 
 /** 요청 참조 자리: 서버 오류 응답의 traceId를 그대로 보여 주고 복사 버튼을 붙인다(screen-spec §10). */
@@ -78,6 +82,48 @@ export function RenderErrorState({ traceId }: { traceId?: string }) {
         <TraceRef traceId={traceId} />
         <button className="p-btn" type="button" onClick={() => window.location.reload()}>
           새로고침
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 401: 세션 만료 신호는 API 클라이언트가 이미 냈다(api/session.ts) — 로그인 모달은 FE-04.
+ * 모달이 생기기 전까지 화면 본문에 안내만 둔다.
+ */
+export function SessionExpiredState({ traceId }: { traceId?: string }) {
+  return (
+    <section className="p-card c-page-state" role="alert" data-state="error" data-state-region="page" data-error="unauthenticated">
+      <div className="p-empty">
+        <b>{MSG.sessionExpired}</b>
+        <TraceRef traceId={traceId} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 그 밖의 API 오류(500·503·409·412·네트워크·비표준 응답 …): 매핑표 문구(없으면 서버 문구) + 요청 참조 + 다시 불러오기.
+ * 화면 조회(loader) 실패에 쓰고, 변경 요청의 오류는 화면 안(필드·배너·다이얼로그)에서 처리한다(FE-03c~e).
+ */
+export function ApiErrorState({ error }: { error: ApiError }) {
+  const d = describeError(error);
+  const revalidator = useRevalidator();
+  return (
+    <section
+      className="p-card c-page-state"
+      role="alert"
+      data-state="error"
+      data-state-region="page"
+      data-error={d.kind === 'server' ? 'server' : 'api'}
+      data-error-code={d.code ?? d.kind}
+    >
+      <div className="p-empty">
+        <b>{d.message}</b>
+        <TraceRef traceId={d.traceId ?? undefined} />
+        <button className="p-btn" type="button" onClick={() => void revalidator.revalidate()}>
+          {d.action?.label ?? '새로고침'}
         </button>
       </div>
     </section>

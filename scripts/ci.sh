@@ -8,7 +8,10 @@
 # 백엔드 (backend/scripts/check-all.sh): ruff, ruff format --check, mypy, import-linter, 업무 시각 검사,
 #   float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL).
 #   작업 트리로 test 이미지를 빌드 → 격리된 Compose 프로젝트에서 db를 띄우고 test 컨테이너에서 실행 → 정리.
-# 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, build) 실행.
+# 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, check:api, build) 실행.
+#   이미지에는 frontend/ 와 함께 계약 원천을 저장소와 같은 상대 경로로 넣는다(FE-03b):
+#   /backend/openapi/openapi.json (check:api — 생성 타입 diff), /backend/src·/docs/architecture/api-conventions.md
+#   (tests/error-catalog.test.ts — 오류 코드 매핑표 동기화). BuildKit 이름 있는 빌드 컨텍스트(--build-context).
 #   대비 검사(FE-05)가 npm 스크립트로 생기면 FRONTEND_STEPS에 추가한다.
 #
 # 한 단계라도 실패하면 종료 코드 1. 실패해도 나머지 단계(백엔드 → 프론트엔드)는 끝까지 돈다.
@@ -25,7 +28,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="${CRM_CI_PROJECT:-chz-crm-ci}"
 NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
-FRONTEND_STEPS=(lint typecheck test build)
+FRONTEND_STEPS=(lint typecheck test check:api build)
 # shellcheck source=lib/compose.sh
 source "$ROOT/scripts/lib/compose.sh"
 compose_init
@@ -60,8 +63,20 @@ if [ "$run_frontend" -eq 1 ]; then
   echo "[ci] 프론트엔드 · $NODE_IMAGE 에서 npm ci"
   image="${CRM_IMAGE_PREFIX:-$PROJECT}-frontend:check"
   set +e
-  printf 'FROM %s\nWORKDIR /app\nCOPY package.json package-lock.json ./\nRUN npm ci --no-audit --no-fund\nCOPY . .\n' \
-    "$NODE_IMAGE" | docker build -t "$image" -f - "$ROOT/frontend"
+  printf '%s\n' \
+    "FROM $NODE_IMAGE" \
+    'WORKDIR /app' \
+    'COPY package.json package-lock.json ./' \
+    'RUN npm ci --no-audit --no-fund' \
+    'COPY . .' \
+    'COPY --from=backend_openapi openapi.json /backend/openapi/openapi.json' \
+    'COPY --from=backend_src . /backend/src' \
+    'COPY --from=api_docs api-conventions.md /docs/architecture/api-conventions.md' |
+    docker build -t "$image" \
+      --build-context backend_openapi="$ROOT/backend/openapi" \
+      --build-context backend_src="$ROOT/backend/src" \
+      --build-context api_docs="$ROOT/docs/architecture" \
+      -f - "$ROOT/frontend"
   rc=$?
   set -e
   if [ "$rc" -ne 0 ]; then

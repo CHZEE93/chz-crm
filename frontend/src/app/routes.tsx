@@ -18,9 +18,17 @@ import {
   useRouteError,
   type RouteObject,
 } from 'react-router';
+import { isApiError } from '../api/problem';
 import { useCurrentUser } from '../auth/UserContext';
 import { canAny } from '../auth/user';
-import { ForbiddenState, NotFoundState, PlaceholderScreen, RenderErrorState } from '../pages/states';
+import {
+  ApiErrorState,
+  ForbiddenState,
+  NotFoundState,
+  PlaceholderScreen,
+  RenderErrorState,
+  SessionExpiredState,
+} from '../pages/states';
 import { AppShell } from '../shell/AppShell';
 import { CrumbRow } from '../shell/Crumbs';
 import { useCurrentHandle, type RouteHandle } from './handle';
@@ -72,11 +80,22 @@ function traceIdOf(data: unknown): string | undefined {
   return undefined;
 }
 
-/** 화면 단위 오류 경계: 셸은 그대로 두고 본문만 안내로 바꾼다 */
+/**
+ * 화면 단위 오류 경계: 셸은 그대로 두고 본문만 안내로 바꾼다.
+ * loader·화면에서 API 클라이언트의 ApiError(api/problem.ts)를 그대로 던지면 여기서 처리한다(FE-03b):
+ * 404·403 → 기존 화면, 401 → 세션 만료 안내(신호는 클라이언트가 이미 냄), 그 밖(500·409·412·네트워크…) → ApiErrorState.
+ */
 export function ScreenErrorBoundary() {
   const error = useRouteError();
   const { pathname } = useLocation();
   const screen = useCurrentHandle()?.screen;
+  if (isApiError(error)) {
+    const traceId = error.traceId ?? undefined;
+    if (error.kind === 'notFound') return <NotFoundState listPath={listPathFor(pathname, screen)} traceId={traceId} />;
+    if (error.kind === 'forbidden') return <ForbiddenState traceId={traceId} />;
+    if (error.kind === 'unauthenticated') return <SessionExpiredState traceId={traceId} />;
+    return <ApiErrorState error={error} />;
+  }
   if (isRouteErrorResponse(error)) {
     const traceId = traceIdOf(error.data);
     if (error.status === 404) return <NotFoundState listPath={listPathFor(pathname, screen)} traceId={traceId} />;
