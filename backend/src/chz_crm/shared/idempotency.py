@@ -11,10 +11,10 @@
 - `complete`: 성공(2xx)이면 같은 트랜잭션에서 `COMPLETED` + 응답 저장. 성공한 응답만 키에 묶인다.
 - `discard`: 거부 + 커밋(rules §5 방식 A)이면 커밋 전에 `IN_PROGRESS` 행 삭제(`uow.on_rejected_commit`).
 - 일반 거부(422·409·412·403)는 업무 트랜잭션 롤백으로 행이 사라진다 — 키를 다시 쓸 수 있다.
-- `purge_expired`: 보존(기본 24시간)이 지난 기록 삭제. **현재 기업 컨텍스트 안에서만** 지운다(RLS 대상).
-  Worker 연결·교차 기업 정리 방식은 Architect 결정 대기(보고서 참조).
+- 만료 기록 정리는 Worker(`chz_crm.worker.idempotency_purge`)가 crm_worker 전용 정책으로 한다(rules §7 방식 (a)).
 
-`user_id` → `app_user` FK는 보류 목록(`PENDING_FOREIGN_KEYS`)에 있다(F-04). RLS 정책은 F-03 병합 뒤 붙인다.
+RLS: 기업 정책 + crm_worker 만료 정리 정책(마이그레이션 0005). `user_id` → `app_user` FK는 보류 목록
+(`schema_conventions.DEFERRED_FOREIGN_KEYS`, F-04).
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
-    delete,
     select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -49,6 +48,8 @@ IN_PROGRESS = "IN_PROGRESS"
 COMPLETED = "COMPLETED"
 STATUSES = (IN_PROGRESS, COMPLETED)
 KEY_MAX_LENGTH = 200
+#: 멱등 기록에 저장해 재생하는 응답 헤더(허용 목록). 그 밖의 헤더는 저장하지 않는다.
+STORED_RESPONSE_HEADERS: frozenset[str] = frozenset({"ETag", "Location"})
 UNIQUE_KEY_CONSTRAINT = "uq_idempotency_record_company_id_user_id_idem_key"
 #: 키 형식: 출력 가능한 ASCII(공백 제외) 1~200자. 화면은 전송마다 UUID를 만든다(api §8).
 _KEY_PATTERN = re.compile(r"^[\x21-\x7e]{1,200}$")
@@ -71,7 +72,7 @@ class IdempotencyRecord(CompanyScoped, Base):
         Index("ix_idempotency_record_company_id_expires_at", "company_id", "expires_at"),
     )
 
-    #: 키 소유 사용자. FK → app_user는 보류(F-04, `PENDING_FOREIGN_KEYS`).
+    #: 키 소유 사용자. FK → app_user는 보류(F-04, `DEFERRED_FOREIGN_KEYS`).
     user_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     idem_key: Mapped[str] = mapped_column(String(KEY_MAX_LENGTH), nullable=False)
     #: 요청 해시(메서드·경로·쿼리·본문, `chz_crm.shared.hashing.request_hash`)
@@ -79,7 +80,7 @@ class IdempotencyRecord(CompanyScoped, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     response_status: Mapped[int | None] = mapped_column(Integer)
     response_body: Mapped[Any | None] = mapped_column(JSONB)
-    #: 재생할 응답 헤더(`ETag`, `Location`). data-model ERD에 없는 F-07 추가 컬럼.
+    #: 재생할 응답 헤더. `STORED_RESPONSE_HEADERS`(ETag, Location)만 저장한다. data-model ERD에 없는 F-07 추가 컬럼.
     response_headers: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     resource_ref: Mapped[str | None] = mapped_column(String(200))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -211,7 +212,8 @@ def complete(
     record.status = COMPLETED
     record.response_status = status
     record.response_body = body
-    record.response_headers = headers or None
+    stored = {k: v for k, v in headers.items() if k in STORED_RESPONSE_HEADERS}
+    record.response_headers = stored or None
     record.resource_ref = resource_ref
     session.flush()
 
@@ -220,22 +222,3 @@ def discard(session: Session, record: IdempotencyRecord) -> None:
     """거부 + 커밋 직전에 `IN_PROGRESS` 행을 지운다(rules §7 T-3)."""
     session.delete(record)
     session.flush()
-
-
-def purge_expired(session: Session, *, now: datetime, batch_size: int = 1000) -> int:
-    """현재 기업의 만료 기록을 최대 `batch_size`건 지우고 지운 수를 돌려준다(Worker 정리 작업용)."""
-    ids = list(
-        session.scalars(
-            select(IdempotencyRecord.id)
-            .where(IdempotencyRecord.expires_at <= now)
-            .order_by(IdempotencyRecord.expires_at, IdempotencyRecord.id)
-            .limit(batch_size)
-        )
-    )
-    if not ids:
-        return 0
-    session.execute(
-        delete(IdempotencyRecord).where(IdempotencyRecord.id.in_(ids)),
-        execution_options={"synchronize_session": False},
-    )
-    return len(ids)

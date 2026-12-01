@@ -11,6 +11,8 @@
 3. 그 밖의 정책은 **큐 테이블**(`CROSS_COMPANY_CLAIM_TABLES`)의 Worker 점유 정책 2개만 허용한다
    (`worker_claim_select` FOR SELECT TO crm_worker USING true, `worker_claim_update` FOR UPDATE TO crm_worker
    USING true WITH CHECK true). 목록 밖 정책은 실패 — 허용 정책은 OR로 합쳐져 격리를 넓히기 때문이다.
+   예외: 이름 단위 허용 목록 `NAMED_WORKER_POLICIES`(F-07 `idempotency_record` 만료 정리 SELECT·DELETE
+   TO crm_worker USING (expires_at < now())).
 4. 큐 테이블에서 crm_worker는 테이블 수준 UPDATE 권한이 없고 `id`·`company_id` 컬럼 UPDATE 권한도 없다
    (점유 UPDATE로 기업을 바꾸지 못함).
 5. `company`: 런타임 역할에 INSERT·DELETE 권한 없음.
@@ -50,6 +52,21 @@ class Policy:
 CLAIM_POLICIES: dict[str, tuple[str, str, str | None]] = {
     rls.CLAIM_SELECT_POLICY: ("SELECT", rls.CLAIM_EXPR_DEPARSED, None),
     rls.CLAIM_UPDATE_POLICY: ("UPDATE", rls.CLAIM_EXPR_DEPARSED, rls.CLAIM_EXPR_DEPARSED),
+}
+
+#: 큐 밖 테이블에 이름 단위로 허용하는 Worker 정책 (테이블, 정책 이름) → (cmd, qual, with_check).
+#: F-07: `idempotency_record` 만료 정리(rules §7 방식 (a)). 다른 테이블·다른 이름·다른 식은 계속 실패한다.
+NAMED_WORKER_POLICIES: dict[tuple[str, str], tuple[str, str, str | None]] = {
+    (rls.IDEMPOTENCY_PURGE_TABLE, rls.IDEMPOTENCY_PURGE_SELECT_POLICY): (
+        "SELECT",
+        rls.IDEMPOTENCY_PURGE_EXPR_DEPARSED,
+        None,
+    ),
+    (rls.IDEMPOTENCY_PURGE_TABLE, rls.IDEMPOTENCY_PURGE_DELETE_POLICY): (
+        "DELETE",
+        rls.IDEMPOTENCY_PURGE_EXPR_DEPARSED,
+        None,
+    ),
 }
 
 
@@ -137,7 +154,11 @@ def check_rls(
                 )
 
         for p in table_policies.values():
-            allowed = CLAIM_POLICIES.get(p.name) if name in CROSS_COMPANY_CLAIM_TABLES else None
+            allowed = (
+                CLAIM_POLICIES.get(p.name)
+                if name in CROSS_COMPANY_CLAIM_TABLES
+                else NAMED_WORKER_POLICIES.get((name, p.name))
+            )
             if allowed is None:
                 problems.append(
                     f"{name}: 허용 목록 밖 정책 {p.name} ({p.cmd} {p.roles} {p.qual!r})"
@@ -151,7 +172,7 @@ def check_rls(
                 qual,
                 with_check,
             ):
-                problems.append(f"{name}: 점유 정책 {p.name}의 형태가 다르다: {p}")
+                problems.append(f"{name}: Worker 정책 {p.name}의 형태가 다르다: {p}")
 
     present = {str(t.relname) for t in tables}
     for queue in sorted(CROSS_COMPANY_CLAIM_TABLES & present):

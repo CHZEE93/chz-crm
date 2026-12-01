@@ -99,3 +99,29 @@ def worker_claim_statements(table: str) -> list[str]:
         f"CREATE POLICY {CLAIM_UPDATE_POLICY} ON {t} AS PERMISSIVE FOR UPDATE TO {w} "
         "USING (true) WITH CHECK (true)",
     ]
+
+
+# ---------------------------------------------------------------- 멱등 기록 만료 정리 (F-07, rules §7 방식 (a))
+
+#: crm_worker가 기업 컨텍스트 없이 만료 기록을 지울 수 있는 유일한 큐 밖 테이블
+IDEMPOTENCY_PURGE_TABLE = "idempotency_record"
+IDEMPOTENCY_PURGE_SELECT_POLICY = "worker_purge_select"
+IDEMPOTENCY_PURGE_DELETE_POLICY = "worker_purge_delete"
+#: 허용된 예외: 정책 식의 DB `now()`. 정리는 "보존 기간이 지났는가"만 보고 업무 판정이 아니며, 정책 식에는
+#: 앱 Clock 값을 바인드할 수 없다(Architect 확정, rules §7 방식 (a)). 이 테이블·이 두 정책 이름에만 쓴다.
+IDEMPOTENCY_PURGE_EXPR = "expires_at < now()"  # business-time: allow — 멱등 정리 정책 식 (위 근거)
+IDEMPOTENCY_PURGE_EXPR_DEPARSED = (
+    "(expires_at < now())"  # business-time: allow — 같은 식의 deparse 형태
+)
+
+
+def idempotency_purge_statements() -> list[str]:
+    """`idempotency_record`에 crm_worker 만료 정리 정책(SELECT·DELETE)을 더한다. 기업 정책 뒤에 부른다."""
+    t = _ident(IDEMPOTENCY_PURGE_TABLE)
+    w = WORKER_ROLE
+    return [
+        f"CREATE POLICY {IDEMPOTENCY_PURGE_SELECT_POLICY} ON {t} AS PERMISSIVE FOR SELECT TO {w} "
+        f"USING ({IDEMPOTENCY_PURGE_EXPR})",
+        f"CREATE POLICY {IDEMPOTENCY_PURGE_DELETE_POLICY} ON {t} AS PERMISSIVE FOR DELETE TO {w} "
+        f"USING ({IDEMPOTENCY_PURGE_EXPR})",
+    ]

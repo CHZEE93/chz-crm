@@ -16,7 +16,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import Field
-from sqlalchemy import DateTime, MetaData, Numeric, String, Uuid, func, select
+from sqlalchemy import (
+    Column,
+    DateTime,
+    MetaData,
+    Numeric,
+    String,
+    Table,
+    Uuid,
+    func,
+    select,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from chz_crm.shared.api_model import ApiModel, ApiRequest, VersionedModel
@@ -51,6 +61,10 @@ from chz_crm.shared.uow import Rejected, UnitOfWorkDep, ensure_version
 
 class F07Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+#: `company_id → company(id)` FK(믹스인) 해석용 자리표시. 실제 테이블은 마이그레이션이 만든 `company`다.
+COMPANY_STUB = Table("company", F07Base.metadata, Column("id", Uuid, primary_key=True))
 
 
 class Item(CompanyScoped, Versioned, F07Base):
@@ -398,3 +412,7 @@ def build_router() -> APIRouter:
         )
 
     return router
+
+
+#: 테스트 DB에 만들 샘플 테이블 (company 자리표시 제외)
+F07_TABLES = [Item.__table__, Fact.__table__]

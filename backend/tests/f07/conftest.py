@@ -19,25 +19,28 @@ from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.command import RequestGuards, install_request_guards
 from chz_crm.shared.db import Database
 from chz_crm.shared.db_roles import APP_ROLE, OWNER_ROLE
+from chz_crm.shared.migration_ops import enable_tenant_rls
 from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
-from tests.conftest import make_settings, role_credentials
-from tests.f07.sample_app import F07Base, Hooks, build_router
+from tests.conftest import create_companies, make_settings, role_credentials
+from tests.f07.sample_app import F07_TABLES, F07Base, Hooks, build_router
 
 APP_NAME = "crm-test-f07"
 
 
 @pytest.fixture(scope="session", autouse=True)
 def f07_tables(test_db_url: URL) -> Iterator[None]:
-    """샘플 테이블을 crm_owner 소유로 만든다(기본 권한으로 crm_app이 쓴다)."""
+    """샘플 테이블을 crm_owner 소유로 만들고 RLS를 붙인다(기본 권한으로 crm_app이 쓴다)."""
     engine = create_engine(admin_url(test_db_url.database), poolclass=NullPool)
     with engine.begin() as conn:
         conn.execute(text(f"SET LOCAL ROLE {OWNER_ROLE}"))
-        F07Base.metadata.create_all(conn)
+        F07Base.metadata.create_all(conn, tables=F07_TABLES)
+        for table in F07_TABLES:
+            enable_tenant_rls(table.name, conn)
     yield
     with engine.begin() as conn:
         conn.execute(text(f"SET LOCAL ROLE {OWNER_ROLE}"))
-        F07Base.metadata.drop_all(conn)
+        F07Base.metadata.drop_all(conn, tables=F07_TABLES)
     engine.dispose()
 
 
@@ -60,11 +63,12 @@ class Tenants:
 
 
 @pytest.fixture
-def tenants() -> Tenants:
-    """매 테스트 새 기업 2개(가상 UUID)."""
+def tenants(owner_engine: Engine) -> Tenants:
+    """매 테스트 새 기업 2개(시드 경로로 만든 실제 company 행, 가상 데이터)."""
+    a, b = create_companies(owner_engine, "F07 기업 A", "F07 기업 B")
     return Tenants(
-        a=Tenant(TenantContext(company_id=new_id(), user_id=new_id())),
-        b=Tenant(TenantContext(company_id=new_id(), user_id=new_id())),
+        a=Tenant(TenantContext(company_id=a, user_id=new_id())),
+        b=Tenant(TenantContext(company_id=b, user_id=new_id())),
     )
 
 

@@ -98,6 +98,8 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
   Decimal은 `Quantity`·`UnitPrice`·`Rate`·`Money`(`shared.decimals`) — 문자열만, 고정 자릿수.
 - 업무 멱등 입력 해시: `shared.hashing.input_hash(...)`. 422 코드 매핑: `shared.error_codes`.
 - `lock_timeout`은 `shared.lock_timeout.lock_timeout_window`로 구간에만 건다(멱등 삽입 전용).
+- 멱등 기록 만료 정리: Worker 리더가 `worker/idempotency_purge.py`로 일 1회 배치 삭제(crm_worker 전용 정책
+  `worker_purge_*` + 정리 트랜잭션 한정 sentinel 컨텍스트. 설계 이탈, Architect 검수 대상).
 
 ## 실행 (저장소 루트에서)
 

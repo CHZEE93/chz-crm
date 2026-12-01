@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import Engine, inspect
 
 from chz_crm.devtools import raw_sql_check as rc
-from chz_crm.shared.model import PENDING_FOREIGN_KEYS
+from chz_crm.devtools.schema_conventions import DEFERRED_FOREIGN_KEYS
 from tests.f07.conftest import F07App
 
 
@@ -73,24 +73,13 @@ def test_error_responses_use_problem_schema(f07: F07App) -> None:
     assert "version" in components["ItemOut"]["required"]
 
 
-def test_pending_foreign_keys_are_tracked(admin_engine: Engine) -> None:
-    """대상 테이블이 생기면 FK가 있어야 한다(보류 목록에서 빼야 한다)."""
-    insp = inspect(admin_engine)
-    tables = set(insp.get_table_names())
-    for pending in PENDING_FOREIGN_KEYS:
-        assert pending.table in tables, pending
-        fks = insp.get_foreign_keys(pending.table)
-        has_fk = any(
-            fk["referred_table"] == pending.referred_table
-            and tuple(fk["constrained_columns"]) == pending.columns
-            for fk in fks
-        )
-        if pending.referred_table in tables:
-            assert has_fk, (
-                f"{pending.owner_task}: {pending.table}{pending.columns} FK를 붙이고 목록에서 뺀다"
-            )
-        else:
-            assert not has_fk
+def test_user_fk_is_deferred_in_f03_list(admin_engine: Engine) -> None:
+    """보류 FK는 F-03 장치(DEFERRED_FOREIGN_KEYS) 하나로 관리한다. company FK는 create_table에서 함께."""
+    assert DEFERRED_FOREIGN_KEYS[("idempotency_record", "user_id")] == ("app_user", "F-04")
+    fks = inspect(admin_engine).get_foreign_keys("idempotency_record")
+    assert [(fk["constrained_columns"], fk["referred_table"]) for fk in fks] == [
+        (["company_id"], "company")
+    ]
 
 
 def test_lock_timeout_helper_is_the_only_new_raw_sql() -> None:

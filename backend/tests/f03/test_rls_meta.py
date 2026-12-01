@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import Engine, text
 
-from chz_crm.devtools.rls_check import check_rls
+from chz_crm.devtools.rls_check import NAMED_WORKER_POLICIES, check_rls
 from chz_crm.shared import rls
 from chz_crm.shared.model import CROSS_COMPANY_CLAIM_TABLES, PRE_COMPANY_TABLES
 
@@ -49,6 +49,10 @@ def test_every_policy_expression_is_the_exact_form(admin_engine: Engine) -> None
                 expected,
             ), r
             assert "true)" not in r.qual and "NULLIF" not in r.qual and "COALESCE" not in r.qual
+        elif (r.tablename, r.policyname) in NAMED_WORKER_POLICIES:
+            # 허용된 예외(F-07): idempotency_record 만료 정리, crm_worker 전용, 식 expires_at < now()
+            cmd, qual, _ = NAMED_WORKER_POLICIES[(r.tablename, r.policyname)]
+            assert (r.cmd, r.roles, r.qual) == (cmd, ["crm_worker"], qual), r
         else:
             assert r.tablename in CROSS_COMPANY_CLAIM_TABLES, r
             assert r.policyname in {rls.CLAIM_SELECT_POLICY, rls.CLAIM_UPDATE_POLICY}, r

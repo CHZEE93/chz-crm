@@ -8,6 +8,7 @@
   빠뜨리면 규약 검사(`schema_conventions`, 소유자 검사)가 실패한다.
 - `enable_tenant_rls(table)`: 새 기업 테이블에 RLS 정책 + FORCE를 붙인다(F-03). `create_table` 직후 한 줄.
 - `enable_company_rls()`, `enable_worker_claim(table)`: `company`·큐 테이블 전용(F-03 마이그레이션 0004).
+- `enable_idempotency_purge()`: `idempotency_record` 전용 crm_worker 만료 정리 정책(F-07 마이그레이션 0005).
 - `create_company(conn, …)`: 기업 생성(마이그레이션·시드 경로, `crm_owner` + 그 기업 컨텍스트).
 """
 
@@ -101,6 +102,15 @@ def enable_tenant_rls(table: str, conn: Connection | None = None) -> None:
 def enable_company_rls(conn: Connection | None = None) -> None:
     """`company` 테이블 RLS (정책 식 `id = current_setting('app.company_id')::uuid`)."""
     _run_statements(rls.company_rls_statements(), conn)
+
+
+def enable_idempotency_purge(conn: Connection | None = None) -> None:
+    """`idempotency_record`에 crm_worker 만료 정리 정책(SELECT·DELETE `expires_at < now()`)을 더한다.
+
+    `enable_tenant_rls("idempotency_record")` 뒤에 부른다. 다른 테이블에는 쓰지 않는다(`rls_check`가 이름·식
+    단위 허용 목록으로 검사한다).
+    """
+    _run_statements(rls.idempotency_purge_statements(), conn)
 
 
 def enable_worker_claim(table: str, conn: Connection | None = None) -> None:

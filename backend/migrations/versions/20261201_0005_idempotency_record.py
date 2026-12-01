@@ -1,7 +1,9 @@
 """전송 멱등 저장소 idempotency_record (rules §7, F-07).
 
-`user_id` → `app_user` FK는 보류(F-04, `PENDING_FOREIGN_KEYS`). RLS 정책은 F-03 병합 뒤 rebase 때 붙인다.
-rebase 주의: F-03·F-04·F-06이 먼저 병합되면 `down_revision`을 그 head로 다시 잇는다.
+RLS: 기업 정책(`enable_tenant_rls`) + crm_worker 만료 정리 정책(`enable_idempotency_purge`, rules §7 방식 (a)).
+`company_id → company` FK는 create_table에서 함께 만든다(RLS 테이블 FK 규칙). `user_id → app_user` FK는
+보류(F-04, `schema_conventions.DEFERRED_FOREIGN_KEYS`) — F-04는 SET ROLE 없이 부트스트랩 관리자로 추가한다.
+rebase 주의: 앞 Task가 먼저 병합되면 `down_revision`을 그 head로 다시 잇는다.
 
 Revision ID: 0005
 Revises: 0004
@@ -14,7 +16,11 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-from chz_crm.shared.migration_ops import run_as_owner
+from chz_crm.shared.migration_ops import (
+    enable_idempotency_purge,
+    enable_tenant_rls,
+    run_as_owner,
+)
 
 revision: str = "0005"
 down_revision: str | None = "0004"
@@ -43,6 +49,9 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_idempotency_record"),
         sa.UniqueConstraint("company_id", "id", name="uq_idempotency_record_company_id_id"),
+        sa.ForeignKeyConstraint(
+            ["company_id"], ["company.id"], name="fk_idempotency_record_company_id_company"
+        ),
         sa.UniqueConstraint(
             "company_id",
             "user_id",
@@ -61,6 +70,13 @@ def upgrade() -> None:
         "ix_idempotency_record_company_id_expires_at",
         "idempotency_record",
         ["company_id", "expires_at"],
+    )
+    enable_tenant_rls("idempotency_record")
+    enable_idempotency_purge()
+    # Worker 정리 sentinel(nil UUID)이 실제 기업 id가 될 수 없게 한다 (worker/idempotency_purge.py)
+    op.execute(
+        "ALTER TABLE company ADD CONSTRAINT ck_company_id_not_nil "
+        "CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid)"
     )
 
 

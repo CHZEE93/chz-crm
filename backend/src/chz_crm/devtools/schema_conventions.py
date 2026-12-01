@@ -29,6 +29,8 @@ COMPANY_COLUMN = "company_id"
 #: 대상 테이블을 만드는 Task가 FK를 붙이고 이 목록에서 지운다.
 DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {
     (COMPANY_TABLE, "base_currency"): ("currency", "F-08"),
+    # 멱등 키 소유 사용자 (rules §7 저장소). F-04는 SET ROLE 없이 부트스트랩 관리자로 추가한다(RLS 테이블 FK 규칙).
+    ("idempotency_record", "user_id"): ("app_user", "F-04"),
 }
 
 

@@ -25,7 +25,11 @@ COMPANY_STATUSES = ("ACTIVE", "INACTIVE")
 
 class Company(Base):
     __tablename__ = COMPANY_TABLE
-    __table_args__ = (CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="status"),
+        # nil UUID는 기업 id가 될 수 없다: Worker 멱등 정리의 sentinel 컨텍스트(F-07 0005)와 겹치지 않게
+        CheckConstraint("id <> '00000000-0000-0000-0000-000000000000'::uuid", name="id_not_nil"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200), nullable=False)

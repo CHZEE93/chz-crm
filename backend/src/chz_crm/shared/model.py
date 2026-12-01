@@ -26,7 +26,6 @@ class Quotation(CompanyScoped, Versioned, Base):          # 집계 루트: Versi
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, ClassVar
 from uuid import UUID, uuid7
@@ -53,34 +52,6 @@ INFRASTRUCTURE_TABLES: frozenset[str] = frozenset({"alembic_version"})
 
 #: Worker가 기업 컨텍스트 없이 점유(교차 기업 SELECT/UPDATE)할 수 있는 큐 테이블 (rules §1).
 CROSS_COMPANY_CLAIM_TABLES: frozenset[str] = frozenset({"integration_request", "outbox_event"})
-
-
-@dataclass(frozen=True)
-class PendingForeignKey:
-    """대상 테이블이 아직 없어 보류한 FK. 대상 테이블을 만드는 Task가 FK를 붙인다.
-
-    메타 테스트(`tests/f07/test_pending_fks.py`)가 대상 테이블이 생겼는데 FK가 없으면 실패시킨다.
-    """
-
-    table: str
-    columns: tuple[str, ...]
-    referred_table: str
-    referred_columns: tuple[str, ...]
-    owner_task: str
-    note: str
-
-
-#: 보류 FK 목록. FK를 붙이면 여기서 지운다.
-PENDING_FOREIGN_KEYS: tuple[PendingForeignKey, ...] = (
-    PendingForeignKey(
-        table="idempotency_record",
-        columns=("user_id",),
-        referred_table="app_user",
-        referred_columns=("id",),
-        owner_task="F-04",
-        note="멱등 키 소유 사용자 (rules §7 저장소). app_user는 F-04가 만든다.",
-    ),
-)
 
 
 def new_id() -> UUID:

@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     idempotency_lock_timeout_ms: int = Field(default=5000, ge=1)
     #: 멱등 기록 보존 시간 (data-model §3.4: 24시간)
     idempotency_retention_hours: int = Field(default=24, ge=1)
+    #: Worker 만료 기록 정리 주기(기본 1일), 배치 크기, 한 번에 도는 최대 배치 수
+    idempotency_purge_interval_seconds: float = Field(default=86400.0, gt=0)
+    idempotency_purge_batch_size: int = Field(default=500, ge=1, le=10000)
+    idempotency_purge_max_batches: int = Field(default=100, ge=1)
 
     def database_url(self) -> URL:
         """런타임 역할 접속 URL."""

@@ -20,6 +20,7 @@ from sqlalchemy import Engine, text
 from chz_crm.shared import idempotency
 from chz_crm.shared.idempotency import IdempotencyRecord
 from chz_crm.shared.lock_timeout import current_lock_timeout, lock_timeout_window
+from chz_crm.shared.tenancy import set_db_company_context
 from tests.f07.conftest import APP_NAME, AppFactory, F07App, Tenants, count_rows, item_body
 
 ITEMS = "/api/v1/f07/items"
@@ -171,26 +172,6 @@ def test_expired_record_is_not_replayed(
     assert len(_records(admin_engine, tenants, "key-old")) == 1
 
 
-def test_purge_expired_only_in_current_company(
-    f07: F07App, tenants: Tenants, clock: Any, admin_engine: Engine
-) -> None:
-    for t, key in ((tenants.a, "pa-1"), (tenants.a, "pa-2"), (tenants.b, "pb-1")):
-        res = f07.client.post(
-            ITEMS, json=item_body(), headers={**t.headers, "Idempotency-Key": key}
-        )
-        assert res.status_code == 201
-    clock.advance(timedelta(hours=1))
-    assert _post(f07.client, tenants, "pa-fresh", item_body()).status_code == 201
-    now = clock.advance(timedelta(hours=23, minutes=30))  # 앞의 3건만 만료
-
-    deleted = f07.database.unit_of_work(now=now, tenant=tenants.a.ctx).run(
-        lambda s: idempotency.purge_expired(s, now=now)
-    )
-    assert deleted == 2
-    assert count_rows(admin_engine, "idempotency_record", tenants.a.ctx.company_id) == 1
-    assert count_rows(admin_engine, "idempotency_record", tenants.b.ctx.company_id) == 1
-
-
 # ------------------------------------------------------------------ 인수 조건 3: 실제 경쟁
 
 
@@ -304,6 +285,7 @@ def test_lock_timeout_not_applied_outside_idempotency_window(
 
     holder = app_engine.connect()  # crm_app 역할의 다른 트랜잭션이 대상 행을 잠그고 있다
     tx = holder.begin()
+    set_db_company_context(holder, tenants.a.ctx.company_id)  # RLS: 같은 기업 컨텍스트
     holder.execute(
         text("SELECT 1 FROM f07_sample_item WHERE id = :id FOR UPDATE"), {"id": item["id"]}
     )
@@ -359,3 +341,39 @@ def test_record_model_constraints(f07: F07App, tenants: Tenants, clock: Any) -> 
         assert "ck_idempotency_record_completed_response" in str(exc)
     else:
         raise AssertionError("CHECK 제약이 동작하지 않았다")
+
+
+def test_only_allowlisted_response_headers_are_stored(
+    f07: F07App, tenants: Tenants, clock: Any
+) -> None:
+    """response_headers에는 허용 목록(ETag, Location)만 저장한다."""
+
+    def fn(session: Any) -> dict[str, str] | None:
+        record = idempotency.begin(
+            session,
+            user_id=tenants.a.ctx.user_id,
+            key="hdr-1",
+            request_hash="0" * 64,
+            now=clock.now(),
+            retention=timedelta(hours=24),
+            lock_timeout_ms=1000,
+        )
+        idempotency.complete(
+            session,
+            record,
+            status=201,
+            body={"ok": True},
+            headers={
+                "ETag": '"1"',
+                "Location": "/x/1",
+                "Set-Cookie": "session=secret",
+                "X-Trace-Id": "abc",
+                "Content-Type": "application/json",
+            },
+            resource_ref=None,
+        )
+        return record.response_headers
+
+    stored = f07.database.unit_of_work(now=clock.now(), tenant=tenants.a.ctx).run(fn)
+    assert stored == {"ETag": '"1"', "Location": "/x/1"}
+    assert idempotency.STORED_RESPONSE_HEADERS == frozenset({"ETag", "Location"})
