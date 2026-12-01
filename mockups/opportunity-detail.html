@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업기회 상세 · CHZ CRM 목업 2차</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app" data-nav="opp">
+  <div class="p-main">
+    <main class="p-body" id="main">
+      <div class="c-page">
+        <!-- 레코드 상세: 헤더(브레드크럼·이전/다음 · 이름·상태·액션 · 핵심 필드 · 단계 진행 바) + 탭 본문 + 관련 패널 320 -->
+        <article class="c-rec" id="rec" aria-labelledby="recName">
+          <div class="c-rh c-first c-crumbrow">
+            <nav class="c-crumb" aria-label="위치"><a id="crumbList" href="opportunities.html">영업기회</a><span aria-hidden="true">›</span><span aria-current="page" id="crumbId"></span></nav>
+            <div class="c-recnav" id="recnav"></div>
+          </div>
+          <div class="c-rh c-rh-title" id="titleRow">
+            <h1 id="recName"></h1><span id="recState"></span>
+            <div class="c-actions" id="recActions" data-focus-region></div>
+          </div>
+          <div class="c-rh"><dl class="c-fields" id="fields"></dl></div>
+          <div class="c-rh c-last" id="pathBox" data-focus-region>
+            <div class="c-pathrow" id="pathRow"></div>
+          </div>
+
+          <div class="c-rec-cols">
+            <section class="p-card c-rec-main" aria-label="영업기회 내용">
+              <div class="c-tabs" role="tablist" aria-label="영업기회 내용" id="tabs">
+                <button type="button" role="tab" id="t-ov" aria-controls="p-ov" aria-selected="true">개요</button>
+                <button type="button" role="tab" id="t-act" aria-controls="p-act" aria-selected="false" tabindex="-1">활동 <span class="c-tabn" id="nAct"></span></button>
+                <button type="button" role="tab" id="t-q" aria-controls="p-q" aria-selected="false" tabindex="-1">견적 <span class="c-tabn" id="nQ"></span></button>
+                <button type="button" role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">변경 이력</button>
+              </div>
+              <div class="c-tabpanel" role="tabpanel" id="p-ov" aria-labelledby="t-ov" tabindex="0"></div>
+              <div class="c-tabpanel" role="tabpanel" id="p-act" aria-labelledby="t-act" tabindex="0" hidden></div>
+              <div class="c-tabpanel" role="tabpanel" id="p-q" aria-labelledby="t-q" tabindex="0" hidden></div>
+              <div class="c-tabpanel" role="tabpanel" id="p-log" aria-labelledby="t-log" tabindex="0" hidden></div>
+            </section>
+            <aside class="p-card c-related" id="related" aria-label="관련 정보"></aside>
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="moreMenu" hidden role="menu" aria-label="더보기"></div>
+
+<!-- 활동 기록 -->
+<div class="p-overlay" id="actModal" hidden>
+  <div class="p-modal" role="dialog" aria-modal="true" aria-labelledby="actTitle">
+    <div class="p-modal-h"><h2 id="actTitle">활동을 기록합니다.</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div class="p-field"><span class="p-label p-req" id="actTypeLbl">유형</span>
+        <div class="p-seg" role="radiogroup" aria-labelledby="actTypeLbl" id="actType"><button type="button" role="radio" aria-checked="true">통화</button><button type="button" role="radio" aria-checked="false" tabindex="-1">이메일</button><button type="button" role="radio" aria-checked="false" tabindex="-1">방문</button><button type="button" role="radio" aria-checked="false" tabindex="-1">미팅</button></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+        <div class="p-field"><label class="p-req" for="actAt">발생 시각</label><input class="p-input" id="actAt" value="2026-11-30 15:20"></div>
+        <div class="p-field"><label for="actWho">관련 담당자</label><select class="p-select" id="actWho"></select></div>
+      </div>
+      <div class="p-field"><label class="p-req" for="actSubj">제목</label><input class="p-input" id="actSubj" autofocus></div>
+      <div class="p-field"><label for="actBody">내용</label><textarea class="p-input" id="actBody" style="height:72px;padding:8px 10px"></textarea></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="actFollow"> 후속 Task 만들기</label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px">
+        <div class="p-field"><label class="p-req" for="fuTitle">Task 제목</label><input class="p-input" id="fuTitle" disabled></div>
+        <div class="p-field"><label class="p-req" for="fuDue">기한</label><input class="p-input" id="fuDue" value="2026-12-03" disabled></div>
+        <div class="p-field"><label class="p-req" for="fuOwner">담당자</label><select class="p-select" id="fuOwner" disabled><option>지은솔</option></select></div>
+      </div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="actOk" disabled>기록</button></div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/flows.js"></script>
+<script src="assets/accept.js"></script>
+<script>
+"use strict";
+const params = qs();
+const o = oppById(params.get("id")) || oppById("OP-0412");
+const LP = listParams();                       // 목록 맥락(필터·정렬) — 이전·다음과 브레드크럼 복귀에 쓴다
+const LQ = listQuery(LP);
+const acct = ACCOUNTS[o.acct];
+const contact = acct.contacts[0];
+
+/* 활동·Task·변경 이력: OP-0412는 상세 데이터, 나머지는 짧은 가상 데이터 */
+const ACTS = o.id === "OP-0412" ? [
+  { at: "2026-11-30", type: "미팅", by: ME, title: "사양 협의 미팅", body: "2라인 모터 출력 조건 확정. 설치는 12월 둘째 주 희망." },
+  { at: "2026-11-28", type: "이메일", by: ME, title: "견적서 개정 2 발송", body: "김도윤 부장에게 Q-0098 개정 2 발송." },
+  { at: "2026-11-26", type: "통화", by: ME, title: "예산 범위 확인", body: "상반기 설비 예산 안에서 진행 가능하다는 답변." },
+  { at: "2026-11-24", type: "통화", by: ME, title: "최초 문의 응대", body: "웹 문의 후 요구 사양 확인.", lead: true },
+] : [
+  { at: o.lastAct, type: "통화", by: o.owner, title: "진행 상황 확인", body: `${contact[0]}과 일정 확인.` },
+  { at: "2026-11-12", type: "이메일", by: o.owner, title: "제품 소개 자료 발송", body: "카탈로그와 사례 자료 발송." },
+];
+let ACT_TOTAL = o.id === "OP-0412" ? 12 : ACTS.length;
+const TASKS = o.id === "OP-0412" ? [
+  { t: "사양서 재확인", due: "2026-11-27", late: true }, { t: "견적 회신 확인", due: "2026-11-30" }, { t: "설치 일정 협의", due: "2026-12-05" },
+] : o.status === "open" ? [{ t: "후속 연락", due: "2026-12-04" }] : [];
+const LOG = o.id === "OP-0412" ? [
+  ["2026-11-26 16:20", "예상 공급가액 80,000,000 → 85,000,000", ME], ["2026-11-25 10:02", "단계 자격 확인 → 제안", ME], ["2026-11-24 15:31", "Lead L-0219에서 전환되어 생성", ME],
+] : [["2026-11-10 09:00", "영업기회 생성", o.owner]];
+const logExtra = [];
+
+/* ---------- 헤더 ---------- */
+function renderHeader() {
+  document.title = `${o.name} · 영업기회 · CHZ CRM 목업 2차`;
+  const fromKanban = params.get("view") === "kanban";
+  $("#crumbList").href = themeHref(fromKanban ? `opportunity-kanban.html${LP.scope !== "all" ? "?scope=" + LP.scope : ""}#r=${o.id}` : `opportunities.html${LQ ? "?" + LQ : ""}#r=${o.id}`);
+  $("#crumbId").textContent = `${o.id} ${o.name}`;
+  const list = listOpps(LP);
+  const i = list.findIndex((x) => x.id === o.id);
+  const href = (x) => themeHref(`opportunity-detail.html?id=${x.id}${LQ ? "&" + LQ : ""}${params.get("view") ? "&view=" + params.get("view") : ""}`);
+  $("#recnav").innerHTML = i < 0 ? `<span>목록(${STATUS_LABEL[LP.status]})에 없는 기회입니다</span>` :
+    `${i > 0 ? `<a class="p-btn icon" href="${href(list[i - 1])}" aria-label="이전 기회: ${esc(list[i - 1].name)}" id="prevRec">‹</a>` : '<button class="p-btn icon" type="button" disabled aria-label="이전 기회 없음">‹</button>'}
+     <span><b>${i + 1}</b> / ${list.length}</span>
+     ${i < list.length - 1 ? `<a class="p-btn icon" href="${href(list[i + 1])}" aria-label="다음 기회: ${esc(list[i + 1].name)}" id="nextRec">›</a>` : '<button class="p-btn icon" type="button" disabled aria-label="다음 기회 없음">›</button>'}`;
+  $("#recName").textContent = o.name;
+  $("#recState").innerHTML = stageChip(o);
+  const canAccept = o.status === "open" && o.quote?.state === "sent" && o.owner === ME;
+  $("#recActions").innerHTML = o.status === "open" ? `
+      <button class="p-btn" type="button" data-modal="actModal" data-focus-key="hdr-act">활동 기록</button>
+      <button class="p-btn" type="button" title="수정 모달은 이 목업 범위 밖" data-focus-key="hdr-edit">수정</button>
+      ${canAccept ? '<button class="p-btn primary" type="button" data-modal="acceptModal" data-focus-key="hdr-accept">고객 수락 기록</button>' : ""}
+      <button class="p-btn icon" type="button" data-pop="moreMenu" data-place="end" aria-haspopup="menu" aria-expanded="false" aria-label="더보기" data-focus-key="hdr-more">⋯</button>`
+    : o.status === "won" ? `<span class="p-hint">수락 공급가액 ${won(o.wonAmt)}원 · 종료 ${o.closedAt}</span>${o.quote ? `<a class="p-btn" href="${themeHref("quotation.html?state=accepted")}">수락된 견적 보기</a>` : ""}`
+    : `<span class="p-hint">재개는 영업 관리자만 할 수 있습니다.</span><button class="p-btn" type="button" data-modal="actModal" data-focus-key="hdr-act">활동 기록</button>`;
+  $("#moreMenu").innerHTML = `<button class="p-menu-item" type="button" role="menuitem" data-tab-go="t-act">활동 전체 보기</button>
+    <button class="p-menu-item" type="button" role="menuitem" disabled>＋ Task 추가<small>목업 범위 밖</small></button>
+    <button class="p-menu-item" type="button" role="menuitem" ${o.quote ? "disabled" : ""}>＋ 견적 작성${o.quote ? "<small>견적 계보가 이미 있음</small>" : ""}</button>
+    <button class="p-menu-item" type="button" role="menuitem" disabled>소유자 이관<small>영업 관리자만</small></button>`;
+  const late = o.status === "open" && o.due < TODAY;
+  $("#fields").innerHTML = `
+    <div><dt>고객사</dt><dd><a href="${themeHref("accounts.html?open=" + acct.id)}">${esc(o.acct)}</a></dd></div>
+    <div><dt>담당</dt><dd style="display:inline-flex;gap:6px;align-items:center">${avatar(o.owner)}${esc(o.owner)}</dd></div>
+    <div><dt>예상 공급가액</dt><dd>${won(o.amt)}원</dd></div>
+    <div><dt>예상 수주일</dt><dd>${o.due} ${late ? '<span class="p-st wait">지남</span>' : ""}</dd></div>
+    <div><dt>고객 담당자</dt><dd>${esc(contact[0])}</dd></div>
+    <div class="c-hide-sm"><dt>번호</dt><dd>${o.id}</dd></div>`;
+  renderPath();
+}
+/* 단계 진행 바 */
+function renderPath() {
+  let steps;
+  if (o.status === "open") {
+    steps = STAGES.map((s, i) => {
+      if (i === o.stage) return `<li><button type="button" class="c-step" aria-current="step" data-step="${i}" data-focus-key="step-${i}" tabindex="0"><span class="c-ic" aria-hidden="true">●</span>${s} <small>현재</small></button></li>`;
+      const done = i < o.stage;
+      return `<li><button type="button" class="c-step ${done ? "is-done" : "is-future"}" data-step="${i}" data-focus-key="step-${i}" tabindex="-1" aria-label="${s}${done ? " (완료) — 이 단계로 되돌리기, 사유 필요" : " — 이 단계로 이동"}">${done ? '<span class="c-ic" aria-hidden="true">✓</span>' : ""}${s}</button></li>`;
+    }).join("") + `<li><button type="button" class="c-step is-end" aria-disabled="true" tabindex="-1" title="성공은 견적의 고객 수락 기록으로 처리됩니다." aria-label="성공 — 견적 수락 시 자동 처리, 직접 이동할 수 없음">성공 <small>견적 수락 시</small></button></li>`;
+    $("#pathRow").innerHTML = `<ol class="c-path" aria-label="단계 진행 (현재: ${STAGES[o.stage]})">${steps}</ol>
+      <button class="p-btn danger" type="button" id="failBtn" data-focus-key="fail">실패 처리</button>`;
+  } else {
+    const won_ = o.status === "won";
+    steps = STAGES.map((s) => `<li><span class="c-step is-done" tabindex="-1"><span class="c-ic" aria-hidden="true">✓</span>${s}</span></li>`).join("")
+      + `<li><span class="c-step ${won_ ? "is-won" : "is-lost"}" tabindex="0">${won_ ? '<span class="c-ic" aria-hidden="true">✓</span>성공' : '<span class="c-ic" aria-hidden="true">✕</span>실패'} <small>${o.closedAt}${won_ ? "" : " · " + esc(o.reason)}</small></span></li>`;
+    $("#pathRow").innerHTML = `<ol class="c-path is-closed" aria-label="단계 진행 (종결: ${won_ ? "성공" : "실패"})">${steps}</ol>`;
+  }
+}
+
+/* ---------- 탭 본문 ---------- */
+function actItem(a) {
+  return `<li><time datetime="${a.at}">${a.at}<small>${rel(a.at)}</small></time>
+    <div class="c-tl-h"><span class="p-chip line">${a.type}</span>${a.lead ? '<span class="p-chip gray">Lead에서</span>' : ""}<b>${esc(a.title)}</b><span class="p-hint">${esc(a.by)}</span></div>
+    ${a.body ? `<p>${esc(a.body)}</p>` : ""}</li>`;
+}
+function renderTabs() {
+  $("#nAct").textContent = ACT_TOTAL;
+  $("#nQ").textContent = o.quote ? 1 : 0;
+  $("#p-ov").innerHTML = `
+    <section class="p-card" aria-labelledby="h-basic">
+      <div class="p-card-h"><h2 id="h-basic">기본 정보</h2><span class="p-spacer"></span><button class="p-link" type="button" title="수정 모달은 이 목업 범위 밖">수정</button></div>
+      <dl class="c-kv c-cols2">
+        <dt>기회명</dt><dd>${esc(o.name)}</dd><dt>번호</dt><dd>${o.id}</dd>
+        <dt>고객사</dt><dd>${esc(o.acct)} <span class="p-hint">${acct.id}</span></dd><dt>고객 담당자</dt><dd>${esc(contact[0])} · ${esc(contact[1])}</dd>
+        <dt>예상 공급가액</dt><dd>${won(o.amt)}원</dd><dt>예상 수주일</dt><dd>${o.due} <span class="p-hint">(${rel(o.due)})</span></dd>
+        <dt>소유자</dt><dd>${esc(o.owner)}</dd><dt>출처</dt><dd>${o.id === "OP-0412" ? "Lead L-0219 전환" : "직접 등록"}</dd>
+        <dt>요구사항</dt><dd style="grid-column:2 / -1">${o.id === "OP-0412" ? "2라인 증설용 모터·감속기 각 10대, 설치 포함" : "—"}</dd>
+      </dl>
+    </section>
+    <section class="p-card" aria-labelledby="h-recent">
+      <div class="p-card-h"><h2 id="h-recent">최근 활동</h2><span class="p-count">${ACT_TOTAL}</span><span class="p-spacer"></span><button class="p-link" type="button" data-modal="actModal" data-focus-key="ov-act">활동 기록</button><button class="p-link" type="button" data-tab-go="t-act">전체 보기</button></div>
+      <ul class="c-tl">${ACTS.slice(0, 3).map(actItem).join("")}</ul>
+    </section>`;
+  $("#p-act").innerHTML = `
+    <section class="p-card" aria-labelledby="h-acts">
+      <div class="p-card-h"><h2 id="h-acts">활동</h2><span class="p-count">${ACT_TOTAL}</span><span class="p-hint">발생 시각 최신순</span><span class="p-spacer"></span><button class="p-btn outline" type="button" data-modal="actModal" data-focus-key="tab-act">활동 기록</button></div>
+      <ul class="c-tl" id="actList">${ACTS.map(actItem).join("")}</ul>
+      ${ACT_TOTAL > ACTS.length ? `<div style="padding:0 14px 12px"><button class="p-link" type="button">더 보기 (${ACT_TOTAL}건 중 ${ACTS.length}건 표시)</button></div>` : ""}
+    </section>`;
+  const Q = { sent: '<span class="p-st doing">발송됨</span>', accepted: '<span class="p-chip success">수락됨</span>', withdrawn: '<span class="p-chip gray">철회됨</span>' };
+  $("#p-q").innerHTML = o.quote ? `
+    <section class="p-card" aria-labelledby="h-q">
+      <div class="p-card-h"><h2 id="h-q">견적 ${o.quote.id}</h2><span class="p-count">개정 ${o.quote.rev}</span><span class="p-spacer"></span><a class="p-link" href="${themeHref("quotation.html?state=" + (o.quote.state === "withdrawn" ? "sent" : o.quote.state))}">견적 열기</a></div>
+      <div class="c-tablewrap"><table class="p-table">
+        <thead><tr><th scope="col">개정</th><th scope="col">상태</th><th scope="col">작성일</th><th scope="col">유효기한</th><th scope="col" class="num">공급가액</th><th scope="col" class="num">합계</th></tr></thead>
+        <tbody>
+          <tr><td><a class="p-link" style="font-size:13px" href="${themeHref("quotation.html?state=" + (o.quote.state === "withdrawn" ? "sent" : o.quote.state))}">개정 2</a> <span class="p-hint">최신</span></td><td>${Q[o.quote.state]}</td><td>2026-11-21</td><td>${o.quote.valid}</td><td class="num">${won(o.quote.supply)}</td><td class="num">${won(o.quote.total)}</td></tr>
+          <tr><td>개정 1</td><td><span class="p-chip gray">철회됨</span></td><td>2026-11-18</td><td>2026-12-01</td><td class="num">80,500,000</td><td class="num">88,550,000</td></tr>
+        </tbody></table></div>
+      <div class="c-cap2" style="padding-top:8px">개정 1 철회 사유: 수량 변경 요청 (2026-11-20 · 지은솔)</div>
+    </section>` : `
+    <section class="p-card"><div class="p-empty" data-state="empty" data-state-region="opportunity-quotes" role="status">
+      <svg class="c-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>
+      <b>작성된 견적이 없습니다.</b><span>견적을 작성하면 개정과 상태가 여기에 쌓입니다.</span>
+      ${o.status === "open" ? '<button class="p-btn outline" type="button" title="견적 작성은 이 목업 범위 밖">＋ 견적 작성</button>' : ""}</div></section>`;
+  $("#p-log").innerHTML = `
+    <section class="p-card" aria-labelledby="h-log">
+      <div class="p-card-h"><h2 id="h-log">변경 이력</h2><span class="p-hint">조회만으로는 이력이 생기지 않습니다.</span></div>
+      <div class="c-tablewrap"><table class="p-table"><thead><tr><th scope="col">시각</th><th scope="col">변경</th><th scope="col">사용자</th></tr></thead>
+      <tbody>${[...logExtra, ...LOG].map(([t, w, u]) => `<tr><td>${t}</td><td style="white-space:normal">${esc(w)}</td><td>${esc(u)}</td></tr>`).join("")}</tbody></table></div>
+    </section>`;
+}
+
+/* ---------- 관련 패널 320: 고객사·담당자 / 열린 Task / 견적 요약·ERP 요청 상태 ---------- */
+function renderRelated() {
+  const Q = { sent: '<span class="p-st doing">발송됨</span>', accepted: '<span class="p-chip success">수락됨</span>', withdrawn: '<span class="p-chip gray">철회됨</span>' };
+  const erp = o.quote?.state === "accepted" ? '<span class="p-st wait">ERP 요청 대기</span>' : '<span class="p-hint">—</span>';
+  $("#related").innerHTML = `
+    <section class="c-rel" aria-labelledby="r-acct">
+      <div class="c-rel-h"><h2 id="r-acct">고객사</h2><span class="c-spacer"></span><a class="p-link" href="${themeHref("accounts.html?open=" + acct.id)}">열기</a></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(o.acct)}</b><span class="p-hint">${acct.id}</span><span class="p-chip success">활성</span></div>
+      <dl class="c-kv narrow"><dt>분류</dt><dd>${acct.cat}</dd><dt>소유자</dt><dd>${esc(acct.owner)}</dd><dt>대표 전화</dt><dd>${acct.phone}</dd></dl>
+      <span class="p-label" style="margin-top:4px">담당자</span>
+      ${acct.contacts.map(([n, d, m]) => `<div class="c-person"><b>${esc(n)}</b><span>${esc(d)} · ${esc(m)}</span></div>`).join("")}
+    </section>
+    <section class="c-rel" aria-labelledby="r-task">
+      <div class="c-rel-h"><h2 id="r-task">Task</h2><span class="p-count">${TASKS.length}</span><span class="c-spacer"></span>${o.status === "open" ? '<button class="p-link" type="button" title="Task 추가는 이 목업 범위 밖">＋ 추가</button>' : ""}</div>
+      ${TASKS.length ? TASKS.map((t) => `<div class="c-task"><span class="c-check" aria-hidden="true"></span><span>${esc(t.t)}</span><span class="c-sub">기한 ${t.due}${t.due === TODAY ? " (오늘)" : ""}${t.late ? ' <span class="p-chip request">지연</span>' : ""}</span></div>`).join("") : '<span class="c-sub" data-state="empty" data-state-region="opportunity-tasks">예정된 Task가 없습니다.</span>'}
+    </section>
+    <section class="c-rel" aria-labelledby="r-q">
+      <div class="c-rel-h"><h2 id="r-q">견적</h2><span class="c-spacer"></span>${o.quote ? `<a class="p-link" href="${themeHref("quotation.html?state=" + (o.quote.state === "withdrawn" ? "sent" : o.quote.state))}">열기</a>` : ""}</div>
+      ${o.quote ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${o.quote.id} 개정 ${o.quote.rev}</b>${Q[o.quote.state]}</div>
+        <dl class="c-kv narrow"><dt>공급가액</dt><dd>${won(o.quote.supply)}원</dd><dt>합계</dt><dd>${won(o.quote.total)}원</dd><dt>유효기한</dt><dd>${o.quote.valid}</dd><dt>ERP 요청</dt><dd>${erp}</dd></dl>`
+      : '<span class="c-sub" data-state="empty" data-state-region="opportunity-quote-summary">작성된 견적이 없습니다.</span>'}
+    </section>`;
+}
+function renderAll() { preserveFocus(() => { renderHeader(); renderTabs(); renderRelated(); keepTheme($("#rec")); }); }
+
+/* ---------- 상호작용 ---------- */
+const moved = (x, to) => { logExtra.unshift([`${TODAY} 15:30`, `단계 ${STAGES[prevStage]} → ${STAGES[to]}`, ME]); renderAll(); toast(`'${STAGES[to]}' 단계로 이동했습니다.`); };
+let prevStage = o.stage;
+document.addEventListener("click", (e) => {
+  const step = e.target.closest(".c-path .c-step[data-step]");
+  if (step && step.getAttribute("aria-current") !== "step") { prevStage = o.stage; ChzFlows.requestMove(o, +step.dataset.step, moved); return; }
+  if (e.target.closest("#failBtn")) {
+    ChzFlows.openFail(o, (x, q) => { logExtra.unshift([`${TODAY} 15:30`, `실패 처리 — 사유: ${x.reason}${q ? ` (${q} 철회)` : ""}`, ME]); renderAll(); toast(`'${x.name}' 기회를 실패 처리했습니다.${q ? ` ${q}를 철회했습니다.` : ""}`); });
+    return;
+  }
+  const go = e.target.closest("[data-tab-go]");
+  if (go) { if (go.closest(".p-pop")) closePop(); selectTab($("#" + go.dataset.tabGo), true); }
+});
+window.onAccepted = () => {
+  o.status = "won"; o.closedAt = TODAY; o.wonAmt = o.quote.supply; o.quote.state = "accepted"; o.lastAct = TODAY;
+  saveOpp(o);
+  logExtra.unshift([`${TODAY} 15:30`, `고객 수락 기록 → 영업기회 성공 (${o.quote.id} 개정 ${o.quote.rev})`, ME]);
+  renderAll();
+};
+
+/* 활동 기록 모달 */
+$("#actWho").innerHTML = acct.contacts.map(([n]) => `<option>${esc(n)}</option>`).join("");
+const actValid = () => { $("#actOk").disabled = !($("#actSubj").value.trim() && $("#actAt").value.trim() && (!$("#actFollow").checked || $("#fuTitle").value.trim())); };
+$("#actFollow").onchange = () => { ["#fuTitle", "#fuDue", "#fuOwner"].forEach((s) => ($(s).disabled = !$("#actFollow").checked)); actValid(); };
+["#actSubj", "#actAt", "#fuTitle"].forEach((s) => ($(s).oninput = actValid));
+$("#actOk").onclick = () => {
+  ACTS.unshift({ at: TODAY, type: $("#actType [aria-checked=true]").textContent, by: ME, title: $("#actSubj").value, body: $("#actBody").value });
+  if ($("#actFollow").checked) TASKS.push({ t: $("#fuTitle").value, due: $("#fuDue").value });
+  ACT_TOTAL += 1;
+  closeModal($("#actModal"));
+  $("#actSubj").value = ""; $("#actBody").value = ""; $("#actFollow").checked = false; $("#actFollow").onchange();
+  renderTabs(); renderRelated(); keepTheme($("#rec"));
+  toast("활동을 기록했습니다.");
+};
+
+renderAll();
+watchSticky($("#titleRow"));
+if (params.get("tab")) selectTab($("#t-" + params.get("tab")));
+</script>
+</body>
+</html>
