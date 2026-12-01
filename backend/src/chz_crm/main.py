@@ -1,7 +1,7 @@
 """API 진입점 · composition root.
 
 uvicorn: `uvicorn chz_crm.main:create_app --factory`
-모듈 라우터 등록, 동기 훅 등록(F-09)은 이 파일에서 한다.
+모듈 라우터 등록은 이 파일에서, 동기 훅 선언 목록·구현 등록은 `chz_crm.composition`에서 한다(rules §4).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from chz_crm.composition import build_hook_registry
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.command import install_request_guards
@@ -18,6 +19,7 @@ from chz_crm.shared.concurrency import install_concurrency_handlers
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
 from chz_crm.shared.errors import install_error_handlers
+from chz_crm.shared.hooks import HookRegistry
 from chz_crm.shared.logging import configure_logging
 from chz_crm.shared.openapi import install_openapi
 from chz_crm.shared.request_context import RequestContextMiddleware
@@ -31,7 +33,11 @@ def create_app(
     clock: Clock | None = None,
     database: Database | None = None,
     configure_logs: bool = True,
+    hooks: HookRegistry | None = None,
 ) -> FastAPI:
+    # 동기 훅(rules §4): 필수 훅이 빠졌으면 MissingHookError로 시작하지 않는다. DB 연결보다 먼저 확인한다.
+    hooks = hooks if hooks is not None else build_hook_registry()
+    hooks.validate()
     settings = settings or Settings()  # 값은 환경 변수에서
     clock = clock or SystemClock()
     owns_database = database is None
@@ -49,6 +55,7 @@ def create_app(
     app.state.settings = settings
     app.state.clock = clock
     app.state.database = database
+    app.state.hooks = hooks
 
     install_error_handlers(app)
     install_concurrency_handlers(app)  # VersionConflict → 412 (F-07)
