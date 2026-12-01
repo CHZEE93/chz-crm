@@ -37,7 +37,7 @@ DOCUMENTED_FIELD_CODES: frozenset[str] = frozenset(
     }
 )
 
-#: F-07에서 새로 정한 코드 (문서에 없음 — 보고·Architect 확인 대상)
+#: F-07에서 새로 정한 코드 (api §6.3 공통 검증 코드, v1.0.6)
 F07_FIELD_CODES: frozenset[str] = frozenset(
     {
         # 일반 입력 검증 (Pydantic 기본 유형의 업무 코드)

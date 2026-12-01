@@ -6,7 +6,7 @@
   - `"3"`·`W/"3"` → 정수 3으로 비교(의도된 완화: RFC 9110 §13.1.1 강한 비교 이탈, D-3 결정).
     일치 → 진행, 불일치 → 412 `VERSION_CONFLICT` + `currentVersion` + 현재 `ETag`
   - 형식 오류(따옴표 없음·숫자 아님·빈 값), 여러 태그 목록, `*` → 400 `BAD_REQUEST`
-    (`*`은 버전 검사를 건너뛰는 요청이라 지원하지 않는 형식으로 거부 — 잠정, `IF_MATCH_STAR_ERROR`)
+    (`*`은 버전 검사를 건너뛰는 요청이라 지원하지 않는 형식으로 거부 — 확정 api §7 v1.0.6, `IF_MATCH_STAR_ERROR`)
 - `VersionConflict`(F-02 Unit of Work: `ensure_version`, flush 시점 `StaleDataError`) → 412.
   flush 시점 경합은 현재 버전을 모르므로 `currentVersion: null`.
 
@@ -29,7 +29,7 @@ from chz_crm.shared.uow import VersionConflict
 IF_MATCH_HEADER = "If-Match"
 ETAG_HEADER = "ETag"
 
-#: `If-Match: *`의 응답 (잠정 결정 2026-11-30: 400 BAD_REQUEST. Architect 확인 대기 — 바꾸려면 여기만)
+#: `If-Match: *`의 응답 (확정: 400 BAD_REQUEST, api §7 v1.0.6)
 IF_MATCH_STAR_ERROR: tuple[int, str, str] = (400, "BAD_REQUEST", "Bad Request")
 _MAX_VERSION = 2**31 - 1
 _TAG = re.compile(r'^(W/)?"([0-9]{1,10})"$')
