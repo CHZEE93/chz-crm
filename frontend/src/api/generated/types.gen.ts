@@ -5,6 +5,28 @@ export type ClientOptions = {
 };
 
 /**
+ * CompanySettingsOut
+ */
+export type CompanySettingsOut = {
+    /**
+     * Basecurrency
+     */
+    baseCurrency: string;
+    /**
+     * Currencyminorunit
+     */
+    currencyMinorUnit: number | null;
+    /**
+     * Locale
+     */
+    locale: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
  * FieldError
  */
 export type FieldError = {
@@ -34,6 +56,87 @@ export type HealthResponse = {
      * Status
      */
     status: string;
+};
+
+/**
+ * LoginIn
+ */
+export type LoginIn = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
+ * MeCompanyOut
+ */
+export type MeCompanyOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * MeOut
+ */
+export type MeOut = {
+    company: MeCompanyOut;
+    companySettings: CompanySettingsOut;
+    /**
+     * Csrftoken
+     */
+    csrfToken: string;
+    /**
+     * Permissions
+     */
+    permissions: Array<PermissionOut>;
+    /**
+     * Roles
+     */
+    roles: Array<string>;
+    /**
+     * Stages
+     */
+    stages: Array<StageOut>;
+    user: MeUserOut;
+};
+
+/**
+ * MeUserOut
+ */
+export type MeUserOut = {
+    /**
+     * Displayname
+     */
+    displayName: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
+ * PermissionOut
+ */
+export type PermissionOut = {
+    /**
+     * Permission
+     */
+    permission: string;
+    /**
+     * Scope
+     */
+    scope: string;
 };
 
 /**
@@ -100,9 +203,140 @@ export type RelatedRef = {
     type: string;
 };
 
+/**
+ * StageOut
+ */
+export type StageOut = {
+    /**
+     * Allowsquotesend
+     */
+    allowsQuoteSend: boolean;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Sortorder
+     */
+    sortOrder: number;
+    /**
+     * Stagekey
+     */
+    stageKey: string;
+};
+
 export type VersionConflictProblem = Problem & {
     currentVersion: number | null;
 };
+
+/**
+ * LoginIn
+ */
+export type LoginInWritable = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+export type LoginApiV1AuthLoginPostData = {
+    body: LoginInWritable;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/login';
+};
+
+export type LoginApiV1AuthLoginPostErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * 로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)
+     */
+    429: Problem;
+};
+
+export type LoginApiV1AuthLoginPostError = LoginApiV1AuthLoginPostErrors[keyof LoginApiV1AuthLoginPostErrors];
+
+export type LoginApiV1AuthLoginPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: MeOut;
+};
+
+export type LoginApiV1AuthLoginPostResponse = LoginApiV1AuthLoginPostResponses[keyof LoginApiV1AuthLoginPostResponses];
+
+export type LogoutApiV1AuthLogoutPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/logout';
+};
+
+export type LogoutApiV1AuthLogoutPostErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type LogoutApiV1AuthLogoutPostError = LogoutApiV1AuthLogoutPostErrors[keyof LogoutApiV1AuthLogoutPostErrors];
+
+export type LogoutApiV1AuthLogoutPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LogoutApiV1AuthLogoutPostResponse = LogoutApiV1AuthLogoutPostResponses[keyof LogoutApiV1AuthLogoutPostResponses];
+
+export type MeApiV1AuthMeGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/me';
+};
+
+export type MeApiV1AuthMeGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+};
+
+export type MeApiV1AuthMeGetError = MeApiV1AuthMeGetErrors[keyof MeApiV1AuthMeGetErrors];
+
+export type MeApiV1AuthMeGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MeOut;
+};
+
+export type MeApiV1AuthMeGetResponse = MeApiV1AuthMeGetResponses[keyof MeApiV1AuthMeGetResponses];
 
 export type HealthApiV1HealthGetData = {
     body?: never;
