@@ -119,7 +119,12 @@ def enable_worker_claim(table: str, conn: Connection | None = None) -> None:
 
     큐 테이블에 컬럼을 더하는 마이그레이션은 이 함수를 다시 불러 컬럼 권한을 맞춘다
     (`rls_check`가 crm_worker의 테이블 수준 UPDATE·`company_id` UPDATE 권한을 실패로 잡는다).
+
+    멱등이다(F-02c): 점유 정책은 지우고(`DROP POLICY IF EXISTS`) 다시 만들어 항상 한 벌이고, UPDATE 권한은
+    테이블 수준 REVOKE(컬럼 권한까지 회수) 뒤 현재 컬럼 목록으로 다시 준다. 처음 부를 때(0004)는 지울 정책이
+    없어 결과가 이전과 같다.
     """
+    _run_statements(rls.worker_claim_reset_statements(table), conn)
     _run_statements(rls.worker_claim_statements(table), conn)
     bind = conn if conn is not None else op.get_bind()
     columns = [

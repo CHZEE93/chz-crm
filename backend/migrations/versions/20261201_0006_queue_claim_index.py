@@ -9,7 +9,7 @@
 - Worker 점유 부분 인덱스 `(status, next_attempt_at) WHERE status IN (점유 대상 상태)` — 테이블마다 1개.
   `company_id` 선두 규칙의 유일한 예외이고 규약 검사(`schema_conventions`)의 이름 허용 목록에 있다.
 - 컬럼을 더하지 않으므로 `enable_worker_claim()` 재호출은 필요 없다(crm_worker 컬럼 UPDATE 권한은 컬럼 목록
-  기준이고 NOT NULL·인덱스는 권한을 바꾸지 않는다). 재호출하면 정책 CREATE가 중복으로 실패한다.
+  기준이고 NOT NULL·인덱스는 권한을 바꾸지 않는다). (F-02c부터 재호출은 멱등.)
 
 Revision ID: 0006
 Revises: 0005
