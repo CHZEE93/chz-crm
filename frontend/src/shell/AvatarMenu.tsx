@@ -8,10 +8,11 @@
  * 개발 전용: 가짜 사용자 전환(역할 4종). 운영 빌드에는 들어가지 않는다.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useAuthOptional } from '../auth/AuthProvider';
 import { useUserContext } from '../auth/UserContext';
 import { FAKE_USERS } from '../auth/fakeUsers';
-import { ROLE_LABEL, type RoleKey } from '../auth/user';
+import { ROLE_LABEL, roleLabel, type RoleKey } from '../auth/user';
 import { applyTheme, resolveTheme, type ThemePreference } from '../theme/theme';
 
 const THEME_CHOICES: readonly (readonly [ThemePreference, string])[] = [
@@ -77,6 +78,8 @@ function DevUserSwitch() {
 
 export function AvatarMenu() {
   const { user } = useUserContext();
+  const auth = useAuthOptional();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
   const [theme, setTheme] = useState<ThemePreference>('system');
@@ -135,7 +138,7 @@ export function AvatarMenu() {
     applyTheme(resolveTheme(p));
   };
 
-  const roles = user.roles.map((r) => ROLE_LABEL[r]).join(', ');
+  const roles = user.roles.map(roleLabel).join(', ');
   return (
     <>
       <button
@@ -176,7 +179,7 @@ export function AvatarMenu() {
         <Link className="p-menu-item" to="/settings" onClick={() => close(true)}>
           개인 환경설정
         </Link>
-        <button className="p-menu-item" type="button" disabled title="FE-04에서 연결">
+        <button className="p-menu-item" type="button" data-action="logout" disabled={!auth} onClick={() => void auth?.logout().then(() => navigate('/login', { replace: true }))}>
           로그아웃
         </button>
         {SHOW_DEV_TOOLS && (

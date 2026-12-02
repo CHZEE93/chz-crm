@@ -448,3 +448,17 @@ a.p-btn { text-decoration: none; }
 .c-devforms-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .c-reqlog { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; }
 .c-reqlog li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 0; border-top: 1px solid var(--p-line); }
+
+/* ---------- 로그인 화면 (FE-04) ----------
+ * 셸 밖의 화면이지만 루트에 `.p-app c-login-app`을 달아 .p-app 범위의 대비 보정(오류 글자·링크·입력 오류 테두리)을 그대로 받는다.
+ * `c-login-app`은 .p-app의 내비+본문 2열 그리드·100vh 고정만 풀어 한 열 중앙 정렬로 바꾼다. 색은 토큰만. */
+.p-app.c-login-app { display: block; height: auto; min-height: 100vh; }
+.c-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; }
+.c-login-card { width: 100%; max-width: 380px; padding: 24px; box-sizing: border-box; }
+.c-login-brand { font-size: 12px; font-weight: 600; color: var(--p-text-2); letter-spacing: 0.04em; margin-bottom: 4px; }
+.c-login-title { font-size: 20px; font-weight: 700; margin: 0 0 16px; }
+.c-login-form .c-fieldset { display: flex; flex-direction: column; gap: 12px; }
+.c-login-form .p-field { margin: 0; }
+.c-login-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.c-login-actions .c-f-hint { flex: 1; min-width: 0; }
+.c-login-retry { margin: 0; }

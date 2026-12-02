@@ -17,7 +17,7 @@
 # 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
 #   띄운다(db → migrate(alembic upgrade head) → 시드: 최초 관리자(seed_admin, ADMIN 역할) + 기준 정보·역할
 #   (provisioning) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
-#   (`frontend/tests/live-backend.test.ts`, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다. 건너뛴 테스트가 있거나
+#   (`frontend/tests/live-backend.test.ts`, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
 #   통과 수가 LIVE_MIN_PASSED보다 적으면 실패. 끝나면 그 프로젝트의 컨테이너·네트워크·볼륨을 지운다.
 #
 # 한 단계라도 실패하면 종료 코드 1. 실패해도 나머지 단계(백엔드 → 프론트엔드 → 실서버 대조)는 끝까지 돈다.
@@ -44,7 +44,7 @@ NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
 FRONTEND_STEPS=(lint typecheck test check:api build)
 LIVE_TEST_FILE="tests/live-backend.test.ts"
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-backend.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=3
+LIVE_MIN_PASSED=8  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
 # shellcheck source=lib/compose.sh
@@ -213,7 +213,9 @@ live_stage() {
   echo "[live] 4. 프론트 실서버 대조 테스트 ($LIVE_TEST_FILE, CRM_LIVE_API=$LIVE_API_URL)"
   # 건너뛴 테스트·통과 수 부족도 실패: vitest JSON 결과로 판정한다(건너뛰기 조건이 다시 켜지면 잡힌다).
   # shellcheck disable=SC2016  # $… 는 컨테이너 안 sh에서 펼친다
-  docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
+  # FE-04: 시드 관리자로 로그인 대조. 비밀번호는 프로세스 인자에 싣지 않고 환경 변수로만 넘긴다(출력하지 않는다).
+  CRM_LIVE_ADMIN_PASSWORD="$admin_password" docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
+    -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD \
     -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" "$FRONTEND_IMAGE" sh -c '
       npx vitest run "$0" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
       rc=$?

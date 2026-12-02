@@ -1,10 +1,10 @@
 /**
- * 로그인 사용자 정보 — 메뉴·화면 노출용 (api-conventions §9 `/auth/me`의 일부만).
- * FE-03a는 구조만 만든다. 실제 `/auth/me` 연동·세션은 FE-04가 이 형태를 채운다.
+ * 로그인 사용자 정보 — 메뉴·화면 노출용 (api-conventions §9 `/auth/me`의 일부).
+ * FE-04: 실제 값은 `/auth/me` 응답(`sessionFromMe`, me.ts)이 채운다. 가짜 사용자(fakeUsers.ts)는 개발 모드 전용이다.
  * 노출은 화면 편의일 뿐이고 최종 판단은 서버(403/404)다.
  *
- * 권한 문자열 형식은 architecture.md §6.2 `<resource>.<action>`. 메뉴에 쓰는 문자열 목록(PERM)은
- * 문서에 전체 목록이 없어 [가정]이다 — 백엔드 권한 시드(F-04)가 정해지면 맞춘다.
+ * 권한 문자열 형식은 architecture.md §6.2 `<resource>.<action>`. 전체 목록은 api-conventions §3.2가 단일 원천이고
+ * `permissionCatalog.ts`가 사본을 들고 있다 — tests/permissions.test.ts가 문서 표와 어긋나면 실패한다.
  */
 export type RoleKey = 'SALES_REP' | 'SALES_MANAGER' | 'ADMIN' | 'INTEGRATION_OPERATOR';
 
@@ -17,17 +17,61 @@ export const ROLE_LABEL: Record<RoleKey, string> = {
 
 export type Permission = string;
 
+/** `/auth/me` permissions[] 한 행. 영업 담당자의 "O + S"는 두 행(OWN·FULL + COMPANY·SUMMARY) */
+export interface PermissionGrant {
+  permission: Permission;
+  scope: 'OWN' | 'COMPANY';
+  accessLevel: 'FULL' | 'SUMMARY';
+}
+
 export interface CurrentUser {
   id: string;
   name: string;
   /** 아바타 글자 */
   initials: string;
+  email?: string;
   companyName: string;
-  roles: readonly RoleKey[];
+  /** 서버 역할 키(`SALES_REP` …). 모르는 키도 그대로 둔다 */
+  roles: readonly string[];
+  /**
+   * 메뉴·화면을 여는 권한 문자열 — `accessLevel`이 FULL인 행만. 요약(SUMMARY)만 가진 권한(예: 연동 운영자의 고객 조회)은
+   * 목록 메뉴·화면을 열지 않는다(ui-sitemap §2.3). 전체 행은 `grants`.
+   */
   permissions: readonly Permission[];
+  /** `/auth/me`의 권한 행 전체(범위·접근 수준). 가짜 사용자는 없다 */
+  grants?: readonly PermissionGrant[];
 }
 
-/** 메뉴·경로가 요구하는 권한 [가정: architecture §6.2 형식으로 지은 이름] */
+export function roleLabel(role: string): string {
+  return (ROLE_LABEL as Record<string, string>)[role] ?? role;
+}
+
+/** 이 권한의 접근 수준: FULL이 하나라도 있으면 FULL, SUMMARY뿐이면 SUMMARY, 없으면 null */
+export function accessLevelOf(user: Pick<CurrentUser, 'grants' | 'permissions'>, permission: Permission): 'FULL' | 'SUMMARY' | null {
+  const rows = user.grants?.filter((g) => g.permission === permission) ?? [];
+  if (rows.some((g) => g.accessLevel === 'FULL')) return 'FULL';
+  if (rows.length) return 'SUMMARY';
+  return user.permissions.includes(permission) ? 'FULL' : null;
+}
+
+/** 회사 설정 요약(`/auth/me` companySettings) */
+export interface CompanySettings {
+  baseCurrency: string;
+  currencyMinorUnit: number | null;
+  timezone: string;
+  locale: string;
+}
+
+/** 파이프라인 단계(`/auth/me` stages) */
+export interface Stage {
+  stageKey: string;
+  label: string;
+  category: string;
+  allowsQuoteSend: boolean;
+  sortOrder: number;
+}
+
+/** 메뉴·경로가 요구하는 권한 — 문자열은 api-conventions §3.2 목록(permissionCatalog.ts)에 있어야 한다(tests/permissions.test.ts) */
 export const PERM = {
   homeRead: 'task.read',
   dashboardRead: 'report.read',

@@ -6,7 +6,8 @@
  *      SCREENS  ui-sitemap §4 경로 → 지금은 자리 표시 화면(ScreenPage). 상세 경로는 레코드 헤더 첫 줄(브레드크럼 + 이전·다음) + 자리 표시
  *      DEV      개발 전용 예시(/dev/list/…) — 셸 안. 운영 빌드에는 들어가지 않는다
  *      *        없는 경로 → '찾을 수 없습니다' (없는 대상·범위 밖과 같은 화면)
- *  /login       로그인 자리(FE-04)
+ *  /login       로그인 화면(FE-04, 셸 밖)
+ * 셸 경로 전체는 RequireAuth(FE-04)가 감싼다 — 세션 확인·미인증 시 /login·`/auth/me` 값 공급·세션 만료 모달
  *  /dev/check   FE-02 확인 페이지 — 개발 전용(개발 서버, devtools 모드 빌드). 운영 빌드에는 들어가지 않는다
  *  /dev/list/…  FE-03c 목록 뷰 예시(셸 안) — 개발 전용, 같은 조건
  *  /dev/forms   FE-03e 폼·모달 예시(셸 안) — 개발 전용, 같은 조건
@@ -23,6 +24,8 @@ import {
   type RouteObject,
 } from 'react-router';
 import { isApiError } from '../api/problem';
+import { LoginPage } from '../auth/LoginPage';
+import { RequireAuth } from '../auth/RequireAuth';
 import { useCurrentUser } from '../auth/UserContext';
 import { canAny } from '../auth/user';
 import {
@@ -133,14 +136,6 @@ function RootErrorBoundary() {
   );
 }
 
-function LoginPlaceholder() {
-  return (
-    <main className="p-body">
-      <PlaceholderScreen title="로그인" detail="로그인 화면은 FE-04에서 만듭니다." />
-    </main>
-  );
-}
-
 function screenRoute(s: ScreenDef): RouteObject {
   const handle: RouteHandle = { title: s.title, screen: s };
   return s.path === '' ? { index: true, Component: ScreenPage, handle } : { path: s.path, Component: ScreenPage, handle };
@@ -182,21 +177,34 @@ export const DEV_SHELL_ROUTES: RouteObject[] =
       ]
     : [];
 
-export function buildRoutes(devRoutes: RouteObject[] = DEV_ROUTES, devShellRoutes: RouteObject[] = DEV_SHELL_ROUTES): RouteObject[] {
+export interface BuildRoutesOptions {
+  /**
+   * 인증 게이트(RequireAuth) 포함 여부. 기본 true — 앱은 항상 게이트 아래에서 돈다.
+   * false는 UserProvider를 직접 씌우는 화면 테스트·개발 예시 하네스 전용이다(main.tsx는 넘기지 않는다).
+   */
+  auth?: boolean;
+}
+
+export function buildRoutes(
+  devRoutes: RouteObject[] = DEV_ROUTES,
+  devShellRoutes: RouteObject[] = DEV_SHELL_ROUTES,
+  { auth = true }: BuildRoutesOptions = {},
+): RouteObject[] {
+  const shell: RouteObject = {
+    path: '/',
+    Component: AppShell,
+    ErrorBoundary: RootErrorBoundary,
+    children: [
+      {
+        Component: ScreenFrame,
+        ErrorBoundary: ScreenErrorBoundary,
+        children: [...SCREENS.map(screenRoute), ...devShellRoutes, { path: '*', Component: NotFoundPage, handle: { title: NOT_FOUND_TITLE } }],
+      },
+    ],
+  };
   return [
-    {
-      path: '/',
-      Component: AppShell,
-      ErrorBoundary: RootErrorBoundary,
-      children: [
-        {
-          Component: ScreenFrame,
-          ErrorBoundary: ScreenErrorBoundary,
-          children: [...SCREENS.map(screenRoute), ...devShellRoutes, { path: '*', Component: NotFoundPage, handle: { title: NOT_FOUND_TITLE } }],
-        },
-      ],
-    },
-    { path: '/login', Component: LoginPlaceholder, handle: { title: '로그인' } satisfies RouteHandle },
+    auth ? { Component: RequireAuth, ErrorBoundary: RootErrorBoundary, children: [shell] } : shell,
+    { path: '/login', Component: LoginPage, ErrorBoundary: RootErrorBoundary, handle: { title: '로그인' } satisfies RouteHandle },
     ...devRoutes,
   ];
 }
