@@ -100,6 +100,8 @@ USED_PROBLEM_CODES: set[str] = {
     # 인증·세션
     "SESSION_EXPIRED",
     "CSRF_FAILED",
+    # 소유자·담당자 지정 (F-05 `iam.lock_assignable_member`)
+    "INACTIVE_ASSIGNEE",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
@@ -123,7 +125,6 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
         "STAGE_NOT_ALLOWED",
         "LEAD_STEP_SKIPPED",
         "TASK_CLOSED",
-        "INACTIVE_ASSIGNEE",
         "INTEGRATION_NOT_RETRYABLE",
     }
 )
@@ -132,7 +133,7 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
 PROBLEM_CODES: set[str] = set(USED_PROBLEM_CODES) | set(UNUSED_DOCUMENTED_PROBLEM_CODES)
 
 #: 지금 쓰는 `nextAction`. (`LOGIN`은 구현에 있으나 api-conventions §6에는 아직 없다.)
-USED_NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN"}
+USED_NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN", "CHOOSE_ASSIGNEE"}
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
 UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
@@ -150,7 +151,6 @@ UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
         "CHANGE_STAGE",
         "START_CONTACT",
         "CREATE_FOLLOW_UP",
-        "CHOOSE_ASSIGNEE",
     }
 )
 

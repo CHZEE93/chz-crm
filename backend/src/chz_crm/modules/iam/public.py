@@ -156,10 +156,12 @@ class NoopSecurityEventRecorder:
 
 @dataclass(frozen=True)
 class PermissionGrant:
-    """`<resource>.<action>` 권한과 범위(`OWN`·`COMPANY`, api-conventions §3.2)."""
+    """`<resource>.<action>` 권한과 범위(`OWN`·`COMPANY`)·접근 수준(`FULL`·`SUMMARY`, api-conventions §3.2)."""
 
     permission: str
     scope: str
+    #: `SUMMARY` = 요약 필드만(api-conventions §3.2의 `S`, D-11). F-05
+    access_level: str = "FULL"
 
 
 @dataclass(frozen=True)
@@ -181,12 +183,102 @@ AUTHORIZATION_PROVIDER: HookPoint[AuthorizationProvider] = HookPoint(
 
 
 class EmptyAuthorizationProvider:
-    """기본 구현: 역할·권한 없음(F-05 전). 메뉴·버튼은 모두 숨겨진다(최종 판단은 서버)."""
+    """빈 구현: 역할·권한 없음. 앱은 F-05의 `rbac_authorization_provider()`를 등록한다(테스트 대역용)."""
 
     def authorization_for(
         self, session: Session, *, company_id: UUID, user_id: UUID
     ) -> AuthorizationSummary:
         return AuthorizationSummary()
+
+
+def rbac_authorization_provider() -> AuthorizationProvider:
+    """`/auth/me` 역할·권한 제공자(F-05, `role`·`role_permission`·`membership_role`). composition이 등록한다."""
+    from chz_crm.modules.iam.application.rbac_provider import RbacAuthorizationProvider
+
+    return RbacAuthorizationProvider()
+
+
+# ---------------------------------------------------------------- RBAC·데이터 범위 (F-05, ADR-013)
+# PHASE 3 모듈이 쓰는 진입점:
+# - 권한 선언·검사: 모듈 수준 상수 `ACCOUNT_READ = Permission("account.read")`.
+#   조회 라우트 `Depends(ACCOUNT_READ)` → `Authorization`(없으면 403). 명령 라우트는
+#   `dependencies=[Depends(ACCOUNT_UPDATE.declared)]` + `Command(authorize=ACCOUNT_UPDATE.authorize, ...)`.
+# - 리소스 스코프 등록: `ACCOUNT_SCOPE = register_resource_scope("account", entity=Account,
+#   read_permission="account.read", fn=account_scope)`. `fn(authorization, permission) -> RowScope`,
+#   소유자 기반이면 `owner_scope(...)`. 목록 `ACCOUNT_SCOPE.select(...)`, 단건 `.get(...)`(범위 밖 404),
+#   집계 `.count_by_level(...)`. 명령의 범위 단계는 `ACCOUNT_SCOPE.get(..., permission="account.update",
+#   for_update=True)`.
+# - 소유자 지정·이관·배정: `lock_assignable_member(session, company_id=..., user_id=...)` (409 INACTIVE_ASSIGNEE).
+# - 교차 권한 스위트 등록: `tests/rbac/endpoints.py` (backend/README "RBAC").
+
+from chz_crm.modules.iam.application.authorization import (  # noqa: E402
+    RESOURCE_SCOPES,
+    ResourceScope,
+    RowScope,
+    forbidden,
+    load_authorization,
+    not_found,
+    owner_scope,
+    register_resource_scope,
+)
+from chz_crm.modules.iam.application.permissions import (  # noqa: E402 - 위 계약 타입 정의 뒤에 둔다
+    CONTEXT_KEY as AUTHORIZATION_CONTEXT_KEY,
+)
+from chz_crm.modules.iam.application.permissions import (  # noqa: E402
+    Permission,
+    RouteAccess,
+    RouteAccessUndeclared,
+    check_route_access,
+    route_access,
+)
+from chz_crm.modules.iam.domain.rbac import (  # noqa: E402
+    PERMISSIONS,
+    ROLE_GRANTS,
+    ROLE_NAMES,
+    SUPPORTED_SCOPES,
+    AccessLevel,
+    Authorization,
+    Grant,
+    RoleCode,
+    Scope,
+    ScopeNotSupported,
+    UnknownPermission,
+    grants_of_roles,
+    parse_scope,
+)
+
+
+def seed_company_roles(
+    conn: Connection, *, company_id: UUID, actor_user_id: UUID, now: datetime
+) -> None:
+    """한 기업의 기본 역할 4종·권한표 시드(멱등). 시드 경로 전용(`provisioning.ROLE_SEEDERS`)."""
+    from chz_crm.modules.iam.application import rbac_admin
+
+    rbac_admin.seed_company_roles(conn, company_id=company_id, actor_user_id=actor_user_id, now=now)
+
+
+def role_seeder(conn: Connection, company_id: UUID, actor_user_id: UUID, now: datetime) -> None:
+    """`provisioning.CompanySeeder` 형태의 역할 시드."""
+    seed_company_roles(conn, company_id=company_id, actor_user_id=actor_user_id, now=now)
+
+
+def assign_roles(
+    session: Session, *, company_id: UUID, user_id: UUID, roles: Sequence[RoleCode], now: datetime
+) -> bool:
+    """membership 역할 변경(호출하는 쪽 트랜잭션). 바뀌면 그 membership 세션을 즉시 무효화하고 True."""
+    from chz_crm.modules.iam.application import rbac_admin
+
+    return rbac_admin.assign_roles(
+        session, company_id=company_id, user_id=user_id, roles=roles, now=now
+    )
+
+
+def lock_assignable_member(session: Session, *, company_id: UUID, user_id: UUID) -> None:
+    """소유자·담당자 지정 대상이 같은 기업의 활성 membership인지 확인하고 `FOR SHARE`로 잠근다.
+    아니면 409 `INACTIVE_ASSIGNEE`(rules §3.2)."""
+    from chz_crm.modules.iam.application import rbac_admin
+
+    rbac_admin.lock_assignable_member(session, company_id=company_id, user_id=user_id)
 
 
 # ---------------------------------------------------------------- 기준 정보 (F-08)
@@ -391,6 +483,7 @@ def update_company_settings(session: Session, hooks: HookRegistry, **kwargs: Any
 
 
 __all__ = [
+    "AUTHORIZATION_CONTEXT_KEY",
     "AUTHORIZATION_PROVIDER",
     "BASE_CURRENCY_CHANGE_GUARD",
     "BASE_CURRENCY_LOCKED",
@@ -399,8 +492,15 @@ __all__ = [
     "COMPANY_REFERENCE_PROVIDER",
     "DOC_TYPES",
     "INVALID_COMPANY_SETTINGS",
+    "PERMISSIONS",
+    "RESOURCE_SCOPES",
+    "ROLE_GRANTS",
+    "ROLE_NAMES",
     "SECURITY_EVENT_RECORDER",
+    "SUPPORTED_SCOPES",
     "SYSTEM_CODE_PROTECTED",
+    "AccessLevel",
+    "Authorization",
     "AuthorizationProvider",
     "AuthorizationSummary",
     "BaseCurrencyChangeGuard",
@@ -409,29 +509,53 @@ __all__ = [
     "DocType",
     "EmptyAuthorizationProvider",
     "EmptyCompanyReferenceProvider",
+    "Grant",
     "NoopSecurityEventRecorder",
+    "Permission",
     "PermissionGrant",
     "Principal",
     "ReferenceDataError",
+    "ResourceScope",
     "RevokeReason",
+    "RoleCode",
+    "RouteAccess",
+    "RouteAccessUndeclared",
+    "RowScope",
+    "Scope",
+    "ScopeNotSupported",
     "SecurityEvent",
     "SecurityEventReason",
     "SecurityEventRecorder",
     "SecurityEventType",
     "StageSummary",
+    "UnknownPermission",
     "allocate_gapless_number",
+    "assign_roles",
     "business_year",
+    "check_route_access",
     "company_reference_provider",
     "deactivate_membership",
     "delete_code_value",
     "ensure_system_user",
+    "forbidden",
     "format_number",
+    "grants_of_roles",
     "list_company_ids",
+    "load_authorization",
     "load_currency_minor_units",
+    "lock_assignable_member",
+    "not_found",
+    "owner_scope",
+    "parse_scope",
     "preallocate_number",
+    "rbac_authorization_provider",
+    "register_resource_scope",
     "revoke_membership_sessions",
     "revoke_user_sessions",
+    "role_seeder",
+    "route_access",
     "seed_company_reference",
+    "seed_company_roles",
     "unlock_account",
     "update_code_value",
     "update_company_settings",

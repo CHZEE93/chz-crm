@@ -109,6 +109,8 @@ class CompanyMembership(Base):
     __table_args__ = (
         # 소유자 복합 FK `company_fk("owner_user_id", "company_membership", "user_id")`의 대상(data-model §1.1)
         UniqueConstraint("company_id", "user_id"),
+        # membership_role 복합 FK `(company_id, membership_id)`의 대상 (F-05, 0011)
+        UniqueConstraint("company_id", "id"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="status"),
         CheckConstraint(
             "(status = 'ACTIVE') = (deactivated_at IS NULL)", name="deactivated_at_status"

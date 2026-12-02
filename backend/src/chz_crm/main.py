@@ -30,6 +30,31 @@ from chz_crm.shared.request_context import RequestContextMiddleware
 API_PREFIX = "/api/v1"
 logger = logging.getLogger("chz_crm.main")
 
+#: 권한 선언 없이 열리는 라우트 — **이 목록으로만** 공개한다(F-05). (메서드, 경로) → 근거
+PUBLIC_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", f"{API_PREFIX}/health"): "헬스 검사(api §9: 세션·CSRF 검사 밖)",
+    ("POST", f"{API_PREFIX}/auth/login"): "로그인(세션 전 — 자기 출처 확인·시도 제한, ADR-012)",
+}
+#: 문서 경로 — `Settings.docs_enabled`가 켜졌을 때만 열리고 공개 목록에 든다(운영 기본: 꺼짐)
+DOC_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", "/openapi.json"): "OpenAPI 문서(FastAPI 기본, 계약 원천)",
+    ("GET", "/docs"): "OpenAPI 문서 화면(FastAPI 기본)",
+    ("GET", "/docs/oauth2-redirect"): "OpenAPI 문서 화면 보조(FastAPI 기본)",
+    ("GET", "/redoc"): "OpenAPI 문서 화면(FastAPI 기본)",
+}
+
+
+def public_routes(docs_enabled: bool) -> dict[tuple[str, str], str]:
+    """앱이 가진 공개 라우트 목록. 문서 경로는 켠 앱만 포함한다."""
+    return {**PUBLIC_ROUTES, **DOC_ROUTES} if docs_enabled else dict(PUBLIC_ROUTES)
+
+
+#: 로그인만 필요하고 특정 권한이 없는 라우트(F-05). (메서드, 경로) → 근거
+AUTHENTICATED_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", f"{API_PREFIX}/auth/me"): "현재 사용자·권한 조회(모든 역할, api §9)",
+    ("POST", f"{API_PREFIX}/auth/logout"): "로그아웃(모든 역할)",
+}
+
 
 def _link_currency_minor_units(database: Database) -> None:
     """통화 자릿수 원본을 `currency` 테이블로 연결한다(F-08, `decimals.set_currency_minor_units`).
@@ -67,7 +92,15 @@ def create_app(
         if owns_database:
             database.dispose()
 
-    app = FastAPI(title="CHZ CRM API", version="0.1.0", lifespan=lifespan)
+    docs_on = settings.docs_on()
+    app = FastAPI(
+        title="CHZ CRM API",
+        version="0.1.0",
+        lifespan=lifespan,
+        openapi_url="/openapi.json" if docs_on else None,
+        docs_url="/docs" if docs_on else None,
+        redoc_url="/redoc" if docs_on else None,
+    )
     app.state.settings = settings
     app.state.clock = clock
     app.state.database = database
@@ -80,4 +113,6 @@ def create_app(
     app.add_middleware(RequestContextMiddleware, clock=clock)
 
     app.include_router(health.router, prefix=API_PREFIX)
+    # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
+    iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
     return app
