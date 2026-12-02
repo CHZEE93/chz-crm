@@ -4,7 +4,7 @@
  *   - `role="dialog"` + `aria-modal="true"`, 뒤 화면은 딤(`.c-drawer-ov` / `.p-overlay`)
  *   - 초점 가둠: 열리면 레이어 안 첫 요소(`data-autofocus`가 있으면 그것)에 초점, `Tab`·`Shift+Tab`은 레이어 안에서만 돈다,
  *     밖으로 나간 초점은 되돌린다
- *   - `Esc`로 닫기(맨 위 레이어만), 어두운 배경(딤)을 눌러도 닫힌다(목업과 같음). 전송 중(`busy`)에는 둘 다 닫지 않는다. 닫으면 연 요소로 초점 복귀(`ui/focus.ts` — 다시 그려졌으면 같은 키의 새 요소, 사라졌으면 영역의 첫 요소)
+ *   - `Esc`로 닫기(맨 위 레이어만), 어두운 배경(딤) 클릭은 입력이 없는 확인 창(`confirm`)만 닫는다(오너 결정 — 서랍·입력 모달은 입력 유실 방지로 닫지 않음). 전송 중(`busy`)에는 둘 다 닫지 않는다. 닫으면 연 요소로 초점 복귀(`ui/focus.ts` — 다시 그려졌으면 같은 키의 새 요소, 사라졌으면 영역의 첫 요소)
  *   - 셸(.p-app)로 포털 — 본문의 스크롤·sticky 안에서 잘리지 않고, .p-app 범위의 대비 보정 CSS가 그대로 적용된다
  *
  * FE-03e의 폼·모달 공통이 이 컴포넌트를 쓰거나 같은 동작으로 교체한다(경계: frontend/docs/fe-03d-record-detail.md §6).
@@ -91,7 +91,7 @@ export function Layer({ kind, labelledBy, onClose, busy, children }: LayerProps)
       {children}
     </div>
   );
-  // 어두운 배경(딤)을 누르면 닫는다(목업 app.js와 같음). 전송 중에는 닫지 않는다.
+  // 딤을 누르면 입력이 없는 확인 창만 닫는다. 전송 중에는 닫지 않는다.
   // 누름과 뗌이 모두 배경일 때만 — 레이어 안에서 끌어 선택하다 배경에서 떼도 닫히지 않게, 그리고 누른 뒤 브라우저의 초점 이동이 끝난 다음(click)에
   // 닫아야 닫은 뒤 초점이 연 요소로 돌아간다(누름 시점에 닫으면 곧이어 초점이 body로 풀린다).
   const downOnBackdrop = useRef(false);
@@ -101,7 +101,7 @@ export function Layer({ kind, labelledBy, onClose, busy, children }: LayerProps)
   const onBackdropClick = (e: MouseEvent<HTMLDivElement>) => {
     const hit = downOnBackdrop.current && e.target === e.currentTarget;
     downOnBackdrop.current = false;
-    if (hit && !busy) onClose();
+    if (hit && !busy && kind === 'confirm') onClose(); // 입력이 없는 확인 창만 — 서랍·모달은 딤 클릭으로 닫지 않는다(입력 유실 방지)
   };
   return createPortal(
     kind === 'drawer' ? (

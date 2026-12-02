@@ -368,7 +368,6 @@ async function main() {
         ['Esc', () => page.keyboard.press('Escape')],
         ['✕ 버튼', () => page.click('.c-drawer [data-action="drawer-close"]')],
         ['푸터 닫기', () => page.click('.c-drawer [data-action="drawer-dismiss"]')],
-        ['딤 클릭', () => page.mouse.click(300, 400)],
       ]) {
         await act();
         await sleep(page);
@@ -378,6 +377,12 @@ async function main() {
         await task.click();
         await page.waitForSelector('.c-drawer');
       }
+      // 서랍은 딤 클릭으로 닫히지 않는다(입력 유실 방지 — 오너 결정)
+      await page.mouse.click(300, 400);
+      await sleep(page);
+      const stays = (await page.locator('.c-drawer').count()) === 1;
+      focus.push({ theme, name: 'Task 서랍', how: '딤 클릭', active: stays ? '열려 있음' : '닫힘', expected: '열려 있음(닫히지 않음)', ok: stays });
+      if (!stays) fail(`${theme} 서랍이 딤 클릭으로 닫힘`);
       await page.keyboard.press('Escape');
       await sleep(page);
 

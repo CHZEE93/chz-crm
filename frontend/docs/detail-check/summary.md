@@ -54,7 +54,7 @@
 | light | Task 서랍 | Esc | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | light | Task 서랍 | ✕ 버튼 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | light | Task 서랍 | 푸터 닫기 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
-| light | Task 서랍 | 딤 클릭 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
+| light | Task 서랍 | 딤 클릭 | 열려 있음 | 열려 있음(닫히지 않음) | 통과 |
 | light | 헤더 활동 기록 → 서랍 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
 | light | `⋯` 메뉴 항목 → 서랍 | Esc | button[더보기]:⋯ | `⋯` 버튼 | 통과 |
 | light | 확인 창(다음 단계) | 취소 | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |
@@ -68,7 +68,7 @@
 | dark | Task 서랍 | Esc | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | dark | Task 서랍 | ✕ 버튼 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | dark | Task 서랍 | 푸터 닫기 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
-| dark | Task 서랍 | 딤 클릭 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
+| dark | Task 서랍 | 딤 클릭 | 열려 있음 | 열려 있음(닫히지 않음) | 통과 |
 | dark | 헤더 활동 기록 → 서랍 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
 | dark | `⋯` 메뉴 항목 → 서랍 | Esc | button[더보기]:⋯ | `⋯` 버튼 | 통과 |
 | dark | 확인 창(다음 단계) | 취소 | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |

@@ -586,25 +586,48 @@ function ReRender() {
   );
 }
 
-describe('서랍 — 딤(배경) 클릭', () => {
-  it('배경을 누르면 닫히고 초점은 연 요소로 · 서랍 안을 누르거나 안에서 끌다 배경에서 떼는 것은 닫지 않는다', async () => {
+describe('딤(배경) 클릭 — 입력이 없는 확인 창만 닫는다(입력 유실 방지)', () => {
+  it('서랍은 딤을 눌러도 닫히지 않는다', async () => {
     const user = userEvent.setup();
     render(<DrawerDemo />);
-    const opener = screen.getByRole('button', { name: 'Task 열기' });
-    await user.click(opener);
-    // 서랍 안 클릭: 그대로
-    await user.click(screen.getByRole('dialog', { name: '견적 회신 확인' }).querySelector('.c-drawer-b')!);
+    await user.click(screen.getByRole('button', { name: 'Task 열기' }));
+    await user.click(document.querySelector<HTMLElement>('.c-drawer-ov')!);
     expect(screen.queryByRole('dialog', { name: '견적 회신 확인' })).not.toBeNull();
-    // 서랍 안에서 누르고 배경에서 뗌: 닫지 않는다
-    const overlay = document.querySelector<HTMLElement>('.c-drawer-ov')!;
-    const body = document.querySelector<HTMLElement>('.c-drawer-b')!;
-    fireEvent.pointerDown(body);
+  });
+
+  function Flow({ from }: { from: string }) {
+    const [req, setReq] = useState<StageMoveRequest | null>(null);
+    return (
+      <>
+        <StageBar stages={STAGES} currentId="s2" onRequestMove={setReq} />
+        <StageMoveDialogs request={req} onConfirm={() => {}} onCancel={() => setReq(null)} />
+        <output>{from}</output>
+      </>
+    );
+  }
+
+  it('확인 창(입력 없음)은 딤 클릭으로 닫히고 초점이 돌아온다 · 안에서 끌다 딤에서 떼는 것은 닫지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<Flow from="x" />);
+    const step = screen.getByRole('button', { name: '협상 — 이 단계로 이동' });
+    await user.click(step);
+    const overlay = document.querySelector<HTMLElement>('.p-overlay')!;
+    fireEvent.pointerDown(document.querySelector('.p-modal')!);
     fireEvent.click(overlay);
-    expect(screen.queryByRole('dialog', { name: '견적 회신 확인' })).not.toBeNull();
-    // 배경 클릭
+    expect(screen.queryByRole('dialog', { name: /단계로 이동/ })).not.toBeNull();
     await user.click(overlay);
-    expect(screen.queryByRole('dialog', { name: '견적 회신 확인' })).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    expect(screen.queryByRole('dialog', { name: /단계로 이동/ })).toBeNull();
+    expect(document.activeElement).toBe(step);
+  });
+
+  it('사유 입력 창은 딤을 눌러도 닫히지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<Flow from="y" />);
+    await user.click(screen.getByRole('button', { name: /자격 확인 \(완료\)/ }));
+    await user.type(screen.getByLabelText(MOVE_TEXT.reasonLabel), '입력 중');
+    await user.click(document.querySelector<HTMLElement>('.p-overlay')!);
+    expect(screen.queryByRole('dialog', { name: MOVE_TEXT.backwardTitle })).not.toBeNull();
+    expect((screen.getByLabelText(MOVE_TEXT.reasonLabel) as HTMLTextAreaElement).value).toBe('입력 중');
   });
 });
 
