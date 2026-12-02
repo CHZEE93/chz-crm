@@ -1,6 +1,7 @@
 # CHZ CRM — 트랜잭션·정합성·격리 공통 규칙
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(RLS 제외·기업 컬럼 예외에 `login_throttle`, `enable_worker_claim()`은 마이그레이션 트랜잭션 안에서만), §4(F-06·F-08 훅 기록), §5(방식 A 행 단위 좁힘 훅, `security_event` 추가 전용·기록 위치·기록 실패 처리, 감사 행위 등록 목록). 근거: F-02c, F-04, F-04b, F-06, F-06b, F-08.
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2(D-1 RLS 정책 식 형태·미설정 오류 코드, D-2 쓰기 격리 판정, `SET LOCAL` 위치, 슈퍼유저 우회), §3.2 잠금 모드, §7 T-3(`lock_timeout` 뒤 트랜잭션 중단), §9(Outbox 처리 순서, T-4 리더 잠금 상실 쿨다운), §11 flush 순서. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1(`company` 테이블: 기업 컬럼 예외·RLS 적용·권한·로그인 순서, 인덱스 선두 규칙의 큐 점유 예외), §2(역할 표 `crm_owner` RLS 적용·부트스트랩 관리자, `set_config(…, true)`), §3.3(잠금 규칙 위반 검출), §9(큐 점유 조건·인덱스), §11(ORM 자동 필터 한계와 정적 검사 조건). 근거: F-02 (a23e9e6).
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4(등록 지점 `composition.py` 하나, 필수 훅·미등록 시 시작 실패·예외 시 전체 롤백, 수락·고객 변경 연동 기록 훅 2행, 필수 판정 "구현 1개 이상"과 PHASE 3 "필수 구현 모듈 목록" 확장). 근거: F-09 (05398a6).
@@ -23,13 +24,13 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 - **인덱스 선두 규칙** (v1.0.3, F-02 (a23e9e6)): 모든 인덱스의 선두 컬럼은 `company_id`다. **예외는 큐 테이블(`integration_request`, `outbox_event`)의 Worker 교차 기업 점유용 인덱스뿐**이고, 형태는 `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`로 고정한다(§9). 유일 제약은 예외 없이 `company_id`를 포함하고, 화면·API가 쓰는 기업 범위 조회 인덱스는 큐 테이블이어도 `company_id` 선두 그대로다.
   - 규약 검사(`schema_conventions`)는 이 예외를 **인덱스 이름 단위 명시 목록**으로 둔다. 목록 밖에서 `company_id`가 선두가 아닌 인덱스는 실패.
   - (v1.0.7, F-02b (100d208)) **PK `(id)`는 선두 검사에서 제외**한다. 단건 조회용이고, RLS가 기업 조건을 더하므로 다른 기업 행으로 새지 않는다.
-- **기업 컬럼 예외**: `company`(테넌트 루트), `app_user`, `user_session`, `currency`는 `company_id` 컬럼이 없다. 다른 테이블의 `company_id → company(id)` FK는 **단순 FK**(복합 아님)다.
+- **기업 컬럼 예외**: `company`(테넌트 루트), `app_user`, `user_session`, `currency`, `login_throttle`(v1.0.8, F-04 — 정규화 이메일 HMAC 키, 기업 이전 단계)은 `company_id` 컬럼이 없다. 다른 테이블의 `company_id → company(id)` FK는 **단순 FK**(복합 아님)다.
 
 ### RLS 적용 구분
 
 | 구분 | 테이블 | 접근 방식 |
 |---|---|---|
-| **RLS 제외 (기업 이전 단계)** | `app_user`, `user_session`, `company_membership`, `security_event`, `currency` | IAM/Audit 모듈의 전용 리포지토리만 접근. 쿼리에 `company_id` 또는 `user_id` 조건을 코드로 강제하고 리뷰·테스트로 검증 |
+| **RLS 제외 (기업 이전 단계)** | `app_user`, `user_session`, `company_membership`, `security_event`, `currency`, `login_throttle`(v1.0.8, F-04) | IAM/Audit 모듈의 전용 리포지토리만 접근. 쿼리에 `company_id` 또는 `user_id` 조건을 코드로 강제하고 리뷰·테스트로 검증. `login_throttle`은 로그인 전(기업·사용자 미정)에 키(정규화 이메일 HMAC)로만 접근한다(dm §3.1) |
 | **큐 테이블 (Worker 교차 기업 점유)** | `integration_request`, `outbox_event` | 앱 역할에는 일반 기업 정책. Worker 역할에는 **점유용 교차 기업 SELECT/UPDATE 정책** 추가. UPDATE는 컬럼 권한으로 `id`·`company_id` 제외(v1.0.6, 아래) |
 | **RLS 적용** | 그 밖의 모든 업무 테이블 | `company_id = current_setting('app.company_id')::uuid` |
 | **RLS 적용 (테넌트 루트, v1.0.3)** | `company` | 기업 컬럼이 없으므로 정책 식은 `id = current_setting('app.company_id')::uuid`. 런타임 역할은 자기 기업 행 하나만 본다 |
@@ -47,6 +48,7 @@ v0.2 ERD는 "핵심 컬럼만" 적으면서 하위 테이블의 `company_id`를 
 - 점유 정책 `worker_claim_select`·`worker_claim_update`는 `crm_worker`에만 있고 `USING (true)`다. 허용 정책은 OR로 합쳐지므로 **`crm_worker`는 기업 컨텍스트를 설정한 뒤에도 큐 테이블에서는 모든 기업 행을 보고 갱신할 수 있다** [사실]. 큐 밖 업무 테이블은 일반 정책이라 영향이 없다(기준 4·7 합격).
 - 점유 UPDATE의 `WITH CHECK (true)`가 기업 변경을 열지 않도록 **`crm_worker`의 큐 테이블 UPDATE는 컬럼 권한으로 좁히고 `id`·`company_id`는 제외**한다(테이블 수준 UPDATE 권한을 주지 않음). 기업 변경 시도는 `42501` [사실].
 - **규칙: 큐 테이블에 컬럼을 추가하는 마이그레이션은 `enable_worker_claim()`을 다시 호출해 컬럼 권한을 맞춘다.** 빠뜨리면 새 컬럼 갱신이 런타임에 `42501`로 드러난다. `rls_check`(F-03 메타 검사)는 Worker의 테이블 수준 UPDATE 권한과 큐 밖 점유 정책을 실패로 검사한다.
+- (v1.0.8, F-02c) **`enable_worker_claim()`은 마이그레이션 트랜잭션 안에서만 호출한다.** 이 함수는 점유 정책·컬럼 권한을 지웠다 다시 만드는 방식으로 멱등이고, 그 사이에 정책이 없는 순간이 다른 세션에 보이지 않는다는 원자성은 PostgreSQL DDL이 트랜잭션 안에서 실행된다는 전제에 기대기 때문이다. AUTOCOMMIT 커넥션에서 부르면 문장마다 커밋되어 정책·권한이 빠진 중간 상태가 드러날 수 있다. 권고: 함수가 **열린 트랜잭션(AUTOCOMMIT 아님)인지 스스로 검사**하고 아니면 실패한다.
 - 큐 테이블 INSERT·DELETE는 일반 기업 정책을 받는다. Worker는 점유한 행의 `company_id`로 컨텍스트를 설정한 뒤 업무 테이블을 다룬다(§2 역할 표 그대로).
 - 앱의 교차 점유 실행 옵션(`CROSS_COMPANY_CLAIM`)은 역할을 보지 않지만, DB 점유 정책이 `crm_worker`에만 있어 `crm_app` 세션은 `42704`/`22P02`로 막힌다. 앱 옵션에 역할 검사를 넣는 것은 **필수가 아니며 낮은 우선순위 개선**으로만 둔다.
 
@@ -142,6 +144,9 @@ architecture §4.3의 "하류 → 상류만 의존" 규칙은 유지한다. 그�
 | `iam.public.MembershipDeactivationGuard` | Customer, Sales, Activity | 열린 소유 레코드 수 반환 → 관리자 이관 안내 `[DE C2]` |
 | `quotation.public.QuotationAcceptedHandler` (v1.0.5) | Integration | **필수.** 도메인 이벤트 `QuotationAccepted`(수락 버전 ID, 상업 스냅샷 생성에 필요한 값)를 받아 **같은 트랜잭션에서** `integration_request`(상업 스냅샷·`event_id` 고정)와 Outbox `crm.quotation.accepted`를 삽입 (dm §3.3 수락 트랜잭션, ic §2) |
 | `customer.public.CustomerChangedHandler` (v1.0.5) | Integration | **필수.** Customer 생성·연동 대상 변경·비활성화 사실을 받아 **같은 트랜잭션에서** Outbox `crm.customer.*` 기록 (ic §3) |
+| `iam.public.SECURITY_EVENT_RECORDER` (v1.0.8, F-06) | Audit | 보안 이벤트를 `security_event`에 기록(iam → audit import 금지라 iam이 선언하고 audit가 구현, §5) |
+| `iam.public.CODE_USAGE_GUARD` (v1.0.8, F-08 구현 기록) | PHASE 3에서 코드를 쓰는 모듈(Lead·Opportunity 등) | 사용 중인 공통 코드 삭제 거부(비활성화만). 지금은 자리와 테스트 대역. **선택 훅** — 필수화 여부에 대한 Architect 판단 기록 없음 |
+| `iam.public.BASE_CURRENCY_CHANGE_GUARD` (v1.0.8, F-08 구현 기록) | PHASE 3 견적·기회 모듈 | 거래 데이터가 있으면 기업 기준 통화 변경 거부. 지금은 자리와 테스트 대역. **선택 훅** — 필수화 여부에 대한 Architect 판단 기록 없음 |
 
 **등록·실행 규칙 (v1.0.5, F-09 (05398a6) 검수 판단)**
 - **등록 지점은 composition root `chz_crm/composition.py` 하나**다. 훅 자리(`HookPoint`)는 그곳의 `HOOK_POINTS`에 선언 목록으로 모으고, 하류 구현도 그곳의 `register_hook_implementations`에서만 등록한다. 모듈 내부·`main` 등 다른 곳에서 등록하지 않는다.
@@ -167,6 +172,21 @@ architecture §4.3의 "하류 → 상류만 의존" 규칙은 유지한다. 그�
 - `security_event`: `company_id` NULL 허용(로그인 전), RLS 제외, 운영 관리자의 감사 조회는 Audit 모듈이 `company_id` 조건을 코드로 강제해 읽는다. `audit_log`는 기업 업무 감사 전용으로 `company_id NOT NULL`을 유지한다.
 - **T-2: 방식 B는 보조 커넥션 풀을 따로 둔다.** 업무 트랜잭션이 주 풀의 커넥션을 쥔 채 같은 풀에서 하나 더 받으면, 풀이 가득 찼을 때 요청끼리 서로 기다리는 고갈이 생긴다. 보조 풀은 작게(예: 2~5개) 잡고 `security_event` 기록과 채번 사전 할당(§8)에만 쓴다. 보조 풀 커넥션도 `crm_app` 역할을 쓴다.
 - 방식 A에서 커밋되는 것은 만료 이력과 그 Audit뿐이다. 멱등 기록은 §7 T-3 규칙을 따른다.
+  - (v1.0.8, F-06) Unit of Work의 거부+커밋 검사는 **행 단위로 좁히는 훅**을 둔다 — 테이블 단위가 아니라 행 단위로 "만료 이력과 그 감사 행"만 커밋 대상으로 인정하고, 그 밖의 변경이 섞이면 실패한다.
+
+### `security_event` 기록 규칙 (v1.0.8, F-06·F-06b·F-04 검수 판단)
+
+- **추가 전용**: 런타임 역할의 `security_event` UPDATE·DELETE(·TRUNCATE) 권한을 회수한다(`audit_log`와 같음). 컬럼 `outcome`·`trace_id`를 둔다(dm §3.4).
+- **이메일 원문은 저장하지 않는다**(F-06b): 계정이 있으면 `user_id`, 입력 이메일은 `login_throttle`과 같은 정규화·같은 키의 HMAC(`email_hmac`)과 마스킹 값(`email_masked`)만 남긴다(dm §3.4).
+- **기록 위치**: iam은 audit를 import하지 않는다(F-09 의존 규칙). 그래서 `security_event` 기록은 **iam이 선언한 훅(`SECURITY_EVENT_RECORDER`)을 audit가 구현**하는 방식(또는 shared 헬퍼)으로 한다. audit 모듈이 다른 모듈에 내놓는 것은 **조회뿐**이고, 다른 모듈이 audit의 기록 함수를 직접 부르지 않는다(§4 표).
+- **기록 실패 처리 — 보안 통제는 닫힌 쪽으로**:
+  - **로그인 실패 횟수 기록(`login_throttle`) 실패 = 요청 실패**다. 횟수를 못 남기고 로그인 시도를 계속 받으면 잠금이 무력화되기 때문이다.
+  - **그 밖의 보안 이벤트 기록 실패**는 오류 로그(`traceId`·이벤트 유형)를 남기고 요청은 진행한다. **연속 실패는 운영 경보 대상**이다(F-06 구현: 연속 실패 수 설정값 이상이면 CRITICAL 경보 로그).
+
+### 감사 행위 등록 목록 (v1.0.8, F-06 검수 판단)
+
+- 감사 대상 행위는 **shared 한 곳의 등록 목록**(F-06 구현 `AUDIT_ACTIONS`)으로 관리하고, 항목마다 **소유 모듈**을 적는다. 목록 밖 행위 이름으로는 기록할 수 없다. PHASE 3 모듈은 자기 행위를 이 목록에 추가한다.
+- 권고: **상태 전이 명령의 감사 누락을 잡는 공통 테스트**(전이 명령마다 감사 행이 생기는지 확인하는 공통 틀)를 두고, PHASE 3 수직 단위가 자기 전이 명령을 등록한다.
 
 ## 6. 업무 시각 주입 (P-9, V-10)
 

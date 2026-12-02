@@ -1,6 +1,7 @@
 # CHZ CRM — Data Model / ERD
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1.1(기업 컬럼 예외에 `login_throttle`), §3.1(`login_throttle` 신규, IAM 세 테이블 `created_at`·`updated_at`, `user_session.revoked_reason`, 기본 membership 부분 유일 인덱스, `company_membership` `UNIQUE(company_id, id)`, `role_permission.access_level`·scope CHECK, 역할 테이블 런타임 쓰기 범위, 다른 기업·없는 사용자 소유자 지정), §3.4(`security_event` 컬럼: `email_attempted` → `email_hmac`·`email_masked`, `outcome`·`trace_id`, 추가 전용). 근거: F-04, F-04b, F-05, F-06, F-06b.
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
 - v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1.1(`company_id → company` FK 믹스인 자동 부여, 나중에 추가하는 FK의 검증), §2(RLS 도입 판정, 시드 경로), §3.1(`company` 최소 컬럼·`status`·후속 컬럼), §3.4(큐 테이블 Worker 컬럼 권한, `idempotency_record.response_headers`·만료 정리 정책). 근거: F-03 (a9b5147), F-07 (733627d).
@@ -23,7 +24,7 @@
 | `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자. FK는 `app_user`를 만드는 F-04에서 건다(보류 FK, phase2-foundation-tasks §2 F-02) |
 | `version` | `integer` NOT NULL DEFAULT 1 | 낙관적 잠금 — 집계 루트에만 (ADR-009) |
 
-- 기업 컬럼이 없는 테이블은 `company`, `app_user`, `user_session`, `currency`뿐이다. `company`는 테넌트 루트(자기 `id`가 기업 ID)라 기업 컬럼이 없지만 **RLS는 적용**한다 — 정책 `id = current_setting('app.company_id')::uuid` (v1.0.3, 규칙 문서 §1). `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
+- 기업 컬럼이 없는 테이블은 `company`, `app_user`, `user_session`, `currency`, `login_throttle`(v1.0.8, F-04)뿐이다. `company`는 테넌트 루트(자기 `id`가 기업 ID)라 기업 컬럼이 없지만 **RLS는 적용**한다 — 정책 `id = current_setting('app.company_id')::uuid` (v1.0.3, 규칙 문서 §1). `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
 - `company_id → company(id)` FK는 **단순 FK**(복합 아님). 대상 테이블이 생기기 전까지는 보류 FK로 관리한다(v1.0.3, F-02 (a23e9e6)). → v1.0.6: F-03 (a9b5147)에서 `company`를 만들었고, **공통 믹스인(`CompanyScoped`)이 `UNIQUE(company_id, id)`와 함께 이 FK를 자동으로 붙인다**(보류 목록에서 제외, 누락은 규약 검사 실패).
 - RLS 테이블의 FK는 `create_table`에서 함께 만든다. 기존 RLS 테이블에 FK를 추가할 때는 `SET ROLE` 없이 부트스트랩 관리자(RLS 우회)로 실행해 모든 기업 행을 검증한다(v1.0.6, 규칙 문서 §11).
 - 하위 FK는 복합 FK `(company_id, parent_id) → parent(company_id, id)`.
@@ -113,13 +114,14 @@ erDiagram
   currency ||--o{ company : base_currency
 
   company { uuid id PK; string name; string base_currency FK; string timezone; string locale; jsonb settings; string status "ACTIVE|INACTIVE" }
-  app_user { uuid id PK; string email UK; string password_hash; string display_name; string status; boolean is_system; timestamptz last_login_at }
-  user_session { uuid id PK; uuid user_id FK; uuid company_id; string token_hash UK; string csrf_token_hash; timestamptz last_seen_at; timestamptz idle_expires_at; timestamptz absolute_expires_at; timestamptz revoked_at }
-  company_membership { uuid id PK; uuid company_id FK; uuid user_id FK; string status "ACTIVE|INACTIVE"; boolean is_default; timestamptz deactivated_at }
+  app_user { uuid id PK; string email UK; string password_hash; string display_name; string status; boolean is_system; timestamptz last_login_at; timestamptz created_at; timestamptz updated_at }
+  user_session { uuid id PK; uuid user_id FK; uuid company_id; string token_hash UK; string csrf_token_hash; timestamptz created_at; timestamptz last_seen_at; timestamptz idle_expires_at; timestamptz absolute_expires_at; timestamptz revoked_at; string revoked_reason }
+  company_membership { uuid id PK; uuid company_id FK; uuid user_id FK; string status "ACTIVE|INACTIVE"; boolean is_default; timestamptz deactivated_at; timestamptz created_at; timestamptz updated_at }
+  login_throttle { string key_hash PK "정규화 이메일 HMAC"; int failed_count; timestamptz locked_until; timestamptz updated_at }
   team { uuid id PK; string name; uuid parent_id; uuid manager_user_id }
   team_member { uuid team_id FK; uuid membership_id FK; boolean is_primary }
   role { uuid id PK; string code; string name; boolean is_system }
-  role_permission { uuid role_id FK; string permission; string scope "OWN|TEAM|COMPANY" }
+  role_permission { uuid role_id FK; string permission; string scope "OWN|COMPANY (TEAM은 P1)"; string access_level "FULL|SUMMARY" }
   membership_role { uuid membership_id FK; uuid role_id FK }
   code_set { uuid id PK; string code "LEAD_SOURCE, LOSS_REASON, DISQUALIFY_REASON, ACCOUNT_CLASS ..."; boolean is_system }
   code_value { uuid id PK; uuid code_set_id FK; string code; string label; boolean requires_note; int sort_order; boolean is_active }
@@ -131,7 +133,23 @@ erDiagram
 
 - **사용자 = 전역 신원 + 기업 소속(`company_membership`).** 역할·팀·활성은 membership 단위. 로그인하면 `is_default` membership의 기업이 현재 기업이 된다(기업 전환 UI는 MVP 제외, D-10)(V-22).
 - `user_session`: 서버 세션 저장소. 토큰·CSRF 토큰은 해시로 저장. 유휴 만료는 오너 결정 DE-1(권장 30분).
-- **보안 이벤트**: `security_event`(Audit 모듈, 규칙 문서 §5). 로그인 실패 등 기업 컨텍스트가 없을 수 있으므로 `company_id` NULL 허용.
+  - (v1.0.8, F-04) CSRF 토큰은 세션 토큰에서 **단방향으로 유도**한다(세션 토큰을 모르면 만들 수 없고, CSRF 토큰으로 세션 토큰을 되돌릴 수 없음). 폐기 시 `revoked_at`과 함께 **폐기 사유 `revoked_reason`**(로그아웃·비활성화·권한 변경 등)을 남긴다.
+  - (v1.0.8, F-04) **요청마다 사용자(`app_user.status`)와 membership 활성을 다시 확인**한다 — 세션이 살아 있어도 비활성화된 사용자·membership의 요청은 인증 실패로 처리한다(ADR-012 즉시 폐기 원칙).
+- (v1.0.8, F-04) **IAM 세 테이블(`app_user`·`user_session`·`company_membership`)에 `created_at`·`updated_at`**(앱 Clock). §1.1 공통 컬럼을 상속하지 않는 RLS 제외 테이블이라 따로 둔다.
+- (v1.0.8, F-04·F-05) `company_membership`: **사용자당 기본 membership 하나** — 부분 유일 인덱스 `UNIQUE(user_id) WHERE is_default`. `membership_role`의 복합 FK `(company_id, membership_id)` 대상으로 **`UNIQUE(company_id, id)`**(소유자 FK 대상 `UNIQUE(company_id, user_id)`와 별도).
+- **로그인 실패 제한 `login_throttle`** (v1.0.8, F-04·F-04b 검수 판단):
+  - 키 = **정규화 입력 이메일의 HMAC**(`key_hash`). 이메일 원문은 저장하지 않는다. 계정이 **없는 이메일도 같은 기준으로 세고 잠근다** — 응답은 계정 유무와 관계없이 같은 429 + `Retry-After`이고, 없는 계정에도 **더미 Argon2 검증**을 돌려 응답 시간을 맞춘다(계정 존재 비노출).
+  - **잠금 상태의 원천은 이 테이블 하나**다. `app_user`에 실패 횟수·잠금 컬럼을 두지 않는다.
+  - 잠금 기준: **24시간 창 안 연속 20회 실패 → 1분 잠금**(오너 결정 수치, ADR-012). 성공하면 행을 지운다.
+  - 정리: 잠기지 않은 실패 행은 **마지막 실패 후 24시간이 지나면 로그인 처리 중에 정리**한다(잠금 중인 행 제외, 시각은 앱 Clock, 작은 묶음 `LIMIT`) — F-04b.
+  - 기업 이전 단계라 기업 컬럼 없음, **RLS 제외**(규칙 문서 §1). 횟수 기록 실패는 요청 실패다(규칙 문서 §5).
+  - IP당 분당 20회 초과 429는 이 테이블이 아니라 **프로세스 메모리**로 센다(MVP API 인스턴스 1개 전제, 재시작 시 초기화). 다중 인스턴스가 되면 공유 저장소로 옮긴다.
+- **보안 이벤트**: `security_event`(Audit 모듈, 규칙 문서 §5). 로그인 실패 등 기업 컨텍스트가 없을 수 있으므로 `company_id` NULL 허용. 컬럼·기록 규칙은 §3.4 (v1.0.8).
+- **역할·권한** (v1.0.8, F-05 검수 판단):
+  - `role_permission.access_level` `FULL|SUMMARY` — api §3.2 표의 **S**(COMPANY 요약)를 데이터로 표현한다. `/auth/me`의 permissions 항목에 `accessLevel`로 나간다(api §9).
+  - `role_permission.scope` CHECK는 **`OWN`·`COMPANY`만**. TEAM은 P1에서 마이그레이션으로 CHECK에 추가한다.
+  - 런타임 역할(`crm_app`)은 `role`·`role_permission`에 **쓰기 권한이 없다**(MVP 역할 정의는 시드 고정). **`membership_role` 쓰기는 `crm_app`에 유지**한다(역할 배정, `admin.role.manage`).
+  - 소유자 지정·이관·배정에서 **다른 기업 사용자나 없는 사용자를 지정해도 409 `INACTIVE_ASSIGNEE`**로 답한다 — 비활성 사용자와 같은 응답이라 다른 기업·없는 사용자의 존재가 드러나지 않는다(api §6.2).
 - `code_value.requires_note`: 손실 사유 "기타"처럼 메모가 필수인 코드를 화면과 서버가 같은 속성으로 판단한다(Frontend §2.6). 표시명은 설정, 코드와 `requires_note`는 시스템 코드셋에서 변경 불가.
 - `company`: 테넌트 루트. 기업 컬럼 없음, RLS 적용(`id = current_setting('app.company_id')::uuid`), 런타임 역할은 UPDATE만(§2, v1.0.3).
   - (v1.0.6, F-03 (a9b5147) 수용) 지금은 위 ERD의 **최소 컬럼만** 둔다(`id, name, base_currency, timezone, locale, settings, status`). `status`는 `ACTIVE|INACTIVE`. 공통 감사 컬럼·`version`은 없다 — **기업 설정 변경(PATCH, `If-Match`)을 구현하는 Task에서 `version`과 `updated_at`/`updated_by`를 추가**한다(phase2-foundation-tasks §2 인수 조건). `base_currency → currency` FK는 보류(F-08).
@@ -323,7 +341,7 @@ erDiagram
   idempotency_record { uuid id PK; uuid user_id; string idem_key; string request_hash; string status "IN_PROGRESS|COMPLETED"; int response_status; jsonb response_body; jsonb response_headers "ETag·Location만"; string resource_ref; timestamptz expires_at }
   mock_erp_order { uuid id PK; string idempotency_key; string order_ref; string commercial_snapshot_hash; timestamptz created_at }
   audit_log { uuid id PK; timestamptz occurred_at; uuid actor_user_id; string actor_type "USER|SYSTEM|INTEGRATION"; string action; string entity_type; uuid entity_id; jsonb changes; jsonb context; string trace_id }
-  security_event { uuid id PK; uuid company_id "NULL 허용"; uuid user_id; string email_attempted; string event_type; string ip; jsonb detail; timestamptz occurred_at }
+  security_event { uuid id PK; uuid company_id "NULL 허용"; uuid user_id "계정이 있을 때"; string email_hmac "login_throttle 키와 같음"; string email_masked; string event_type; string outcome; string ip; string trace_id; jsonb detail; timestamptz occurred_at }
 ```
 
 - `outbox_event`: `UNIQUE(company_id, event_type, idempotency_key)` (V-01). 알림성 이벤트 전용(`crm.customer.*`, `crm.quotation.accepted`).
@@ -334,6 +352,11 @@ erDiagram
   - (v1.0.6) 일반 기업 테이블 RLS + **`crm_worker` 전용 SELECT·DELETE 정책 `USING (expires_at < now())`**. Worker가 기업 컨텍스트 없이 만료 행만 보고 일 1회 작은 묶음으로 삭제한다. `now()`는 보존 정리 예외(규칙 문서 §6·§7).
 - `mock_erp_order`: `UNIQUE(company_id, idempotency_key)` — Mock도 키당 주문 1건.
 - `audit_log`: append-only, `company_id NOT NULL`. `security_event`는 별도(규칙 문서 §5).
+- `security_event` (v1.0.8, F-06·F-06b 검수 판단):
+  - **추가 전용** — 런타임 역할의 UPDATE·DELETE 권한 회수. `outcome`(결과)·`trace_id`(요청 참조) 컬럼을 둔다.
+  - **이메일 원문 저장 안 함** — v1.0의 `email_attempted`를 대체한다. 계정이 있으면 `user_id`, 입력 이메일은 `email_hmac`(`login_throttle` 키와 같은 정규화·같은 HMAC — 같은 입력이면 값이 같다)과 `email_masked`(로컬부 앞 2자 + `***` + `@도메인`, 예 `ab***@example.com`. 로컬부가 2자 이하면 앞 1자만 — F-06c)만 저장한다. 근거: `docs/project/tasks/F-06b.md`(Architect 2026-12-01 결정).
+  - F-06 구현은 iam 이벤트 필드에 맞춰 `reason`·`session_id`·`actor_user_id`도 둔다(위 ERD는 구조 결정에 필요한 컬럼만).
+  - 기록 위치·기록 실패 처리는 규칙 문서 §5 "`security_event` 기록 규칙".
 - `inbox_message`: Inbound는 MVP 범위 밖, 계약만 정의. `UNIQUE(company_id, source, message_id)`.
 
 #### 큐 테이블 NULL·인덱스 규칙 (v1.0.3, F-02 (a23e9e6) 검수 판단)

@@ -1,6 +1,7 @@
 # CHZ CRM — PHASE 2 Foundation Task 선행·인수 조건 (Architect 검토)
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). 마감 조정: Backend 최종 대조 §10.5 M-1~M-4·선택 반영, Frontend FE-03 5분할·FE-05 반영.
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — F-02c(마이그레이션 트랜잭션 안 호출), F-04(이메일 기준 `login_throttle`·IP 제한·CSRF·활성 재확인), F-05(live-contract CI 필수·운영 문서 경로·역할 테이블 쓰기 범위), F-06(`security_event` 기록 규칙·감사 행위 목록), FE-03b(필터 = `ListSpec` 자동 생성, 오류 코드 OpenAPI 열거 후속), FE-03d(큐·작업면 → 레코드 상세 틀·서랍), §4 뒤 PHASE 3 수직 단위 공통 인수 조건. 근거: F-02c, F-04, F-04b, F-05, F-06, F-06b, F-08, FE-03b, FE-03d.
 - v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — F-01 Compose·헬스·오류 필드(설계 이탈 수용), F-02 `SET LOCAL` 위치, F-03 기준 6·9 판정과 정책 식 검사, F-07 If-Match·422 코드 매핑·필터 선언 방식, §3 확인 결과. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — F-02 설계 이탈 5건 수용·결과, 보류 FK 목록, `next_attempt_at` NOT NULL 후속, 큐 점유 인덱스 예외 목록, F-03 시드 경로·`company` 정책 검사·정적 검사 조건, F-04 `company` 테이블·로그인 순서, F-09 정적 검사 게이트 조건. 근거: F-02 (a23e9e6).
@@ -76,6 +77,7 @@
   - 큐 테이블 컬럼을 바꾸는 마이그레이션은 `enable_worker_claim()`을 다시 호출해야 한다(rules §1). 그러므로 이 함수는 **이미 적용된 테이블에 다시 호출해도 오류 없이 같은 결과**(정책·컬럼 권한)가 되어야 한다 — 이미 있는 정책을 다시 만들다 실패하거나, 새 컬럼 권한이 빠지거나, 지운 컬럼 권한이 남으면 안 된다.
   - 인수 조건: 같은 테이블에 두 번 호출 테스트(오류 없음, 정책 수 불변), 컬럼 추가 후 재호출 시 새 컬럼 UPDATE 가능·`id`·`company_id`는 여전히 `42501`, `rls_check` 통과.
   - PHASE 3 착수 조건이다(§4 조건 3). PHASE 3 업무 단위가 큐 테이블에 컬럼을 추가할 수 있기 때문이다.
+  - (v1.0.8, F-02c 검수 판단) **`enable_worker_claim()`은 마이그레이션 트랜잭션 안에서만 호출**한다 — 지웠다 다시 만드는 멱등 방식의 원자성은 PostgreSQL DDL 트랜잭션에 기댄다. 권고: 함수가 열린 트랜잭션(AUTOCOMMIT 아님)인지 스스로 검사(rules §1).
 
 #### 보류 FK 목록 (v1.0.3)
 
@@ -118,6 +120,8 @@
 ### F-04 인증·membership·/auth/me
 - 세션 쿠키(HttpOnly·Secure·SameSite=Lax), `user_session` 토큰·CSRF 해시 저장, 유휴 30분·절대 12시간(결정됨) (ADR-012).
 - 로그인 실패 **연속 20회 → 1분 잠금**(결정됨), IP 분당 20회 초과 429(권장 기본값), `security_event` 독립 트랜잭션 기록.
+  - (v1.0.8, F-04·F-04b 검수 판단) 잠금은 **정규화 입력 이메일 기준 `login_throttle`**(키 = HMAC, RLS 제외)로 **"24시간 창 안 연속 20회 실패 → 1분 잠금"**. 없는 계정도 같은 기준·같은 429 + `Retry-After`, 더미 Argon2 검증으로 응답 시간 맞춤. 잠금 원천은 이 테이블 하나(`app_user` 실패 횟수 컬럼 없음). 잠기지 않은 실패 행은 마지막 실패 후 24시간이 지나면 로그인 때 정리(잠금 중 제외, 앱 Clock, 작은 묶음 `LIMIT` — F-04b). IP 제한은 프로세스 메모리(MVP 인스턴스 1개 전제). 횟수 기록 실패는 요청 실패(rules §5). 상세 dm §3.1, ADR-012 v1.0.8.
+  - (v1.0.8) CSRF 토큰은 세션 토큰에서 단방향 유도, 로그인 요청은 CSRF 제외 + `Origin`(없으면 `Referer`) 자기 출처 확인(권고). 요청마다 사용자·membership 활성 재확인. 세 IAM 테이블 `created_at`·`updated_at`, `user_session.revoked_reason`, 기본 membership 부분 유일 인덱스(dm §3.1).
 - 로그인 시 `is_default` membership의 기업 컨텍스트. 비활성 membership으로 로그인 불가.
 - `/auth/me`: 사용자, 현재 기업, 권한·범위, `{baseCurrency, currencyMinorUnit, timezone, locale}`, 단계 목록, CSRF 토큰 (api §9). 테마 값은 넣지 않음.
 - (v1.0.6) `company` 테이블과 `company_id → company` FK는 **F-03 (a9b5147)이 이미 만들었다** — F-04는 아래 조건을 확인만 하고, `app_user` FK는 보류 목록대로 건다.
@@ -128,12 +132,15 @@
 - 리소스별 단일 스코프 함수가 행 조건 + 접근 수준(FULL/SUMMARY/NONE) 반환 (ADR-013).
 - 기본 역할 4종 시드(권한표 architecture §6.2). TEAM 범위는 구현하지 않음(P1).
 - 교차 테스트: 2개 기업 × 4역할 × (목록·상세·검색·집계 자리) — 없는 레코드와 범위 밖 레코드의 404 본문이 같은지, SUMMARY 응답에 다른 필드가 섞이지 않는지까지 확인. PHASE 3 각 수직 단위가 이 스위트에 엔드포인트를 등록하는 구조로.
+- (v1.0.8, F-05 검수 판단) `role_permission.access_level`(`FULL|SUMMARY`)·`/auth/me` `accessLevel`, scope CHECK `OWN`·`COMPANY`만, 런타임 역할은 `role`·`role_permission` 쓰기 없음·`membership_role` 쓰기 유지, `company_membership` `UNIQUE(company_id, id)`, 다른 기업·없는 사용자 소유자 지정 = 409 `INACTIVE_ASSIGNEE`(dm §3.1, ADR-013 v1.0.8).
+- (v1.0.8) **실제 백엔드 대조 테스트(live-contract)는 F-05부터 `ci.sh` 필수 단계**이고 PHASE 3 수직 단위 병합 조건이다. `/docs`·`/redoc`·`/openapi.json`은 운영에서 비활성(`CRM_DOCS_ENABLED`), 계약 원천은 `backend/openapi/openapi.json`(api §1).
 
 ### F-06 Audit·security_event
 - `audit_log` append-only(`crm_app`에 UPDATE/DELETE 권한 없음), 같은 트랜잭션 기록, 변경 필드만 diff (ADR-010).
 - `security_event`는 보조 풀(F-01) 독립 트랜잭션, `company_id` NULL 허용, RLS 제외 (rules §5).
 - 보존: 최소 1년, 자동 삭제 없음(기본 가정).
 - (v1.0.5, F-09 (05398a6)) 감사 기록 쓰기는 모든 모듈이 `shared` 감사 헬퍼로 하고 audit 모듈을 import하지 않는다. audit 모듈은 조회 API 권한 확인을 위해 `iam.public`만 import할 수 있다(architecture §4.3). **import-linter 계약을 audit → iam 허용으로 조정**한다(`backend/.importlinter`의 `graph-audit` 금지 목록에서 `chz_crm.modules.iam` 제외, `tests/test_import_contracts.py`의 허용 의존 표 함께 수정).
+- (v1.0.8, F-06·F-06b 검수 판단) `security_event` 추가 전용·`outcome`·`trace_id`, 이메일 원문 대신 `email_hmac`·`email_masked`(F-06b), 기록은 iam 선언·audit 구현 훅(audit는 조회만), 로그인 실패 횟수 기록 실패 = 요청 실패·그 밖의 기록 실패 = 오류 로그 후 진행·연속 실패 경보, 감사 행위 shared 등록 목록(항목마다 소유 모듈, PHASE 3 모듈이 추가)과 상태 전이 감사 누락 공통 테스트(권고), 거부+커밋 행 단위 좁힘 훅(rules §5, dm §3.4, ADR-010 v1.0.8).
 
 ### F-07 If-Match/ETag·멱등·목록 파서 (선행: F-02)
 - 강한 ETag `"<version>"`, `W/` 수용, 정수 비교, 428/412 (api §7, ADR-009). `W/` 수용은 RFC 9110 §13.1.1 이탈로 명시됨(v1.0.2, D-3).
@@ -159,6 +166,7 @@
 - 채번: 견적만 결번 없음(업무 트랜잭션 `FOR UPDATE`), 고객·기회는 보조 풀 사전 할당, `year=0`, 연도 첫 행 `ON CONFLICT` (rules §8).
 - 테스트 시드: 기업 2개, 역할별 사용자, 시스템 사용자.
 - (v1.0.3) 기업 생성·시드는 마이그레이션/시드 경로(`crm_owner` + 해당 기업 컨텍스트 설정)에서만 한다(F-03 시드 경로 판정을 따른다). `company` 테이블이 F-04보다 먼저 필요하면 F-08이 만들고 `company_id → company` 보류 FK를 건다.
+- (v1.0.8, 구현 기록 — Architect 판단 기록 없음) F-08 (b7484ac) 커밋의 "설계 이탈 / 판단"에 PHASE 3 하류가 구현할 **선택 동기 훅 2개**가 있다: `CODE_USAGE_GUARD`(사용 중 코드 삭제 거부), `BASE_CURRENCY_CHANGE_GUARD`(거래 데이터가 있으면 기준 통화 변경 거부). 지금은 자리와 테스트 대역뿐이다(rules §4 표). 이 훅의 필수화나 PHASE 3 인수 조건에 대한 Architect 판단 기록은 없다.
 
 ### F-09 모듈 경계·CI
 - import-linter 계약: `<module>.public`만 import, 의존 그래프(architecture §4.3), 순환 금지.
@@ -188,11 +196,12 @@
 | 분할 | 인수 조건 | 선행 |
 |---|---|---|
 | FE-03a 셸·라우팅 | 앱 셸·라우터, 권한 없는 경로 처리 자리, 두 테마 렌더링. 확인 페이지(`src/check/CheckPage.tsx`)를 개발용 경로로 옮기거나 제거, 이때 `scripts/compare.mjs` 함께 이동; 웹폰트(Pretendard) 반입 여부와 `font-src` 결정 | FE-02 |
-| FE-03b API 클라이언트·타입 생성 | OpenAPI 타입 생성(필터 파라미터 수동 보강분 반영). 공통 클라이언트: `version` 보관 → `If-Match`, 412 재조회 흐름, 전송마다 새 `Idempotency-Key`(응답 유실 재전송만 같은 키), 오류 `code`·`nextAction`·`related`·`traceId` 처리, Decimal 문자열 그대로 표시, `calculate` 200 + `errors[]` 처리 | FE-02, **F-07**(F-07 선행은 F-02) |
+| FE-03b API 클라이언트·타입 생성 | OpenAPI 타입 생성(필터 파라미터는 **`ListSpec`에서 자동 생성**된 OpenAPI 그대로 — v1.0.8, api §1). 공통 클라이언트: `version` 보관 → `If-Match`, 412 재조회 흐름, 전송마다 새 `Idempotency-Key`(응답 유실 재전송만 같은 키), 오류 `code`·`nextAction`·`related`·`traceId` 처리, Decimal 문자열 그대로 표시, `calculate` 200 + `errors[]` 처리 | FE-02, **F-07**(F-07 선행은 F-02) |
 | FE-03c 그리드·필터·상태 | TanStack Table 그리드, `field[op]=`·`sort`·`page/pageSize`(≤200) 생성, 목록 `version` 사용, 상태 5종(로딩·빈 화면·결과 없음·오류·성공) | FE-03b |
-| FE-03d 큐·작업면 | 232px 큐(행 클릭 = 이동 메뉴), 작업면, `availableActions`로 버튼 활성·비활성·사유 표시 | FE-03c |
+| FE-03d 레코드 상세 틀·서랍 (v1.0.8 — 이전 이름 "큐·작업면") | 레코드 상세 틀: 브레드크럼·이전/다음, 레코드 헤더·헤더 액션, 단계 진행 바, 탭, 관련 패널(320) + 서랍. 목록 → 상세 페이지 이동과 브레드크럼 복귀(목록 상태·행 초점 복원). `availableActions`로 헤더 액션 활성·비활성·사유 표시. 근거 `docs/ux/design-system-mapping.md` §12, crm-layout-principles §8-13. ~~232px 큐(행 클릭 = 이동 메뉴), 작업면~~ — 1차 목업 골격이라 폐기. 승인함·연동 요청의 **"배치 1/3 + 상세 2/3"도 폐기**: 승인함 = 목록 뷰 → 견적 화면(헤더의 승인·반려), 연동 요청 = 목록 뷰 → 서랍. 두 화면 자체는 PHASE 3 해당 수직 단위 | FE-03c |
 | FE-03e 폼·모달 | 422 `errors[]` 필드 경로 매핑, 사유 입력 모달(역행·Lost·철회), 키보드 조작 | FE-03b |
 - 공통: 두 테마 시각 회귀 + 대비 자동 검사(도구는 Frontend 선정).
+- (v1.0.8, FE-03b 검수 판단) **FE-03b 후속 — 오류 계약을 OpenAPI만으로**: ① Backend가 오류 `code`·`nextAction`을 OpenAPI 열거값(`enum` 또는 `x-error-codes`)으로 노출하고 `traceId`를 필수 문자열로 선언한다(api §1·§6). ② 그 뒤 Frontend는 OpenAPI만 읽고 **백엔드 소스 정규식 대조(오류 코드 매핑표 생성)를 제거**한다. `nextAction`에 `LOGIN`(401)·`HTTP_ERROR`(대체 코드)·428 `RELOAD`가 더해졌다(api §6). eq 필터는 `field=값`(반복)이 정식, `field[eq]`는 받되 광고 안 함(api §4). 게이트웨이 502~504는 같은 키 재전송 허용(api §8). `calculate` 금액은 Decimal 문자열 + `currency`(Money 객체 아님, 실제 계약은 PHASE 3 견적 단위 — api §3).
 
 ### FE-04 로그인·권한 메뉴
 - `/auth/me`의 권한으로 메뉴 노출, 최종 판단은 서버(403/404 처리). 세션 만료 401 → 재로그인 안내.
@@ -237,3 +246,11 @@ PHASE 3(업무 수직 단위)는 아래 조건을 모두 만족한 뒤 착수한
 1. **F-03 판정 완료** — RLS 도입 여부 판정(오너 결정 2026-11-30: F-03 판정 전 PHASE 3 착수 금지, §2 F-03). → (v1.0.6) **충족**: 2026-12-01 도입 판정, F-03 (a9b5147).
 2. **수락 경로 결정 반영** — 견적 수락 트랜잭션의 연동 기록 경로(Quotation이 선언한 필수 동기 훅 `QuotationAcceptedHandler`를 Integration이 구현해 같은 트랜잭션에서 `integration_request`·Outbox 기록, quotation → integration 의존 금지)와 Customer 변경 기록 경로(`CustomerChangedHandler`)가 설계 문서에 반영되어 있을 것 — 본 문서 v1.0.5 및 rules §4·dm §3.3·ic §2·architecture §4.3.
 3. **F-02c 완료** (v1.0.7, F-02b (100d208)) — `enable_worker_claim()` 멱등화. 큐 테이블 컬럼 변경 마이그레이션이 이 함수를 재호출할 수 있어야 한다(§2 F-02c, rules §1).
+
+### PHASE 3 수직 단위 공통 인수 조건 (v1.0.8, FE-03b·F-05·F-06 검수 판단)
+
+착수 조건(위 1~3)과 별개로, PHASE 3 각 수직 단위의 **병합 조건**이다.
+
+- 명령 엔드포인트(생성·행위 POST)는 `Idempotency-Key` 헤더를 OpenAPI에 엔드포인트별로 필수·선택을 구분해 선언한다(api §1·§8).
+- 실제 백엔드 대조 테스트(live-contract)가 `ci.sh`에서 통과한다(api §1, F-05부터 필수 단계). 새 엔드포인트는 F-05 교차 권한 스위트에 등록한다(§2 F-05).
+- 자기 감사 행위를 shared 감사 행위 등록 목록에 소유 모듈과 함께 추가하고, 상태 전이 명령을 감사 누락 공통 테스트에 등록한다(rules §5, 권고).
