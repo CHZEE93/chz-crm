@@ -186,7 +186,7 @@ function ActivityModal({ opp, onClose, returnFocus }) {
 | 스킬 비교 | `SKILL_EXAMPLE_DIR=<폴더> npm run compare` | 계산 스타일 차이 0건·Tailwind 실패 0건·콘솔 0건 |
 | 셸·목록·상세 | `npm run shell-check` · `list-check` · `detail-check` | 모두 통과, 콘솔 0건, 예외 아닌 대비 미달 0건, 목업 대조 다름 0건(상세 540건·목록 182건). 상세 확인은 `활동 기록`이 서랍이 아니라 모달이 된 것만 갱신 |
 | 폼·모달 | `npm run form-check` | 통과 — 콘솔 오류·경고 0건, 대비 7,760건 중 4.5 미달 105건은 모두 승인 예외(Primary 버튼 글자·비활성 컨트롤·상태 글자·칩, 예외 아닌 것 0건), 목업 대조 464건 다름 0건, 키보드·초점 흐름 통과 |
-| 전체 CI | `CRM_CI_PROJECT=fe03e bash scripts/ci.sh` | (아래 §9) |
+| 전체 CI | `CRM_CI_PROJECT=fe03e CRM_CI_DB_HOST_PORT=55471 bash scripts/ci.sh` (WSL, Docker Desktop 소켓 `DOCKER_HOST`) | **종료 코드 0** — backend PASS, frontend lint·typecheck·test·check:api·build PASS |
 
 테스트 범위(`tests/forms.test.tsx`): 필수·비활성 사유·조건부 필수 · 422 필드 경로(배열 `lines[0].quantity` 포함)·`mapField`·첫 오류 초점·요약 · 409 배너 + 다음 조치·처리 중 · 412 입력 유지 + 새 버전 · 제출 중 중복 방지·잠금 · 멱등 키(응답 유실 = 같은 키 + 서버 재생, 입력 변경 = 새 키, 서버 응답 실패 = 새 키) · 닫기 규칙(딤·Esc·변경 확인 2단·확인 창 딤) · 초점 가둠·복귀·모달 교체 · 콤보박스 키보드·경합·상태 글자 · Decimal 타이핑·붙여넣기·정규화 · 세그먼트 로빙 · wide 분할 구조 · 라우터 이탈 보호 · `StageMoveDialogs` 교체.
 

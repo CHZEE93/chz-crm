@@ -274,7 +274,7 @@ export function useAppForm<V extends FieldValues, T = unknown>(options: AppFormO
     if (!focusTarget) return;
     const root = document.getElementById(formId);
     if (focusTarget.to === 'field') {
-      const bad = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const bad = root?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)'); // 비활성 칸은 초점을 받지 못한다
       // 묶음(세그먼트 라디오 그룹 등)이면 그 안의 첫 조작 요소로
       const el = bad?.matches('input, select, textarea, button, [tabindex]') ? bad : bad?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled), select, textarea');
       if (el) {
