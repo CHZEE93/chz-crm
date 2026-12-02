@@ -12,7 +12,7 @@ F-07부터 요청 검증 오류의 `errors[].code`는 이 모듈의 업무 코�
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 # ------------------------------------------------------------------ 필드 오류 코드 (errors[].code)
@@ -68,6 +68,63 @@ F07_FIELD_CODES: frozenset[str] = frozenset(
 )
 
 FIELD_CODES: frozenset[str] = DOCUMENTED_FIELD_CODES | F07_FIELD_CODES
+
+# ------------------------------------------------------------------ 최상위 오류 코드·nextAction
+
+#: 공통·IAM이 내는 최상위 코드. 업무 모듈의 코드는 `register_problem_codes`로 더한다.
+#: 이 목록이 OpenAPI `Problem.code` enum의 단일 원천이다(api §6.1). 목록 밖 코드는 `ApiError` 생성 시 거부된다.
+PROBLEM_CODES: set[str] = {
+    # HTTP 일반 (`errors._HTTP_CODES`와 같은 집합)
+    "BAD_REQUEST",
+    "UNAUTHENTICATED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "METHOD_NOT_ALLOWED",
+    "NOT_ACCEPTABLE",
+    "PAYLOAD_TOO_LARGE",
+    "UNSUPPORTED_MEDIA_TYPE",
+    "RATE_LIMITED",
+    "SERVICE_UNAVAILABLE",
+    "HTTP_ERROR",
+    "INTERNAL_ERROR",
+    # 검증·동시성·멱등
+    "VALIDATION_ERROR",
+    "VERSION_CONFLICT",
+    "PRECONDITION_REQUIRED",
+    "IDEMPOTENCY_KEY_REQUIRED",
+    "IDEMPOTENCY_KEY_REUSED",
+    "IDEMPOTENCY_IN_PROGRESS",
+    # 목록 파서 (400)
+    "INVALID_FILTER",
+    "INVALID_SORT",
+    "PAGE_SIZE_EXCEEDED",
+    "INVALID_PAGINATION",
+    "INVALID_CURSOR",
+    # 인증·세션
+    "SESSION_EXPIRED",
+    "CSRF_FAILED",
+}
+
+#: `nextAction` 값 (api §6.1)
+NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN"}
+
+
+def register_problem_codes(*codes: str, next_actions: Iterable[str] = ()) -> None:
+    """업무 모듈이 자기 최상위 오류 코드·nextAction을 등록한다(모듈 import 시점)."""
+    for code in codes:
+        if not _UPPER_CODE.match(code):
+            raise ValueError(f"오류 코드는 UPPER_SNAKE여야 한다: {code!r}")
+    PROBLEM_CODES.update(codes)
+    NEXT_ACTIONS.update(next_actions)
+
+
+def check_registered(code: str, next_action: str | None) -> None:
+    """등록 밖 코드·nextAction으로 오류를 만들면 즉시 실패한다(프로그래밍 오류)."""
+    if code not in PROBLEM_CODES:
+        raise ValueError(f"등록되지 않은 오류 코드: {code!r} (error_codes.PROBLEM_CODES)")
+    if next_action is not None and next_action not in NEXT_ACTIONS:
+        raise ValueError(f"등록되지 않은 nextAction: {next_action!r} (error_codes.NEXT_ACTIONS)")
+
 
 # ------------------------------------------------------------------ Pydantic 유형 → 업무 코드
 

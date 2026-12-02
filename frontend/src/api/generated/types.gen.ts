@@ -33,7 +33,7 @@ export type FieldError = {
     /**
      * Code
      */
-    code: string;
+    code: 'ACCEPTED_AT_OUT_OF_RANGE' | 'AMOUNT_LIMIT_EXCEEDED' | 'CURRENCY_NOT_SUPPORTED' | 'DECIMAL_PRECISION_EXCEEDED' | 'DECIMAL_SCALE_EXCEEDED' | 'DECIMAL_STRING_REQUIRED' | 'DUPLICATE_PARAMETER' | 'EVIDENCE_REF_REQUIRED' | 'FILTER_NOT_ALLOWED' | 'INACTIVE_PRODUCT' | 'INVALID_CHOICE' | 'INVALID_CURSOR' | 'INVALID_DECIMAL' | 'INVALID_FILTER_VALUE' | 'INVALID_FORMAT' | 'INVALID_PAGINATION' | 'INVALID_TYPE' | 'INVALID_VALUE' | 'LINE_COUNT_EXCEEDED' | 'MALFORMED_JSON' | 'NOTE_REQUIRED' | 'OUT_OF_RANGE' | 'PAGE_SIZE_EXCEEDED' | 'PRICE_LIMIT_EXCEEDED' | 'QUANTITY_LIMIT_EXCEEDED' | 'REASON_REQUIRED' | 'REGISTRATION_NO_INVALID_CHAR' | 'REQUIRED' | 'SORT_NOT_ALLOWED' | 'TAX_RATE_READ_ONLY' | 'TOO_LONG' | 'TOO_SHORT' | 'UNKNOWN_FIELD' | 'VALID_UNTIL_PASSED';
     /**
      * Field
      */
@@ -148,7 +148,7 @@ export type Problem = {
     /**
      * Code
      */
-    code: string;
+    code: 'BAD_REQUEST' | 'CSRF_FAILED' | 'FORBIDDEN' | 'HTTP_ERROR' | 'IDEMPOTENCY_IN_PROGRESS' | 'IDEMPOTENCY_KEY_REQUIRED' | 'IDEMPOTENCY_KEY_REUSED' | 'INTERNAL_ERROR' | 'INVALID_CURSOR' | 'INVALID_FILTER' | 'INVALID_PAGINATION' | 'INVALID_SORT' | 'METHOD_NOT_ALLOWED' | 'NOT_ACCEPTABLE' | 'NOT_FOUND' | 'PAGE_SIZE_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'PRECONDITION_REQUIRED' | 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE' | 'SESSION_EXPIRED' | 'UNAUTHENTICATED' | 'UNSUPPORTED_MEDIA_TYPE' | 'VALIDATION_ERROR' | 'VERSION_CONFLICT';
     /**
      * Detail
      */
@@ -157,10 +157,7 @@ export type Problem = {
      * Errors
      */
     errors: Array<FieldError>;
-    /**
-     * Nextaction
-     */
-    nextAction: string | null;
+    nextAction: 'FIX_FIELDS' | 'LOGIN' | 'RELOAD' | 'RETRY_LATER' | null;
     /**
      * Related
      */
@@ -176,7 +173,7 @@ export type Problem = {
     /**
      * Traceid
      */
-    traceId: string | null;
+    traceId: string;
     /**
      * Type
      */

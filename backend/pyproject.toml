@@ -94,5 +94,6 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 timeout = 120
 markers = [
+    "registry_baseline: 테스트 전용 오류 코드를 등록하지 않는다(OpenAPI 스냅샷 비교용)",
     "slow: 프로세스를 띄우는 테스트",
 ]
