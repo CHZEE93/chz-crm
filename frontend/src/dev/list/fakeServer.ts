@@ -5,10 +5,13 @@
  * 흉내 내는 것(api-conventions §4·§6·§7·§8):
  *   GET  /api/v1/opportunities · /api/v1/accounts — `page`·`pageSize`(1~200, 넘으면 400 PAGE_SIZE_EXCEEDED)·`sort`(`-field`, 동률 id ASC)·
  *        `q`·`scope=mine|all`·`status`(반복 = IN)·`category` → `{ items, page, pageSize, total }`, 항목에 `version`
- *   POST /api/v1/opportunities/:id/actions/move-stage — `If-Match` 강한 형식 비교(다르면 412), `Idempotency-Key` 필수(없으면 400)
+ *   GET  /api/v1/opportunities/:id — 상세(FE-03d): 단계 목록·`availableActions`·활동·Task·견적 요약·변경 이력, `ETag`
+ *   POST /api/v1/opportunities/:id/actions/move-stage — `If-Match` 강한 형식 비교(다르면 412), `Idempotency-Key` 필수(없으면 400),
+ *        이전 단계로는 `reason` 필수(없으면 422)
  * 시나리오(예시 화면 위 선택 상자): 지연·빈 결과·검색 0건·500·네트워크 오류·느린 재조회.
  */
-import { ME, STAGES, makeAccounts, makeOpportunities, type AccountItem, type OpportunityItem } from './fixtures';
+import { buildOpportunityDetail, PIPELINE, TODAY, type LogEntry } from './detailFixtures';
+import { ME, makeAccounts, makeOpportunities, type AccountItem, type OpportunityItem } from './fixtures';
 
 export type Scenario = 'normal' | 'slow' | 'empty' | 'zero-search' | 'error500' | 'network' | 'slow-refetch';
 
@@ -113,6 +116,8 @@ export function createFakeListServer(options: FakeServerOptions = {}) {
   const opportunities = makeOpportunities(accounts);
   const requests: RecordedRequest[] = [];
   const seenKeys = new Set<string>();
+  /** 상세의 변경 이력에 보태지는 이번 세션의 변경(단계 이동) */
+  const logs = new Map<string, LogEntry[]>();
   let current: Scenario = options.initialScenario ?? 'normal';
   const scenario = () => current;
   const baseDelay = options.baseDelay ?? 200;
@@ -195,15 +200,24 @@ export function createFakeListServer(options: FakeServerOptions = {}) {
     const ifMatch = req.headers.get('If-Match');
     if (!ifMatch) return problem(428, 'PRECONDITION_REQUIRED', null, { nextAction: 'RELOAD' });
     if (ifMatch !== `"${opp.version}"`) return problem(412, 'VERSION_CONFLICT', null, { currentVersion: opp.version });
-    let body: { stageId?: string } = {};
+    let body: { stageId?: string; reason?: string } = {};
     try {
-      body = JSON.parse(req.body ?? '{}') as { stageId?: string };
+      body = JSON.parse(req.body ?? '{}') as { stageId?: string; reason?: string };
     } catch {
-      /* 아래에서 422 */
+      /* 아래에서 409 */
     }
-    const stage = STAGES.find((s) => s.id === body.stageId);
+    const stage = PIPELINE.find((s) => s.id === body.stageId && s.category === 'OPEN');
     if (!stage || opp.status !== 'OPEN') return problem(409, 'INVALID_STATE_TRANSITION', null, { nextAction: 'RELOAD' });
-    opp.stage = { ...stage };
+    const from = PIPELINE.find((s) => s.id === opp.stage.id);
+    const backward = !!from && stage.sortOrder < from.sortOrder;
+    // 이전 단계로는 사유가 필요하다(screen-spec §5)
+    if (backward && !body.reason?.trim()) {
+      return problem(422, 'VALIDATION_ERROR', null, { errors: [{ field: 'reason', code: 'REQUIRED', message: '역행 사유를 입력해주세요.' }] });
+    }
+    const log = logs.get(opp.id) ?? [];
+    log.unshift([`${TODAY} 15:30`, `단계 ${from?.label ?? opp.stage.name} → ${stage.label}${backward ? ` — 사유: ${body.reason!.trim()}` : ''}`, ME.name]);
+    logs.set(opp.id, log);
+    opp.stage = { id: stage.id, name: stage.label };
     opp.version += 1;
     return json(opp, 200, { ETag: `"${opp.version}"` });
   }
@@ -229,6 +243,15 @@ export function createFakeListServer(options: FakeServerOptions = {}) {
     await options.gate?.(req);
     if (sc === 'network') throw new TypeError('Failed to fetch');
     if (sc === 'error500') return problem(500, 'INTERNAL_ERROR', null);
+
+    const one = /^\/api\/v1\/opportunities\/([^/]+)$/.exec(url.pathname);
+    if (one && req.method === 'GET') {
+      const id = decodeURIComponent(one[1]!);
+      const index = opportunities.findIndex((o) => o.id === id);
+      if (index < 0) return problem(404, 'NOT_FOUND', null);
+      const opp = opportunities[index]!;
+      return json(buildOpportunityDetail(opp, accounts, index, logs.get(id) ?? []), 200, { ETag: `"${opp.version}"` });
+    }
 
     const m = /^\/api\/v1\/([a-z-]+)(?:\/([^/]+)\/actions\/([a-z-]+))?$/.exec(url.pathname);
     const def = m ? resources[m[1]!] : undefined;

@@ -23,6 +23,7 @@
   --c-text-danger-action: var(--p-text);    /* 위험 행위 글자 — 빨강 테두리 또는 앞 아이콘과 함께 */
   --c-text-accent: var(--p-focus);          /* 강조 금액(합계 박스 .p-dl .amt.accent) — 박스 위 3.74 미달 보정 */
   --c-text-tint: var(--p-text);             /* tint 버튼(.p-btn.tint, 배경 --p-info-bg) 글자 — --p-focus도 4.22로 미달 */
+  --c-clear: transparent;                    /* 투명 테두리(탭 밑줄 자리) — `border: … transparent`는 빌드가 #0000으로 바꿔 색 값 검사에 걸리므로 변수로 둔다(FE-03d) */
 }
 
 :root[data-theme="dark"] {
@@ -40,7 +41,6 @@
  * 나머지 컴포넌트(선택 행 이름, 탭, 오류 안내문, 위험 행위, tint 버튼, 강조 금액)의 적용은 FE-03c~e.
  */
 .p-app .p-nav a[aria-current="page"] { color: var(--c-text-selected); }
-.p-app .p-top .p-btn.outline { color: var(--c-text-outline); }
 .p-app .p-link { color: var(--c-text-link); }
 
 /* ---------- 셸의 읽는 글자 대비 4.5:1 (§11.2 A, FE-01 QA D03 같은 유형 재발 방지) ----------
@@ -159,6 +159,8 @@
 .c-rh.c-last { border-bottom: 1px solid var(--p-line); border-radius: 0 0 var(--p-r-card) var(--p-r-card); padding-bottom: 12px; }
 /* [FE-03c 추가] 헤더가 첫 줄뿐일 때(아직 FE-03d 전) 아래 여백을 위(4)와 맞춘다. 목업에는 이 경우가 없다 */
 .c-rh.c-first.c-last.c-crumbrow { padding-bottom: 4px; }
+/* 브레드크럼 줄 위 여백 4 — 목업은 .c-crumbrow가 .c-rh 뒤에 있어 이 값이 이긴다(FE-03c에서는 순서가 반대라 빠져 있었다, FE-03d 목업 대조로 발견) */
+.c-rh.c-crumbrow { padding-top: 4px; }
 
 /* ---------- 목록 뷰 (FE-03c) — 2차 목업 crm-ext.css §6·§8·§9.1·§9.7 ----------
  * 목록 머리(.c-listhead) · 필터 줄(.c-filters) · 전체 폭 표(.c-gridbody + 스킬 .p-table) · 페이지네이션(.c-pager) · 상태 5종 */
@@ -233,3 +235,148 @@ a.p-btn { text-decoration: none; }
 .c-devpanel { display: flex; align-items: center; gap: 10px; padding: 8px 14px; flex-wrap: wrap; }
 .c-devpanel .p-select { width: auto; min-width: 220px; }
 .c-owner { display: inline-flex; gap: 6px; align-items: center; }
+
+/* =====================================================================================================================
+ * 레코드 상세 (FE-03d) — 2차 목업 crm-ext.css §9.2~§9.5·§9.7과 같은 값. 색은 var(--p-*)·var(--c-*)만, 새 p- 이름 없음.
+ * 구성: 이름·상태·액션 고정 줄 / 핵심 필드 / 단계 진행 바 / 탭 본문 + 관련 패널 320 / 활동 타임라인 / 서랍 / 폭 구간
+ * ===================================================================================================================== */
+
+/* 이름 줄 — 스크롤해도 고정(sticky). top -12는 본문(.p-body) 여백 12를 상쇄해 스크롤 영역 맨 위에 붙게 한다. 붙으면 아래 1px 선(data-stuck) */
+.c-rh-title { position: sticky; top: -12px; z-index: 6; display: flex; align-items: center; gap: 8px; min-height: 48px; padding-top: 6px; padding-bottom: 6px; flex-wrap: wrap; }
+.c-rh-title[data-stuck="true"] { border-bottom: 1px solid var(--p-line); }
+.c-rh-title h1, .c-rh-title h2 { font-size: 18px; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.c-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.c-actions .p-hint { white-space: nowrap; }
+/* 핵심 필드 한 줄(4~6개) */
+.c-fields { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 2px 0 10px; }
+.c-fields > div { display: inline-flex; align-items: baseline; gap: 6px; padding: 0 14px; border-left: 1px solid var(--p-line); }
+.c-fields > div:first-child { padding-left: 0; border-left: 0; }
+.c-fields dt { font-size: 12px; color: var(--p-text-2); font-weight: 500; }
+.c-fields dd { margin: 0; font-weight: 600; }
+.p-app .c-fields dd a { color: var(--c-text-link); text-decoration: none; }
+.p-app .c-fields dd a:hover { text-decoration: underline; }
+/* 헤더 아래 오류 한 줄 */
+.c-err-line { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--p-line); font-size: 12px; color: var(--c-text-error); flex: none; }
+.c-err-line::before { content: "⚠" / ""; color: var(--p-danger); }
+.c-err-line[hidden] { display: none; }
+.c-rh .c-err-line { border-top: 0; padding: 0 0 10px; }
+.c-err-line .p-link { font-size: 12px; }
+.c-banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--p-r-ctl); background: var(--p-tint); color: var(--p-text); margin: 0 0 10px; flex-wrap: wrap; }
+.c-banner .p-link { font-size: 13px; }
+
+/* 단계 진행 바: 순서대로 나열, 현재 = tint 배경 + 글자 "현재", 완료 = ✓, 성공은 누를 수 없음("견적 수락 시"). 색만으로 전달하지 않는다 */
+.c-pathrow { display: flex; align-items: center; gap: 12px; padding-top: 2px; }
+.c-path { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex: 1; min-width: 0; }
+.c-path li { flex: 1 1 0; min-width: 0; display: flex; }
+.c-path li + li::before { content: "›"; align-self: center; color: var(--p-text-2); margin-right: 4px; }
+.c-step { flex: 1; min-width: 0; height: var(--p-ctl-h); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); background: var(--p-surface); color: var(--p-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-step:not([aria-disabled="true"]):not([aria-current="step"]):hover { background: var(--p-surface-box); }
+.c-step .c-ic { font-size: 12px; font-weight: 700; }
+.c-step small { font-size: 11px; font-weight: 600; }
+.c-step.c-done { background: var(--p-surface-box); }
+.c-step[aria-current="step"] { background: var(--p-tint); border-color: var(--p-primary); color: var(--c-text-selected); cursor: default; }
+.c-step[aria-current="step"] small { color: var(--p-text); }
+.c-step.c-future { font-weight: 500; }
+.c-step.c-end { border-style: dashed; font-weight: 500; cursor: not-allowed; }
+.c-step.c-end small { color: var(--p-text-2); font-weight: 500; }
+.c-path.c-closed .c-step { cursor: default; }
+.c-step.c-won { background: var(--p-teal-bg); border-color: var(--p-teal); color: var(--p-text); }
+.c-step.c-lost { background: var(--p-danger-bg); border-color: var(--p-danger); color: var(--p-text); }
+
+/* 레코드 본문: 탭 본문 + 오른쪽 관련 패널 320 */
+.c-rec-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; margin-top: 12px; min-width: 0; }
+.c-rec-main { min-width: 0; }
+.c-tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--p-line); overflow-x: auto; }
+.c-tabs [role="tab"] { border: 0; background: none; height: 42px; padding: 0; color: var(--p-text); font-weight: 600; border-bottom: 2px solid var(--c-clear); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.c-tabs [role="tab"][aria-selected="true"] { color: var(--c-text-selected); border-bottom-color: var(--p-primary); }
+.c-tabs [role="tab"]:hover { color: var(--c-text-selected); }
+.c-tabs .c-tabn { font-size: 12px; color: var(--p-text-2); font-weight: 600; }
+.c-tabpanel { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+.c-tabpanel[hidden] { display: none; }
+.c-tabpanel:focus-visible { outline-offset: -2px; }
+.c-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; padding: 0 14px 14px; margin: 0; }
+.c-kv dt { font-size: 12px; color: var(--p-text-2); font-weight: 500; padding-top: 1px; }
+.c-kv dd { margin: 0; min-width: 0; }
+.c-kv.c-narrow { grid-template-columns: 72px minmax(0, 1fr); padding: 0; }
+.c-kv.c-cols2 { grid-template-columns: 96px minmax(0, 1fr) 96px minmax(0, 1fr); }
+.c-tablewrap { overflow-x: auto; }
+.c-cap2 { font-size: 12px; color: var(--p-text-2); padding: 0 14px 10px; }
+.c-textarea { height: 72px; padding: 8px 10px; }
+
+/* 활동 타임라인(이력 열 대신 탭 본문의 목록) */
+.c-tl { display: grid; margin: 0; padding: 0 14px 6px; list-style: none; }
+.c-tl li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--p-line); }
+.c-tl li:first-child { border-top: 0; }
+.c-tl time { grid-row: span 2; font-size: 12px; color: var(--p-text-2); font-weight: 600; }
+.c-tl time small { display: block; font-weight: 500; font-size: 12px; }
+.c-tl .c-tl-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.c-tl .c-tl-h b { font-weight: 600; }
+.c-tl p { margin: 0; font-size: 12px; color: var(--p-text-2); grid-column: 2; }
+
+/* 관련 패널 320 (참고·메모·레일을 패널 하나로) */
+.c-related { display: grid; align-content: start; min-width: 0; }
+.c-rel { padding: 2px 14px 12px; border-top: 1px solid var(--p-line); display: grid; gap: 6px; align-content: start; min-width: 0; }
+.c-rel:first-child { border-top: 0; }
+.c-rel-h { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.c-rel-h h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.c-rel-h .p-count { color: var(--p-text-2); font-weight: 600; }
+.c-rel-h .c-spacer { flex: 1; }
+.c-rel .c-sub { font-size: 12px; color: var(--p-text-2); }
+.c-rel-id { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.c-person { display: grid; gap: 1px; }
+.c-person span { font-size: 12px; color: var(--p-text-2); }
+.c-check { width: 16px; height: 16px; border: 1.5px solid var(--p-text-2); border-radius: 4px; flex: none; }
+.c-task { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--p-line); }
+.c-task:first-of-type { border-top: 0; }
+.c-task .c-check { margin-top: 2px; }
+.c-task .c-sub { grid-column: 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.c-tasklink { border: 0; background: none; padding: 0; font: inherit; color: var(--p-text); text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.c-tasklink:hover { text-decoration: underline; }
+
+/* 서랍(drawer): 오른쪽에서 여는 떠 있는 레이어. 초점 가둠 · Esc · 닫으면 연 요소로 초점 복귀. 그림자는 떠 있는 레이어에만 */
+.c-drawer-ov { position: fixed; inset: 0; z-index: 50; background: var(--p-overlay); display: flex; justify-content: flex-end; }
+.c-drawer-ov[hidden] { display: none; }
+.c-drawer { width: min(480px, 100%); height: 100%; background: var(--p-surface); box-shadow: var(--p-shadow-modal); border-radius: var(--p-r-modal) 0 0 var(--p-r-modal); display: flex; flex-direction: column; min-height: 0; }
+.c-layer:focus-visible { outline: none; }
+.c-drawer-h { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 20px; border-bottom: 1px solid var(--p-line); }
+.c-drawer-h h2 { font-size: 16px; font-weight: 700; margin: 0; flex: 1; min-width: 0; }
+.c-drawer-b { padding: 12px 20px 16px; overflow-y: auto; display: grid; gap: 12px; align-content: start; flex: 1; min-height: 0; }
+.c-drawer-f { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--p-line); }
+
+/* 좁은 화면 안내 — 1099 이하에서만 보인다(견적 품목 표 편집은 1100 이상, screen-spec §11) */
+.c-narrow-note { display: none; align-items: center; gap: 6px; padding: 0 14px 8px; font-size: 12px; color: var(--p-text); }
+.c-narrow-note::before { content: "ⓘ"; color: var(--p-text-2); }
+
+/* 글자색 보정(§11.2) — 상세에서 새로 쓰는 위험 행위·보조 글자. .p-app 범위, 모양·테두리는 스킬 원본 */
+.p-app .p-btn.danger { color: var(--c-text-danger-action); }
+.p-app .p-link.danger { color: var(--c-text-danger-action); }
+.p-app .p-link.danger::before { content: "⚠" / ""; color: var(--p-danger); margin-right: 6px; }
+.p-app .p-card-h .p-count { color: var(--p-text-2); }
+.p-pop .p-menu-item small { color: var(--p-text-2); margin-left: 6px; font-size: 11px; }
+
+/* 폭 구간 (screen-spec §11) — ≥1100 본문 + 패널 320 / 720–1099 패널이 본문 아래(묶음 가로, 좁아지면 세로) / <720 한 열 */
+@media (max-width: 1099px) {
+  .c-rec-cols { grid-template-columns: minmax(0, 1fr); }
+  .c-related { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .c-related .c-rel { border-top: 0; border-left: 1px solid var(--p-line); }
+  .c-related .c-rel:first-child { border-left: 0; }
+  .c-narrow-note { display: flex; }
+}
+@media (max-width: 720px) {
+  .p-body { padding: 8px; }
+  .c-rh-title { position: static; }
+  .c-actions { justify-content: flex-start; width: 100%; margin-left: 0; }
+  .c-fields > div { padding: 0 12px 0 0; border-left: 0; }
+  .c-pathrow { flex-wrap: wrap; }
+  .c-path { overflow-x: auto; flex-basis: 100%; padding-bottom: 4px; }
+  .c-path li { flex: none; }
+  .c-step { min-width: 116px; }
+  .c-related { grid-template-columns: minmax(0, 1fr); }
+  .c-related .c-rel { border-left: 0; border-top: 1px solid var(--p-line); }
+  .c-related .c-rel:first-child { border-top: 0; }
+  .c-kv.c-cols2 { grid-template-columns: 96px minmax(0, 1fr); }
+  .c-tl li { grid-template-columns: minmax(0, 1fr); }
+  .c-tl time { grid-row: auto; }
+  .c-tl p { grid-column: 1; }
+  .c-drawer { border-radius: 0; }
+}

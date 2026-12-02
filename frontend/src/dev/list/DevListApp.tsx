@@ -2,15 +2,15 @@
  * FE-03c 목록 뷰 예시 화면 — **개발 전용**(개발 서버·devtools 모드 빌드에만 있고 운영 빌드에서는 빠진다).
  *
  *   /dev/list/opportunities       영업기회 목록(목업 opportunities.html의 열 구성)
- *   /dev/list/opportunities/:id   상세 자리 — 레코드 헤더 첫 줄(브레드크럼 + ‹ n / m ›)
+ *   /dev/list/opportunities/:id   영업기회 상세 예시(FE-03d) — 레코드 헤더·단계 진행 바·탭·관련 패널·서랍 (OpportunityDetailPage.tsx)
  *   /dev/list/accounts            고객사 목록(1,248건 — QA D05 fixture)
- *   /dev/list/accounts/:id        상세 자리
+ *   /dev/list/accounts/:id        고객사 상세 자리(고객사 상세는 PHASE 3) — 레코드 헤더 첫 줄만
  *
  * 데이터는 가짜 응답 계층(fakeServer.ts, fetch 대역)이 api-conventions 목록 응답 형태로 준다. 백엔드가 없어도 열린다.
  * 위쪽 `개발용 응답 시나리오`에서 지연·빈 결과·검색 0건·오류(500·네트워크)·느린 재조회를 바꿔 본다.
  */
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useId, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useParams } from 'react-router';
 import { createApiClient, type ApiClient } from '../../api/client';
 import { describeError } from '../../api/errorCatalog';
@@ -21,6 +21,7 @@ import { useListView } from '../../list/useListView';
 import { useRecordNav } from '../../list/useRecordNav';
 import { RecordHeader } from '../../shell/RecordHeader';
 import { LiveAnnouncer } from '../../ui/states';
+import { OpportunityDetailPage } from './OpportunityDetailPage';
 import { useToast } from '../../ui/toast';
 import {
   ACCT_CATEGORY,
@@ -86,15 +87,19 @@ export function DevListApp({ server: injected }: { server?: FakeListServer }) {
     }),
     [env, scenario],
   );
+  // 브라우저 확인 도구(scripts/detail-check.mjs)가 응답 시나리오를 바꿀 수 있게 가짜 서버를 드러낸다 — 개발 전용 모듈이라 운영 빌드에는 없다
+  useEffect(() => {
+    (window as unknown as { __chzDevServer?: FakeListServer }).__chzDevServer = env.server;
+  }, [env]);
   return (
     <QueryClientProvider client={env.qc}>
       <Ctx.Provider value={value}>
         <Routes>
           <Route index element={<Navigate to="opportunities" replace />} />
           <Route path="opportunities" element={<OpportunityListPage />} />
-          <Route path="opportunities/:id" element={<DetailPage kind="opportunity" />} />
+          <Route path="opportunities/:id" element={<OpportunityDetailRoute />} />
           <Route path="accounts" element={<AccountListPage />} />
-          <Route path="accounts/:id" element={<DetailPage kind="account" />} />
+          <Route path="accounts/:id" element={<AccountDetailPage />} />
         </Routes>
       </Ctx.Provider>
     </QueryClientProvider>
@@ -298,36 +303,27 @@ function AccountListPage() {
   );
 }
 
-/** 상세 자리: 레코드 헤더 첫 줄(브레드크럼 + 이전·다음)만. 헤더 나머지·탭·관련 패널은 FE-03d */
-function DetailPage({ kind }: { kind: 'opportunity' | 'account' }) {
-  const { server } = useDev();
-  const { id = '' } = useParams();
-  const o = kind === 'opportunity' ? server.opportunities.find((x) => x.id === id) : undefined;
-  const a = kind === 'account' ? server.accounts.find((x) => x.id === id) : undefined;
-  // 브레드크럼 현재 항목: `<번호> <이름>`(FE-03a 인계)
-  const label = o ? `${o.number} ${o.name}` : a ? `${a.accountNumber} ${a.name}` : id;
-  const noun = kind === 'opportunity' ? '영업기회' : '고객사';
+function OpportunityDetailRoute() {
+  const { api } = useDev();
+  return <OpportunityDetailPage api={api} />;
+}
+
+/** 고객사 상세 자리: 레코드 헤더 첫 줄(브레드크럼 + 이전·다음)만. 고객사 상세 화면은 PHASE 3 */
+function AccountDetailPage() {
+  const { api, server } = useDev();
+  const { id = "" } = useParams();
+  const a = server.accounts.find((x) => x.id === id);
+  const label = a ? `${a.accountNumber} ${a.name}` : id;
+  const r = useRecordNav(accountList, api, id);
   return (
     <div className="c-page">
-      {kind === 'opportunity' ? <OppHeader id={id} label={label} /> : <AcctHeader id={id} label={label} />}
+      <RecordHeader crumbs={[{ label: "고객사", to: r.listTo }, { label }]} recordNav={{ noun: "고객사", state: r.nav, notice: r.notice }} />
       <section className="p-card c-page-state" data-dev-only="">
         <div className="p-empty">
           <b>{label}</b>
-          <span>{noun} 상세의 헤더 나머지(이름·핵심 필드·액션·진행 바)·탭·관련 패널은 FE-03d에서 만듭니다.</span>
+          <span>고객사 상세 화면은 PHASE 3에서 만듭니다.</span>
         </div>
       </section>
     </div>
   );
-}
-
-function OppHeader({ id, label }: { id: string; label: string }) {
-  const { api } = useDev();
-  const r = useRecordNav(opportunityList, api, id);
-  return <RecordHeader crumbs={[{ label: '영업기회', to: r.listTo }, { label }]} recordNav={{ noun: '영업기회', state: r.nav, notice: r.notice }} />;
-}
-
-function AcctHeader({ id, label }: { id: string; label: string }) {
-  const { api } = useDev();
-  const r = useRecordNav(accountList, api, id);
-  return <RecordHeader crumbs={[{ label: '고객사', to: r.listTo }, { label }]} recordNav={{ noun: '고객사', state: r.nav, notice: r.notice }} />;
 }

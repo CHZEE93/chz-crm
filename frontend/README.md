@@ -40,6 +40,7 @@ npm run check:api    # 다시 생성해 커밋본과 비교 — 다르면 실패
 npm run verify:pallet            # pallet.css 해시 검증 (--remote: 원격 원본과 바이트 비교, gh 필요)
 npm run compare                  # devtools 모드로 따로 빌드해 /dev/check를 Playwright로 스킬 조건·예제와 비교, 스크린샷 (docs/compare, docs/screenshots)
 npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
+npm run detail-check             # devtools 모드로 따로 빌드해 /dev/list/opportunities/:id 레코드 상세를 폭·테마별로 확인(대비 전수·초점 복귀·키보드·고정·목업 대조) (docs/detail-check, docs/screenshots/detail-*)
 npm run list-check               # devtools 모드로 따로 빌드해 /dev/list 목록 뷰를 폭·테마별로 확인(대비 전수·초점·키보드·복원·목업 대조) (docs/list-check, docs/screenshots/list-*)
 ```
 
@@ -65,7 +66,7 @@ npm run list-check               # devtools 모드로 따로 빌드해 /dev/list
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
 | `src/styles/crm-base.css` | base 레이어: 브라우저 기본 바깥 여백(margin)만 0 (`docs/fe-03a-shell.md` §3) |
 | `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지 규칙 |
-| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰 브라우저 확인(`shell-check`·`list-check`, 대비 검사 함수 `contrast-in-page.mjs`) |
+| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰·레코드 상세 브라우저 확인(`shell-check`·`list-check`·`detail-check`, 대비 검사 함수 `contrast-in-page.mjs`) |
 | `tests/` | Vitest |
 
 ## 스타일 규칙 (ADR-004 v0.3·v1.0)

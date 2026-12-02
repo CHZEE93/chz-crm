@@ -68,16 +68,18 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expectVar(dark, '--c-text-tint', '--p-primary-strong');
   });
 
-  it('글자색 변수 적용: 셸(활성 내비·아웃라인 버튼·링크, FE-03a) + 목록(메뉴 위험 항목·아웃라인 버튼, FE-03c)만', () => {
+  it('글자색 변수 적용: 셸(활성 내비·아웃라인 버튼·링크, FE-03a) + 목록(메뉴 위험 항목·아웃라인 버튼, FE-03c) + 상세(위험 행위 버튼·링크, 오류 한 줄, FE-03d)만', () => {
     expect(body).toMatch(/\.p-app \.p-nav a\[aria-current="page"\]\s*\{\s*color:\s*var\(--c-text-selected\)/);
-    expect(body).toMatch(/\.p-app \.p-top \.p-btn\.outline\s*\{\s*color:\s*var\(--c-text-outline\)/);
     expect(body).toMatch(/\.p-app \.p-link\s*\{\s*color:\s*var\(--c-text-link\)/);
     // FE-03c: 위험 메뉴 항목은 본문 색 글자 + 앞 빨강 ⚠(§11.2 C), 목록의 아웃라인 버튼(결과 없음 CTA)도 --c-text-outline
     expect(body).toMatch(/\.p-app \.p-pop \.p-menu-item\.danger\s*\{\s*color:\s*var\(--c-text-danger-action\)/);
     expect(body).toMatch(/\.p-app \.p-pop \.p-menu-item\.danger::before\s*\{[^}]*color:\s*var\(--p-danger\)/);
     expect(body).toMatch(/\.p-app \.p-btn\.outline\s*\{\s*color:\s*var\(--c-text-outline\)/);
+    // FE-03d: 위험 행위 버튼·링크는 본문 색 + 빨강 테두리·앞 ⚠, 헤더 아래 오류 한 줄은 --c-text-error(라이트 본문 색 + 앞 빨강 ⚠)
+    expect(body).toMatch(/\.p-app \.p-btn\.danger\s*\{\s*color:\s*var\(--c-text-danger-action\)/);
+    expect(body).toMatch(/\.c-err-line\s*\{[^}]*color:\s*var\(--c-text-error\)/);
     const used = [...body.matchAll(/color:\s*var\((--c-text-[\w-]+)\)/g)].map((m) => m[1]!);
-    expect([...new Set(used)].sort()).toEqual(['--c-text-danger-action', '--c-text-link', '--c-text-outline', '--c-text-selected']);
+    expect([...new Set(used)].sort()).toEqual(['--c-text-danger-action', '--c-text-error', '--c-text-link', '--c-text-outline', '--c-text-selected']);
   });
 
   it('셸의 읽는 글자 대비 보정: 내비 하단 문구·빈 상태 보조 글·세그먼트 글자, 아바타 이니셜(라이트만)', () => {

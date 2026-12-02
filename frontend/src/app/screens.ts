@@ -1,5 +1,5 @@
 /**
- * 화면 경로 정의 — 단일 원천. 라우터 등록(routes.tsx), 상단바 제목·아웃라인 버튼, 경로 가드가 여기서 읽는다.
+ * 화면 경로 정의 — 단일 원천. 라우터 등록(routes.tsx), 상단바 제목, 경로 가드가 여기서 읽는다.
  * 경로는 docs/ux/ui-sitemap.md §4 그대로다. 목록 상태(필터·정렬·뷰·선택 행)는 검색 파라미터에 둔다(§1-5) —
  * 실제 필터는 FE-03c가 useSearchParams로 만든다. 예: /opportunities?view=table|kanban, /quotes/:lineageId?rev=n.
  */
@@ -18,8 +18,6 @@ export interface ScreenDef {
   title: string;
   /** 하나라도 있으면 볼 수 있다. 없으면 로그인 사용자 누구나 */
   perm?: readonly Permission[];
-  /** 상단바 아웃라인 버튼 자리(ui-sitemap §2.1). 권한이 없으면 숨긴다 */
-  action?: { label: string; perm: readonly Permission[] };
   /** 권한이 없을 때 '권한 없음' 대신 볼 수 있는 첫 메뉴로 보낸다(홈 = 진입점) */
   redirectIfForbidden?: boolean;
   /** 상세 화면이면 '목록으로'가 가리킬 목록 경로 */
@@ -41,26 +39,22 @@ function detailCrumbs(listLabel: string, listPath: string): NonNullable<ScreenDe
   };
 }
 
-const newLead = { label: '신규 Lead', perm: [PERM.leadCreate] };
-const newAccount = { label: '신규 고객사', perm: [PERM.accountCreate] };
-const newQuote = { label: '신규 견적', perm: [PERM.quotationCreate] };
-
 export const SCREENS: readonly ScreenDef[] = [
-  { path: '', title: '홈', perm: [PERM.homeRead], action: newLead, redirectIfForbidden: true },
+  { path: '', title: '홈', perm: [PERM.homeRead], redirectIfForbidden: true },
   { path: 'dashboard', title: '대시보드', perm: [PERM.dashboardRead] },
-  { path: 'leads', title: 'Lead', perm: [PERM.leadRead], action: newLead },
-  { path: 'leads/:id', title: 'Lead', perm: [PERM.leadRead], action: newLead, listPath: '/leads', crumbs: detailCrumbs('Lead', '/leads'), recordNav: { noun: 'Lead' } },
+  { path: 'leads', title: 'Lead', perm: [PERM.leadRead] },
+  { path: 'leads/:id', title: 'Lead', perm: [PERM.leadRead], listPath: '/leads', crumbs: detailCrumbs('Lead', '/leads'), recordNav: { noun: 'Lead' } },
   { path: 'opportunities', title: '영업기회', perm: [PERM.opportunityRead] },
   { path: 'opportunities/:id', title: '영업기회', perm: [PERM.opportunityRead], listPath: '/opportunities', crumbs: detailCrumbs('영업기회', '/opportunities'), recordNav: { noun: '영업기회' } },
-  { path: 'accounts', title: '고객사', perm: [PERM.accountRead], action: newAccount },
-  { path: 'accounts/:id', title: '고객사', perm: [PERM.accountRead], action: newAccount, listPath: '/accounts', crumbs: detailCrumbs('고객사', '/accounts'), recordNav: { noun: '고객사' } },
+  { path: 'accounts', title: '고객사', perm: [PERM.accountRead] },
+  { path: 'accounts/:id', title: '고객사', perm: [PERM.accountRead], listPath: '/accounts', crumbs: detailCrumbs('고객사', '/accounts'), recordNav: { noun: '고객사' } },
   { path: 'contacts', title: '담당자', perm: [PERM.contactRead] },
   { path: 'contacts/:id', title: '담당자', perm: [PERM.contactRead], listPath: '/contacts', crumbs: detailCrumbs('담당자', '/contacts'), recordNav: { noun: '담당자' } },
   { path: 'tasks', title: 'Task', perm: [PERM.taskRead] },
   { path: 'activities', title: '활동 기록', perm: [PERM.activityRead] },
-  { path: 'quotes', title: '견적', perm: [PERM.quotationRead], action: newQuote },
+  { path: 'quotes', title: '견적', perm: [PERM.quotationRead] },
   { path: 'quotes/approvals', title: '견적 승인함', perm: [PERM.quotationApprove] },
-  { path: 'quotes/:lineageId', title: '견적', perm: [PERM.quotationRead], action: newQuote, listPath: '/quotes', crumbs: detailCrumbs('견적', '/quotes') },
+  { path: 'quotes/:lineageId', title: '견적', perm: [PERM.quotationRead], listPath: '/quotes', crumbs: detailCrumbs('견적', '/quotes') },
   { path: 'products', title: '상품', perm: [PERM.catalogRead] },
   { path: 'admin/users', title: '사용자', perm: [PERM.adminUserManage] },
   { path: 'admin/roles', title: '역할·권한', perm: [PERM.adminRoleManage] },

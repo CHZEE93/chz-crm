@@ -345,3 +345,16 @@ export function codesUsingServerMessage(): { response: string[]; field: string[]
     field: Object.entries(FIELD_CODES).filter(([, d]) => !d.messageKey).map(([c]) => c),
   };
 }
+
+/** `availableActions`의 비활성 사유 문구 기본값(코드가 매핑표에 없거나 문서 문구가 없을 때) — FE 기본 문구 */
+export const REASON_FALLBACK_KO = '지금은 사용할 수 없습니다.';
+
+/**
+ * `availableActions[].reasonCode` → 비활성 사유 문구 (api-conventions §3.1: reasonCode는 §6.2의 409/403 코드와 같은 값).
+ * 매핑표의 문서 문구(`messageKey`)를 쓴다. 코드가 없거나 문서 문구가 없는 코드는 기본 문구.
+ * 서버 문구(`detail`)는 이 자리에 없다 — 사유를 보여 줄 때 오류 응답을 받은 적이 없다.
+ */
+export function describeReason(reasonCode: string | null | undefined): string {
+  const def = reasonCode ? RESPONSE_CODES[reasonCode] : undefined;
+  return def?.messageKey ? message(def.messageKey) : REASON_FALLBACK_KO;
+}
