@@ -16,8 +16,8 @@
 - 같은 이메일의 사용자가 이미 있으면 아무것도 바꾸지 않고 끝난다(멱등, 종료 코드 0). 비밀번호를 덮어쓰지 않는다.
 - 한 트랜잭션에서 `crm_owner`로 전환 → (필요하면) 기업 생성(그 기업 컨텍스트) → `app_user`(Argon2id) →
   기본 `company_membership`(ACTIVE, is_default).
-- 역할(ADMIN) 부여는 F-05 소관이라 하지 않는다. F-05 시드가 이 사용자에게 ADMIN을 붙인다.
-- 시스템 사용자(Worker 행위자)는 F-08 소관이다. 지금은 `app_user`를 가리키는 쓰기 경로가 없어 만들지 않는다.
+- 그 기업의 기본 역할 4종을 시드(멱등)하고 이 사용자 membership에 **ADMIN** 역할을 붙인다(F-05).
+- 역할 행의 행위자(`created_by`)는 시스템 사용자(F-08 `ensure_system_user`, 없으면 만든다).
 """
 
 from __future__ import annotations
@@ -33,7 +33,9 @@ from sqlalchemy import Connection, create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from chz_crm.modules.iam.application import rbac_admin, reference_seed
 from chz_crm.modules.iam.domain.auth import normalize_email
+from chz_crm.modules.iam.domain.rbac import RoleCode
 from chz_crm.modules.iam.infrastructure import passwords
 from chz_crm.modules.iam.infrastructure.models import (
     ACTIVE,
@@ -104,6 +106,16 @@ def seed_admin(conn: Connection, seed: SeedAdminSettings, *, now: datetime) -> U
     )
     session.flush()
     session.close()
+    # F-05: 기본 역할 시드(멱등) + 최초 관리자에게 ADMIN
+    system_user_id = reference_seed.ensure_system_user(conn, now=now)
+    rbac_admin.grant_role_on_seed(
+        conn,
+        company_id=company_id,
+        user_id=user.id,
+        role=RoleCode.ADMIN,
+        actor_user_id=system_user_id,
+        now=now,
+    )
     return user.id
 
 

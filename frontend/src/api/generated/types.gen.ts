@@ -130,13 +130,17 @@ export type MeUserOut = {
  */
 export type PermissionOut = {
     /**
+     * Accesslevel
+     */
+    accessLevel: 'FULL' | 'SUMMARY';
+    /**
      * Permission
      */
     permission: string;
     /**
      * Scope
      */
-    scope: string;
+    scope: 'OWN' | 'COMPANY';
 };
 
 /**

@@ -519,8 +519,8 @@ def test_c8_me_returns_roles_permissions_scope_minor_unit_timezone_from_provider
     body = app.client.get(ME).json()
     assert body["roles"] == ["SALES_REP"]
     assert body["permissions"] == [
-        {"permission": "lead.read", "scope": "OWN"},
-        {"permission": "account.read", "scope": "COMPANY"},
+        {"permission": "lead.read", "scope": "OWN", "accessLevel": "FULL"},
+        {"permission": "account.read", "scope": "COMPANY", "accessLevel": "FULL"},
     ]
     assert body["companySettings"]["currencyMinorUnit"] == 0
     assert body["companySettings"]["timezone"] == "Asia/Seoul"

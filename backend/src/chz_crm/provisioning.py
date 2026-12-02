@@ -7,7 +7,7 @@
 | 시스템 사용자(SYSTEM 행위자, 로그인 불가) | iam | `iam.ensure_system_user` |
 | 코드셋(`requires_note` 포함)·기본 세율 10%·단위·채번 행·설정 기본값 | iam | `iam.seed_company_reference` |
 | 기본 파이프라인·단계 5개(고정 키·`allows_quote_send`) | sales | `sales.seed_company_pipeline` |
-| 역할 4종 | **F-05** (역할 테이블이 F-05 소관) | `ROLE_SEEDERS` 자리만 둠 |
+| 역할 4종·권한표(api-conventions §3.2) | iam (F-05) | `ROLE_SEEDERS` → `iam.role_seeder` |
 
 경로: `crm_owner`(BYPASSRLS 없음)로 전환하고 기업마다 기업 컨텍스트를 설정한 뒤 INSERT한다
 (`migration_ops.create_company`). 부트스트랩 자격 증명은 `migrate`와 이 일회성 시드 서비스에만 둔다
@@ -39,9 +39,9 @@ from chz_crm.shared.model import new_id
 
 logger = logging.getLogger("chz_crm.provisioning")
 
-#: 기업별 추가 시드: `(conn, company_id, actor_user_id, now)`. F-05가 역할 4종 시드를 여기에 등록한다.
+#: 기업별 추가 시드: `(conn, company_id, actor_user_id, now)`. F-05: 기본 역할 4종·권한표(`iam.role_seeder`).
 CompanySeeder = Callable[[Connection, UUID, UUID, datetime], None]
-ROLE_SEEDERS: tuple[CompanySeeder, ...] = ()
+ROLE_SEEDERS: tuple[CompanySeeder, ...] = (iam.role_seeder,)
 
 
 def seed_company(conn: Connection, *, company_id: UUID, now: datetime) -> None:

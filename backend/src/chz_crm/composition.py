@@ -35,9 +35,10 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
 
 def register_hook_implementations(registry: HookRegistry, settings: Settings | None = None) -> None:
     """하류 모듈의 훅 구현을 등록한다. `settings`가 없으면(도구·테스트) 구현의 기본 설정값을 쓴다."""
-    # F-04 기본 구현. F-06(audit)·F-05(iam RBAC)·F-08(기준 정보)이 실제 구현을 더 등록한다.
+    # F-04 기본 구현(보안 이벤트 Noop). F-06(audit)·F-05(iam RBAC)·F-08(기준 정보)이 실제 구현을 등록한다.
     registry.register(iam.SECURITY_EVENT_RECORDER, iam.NoopSecurityEventRecorder(), provider="iam")
-    registry.register(iam.AUTHORIZATION_PROVIDER, iam.EmptyAuthorizationProvider(), provider="iam")
+    # F-05: /auth/me 역할·권한·범위 (role·role_permission·membership_role, 요청마다 조회)
+    registry.register(iam.AUTHORIZATION_PROVIDER, iam.rbac_authorization_provider(), provider="iam")
     # F-08: /auth/me 기준 정보 — 통화 자릿수는 iam(currency 테이블), 단계 목록은 sales(기본 파이프라인). 합쳐진다.
     registry.register(
         iam.COMPANY_REFERENCE_PROVIDER, iam.company_reference_provider(), provider="iam"

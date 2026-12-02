@@ -232,18 +232,31 @@
       },
       "PermissionOut": {
         "properties": {
+          "accessLevel": {
+            "enum": [
+              "FULL",
+              "SUMMARY"
+            ],
+            "title": "Accesslevel",
+            "type": "string"
+          },
           "permission": {
             "title": "Permission",
             "type": "string"
           },
           "scope": {
+            "enum": [
+              "OWN",
+              "COMPANY"
+            ],
             "title": "Scope",
             "type": "string"
           }
         },
         "required": [
           "permission",
-          "scope"
+          "scope",
+          "accessLevel"
         ],
         "title": "PermissionOut",
         "type": "object"

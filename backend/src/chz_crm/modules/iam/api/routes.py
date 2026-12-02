@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -58,7 +59,9 @@ class MeCompanyOut(ApiModel):
 class PermissionOut(ApiModel):
     permission: str
     #: `OWN` | `COMPANY` (TEAM은 P1)
-    scope: str
+    scope: Literal["OWN", "COMPANY"]
+    #: `FULL` | `SUMMARY`(요약 필드만 — api-conventions §3.2의 `S`, D-11). F-05
+    access_level: Literal["FULL", "SUMMARY"]
 
 
 class CompanySettingsOut(ApiModel):
@@ -80,9 +83,9 @@ class StageOut(ApiModel):
 class MeOut(ApiModel):
     user: MeUserOut
     company: MeCompanyOut
-    #: 역할 코드(F-05 전에는 빈 목록)
+    #: 역할 코드(`ADMIN`·`SALES_MANAGER`·`SALES_REP`·`INTEGRATION_OPERATOR`). 요청마다 DB에서 읽는다
     roles: list[str]
-    #: 권한과 범위(F-05 전에는 빈 목록)
+    #: 권한·범위·접근 수준 (메뉴·버튼 노출용, 최종 판단은 서버)
     permissions: list[PermissionOut]
     company_settings: CompanySettingsOut
     #: 단계 목록(F-08 전에는 빈 목록)
@@ -97,7 +100,11 @@ class MeOut(ApiModel):
             company=MeCompanyOut(id=view.company_id, name=view.company_name),
             roles=list(view.authorization.roles),
             permissions=[
-                PermissionOut(permission=g.permission, scope=g.scope)
+                PermissionOut(
+                    permission=g.permission,
+                    scope=g.scope,
+                    access_level=g.access_level,
+                )
                 for g in view.authorization.permissions
             ],
             company_settings=CompanySettingsOut(
