@@ -478,7 +478,7 @@ def test_c8_me_shape_with_default_providers(auth: AuthApp, account: Account) -> 
     assert body["company"] == {"id": str(account.company_id), "name": "F04 가상기업"}
     assert body["companySettings"] == {
         "baseCurrency": "KRW",
-        "currencyMinorUnit": None,  # F-08 전: 제공자 기본값
+        "currencyMinorUnit": 0,  # F-08: currency 테이블(KRW 0자리)
         "timezone": "Asia/Seoul",
         "locale": "ko-KR",
     }

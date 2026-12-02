@@ -143,6 +143,7 @@ def test_identity_models_are_used_only_inside_iam() -> None:
         "modules/iam/infrastructure/identity_repository.py",
         "modules/iam/application/auth_service.py",  # 새 세션 행 생성·타입 표기
         "modules/iam/application/seed_admin.py",  # 시드 경로(crm_owner)
+        "modules/iam/application/reference_seed.py",  # 시스템 사용자 시드(F-08, crm_owner)
     }
     users = {
         str(p.relative_to(SRC)).replace("\\", "/")

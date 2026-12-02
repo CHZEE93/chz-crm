@@ -34,13 +34,28 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
+from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.iam.domain.reference_data import (
+    BASE_CURRENCY_LOCKED,
+    CODE_IN_USE,
+    DOC_TYPES,
+    INVALID_COMPANY_SETTINGS,
+    SYSTEM_CODE_PROTECTED,
+    DocType,
+    ReferenceDataError,
+    business_year,
+    format_number,
+    validate_locale,
+    validate_timezone,
+)
 from chz_crm.shared.config import Settings
-from chz_crm.shared.hooks import HookPoint, HookRegistry
+from chz_crm.shared.db import Database
+from chz_crm.shared.hooks import HookPoint, HookRegistry, HookRejection
 from chz_crm.shared.tenancy import TenantContext
 
 # ---------------------------------------------------------------- 인증 주체·세션 무효화 사유
@@ -265,26 +280,161 @@ def unlock_account(
     )
 
 
+# ---------------------------------------------------------------- 기준 정보·채번 (F-08)
+# 기준 정보 시드·채번·코드값 보호·기업 설정 검증. 구현은 application에 있다(호출 시점에 가져온다).
+
+
+@runtime_checkable
+class CodeUsageGuard(Protocol):
+    """코드값이 업무 데이터에서 쓰이는지 알려 준다. 쓰이면 `HookRejection`(삭제는 거부, 비활성화만 가능).
+
+    코드를 참조하는 하류 모듈(리드·기회 등, PHASE 3)이 구현한다. 선택 훅이다(구현 0개면 '사용 중 아님').
+    """
+
+    def check(
+        self, session: Session, *, code_set_code: str, code_value_id: UUID
+    ) -> HookRejection | None: ...
+
+
+CODE_USAGE_GUARD: HookPoint[CodeUsageGuard] = HookPoint("iam.CodeUsageGuard", CodeUsageGuard)
+
+
+@runtime_checkable
+class BaseCurrencyChangeGuard(Protocol):
+    """기업의 거래 데이터(견적·기회·금액을 가진 행)가 있으면 `HookRejection` — 기준 통화를 바꿀 수 없다.
+
+    거래 테이블을 만드는 하류 모듈(PHASE 3)이 구현한다. 선택 훅이다(구현 0개면 '거래 데이터 없음').
+    """
+
+    def check(self, session: Session, *, company_id: UUID) -> HookRejection | None: ...
+
+
+BASE_CURRENCY_CHANGE_GUARD: HookPoint[BaseCurrencyChangeGuard] = HookPoint(
+    "iam.BaseCurrencyChangeGuard", BaseCurrencyChangeGuard
+)
+
+
+def company_reference_provider() -> CompanyReferenceProvider:
+    """`/auth/me` 제공자의 통화 자릿수 부분(`currency` 테이블). composition이 `iam`으로 등록한다."""
+    from chz_crm.modules.iam.application.reference_provider import CurrencyReference
+
+    return CurrencyReference()
+
+
+def load_currency_minor_units(engine: Engine) -> dict[str, int]:
+    """`currency` 테이블의 통화별 minor unit. 앱 시작 시 `shared.decimals.set_currency_minor_units()`에 넘긴다."""
+    from chz_crm.modules.iam.application import reference_provider
+
+    return reference_provider.load_currency_minor_units(engine)
+
+
+def ensure_system_user(conn: Connection, *, now: datetime) -> UUID:
+    """SYSTEM 행위자용 `app_user`(로그인 불가)를 만들거나 기존 id를 돌려준다. 시드 경로 전용(crm_owner)."""
+    from chz_crm.modules.iam.application import reference_seed
+
+    return reference_seed.ensure_system_user(conn, now=now)
+
+
+def seed_company_reference(
+    conn: Connection, *, company_id: UUID, actor_user_id: UUID, now: datetime
+) -> None:
+    """한 기업의 iam 기준 정보(코드셋·세율·단위·채번 행·설정 기본값) 시드(멱등). 시드 경로 전용."""
+    from chz_crm.modules.iam.application import reference_seed
+
+    reference_seed.seed_company_reference(
+        conn, company_id=company_id, actor_user_id=actor_user_id, now=now
+    )
+
+
+def list_company_ids(engine: Engine) -> list[UUID]:
+    """모든 기업 id. 부트스트랩 관리자(RLS 우회) 접속의 엔진으로만 의미가 있다(시드 서비스 전용)."""
+    from chz_crm.modules.iam.application import reference_seed
+
+    return reference_seed.list_company_ids(engine)
+
+
+def allocate_gapless_number(session: Session, doc_type: DocType) -> str:
+    """결번 없는 번호(견적)를 **업무 트랜잭션 안에서** 발급한다(`number_sequence FOR UPDATE`, 잠금 순서 마지막)."""
+    from chz_crm.modules.iam.application import numbering
+
+    return numbering.allocate_gapless_number(session, doc_type)
+
+
+def preallocate_number(
+    database: Database, *, tenant: TenantContext, doc_type: DocType, now: datetime
+) -> str:
+    """결번 허용 번호(고객·기회)를 보조 풀의 짧은 독립 트랜잭션으로 미리 발급한다."""
+    from chz_crm.modules.iam.application import numbering
+
+    return numbering.preallocate_number(database, tenant=tenant, doc_type=doc_type, now=now)
+
+
+def update_code_value(session: Session, **kwargs: Any) -> Any:
+    """코드값 변경(시스템 코드값은 표시명·정렬·활성만). 위반은 `ReferenceDataError`."""
+    from chz_crm.modules.iam.application import reference_admin
+
+    return reference_admin.update_code_value(session, **kwargs)
+
+
+def delete_code_value(session: Session, hooks: HookRegistry, *, code_value_id: UUID) -> None:
+    """코드값 삭제(시스템 코드값·사용 중인 코드는 거부). 위반은 `ReferenceDataError`."""
+    from chz_crm.modules.iam.application import reference_admin
+
+    reference_admin.delete_code_value(session, hooks, code_value_id=code_value_id)
+
+
+def update_company_settings(session: Session, hooks: HookRegistry, **kwargs: Any) -> Any:
+    """기업 설정 변경(스키마 검증, 거래 데이터가 있으면 기준 통화 변경 거부). 위반은 `ReferenceDataError`."""
+    from chz_crm.modules.iam.application import reference_admin
+
+    return reference_admin.update_company_settings(session, hooks, **kwargs)
+
+
 __all__ = [
     "AUTHORIZATION_PROVIDER",
+    "BASE_CURRENCY_CHANGE_GUARD",
+    "BASE_CURRENCY_LOCKED",
+    "CODE_IN_USE",
+    "CODE_USAGE_GUARD",
     "COMPANY_REFERENCE_PROVIDER",
+    "DOC_TYPES",
+    "INVALID_COMPANY_SETTINGS",
     "SECURITY_EVENT_RECORDER",
+    "SYSTEM_CODE_PROTECTED",
     "AuthorizationProvider",
     "AuthorizationSummary",
+    "BaseCurrencyChangeGuard",
+    "CodeUsageGuard",
     "CompanyReferenceProvider",
+    "DocType",
     "EmptyAuthorizationProvider",
     "EmptyCompanyReferenceProvider",
     "NoopSecurityEventRecorder",
     "PermissionGrant",
     "Principal",
+    "ReferenceDataError",
     "RevokeReason",
     "SecurityEvent",
     "SecurityEventReason",
     "SecurityEventRecorder",
     "SecurityEventType",
     "StageSummary",
+    "allocate_gapless_number",
+    "business_year",
+    "company_reference_provider",
     "deactivate_membership",
+    "delete_code_value",
+    "ensure_system_user",
+    "format_number",
+    "list_company_ids",
+    "load_currency_minor_units",
+    "preallocate_number",
     "revoke_membership_sessions",
     "revoke_user_sessions",
+    "seed_company_reference",
     "unlock_account",
+    "update_code_value",
+    "update_company_settings",
+    "validate_locale",
+    "validate_timezone",
 ]

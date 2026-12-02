@@ -47,7 +47,6 @@ CONVENTION_FOREIGN_KEYS: dict[str, str] = {
 #: 이 목록의 누락은 경고만, 목록 밖 누락은 실패. FK를 건 Task가 항목을 지운다.
 DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {
     ("integration_request", "source_revision_id"): ("quotation_revision", "PHASE 3"),
-    (COMPANY_TABLE, "base_currency"): ("currency", "F-08"),
 }
 
 #: `company_id` 선두 규칙의 예외 — 인덱스 이름 단위 허용 목록 (rules §1·§9, data-model §3.4).

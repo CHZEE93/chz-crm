@@ -4,7 +4,7 @@
   `id = current_setting('app.company_id')::uuid` (rules §2, `chz_crm.shared.rls`).
   런타임 역할(`crm_app`·`crm_worker`)은 `company`에 INSERT·DELETE 권한이 없고, UPDATE는 자기 기업 행만.
   기업 생성은 마이그레이션·시드 경로(`migration_ops.create_company`, `crm_owner` + 기업 컨텍스트)에서만 한다.
-  `base_currency` → `currency` FK는 `currency`가 생기는 Task(F-08)에서 붙인다(보류 FK, 규약 검사 경고).
+  `base_currency` → `currency` FK는 F-08(0010)이 부트스트랩 관리자로 걸었다.
 - `app_user`·`company_membership`·`user_session` (F-04): **RLS 제외**(기업 이전 단계, rules §1
   `PRE_COMPANY_TABLES`). DB 정책이 없으므로 iam 전용 리포지토리(`identity_repository`)만 접근하고, 모든 조회·
   갱신에 키 조건(`user_id`·`company_id`·`id`·`token_hash`·`email`)을 코드로 강제한다. 키 조건 없는 ORM 문장은
@@ -62,8 +62,10 @@ class Company(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    #: ISO 4217 코드 (FK → currency는 F-08)
-    base_currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    #: ISO 4217 코드 (FK → currency, F-08)
+    base_currency: Mapped[str] = mapped_column(
+        String(3), ForeignKey("currency.code"), nullable=False
+    )
     #: IANA 시간대 (예: Asia/Seoul)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     #: BCP 47 (예: ko-KR)
