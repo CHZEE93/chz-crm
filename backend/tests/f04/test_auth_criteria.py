@@ -213,7 +213,8 @@ def test_c4_state_change_requires_csrf_token(auth: AuthApp, account: Account) ->
     csrf = login(auth.client, account).json()["csrfToken"]
     missing = auth.client.post(LOGOUT)
     assert missing.status_code == 403 and missing.json()["code"] == "CSRF_FAILED"
-    wrong = auth.client.post(LOGOUT, headers={"X-CSRF-Token": csrf[:-1] + "0"})
+    bad = csrf[:-1] + ("1" if csrf[-1] == "0" else "0")  # 항상 원래 토큰과 다르다
+    wrong = auth.client.post(LOGOUT, headers={"X-CSRF-Token": bad})
     assert wrong.status_code == 403 and wrong.json()["code"] == "CSRF_FAILED"
     assert auth.client.get(ME).status_code == 200  # 거부된 요청은 아무것도 바꾸지 않았다
     # 다른 세션의 CSRF 토큰도 거부
