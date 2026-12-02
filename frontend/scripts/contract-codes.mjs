@@ -2,62 +2,37 @@
 /**
  * 서버 오류 코드 목록 추출 (FE-03b 오류 매핑표 동기화 검사용).
  *
- * 원천 두 가지를 읽는다 — OpenAPI에는 코드 열거값이 없어서(Problem.code는 string) 거기서 가져올 수 없다.
- *  1) 백엔드 구현: backend/src/**\/*.py
- *     - 필드 코드: shared/error_codes.py 의 DOCUMENTED_FIELD_CODES·F07_FIELD_CODES
- *     - 최상위 코드: `ApiError(4xx, "CODE"` / `problem_response(...)` / `problem_body(...)` 형태, errors.py `_HTTP_CODES`
- *     - nextAction: `next_action="X"`
- *  2) 계약 문서: docs/architecture/api-conventions.md §6.1·§6.2·§6.3 표
+ * 원천 두 가지:
+ *  1) OpenAPI 열거값: backend/openapi/openapi.json 의 Problem.code · Problem.nextAction · FieldError.code
+ *     (F-07b — 백엔드 소스를 읽지 않는다)
+ *  2) 계약 문서: docs/architecture/api-conventions.md §6.1·§6.2·§6.3 표 (상태·409·422 분류 검사용)
  *
  *   node scripts/contract-codes.mjs      # JSON 출력
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const BACKEND_SRC = resolve(root, '../backend/src/chz_crm');
+export const OPENAPI = resolve(root, '../backend/openapi/openapi.json');
 export const API_DOC = resolve(root, '../docs/architecture/api-conventions.md');
-
-function pyFiles(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (name !== '__pycache__' && name !== 'devtools') out.push(...pyFiles(p));
-    } else if (name.endsWith('.py')) out.push(p);
-  }
-  return out;
-}
 
 const CODE = '[A-Z][A-Z0-9_]+';
 
-function frozenset(src, name) {
-  const m = new RegExp(`${name}[^=]*=\\s*frozenset\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`).exec(src);
-  if (!m) throw new Error(`error_codes.py에서 ${name}을 찾지 못했습니다`);
-  return [...m[1].matchAll(new RegExp(`"(${CODE})"`, 'g'))].map((x) => x[1]);
+function enumOf(prop) {
+  const found = prop?.enum ?? prop?.anyOf?.find((x) => Array.isArray(x.enum))?.enum;
+  if (!found) throw new Error('OpenAPI 열거값을 찾지 못했습니다');
+  return [...found].sort();
 }
 
-export function backendCodes() {
-  if (!existsSync(BACKEND_SRC)) throw new Error(`백엔드 소스가 없습니다: ${BACKEND_SRC}`);
-  const ec = readFileSync(join(BACKEND_SRC, 'shared/error_codes.py'), 'utf8');
-  const field = new Set([...frozenset(ec, 'DOCUMENTED_FIELD_CODES'), ...frozenset(ec, 'F07_FIELD_CODES')]);
-  const response = new Set();
-  const nextActions = new Set();
-  for (const f of pyFiles(BACKEND_SRC)) {
-    const src = readFileSync(f, 'utf8');
-    // ApiError(409, "CODE", …) / problem_response(400, "CODE", …) / problem_body(500, "CODE", …) / (400, "CODE", "Title") 튜플
-    for (const m of src.matchAll(new RegExp(`\\(\\s*\\d{3}\\s*,\\s*"(${CODE})"`, 'g'))) response.add(m[1]);
-    // _HTTP_CODES: 400: ("BAD_REQUEST", "Bad Request") / .get(status, ("HTTP_ERROR", …))
-    for (const m of src.matchAll(new RegExp(`(?:\\d{3}:|,)\\s*\\(\\s*"(${CODE})"\\s*,\\s*"[A-Z]`, 'g'))) response.add(m[1]);
-    for (const m of src.matchAll(new RegExp(`next_action\\s*=\\s*"(${CODE})"`, 'g'))) nextActions.add(m[1]);
-  }
-  // 상태 상수로 만든 코드(idempotency.key_required: KEY_REQUIRED_STATUS)
-  for (const f of pyFiles(BACKEND_SRC)) {
-    const src = readFileSync(f, 'utf8');
-    for (const m of src.matchAll(new RegExp(`ApiError\\(\\s*[A-Z_]+_STATUS\\s*,\\s*"(${CODE})"`, 'g'))) response.add(m[1]);
-  }
-  return { field: [...field].sort(), response: [...response].sort(), nextActions: [...nextActions].sort() };
+export function openapiCodes() {
+  if (!existsSync(OPENAPI)) throw new Error(`OpenAPI 파일이 없습니다: ${OPENAPI}`);
+  const schemas = JSON.parse(readFileSync(OPENAPI, 'utf8')).components.schemas;
+  return {
+    response: enumOf(schemas.Problem.properties.code),
+    nextActions: enumOf(schemas.Problem.properties.nextAction),
+    field: enumOf(schemas.FieldError.properties.code),
+  };
 }
 
 function section(md, startRe, endRe) {
@@ -107,5 +82,5 @@ export function docCodes() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(JSON.stringify({ backend: backendCodes(), docs: docCodes() }, null, 2));
+  console.log(JSON.stringify({ openapi: openapiCodes(), docs: docCodes() }, null, 2));
 }

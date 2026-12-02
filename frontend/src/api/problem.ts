@@ -112,7 +112,8 @@ function fieldErrors(v: unknown): FieldError[] {
   if (!Array.isArray(v)) return [];
   return v.filter(isObj).map((e) => ({
     field: str(e.field) ?? '',
-    code: str(e.code) ?? 'INVALID_VALUE',
+    // 서버가 새 코드를 먼저 내도 깨지지 않게 런타임 문자열로 둔다(생성 타입은 리터럴 유니온)
+    code: (str(e.code) ?? 'INVALID_VALUE') as FieldError['code'],
     message: str(e.message) ?? '',
   }));
 }

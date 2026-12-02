@@ -18,9 +18,9 @@ import {
   problemFromBody,
   type Problem,
 } from '../src/api';
-import { backendCodes, docCodes } from '../scripts/contract-codes.mjs';
+import { docCodes, openapiCodes } from '../scripts/contract-codes.mjs';
 
-const be = backendCodes();
+const be = openapiCodes();
 const doc = docCodes();
 const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort();
 
@@ -29,21 +29,21 @@ describe('매핑표 ↔ 서버·문서 코드 목록', () => {
     expect(doc.common.response.length + doc.common.field.length).toBe(29);
   });
 
-  it('응답 code: 매핑표 = 백엔드가 내는 코드 ∪ 문서 §6.1·§6.2·§6.3', () => {
+  it('응답 code: 매핑표 = OpenAPI 열거값 ∪ 문서 §6.1·§6.2·§6.3', () => {
     const want = sorted([...be.response, ...doc.statusTable, ...doc.conflict, ...doc.common.response]);
     expect(sorted(Object.keys(RESPONSE_CODES))).toEqual(want);
   });
 
-  it('errors[].code: 매핑표 = 백엔드 FIELD_CODES ∪ 문서 §6.3·§6.2 422 업무 세부 코드', () => {
+  it('errors[].code: 매핑표 = OpenAPI 필드 코드 ∪ 문서 §6.3·§6.2 422 업무 세부 코드', () => {
     const want = sorted([...be.field, ...doc.common.field, ...doc.business422]);
     expect(sorted(Object.keys(FIELD_CODES))).toEqual(want);
   });
 
-  it('백엔드 FIELD_CODES와 문서 필드 코드가 같다(계약 일치 확인)', () => {
+  it('OpenAPI 필드 코드와 문서 필드 코드가 같다(계약 일치 확인)', () => {
     expect(sorted(be.field)).toEqual(sorted([...doc.common.field, ...doc.business422]));
   });
 
-  it('nextAction: 매핑표 = 문서 §6.2 ∪ 백엔드가 내는 값', () => {
+  it('nextAction: 매핑표 = 문서 §6.2 ∪ OpenAPI 열거값', () => {
     expect(sorted(Object.keys(NEXT_ACTIONS))).toEqual(sorted([...doc.nextActions, ...be.nextActions]));
   });
 
@@ -61,7 +61,13 @@ describe('매핑표 ↔ 서버·문서 코드 목록', () => {
 });
 
 const req = { method: 'POST', url: '/api/v1/x' };
-const body = (status: number, code: string, extra: Partial<Problem> = {}): Problem => ({
+// 서버가 새 코드를 먼저 내는 경우를 흉내 내려고 코드 자리는 문자열로 둔다(생성 타입은 리터럴 유니온)
+type LooseProblem = Omit<Problem, 'code' | 'nextAction' | 'errors'> & {
+  code: string;
+  nextAction: string | null;
+  errors: { field: string; code: string; message: string }[];
+};
+const body = (status: number, code: string, extra: Partial<LooseProblem> = {}): LooseProblem => ({
   type: 'about:blank',
   title: 'T',
   status,
@@ -73,7 +79,8 @@ const body = (status: number, code: string, extra: Partial<Problem> = {}): Probl
   related: [],
   ...extra,
 });
-const err = (status: number, code: string, extra: Partial<Problem> = {}) => new ApiError(problemFromBody(status, body(status, code, extra), null), req);
+const err = (status: number, code: string, extra: Partial<LooseProblem> = {}) =>
+  new ApiError(problemFromBody(status, body(status, code, extra) as unknown as Problem, null), req);
 
 describe('describeError', () => {
   it('문서 문구 + nextAction 버튼(코드별 이름) + related + 요청 참조', () => {

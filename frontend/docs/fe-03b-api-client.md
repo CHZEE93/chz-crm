@@ -21,7 +21,7 @@
 | `src/api/index.ts` | 진입점 + 앱 전역 `api`, `setCsrfToken`(FE-04가 연결) |
 | `src/app/routes.tsx` `ScreenErrorBoundary`, `src/pages/states.tsx` | 셸 연결(§5) — `src/shell/`은 건드리지 않음 |
 | `src/main.tsx` | `QueryClientProvider` 감싸기 |
-| `scripts/contract-codes.mjs` (+ `.d.mts`) | 백엔드 소스·계약 문서에서 오류 코드·nextAction 목록 추출(매핑표 동기화 테스트용) |
+| `scripts/contract-codes.mjs` (+ `.d.mts`) | `openapi.json` 열거값·계약 문서에서 오류 코드·nextAction 목록 추출(매핑표 동기화 테스트용) |
 | `tests/api-*.test.ts(x)`, `tests/error-catalog.test.ts`, `tests/helpers/fakeFetch.ts` | 단위 테스트(§6) |
 | `tests/live-backend.test.ts` | 실제 백엔드 확인(선택 실행 — `CRM_LIVE_API`가 없으면 건너뜀) |
 | `.dockerignore` | CI 이미지에 호스트 `node_modules`·`dist`가 들어가 컨테이너의 `npm ci` 결과를 덮지 않게 |
@@ -34,7 +34,7 @@
   - 생성 결과: 컴포넌트 스키마별 이름 있는 타입(`Problem`, `FieldError`, `RelatedRef`, `VersionConflictProblem`, `HealthResponse`) + 오퍼레이션별 `XxxData`(path·query·body), `XxxResponses`, `XxxErrors`.
 - **입력은 `backend/openapi/openapi.json` 하나**(백엔드 CI의 `openapi_check`가 실제 앱과 같은지 검사하는 기준 스냅샷). 프론트에 사본을 두지 않는다 → 원천이 하나라 사본끼리 어긋날 일이 없다.
 - **생성물은 커밋한다**(`src/api/generated/`). 리뷰에서 API 변경이 타입 diff로 보이고, 빌드에 생성 도구 실행이 필요 없다.
-- **CI**: `npm run check:api`가 임시 폴더에 다시 생성해 커밋본과 비교한다(줄 끝만 정규화). 백엔드가 OpenAPI를 바꾸고 프론트 타입을 다시 만들지 않으면 실패한다. `scripts/ci.sh`의 프론트 이미지는 빌드 컨텍스트가 `frontend/`뿐이라, BuildKit 이름 있는 컨텍스트로 `backend/openapi/openapi.json`·`backend/src/`·`docs/architecture/api-conventions.md`를 `/backend/…`·`/docs/…`(= `/app` 기준 `../`)에 함께 넣었다.
+- **CI**: `npm run check:api`가 임시 폴더에 다시 생성해 커밋본과 비교한다(줄 끝만 정규화). 백엔드가 OpenAPI를 바꾸고 프론트 타입을 다시 만들지 않으면 실패한다. `scripts/ci.sh`의 프론트 이미지는 빌드 컨텍스트가 `frontend/`뿐이라, BuildKit 이름 있는 컨텍스트로 `backend/openapi/openapi.json`·`docs/architecture/api-conventions.md`를 `/backend/…`·`/docs/…`(= `/app` 기준 `../`)에 함께 넣었다.
 - **필터 `field[op]=`**: api §1 v1.0.6에 따라 OpenAPI 필터 파라미터는 백엔드 `ListSpec`에서 자동으로 나온다(`status`(배열, 반복 = IN), `createdAt[gte]`, `stageId[in]`(쉼표), `x[isNull]`(boolean) …). hey-api는 이를 따옴표 키(`'createdAt[gte]'?: string`)로 생성하는 것을 시험 스펙으로 확인했다. 그래서 목록 함수는 `ListParams<ListXxxData['query']>`처럼 **생성된 query 타입을 넘기면 화이트리스트 밖 필드·연산자·열거 값이 컴파일 오류**가 된다(`FiltersOf<Q>` = 예약 키 `page pageSize limit cursor sort q scope`를 뺀 나머지). 생성 타입이 아직 없는 목록은 Q를 생략해 느슨하게 쓴다. 지금 OpenAPI에는 목록 엔드포인트가 없어 테스트에서 직접 쓴 타입으로 확인했다.
 
 ## 3. 클라이언트 규칙
@@ -60,7 +60,7 @@
 - **nextAction 18개**(§6.2의 16 + 백엔드가 내는 `FIX_FIELDS`·`LOGIN`) → 버튼(`effect`, 문서 버튼 이름). 코드별로 문서 버튼 이름이 다르면 덮는다(`DUPLICATE_ACCOUNT` → `기존 고객 연결로 바꾸기`, `ALREADY_CONVERTED` → `전환 결과 보기`, `ALREADY_ACCEPTED` → `최신 내용 불러오기`).
 - **문구**: 문서에 있는 것만 `MESSAGES_KO`에 출처 주석과 함께 넣었다. 없으면 서버 문구(`detail`, 필드는 `errors[].message` — 백엔드가 한국어로 낸다). 서버 문구도 없으면(네트워크·비표준 응답·detail null) FE 기본 문구(`FE_DEFAULT_MESSAGES_KO` 4개 — 아래).
 - **알 수 없는 코드·nextAction**: 상태 코드 기본 표시(404 page, 401 dialog, 422 field, 그 밖 banner) + 서버 문구 + 요청 참조, 버튼 없음(`effect: 'none'`). 테스트 있음.
-- **동기화 검사** (`tests/error-catalog.test.ts`): OpenAPI의 `Problem.code`에는 열거값이 없어서, `scripts/contract-codes.mjs`가 ① 백엔드 소스(`error_codes.py`의 `DOCUMENTED_FIELD_CODES`·`F07_FIELD_CODES`, `ApiError(4xx, "CODE"`·`_HTTP_CODES`·`next_action="X"`)와 ② api-conventions §6.1·§6.2·§6.3 표에서 목록을 뽑는다. 매핑표 키 집합이 (백엔드 ∪ 문서)와 **정확히 같아야** 통과한다(빠진 코드·남는 코드 모두 실패). 백엔드 필드 코드와 문서 필드 코드가 같은지도 검사한다.
+- **동기화 검사** (`tests/error-catalog.test.ts`, F-07b로 변경): `scripts/contract-codes.mjs`가 ① `backend/openapi/openapi.json`의 열거값(`Problem.code`·`Problem.nextAction`·`FieldError.code`)과 ② api-conventions §6.1·§6.2·§6.3 표에서 목록을 뽑는다(백엔드 소스는 읽지 않는다). 매핑표 키 집합이 (OpenAPI ∪ 문서)와 **정확히 같아야** 통과한다(빠진 코드·남는 코드 모두 실패). OpenAPI 필드 코드와 문서 필드 코드가 같은지도 검사한다. 열거값이 모든 집합을 다루므로 문서 표에만 남기는 코드 집합은 없다 — 문서 표는 상태(409/422) 분류 검사에만 쓴다. 생성 타입이 리터럴 유니온이라도 런타임에서는 문자열로 다뤄, 서버가 새 코드를 먼저 내도 서버 문구 + 요청 참조로 표시한다.
 
 **문서 문구가 있는 코드**: `NOT_FOUND` `FORBIDDEN` `VERSION_CONFLICT` `VALIDATION_ERROR`(요약 `n개 항목을 확인해주세요.`) `IDEMPOTENCY_IN_PROGRESS` `INTERNAL_ERROR` `RATE_LIMITED` `DUPLICATE_ACCOUNT` `DUPLICATE_REQUIRES_ADMIN` `ALREADY_CONVERTED` `ALREADY_ACCEPTED` `ACCOUNT_ARCHIVED` `CONTACT_NOT_IN_ACCOUNT` `QUOTATION_NOT_EDITABLE` `SELF_DECISION_FORBIDDEN` `STAGE_NOT_ALLOWED` `INACTIVE_ASSIGNEE` / 필드 `LINE_COUNT_EXCEEDED` `INACTIVE_PRODUCT` `VALID_UNTIL_PASSED`.
 
@@ -102,7 +102,7 @@
 1. **401 `nextAction: "LOGIN"`** — 백엔드 `command.py`의 기본 인증 가드가 낸다. api §6.2 nextAction 목록·§6.1에 없다. 매핑표에는 넣었다(effect `login`).
 2. **`HTTP_ERROR`** — 백엔드 `errors.py`가 `_HTTP_CODES`에 없는 상태의 기본 코드로 낸다. api §6.1에 없다.
 3. **OpenAPI `Problem.traceId`가 `string | null`** — 문서(§6)는 항상 32자리 16진. 클라이언트는 null도 받는다.
-4. **OpenAPI에 오류 코드·nextAction 열거값이 없다**(`code: string`). 지금은 백엔드 소스와 문서 표를 직접 읽어 동기화한다. `Problem.code`·`FieldError.code`·`nextAction`을 열거(또는 `x-error-codes` 확장)로 내 주면 생성 타입에서 바로 검사할 수 있다.
+4. ~~OpenAPI에 오류 코드·nextAction 열거값이 없다~~ → F-07b에서 열거값이 생겨 해결(§4 동기화 검사 참조).
 5. `SESSION_EXPIRED`·`CSRF_FAILED`는 문서에만 있고 아직 구현이 내지 않는다(F-04 몫으로 보임).
 6. **`phase2-foundation-tasks.md` FE-03b의 "필터 파라미터 수동 보강분"** 표현은 api §1 v1.0.6("`ListSpec`에서 자동 생성 — 수동 보강 없음")과 다르다. 백엔드 `listing.py` 머리말도 "수동 보강이지만 선언과 어긋나지 않는다"로 섞여 있다. 구현은 자동 생성이다.
 7. 목록 OpenAPI에서 `eq`는 `field`(배열·반복)로만 나오고, 파서가 받는 `field[eq]`는 OpenAPI에 없다. 클라이언트는 `field` 형태만 쓴다.
@@ -115,7 +115,7 @@
 - 없음(구조 결정은 문서 범위 안). 참고로 정한 것: 타입 생성 도구 hey-api(§2 이유), 생성물 커밋, 스냅샷 사본 없음, fetch 대역 테스트, `Submission`의 같은 키 재전송 허용 범위에 **게이트웨이 502~504**를 넣은 것(요청이 서버에 닿았는지 알 수 없는 응답이라 "응답을 받지 못함"으로 보았다 — 다르게 정하려면 `client.ts` `allowsSameKeyResend` 한 곳).
 - `scripts/ci.sh` 프론트 부분 변경(지시된 예외) — 아래 단락.
 
-**`scripts/ci.sh` 변경과 이유 (검수용, Architect 확인 필요)** — ① `FRONTEND_STEPS`에 `check:api`를 넣었다: 생성 타입이 OpenAPI 기준 스냅샷과 어긋나면 CI가 실패해야 한다는 인수 조건 때문이다. ② 프론트 검사 이미지의 빌드 컨텍스트는 `frontend/`뿐이라, BuildKit 이름 있는 컨텍스트(`--build-context`)로 `backend/openapi/openapi.json`(check:api 입력), `backend/src/`·`docs/architecture/api-conventions.md`(오류 코드 매핑표 동기화 테스트의 원천)를 `/backend/…`·`/docs/…`에 넣었다 — 컨테이너 `/app` 기준 상대 경로가 저장소와 같아 로컬·CI가 같은 코드로 돈다. ③ `frontend/.dockerignore`(`node_modules`·`dist` 등 제외): 없으면 `COPY . .`가 호스트(Windows)의 `node_modules`로 컨테이너의 `npm ci` 결과를 덮어 네이티브 바이너리가 맞지 않게 된다(작업 트리에 `node_modules`가 있을 때만 드러나던 기존 위험). **검토한 대안**: 스냅샷을 `frontend/`에 복사 — 사본끼리 어긋날 수 있어 다시 동기화 검사가 필요해 버림. 빌드 컨텍스트를 저장소 루트로 — 저장소 전체가 데몬으로 가고 Dockerfile의 경로가 모두 바뀌어 버림. `docker run -v` 바인드 마운트 — 이 환경(WSL 소켓)에서는 엔진 쪽 경로가 달라 스크립트가 환경에 묶여 버림. 호스트에서 직접 실행 — CI가 고정 이미지(Node 24.12.0)에서 도는 의미가 없어져 버림. **Architect가 볼 점**: 이로써 프론트 테스트(`error-catalog.test.ts`)가 백엔드 소스(`shared/error_codes.py` 등)를 정규식으로 읽는다 — 모듈 경계를 넘는 결합이고 백엔드 코드 모양이 바뀌면 깨질 수 있다. OpenAPI에 오류 코드·nextAction 열거값(또는 백엔드가 내보내는 코드 목록 파일)이 생기면(§7-4) 백엔드 소스 컨텍스트와 정규식 추출을 빼고 OpenAPI만 읽도록 바꾸는 것이 맞다.
+**`scripts/ci.sh` 변경과 이유 (검수용, Architect 확인 필요)** — ① `FRONTEND_STEPS`에 `check:api`를 넣었다: 생성 타입이 OpenAPI 기준 스냅샷과 어긋나면 CI가 실패해야 한다는 인수 조건 때문이다. ② 프론트 검사 이미지의 빌드 컨텍스트는 `frontend/`뿐이라, BuildKit 이름 있는 컨텍스트(`--build-context`)로 `backend/openapi/openapi.json`(check:api 입력·오류 코드 열거값), `docs/architecture/api-conventions.md`(매핑표 동기화 테스트의 문서 쪽 원천)를 `/backend/…`·`/docs/…`에 넣었다 — 컨테이너 `/app` 기준 상대 경로가 저장소와 같아 로컬·CI가 같은 코드로 돈다. ③ `frontend/.dockerignore`(`node_modules`·`dist` 등 제외): 없으면 `COPY . .`가 호스트(Windows)의 `node_modules`로 컨테이너의 `npm ci` 결과를 덮어 네이티브 바이너리가 맞지 않게 된다(작업 트리에 `node_modules`가 있을 때만 드러나던 기존 위험). **검토한 대안**: 스냅샷을 `frontend/`에 복사 — 사본끼리 어긋날 수 있어 다시 동기화 검사가 필요해 버림. 빌드 컨텍스트를 저장소 루트로 — 저장소 전체가 데몬으로 가고 Dockerfile의 경로가 모두 바뀌어 버림. `docker run -v` 바인드 마운트 — 이 환경(WSL 소켓)에서는 엔진 쪽 경로가 달라 스크립트가 환경에 묶여 버림. 호스트에서 직접 실행 — CI가 고정 이미지(Node 24.12.0)에서 도는 의미가 없어져 버림. **(F-07b 갱신)** 백엔드 소스 컨텍스트와 정규식 추출은 제거했다. 오류 코드·nextAction은 OpenAPI 열거값에서 읽는다.
 
 ## 9. 다음 작업에 넘길 것
 

@@ -10,7 +10,7 @@
 #   작업 트리로 test 이미지를 빌드 → 격리된 Compose 프로젝트에서 db를 띄우고 test 컨테이너에서 실행 → 정리.
 # 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, check:api, build) 실행.
 #   이미지에는 frontend/ 와 함께 계약 원천을 저장소와 같은 상대 경로로 넣는다(FE-03b):
-#   /backend/openapi/openapi.json (check:api — 생성 타입 diff), /backend/src·/docs/architecture/api-conventions.md
+#   /backend/openapi/openapi.json (check:api — 생성 타입 diff), /docs/architecture/api-conventions.md
 #   (tests/error-catalog.test.ts — 오류 코드 매핑표 동기화). BuildKit 이름 있는 빌드 컨텍스트(--build-context).
 #   대비 검사(FE-05)가 npm 스크립트로 생기면 FRONTEND_STEPS에 추가한다.
 #
@@ -70,11 +70,9 @@ if [ "$run_frontend" -eq 1 ]; then
     'RUN npm ci --no-audit --no-fund' \
     'COPY . .' \
     'COPY --from=backend_openapi openapi.json /backend/openapi/openapi.json' \
-    'COPY --from=backend_src . /backend/src' \
     'COPY --from=api_docs api-conventions.md /docs/architecture/api-conventions.md' |
     docker build -t "$image" \
       --build-context backend_openapi="$ROOT/backend/openapi" \
-      --build-context backend_src="$ROOT/backend/src" \
       --build-context api_docs="$ROOT/docs/architecture" \
       -f - "$ROOT/frontend"
   rc=$?
