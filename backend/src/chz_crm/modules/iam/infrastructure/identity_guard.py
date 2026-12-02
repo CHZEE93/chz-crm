@@ -41,7 +41,7 @@ IDENTITY_KEYS: dict[str, frozenset[str]] = {
 IDENTITY_SCAN = "crm_identity_scan"
 #: 허용된 정리 문장 → 근거
 ALLOWED_SCANS: dict[str, str] = {
-    "login_throttle.purge_expired": "끝난 잠금 행 정리(만료되면 횟수 0과 같다), 한 번에 최대 100건",
+    "login_throttle.purge_expired": "끝난 잠금 행·24시간 지난 부분 실패 행 정리, 한 번에 설정 값(기본 100)건",
 }
 
 _KEY_OPERATORS = (operator.eq, operators.eq, operators.in_op)

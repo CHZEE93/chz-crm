@@ -71,6 +71,9 @@ class AuthPolicy:
     lockout: LockoutPolicy
     #: 정규화 이메일 HMAC 비밀 키 (repr에 나오지 않게)
     throttle_secret: str = field(repr=False, default="")
+    #: 잠기지 않은 부분 실패 행을 지우는 기준(마지막 실패 후)과 한 번에 지우는 최대 건수
+    throttle_stale_after: timedelta = timedelta(hours=24)
+    throttle_purge_batch: int = 100
 
 
 @dataclass(frozen=True)
@@ -176,7 +179,7 @@ def _record(hooks: HookRegistry, session: Session, event: contracts.SecurityEven
 def _apply_attempt(
     session: Session,
     hooks: HookRegistry,
-    policy: LockoutPolicy,
+    policy: AuthPolicy,
     *,
     now: datetime,
     email: str,
@@ -213,7 +216,7 @@ def _apply_attempt(
         event(EventType.LOGIN_FAILED, Reason.ACCOUNT_LOCKED)
         assert state.locked_until is not None  # noqa: S101 - is_locked가 보장
         wait = math.ceil((state.locked_until - now).total_seconds())
-        repo.purge_expired_locks(session, now=now, keep=key)
+        _purge(session, policy, now, key)
         return _Verdict(ok=False, reason=Reason.ACCOUNT_LOCKED, retry_after=max(1, wait))
     if state.lock_expired(now):
         state = CLEARED
@@ -233,14 +236,14 @@ def _apply_attempt(
             reason = Reason.USER_INACTIVE
 
     if reason is not None:
-        nxt = after_failure(state, policy, now)
+        nxt = after_failure(state, policy.lockout, now)
         throttle.failed_count = nxt.failed_count
         throttle.locked_until = nxt.locked_until
         throttle.updated_at = now
         event(EventType.LOGIN_FAILED, reason)
         if nxt.locked_until is not None:
             event(EventType.ACCOUNT_LOCKED, Reason.TOO_MANY_FAILURES)
-        repo.purge_expired_locks(session, now=now, keep=key)
+        _purge(session, policy, now, key)
         return _Verdict(ok=False, reason=reason)
 
     assert candidate is not None and user is not None  # noqa: S101 - 위 분기가 보장
@@ -248,8 +251,18 @@ def _apply_attempt(
     user.last_login_at = now
     user.updated_at = now
     event(EventType.LOGIN_SUCCEEDED, company_id=candidate.company_id)
-    repo.purge_expired_locks(session, now=now, keep=key)
+    _purge(session, policy, now, key)
     return _Verdict(ok=True)
+
+
+def _purge(session: Session, policy: AuthPolicy, now: datetime, keep: str) -> None:
+    repo.purge_expired_locks(
+        session,
+        now=now,
+        keep=keep,
+        stale_after=policy.throttle_stale_after,
+        batch=policy.throttle_purge_batch,
+    )
 
 
 def login(
@@ -275,7 +288,7 @@ def login(
         lambda s: _apply_attempt(
             s,
             hooks,
-            policy.lockout,
+            policy,
             now=now,
             email=login_id,
             key=key,
@@ -583,6 +596,8 @@ def policy_from_settings(settings: Settings) -> AuthPolicy:
             lock_duration=timedelta(seconds=settings.login_lock_seconds),
         ),
         throttle_secret=throttle_secret(settings),
+        throttle_stale_after=timedelta(hours=settings.login_throttle_stale_hours),
+        throttle_purge_batch=settings.login_throttle_purge_batch,
     )
 
 
