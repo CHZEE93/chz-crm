@@ -35,6 +35,7 @@ from chz_crm.modules.iam.domain.auth import (
     SessionPolicy,
     SessionState,
     after_failure,
+    mask_email,
     normalize_email,
     session_state,
 )
@@ -198,7 +199,8 @@ def _apply_attempt(
                 event_type=event_type,
                 occurred_at=now,
                 user_id=candidate.user_id if candidate is not None else None,
-                email=email,
+                email_hmac=key,
+                email_masked=mask_email(email),
                 client_ip=client_ip,
                 reason=reason,
                 **kw,  # type: ignore[arg-type]

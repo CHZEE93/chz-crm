@@ -44,6 +44,7 @@ from tests.f04.conftest import (
     AuthAppFactory,
     create_account,
     login,
+    throttle_key,
 )
 from tests.f06.conftest import Companies, UowFactory, admin_audit_count
 from tests.f06.sample_models import CREATE, SAMPLE_CATALOG, SampleAccount
@@ -88,7 +89,8 @@ def test_hook_records_in_given_aux_session_without_company_context(
                 SecurityEvent(
                     event_type=SecurityEventType.LOGIN_FAILED,
                     occurred_at=clock.now(),
-                    email=email,
+                    email_hmac="a" * 64,
+                    email_masked=email,
                     client_ip="198.51.100.4",
                     reason=SecurityEventReason.UNKNOWN_ACCOUNT,
                 ),
@@ -96,7 +98,8 @@ def test_hook_records_in_given_aux_session_without_company_context(
         )
     finally:
         trace_id_var.reset(token)
-    (row,) = admin_events(admin_engine, email_attempted=email)
+    (row,) = admin_events(admin_engine, email_masked=email)
+    assert row["email_hmac"] == "a" * 64
     assert row["company_id"] is None and row["user_id"] is None
     assert (row["event_type"], row["outcome"], row["reason"]) == (
         "LOGIN_FAILED",
@@ -121,14 +124,16 @@ def test_hook_does_not_open_its_own_transaction(
         writer.record(
             s,
             SecurityEvent(
-                event_type=SecurityEventType.LOGIN_FAILED, occurred_at=clock.now(), email=email
+                event_type=SecurityEventType.LOGIN_FAILED,
+                occurred_at=clock.now(),
+                email_masked=email,
             ),
         )
         raise Abort
 
     with pytest.raises(Abort):
         app_database.unit_of_work(now=clock.now(), tenant=None, aux=True).run(fn)
-    assert admin_events(admin_engine, email_attempted=email) == []
+    assert admin_events(admin_engine, email_masked=email) == []
 
 
 def test_hook_maps_every_iam_event_type_and_fields(
@@ -297,14 +302,14 @@ def test_login_success_failure_and_lock_leave_security_events(
     account: Account = create_account(owner_engine)
 
     assert login(auth.client, account).status_code == 200
-    (ok,) = admin_events(admin_engine, email_attempted=account.email)
+    (ok,) = admin_events(admin_engine, email_hmac=throttle_key(account.email))
     assert (ok["event_type"], ok["outcome"]) == ("LOGIN_SUCCEEDED", "SUCCEEDED")
     assert (ok["user_id"], ok["company_id"]) == (account.user_id, account.company_id)
 
     assert login(auth.new_client(), account, "wrong-password-1").status_code == 401
     assert login(auth.new_client(), account, "wrong-password-2").status_code == 401
     assert login(auth.new_client(), account).status_code == 429  # 잠금 중엔 맞는 비밀번호도 거부
-    rows = admin_events(admin_engine, email_attempted=account.email)
+    rows = admin_events(admin_engine, email_hmac=throttle_key(account.email))
     assert [(r["event_type"], r["outcome"], r["reason"]) for r in rows[1:]] == [
         ("LOGIN_FAILED", "FAILED", "WRONG_PASSWORD"),
         ("LOGIN_FAILED", "FAILED", "WRONG_PASSWORD"),
@@ -317,7 +322,7 @@ def test_login_success_failure_and_lock_leave_security_events(
     unknown = f"ghost-{new_id()}@example.invalid"
     r = auth.new_client().post("/api/v1/auth/login", json={"email": unknown, "password": "x" * 12})
     assert r.status_code == 401
-    (ghost,) = admin_events(admin_engine, email_attempted=unknown)
+    (ghost,) = admin_events(admin_engine, email_hmac=throttle_key(unknown))
     assert ghost["user_id"] is None and ghost["reason"] == "UNKNOWN_ACCOUNT"
 
 
@@ -342,7 +347,7 @@ def test_login_continues_when_security_event_write_fails(
     monkeypatch.setattr(security_events.security_event_repository, "add", broken)
     assert login(auth.client, account).status_code == 200
     assert writer.consecutive_failures == 1
-    assert admin_events(admin_engine, email_attempted=account.email) == []
+    assert admin_events(admin_engine, email_hmac=throttle_key(account.email)) == []
 
 
 # ------------------------------------------------------------------ 추가 전용·RLS 제외·전용 리포지토리

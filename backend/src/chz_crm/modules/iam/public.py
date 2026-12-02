@@ -97,7 +97,7 @@ class SecurityEventReason(enum.StrEnum):
 
 @dataclass(frozen=True)
 class SecurityEvent:
-    """보안 이벤트 한 건. 비밀번호·토큰 등 비밀값은 담지 않는다."""
+    """보안 이벤트 한 건. 비밀번호·토큰 등 비밀값과 **이메일 원문**은 담지 않는다(F-06b)."""
 
     event_type: SecurityEventType
     occurred_at: datetime
@@ -105,8 +105,10 @@ class SecurityEvent:
     user_id: UUID | None = None
     #: 기업이 정해졌으면 그 기업(로그인 성공·로그아웃). 로그인 전 실패는 None
     company_id: UUID | None = None
-    #: 시도한 로그인 ID(정규화한 이메일). 로그인 실패 추적용
-    email: str | None = None
+    #: 시도한 로그인 ID의 HMAC-SHA256 16진 — `login_throttle` 키와 같은 키·정규화(F-06b). 로그인 실패 추적용
+    email_hmac: str | None = None
+    #: 시도한 로그인 ID의 마스킹 표시(로컬부 앞 2자 + `***` + `@도메인`, `mask_email`)
+    email_masked: str | None = None
     client_ip: str | None = None
     session_id: UUID | None = None
     reason: SecurityEventReason | None = None
