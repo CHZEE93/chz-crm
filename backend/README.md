@@ -117,6 +117,7 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
   (`crm_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 절대 12시간). 실패는 이유와 관계없이 같은 401
   `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `RATE_LIMITED` + `Retry-After`),
   같은 IP 분당 20회 초과 → 429. 수치는 모두 설정(`.env.example`).
+- 문서 경로(`/docs`·`/redoc`·`/openapi.json`)는 `CRM_DOCS_ENABLED`(true/false)로 켜고 끈다. 비우면 `CRM_ENV=prod`에서만 꺼진다(404·공개 목록에서 제외). OpenAPI 스냅샷 검사(`openapi_check`)와 `ci.sh`는 이 값과 무관하다.
 - 실패 횟수·잠금은 **정규화 이메일의 HMAC 키**(`login_throttle`, 비밀 키 `CRM_LOGIN_THROTTLE_KEY` 필수 — 없으면 API가
   시작하지 않는다)로 센다. 없는 계정도 똑같이 잠기고 같은 응답을 받는다. 성공하면 그 행을 지우고, 끝난 잠금 행은
   로그인 시도 때 최대 100건씩 함께 지운다.

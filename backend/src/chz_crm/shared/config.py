@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     env: Literal["dev", "test", "prod"] = "dev"
     log_level: str = "INFO"
+    #: `/docs`·`/redoc`·`/openapi.json` 노출. 비우면 env가 prod가 아닐 때만 켠다(운영 기본 꺼짐). 명시하면 그 값.
+    #: OpenAPI 스냅샷 생성·검사(openapi_check)는 이 값과 무관하다.
+    docs_enabled: bool | None = None
     #: PostgreSQL `application_name`. 풀 구분(주 풀은 그대로, 보조 풀은 `-aux`)과 관측에 쓴다.
     app_name: str = "crm-api"
 
@@ -96,6 +99,10 @@ class Settings(BaseSettings):
     #: 로그인 POST의 허용 출처(Origin, 없으면 Referer의 출처). 비우면 요청 자신의 출처(scheme://host)만 허용.
     #: 예: CRM_AUTH_ALLOWED_ORIGINS='["https://crm.example.com"]'
     auth_allowed_origins: list[str] = Field(default_factory=list)
+
+    def docs_on(self) -> bool:
+        """문서 경로를 열지 여부. 명시 값이 있으면 그 값, 없으면 prod 이외에서만 켠다."""
+        return self.docs_enabled if self.docs_enabled is not None else self.env != "prod"
 
     def database_url(self) -> URL:
         """런타임 역할 접속 URL."""

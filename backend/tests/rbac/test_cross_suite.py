@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from chz_crm.main import AUTHENTICATED_ROUTES, PUBLIC_ROUTES
+from chz_crm.main import AUTHENTICATED_ROUTES, public_routes
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.model import new_id
 from tests.rbac.conftest import login_client
@@ -76,7 +76,9 @@ READ_ENDPOINTS = [
 
 def test_every_route_is_declared_and_registered_in_the_suite(world: World) -> None:
     """앱의 모든 라우트는 권한 선언 또는 공개·인증만 명시 목록이 있고(조건 5), 이 스위트에 등록돼 있다(조건 6)."""
-    declared = iam.route_access(world.app, public=PUBLIC_ROUTES, authenticated=AUTHENTICATED_ROUTES)
+    declared = iam.route_access(
+        world.app, public=public_routes(True), authenticated=AUTHENTICATED_ROUTES
+    )
     registered: dict[tuple[str, str], set[str]] = {}
     for e in ENDPOINTS:
         registered.setdefault(e.key, set()).add(e.access)

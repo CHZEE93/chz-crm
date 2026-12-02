@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from sqlalchemy.pool import NullPool
 
 from chz_crm.devtools.migrations_check import admin_url
-from chz_crm.main import AUTHENTICATED_ROUTES, PUBLIC_ROUTES
+from chz_crm.main import AUTHENTICATED_ROUTES, DOC_ROUTES, public_routes
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.application import seed_admin as seed_module
 from chz_crm.provisioning import ROLE_SEEDERS, provision_company, seed_company
@@ -404,7 +404,7 @@ def test_route_without_declaration_fails_the_check() -> None:
     with pytest.raises(iam.RouteAccessUndeclared, match="GET /api/v1/undeclared: 선언 없음"):
         iam.check_route_access(_app_with(router), public={}, authenticated={})
     # 공개 목록에 명시하면 통과 (FastAPI 문서 라우트도 목록에 있어야 한다)
-    docs = {k: v for k, v in PUBLIC_ROUTES.items() if not k[1].startswith("/api/")}
+    docs = dict(DOC_ROUTES)
     iam.check_route_access(
         _app_with(router),
         public={**docs, ("GET", "/api/v1/undeclared"): "테스트"},
@@ -420,7 +420,7 @@ def test_route_with_two_declarations_or_stale_list_fails() -> None:
     def both(auth: iam.Authorization = Depends(read)) -> dict[str, str]:
         return {}
 
-    docs = {k: v for k, v in PUBLIC_ROUTES.items() if not k[1].startswith("/api/")}
+    docs = dict(DOC_ROUTES)
     with pytest.raises(iam.RouteAccessUndeclared, match="선언 \\['PUBLIC', 'PERMISSION'\\]"):
         iam.check_route_access(
             _app_with(router), public={**docs, ("GET", "/api/v1/both"): "x"}, authenticated={}
@@ -437,8 +437,10 @@ def test_route_with_two_declarations_or_stale_list_fails() -> None:
 
 def test_app_routes_are_all_declared(world: World) -> None:
     """앱(create_app)은 시작할 때 이미 검사를 통과했다. 공개 라우트는 명시 목록과 정확히 같다."""
-    declared = iam.route_access(world.app, public=PUBLIC_ROUTES, authenticated=AUTHENTICATED_ROUTES)
-    assert {(d.method, d.path) for d in declared if d.kind == "PUBLIC"} == set(PUBLIC_ROUTES)
+    declared = iam.route_access(
+        world.app, public=public_routes(True), authenticated=AUTHENTICATED_ROUTES
+    )
+    assert {(d.method, d.path) for d in declared if d.kind == "PUBLIC"} == set(public_routes(True))
     assert {(d.method, d.path) for d in declared if d.kind == "AUTHENTICATED"} == set(
         AUTHENTICATED_ROUTES
     )
@@ -488,3 +490,41 @@ def test_visibility_check_catches_a_scope_that_ignores_ownership(
     assert leaked != want
     # 기업 경계는 여전히 RLS·자동 기업 필터가 지킨다(다른 기업 레코드는 없다)
     assert all(r.company_id == rep.company_id for r in world.records if r.id in leaked)
+
+
+def test_runtime_role_can_write_membership_role_but_not_role_tables(
+    world: World, test_db_url: URL
+) -> None:
+    """회수는 role·role_permission에만: crm_app은 기업 컨텍스트 안에서 membership_role을 쓴다(실제 접속)."""
+    company = world.companies["A"]
+    engine = create_engine(role_url(test_db_url, APP_ROLE), poolclass=NullPool)
+    try:
+        with engine.begin() as conn:
+            set_db_company_context(conn, company)
+            membership_id, role_id = conn.execute(
+                text(
+                    "SELECT mr.membership_id, r.id FROM membership_role mr "
+                    "JOIN role r ON r.company_id = mr.company_id AND r.id <> mr.role_id LIMIT 1"
+                )
+            ).one()
+            row_id = new_id()
+            args = {"i": row_id, "c": company, "u": world.system_user_id, "m": membership_id}
+            args["r"] = role_id
+            conn.execute(
+                text(
+                    "INSERT INTO membership_role (id, company_id, created_at, updated_at, created_by, "
+                    "updated_by, membership_id, role_id) VALUES (:i, :c, now(), now(), :u, :u, :m, :r)"
+                ),
+                args,
+            )
+            conn.execute(
+                text("UPDATE membership_role SET updated_at = now() WHERE id = :i"), {"i": row_id}
+            )
+            deleted = conn.execute(text("DELETE FROM membership_role WHERE id = :i"), {"i": row_id})
+            assert deleted.rowcount == 1
+        for stmt in ("UPDATE role SET name = name", "DELETE FROM role_permission"):
+            with pytest.raises(ProgrammingError, match="permission denied"), engine.begin() as conn:
+                set_db_company_context(conn, company)
+                conn.execute(text(stmt))
+    finally:
+        engine.dispose()
