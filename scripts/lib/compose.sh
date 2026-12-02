@@ -45,7 +45,15 @@ compose_init() {
 }
 
 compose_cmd() {
-  docker compose -p "$PROJECT" --project-directory "$ROOT" \
+  compose_cmd_for "$PROJECT" "$@"
+}
+
+# compose_cmd_for <프로젝트> <docker compose 인자...>: 같은 이미지 이름·접속 정보로 다른 Compose 프로젝트
+# (격리된 컨테이너·네트워크·볼륨)를 다룬다. scripts/ci.sh의 실서버 대조 단계가 쓴다.
+compose_cmd_for() {
+  local project="$1"
+  shift
+  docker compose -p "$project" --project-directory "$ROOT" \
     -f "$ROOT/compose.yaml" -f "$OVERRIDE_FILE" --env-file "$ENV_FILE" "$@"
 }
 
