@@ -34,4 +34,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 COPY . .
 RUN uv sync --frozen
+# 문서 대조 테스트(오류 코드 §6, 설정 검사)가 이미지 안에서도 돌도록 필요한 저장소 파일만 담는다(test 대상에만).
+# 이미지 안 /app 은 backend 이므로 저장소 루트는 / 이다(tests 가 parents[2] 로 찾는다). 컨텍스트는 compose.yaml 의 additional_contexts.
+COPY --from=repo_docs api-conventions.md /docs/architecture/api-conventions.md
+COPY --from=repo_root compose.yaml .env.example .gitignore /
 CMD ["pytest"]

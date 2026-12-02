@@ -87,9 +87,15 @@ services:
   # 역할 비밀번호는 마이그레이션(0002)이 역할에 설정하고 픽스처가 접속에 쓴다.
   test:
     profiles: ["test"]
-    build: { context: ./backend, target: dev }
+    build:
+      context: ./backend
+      target: dev
+      additional_contexts:
+        repo_docs: ./docs/architecture
+        repo_root: .
     image: chz-crm-backend:test
     environment:
+      CRM_REQUIRE_REPO_FILES: "1"  # CI 에서는 문서·저장소 파일이 없으면 건너뛰지 않고 실패
       CRM_TEST_DB_HOST: db
       CRM_TEST_DB_PORT: "5432"
       CRM_TEST_DB_ADMIN_USER: ${POSTGRES_USER}
