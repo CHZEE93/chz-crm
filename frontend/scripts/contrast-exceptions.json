@@ -1,0 +1,136 @@
+{
+  "_doc": "예외 목록(FE-05). 항목마다 근거(오너 결정/PM 결정/Frontend 결정)와 조합별 측정 하한(min). 사람이 읽는 설명은 docs/contrast-exceptions.md. 스크립트가 낡은 예외(통과하는데 남은 것)·하한 아래로 나빠진 것을 실패로 본다.",
+  "exceptions": {
+    "primary-button": {
+      "themes": [
+        "light"
+      ],
+      "basis": "오너 결정 2026-11-30",
+      "scope": "Primary 버튼 글자(.p-btn.primary·.strong) — 스킬 원본 흰 글자",
+      "reason": "승인된 예외. 라이트에만 있다(다크 --p-on-primary 8.2 이상 통과). 버튼 이름은 항상 글자로 있다.",
+      "min": {
+        "primary-btn.primary/light": 2.74,
+        "primary-btn.strong/light": 3.97
+      }
+    },
+    "status-text": {
+      "themes": [
+        "light"
+      ],
+      "basis": "오너 결정 2026-11-30",
+      "scope": "상태 글자(대기·성공·보라·초록·주황·빨강 등 .p-st·.p-tag-*·.p-hint 색)",
+      "reason": "스킬 원본 유지. 상태는 색만이 아니라 글자로도 읽힌다(색 + 글자 병기).",
+      "min": {
+        "status.wait/light": 2.14,
+        "status.green/light": 3.32,
+        "status.violet/light": 4.37,
+        "status.orange/light": 2.91,
+        "status.danger/light": 3.91
+      }
+    },
+    "status-chip": {
+      "themes": [
+        "light"
+      ],
+      "basis": "오너 결정 2026-11-30",
+      "scope": "상태 칩(정보·성공·지연 빨강 아웃라인 칩, 점검·완료 칩)",
+      "reason": "스킬 원본 유지. 칩 안에 상태 이름이 글자로 있다.",
+      "min": {
+        "chip.info/light": 4.15,
+        "chip.success/light": 2.81,
+        "chip.danger/light": 3.25
+      }
+    },
+    "placeholder": {
+      "themes": [
+        "light"
+      ],
+      "basis": "오너 결정 2026-11-30",
+      "scope": "입력 placeholder(--p-text-3)",
+      "reason": "스킬 원본 유지. placeholder에는 필요한 정보를 두지 않고 라벨은 항상 입력 위에 둔다. 다크는 스킬이 --p-text-2로 올려 통과.",
+      "min": {
+        "placeholder.surface/light": 2.41
+      }
+    },
+    "disabled-control": {
+      "themes": [
+        "light"
+      ],
+      "basis": "Frontend 결정 (FE-01 2차 목업 정리, design-system-mapping §11.2 — 2026-12-01 오너 승인 목업)",
+      "scope": "비활성 컨트롤 글자(:disabled·aria-disabled, 비활성 입력·셀렉트·Primary)",
+      "reason": "WCAG 1.4.3은 비활성 구성요소를 대비 요구에서 뺀다. 누를 수 없는 이유는 title·aria-label·옆 안내 글자로 전달한다.",
+      "min": {
+        "disabled.track/light": 2.13,
+        "disabled.surface/light": 2.41
+      }
+    },
+    "decorative-icon": {
+      "themes": [
+        "light"
+      ],
+      "basis": "Frontend 결정 (design-system-mapping §10.2 고정 색 잔여분, fe-02-build-check §5 #110)",
+      "scope": "장식 아이콘(밑줄 입력 돋보기 등) — 비텍스트 3:1",
+      "reason": "스킬 원본 색(#A0A7B4 = 라이트 --p-text-3) 그대로. 아이콘 없이도 입력 칸의 placeholder·aria-label로 용도가 전달된다. 다크는 통과.",
+      "min": {
+        "icon.search/light": 2.41
+      }
+    },
+    "input-border": {
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "basis": "Frontend 결정 (design-system-mapping §11.2 참고 단락)",
+      "scope": "입력·컨트롤 테두리 --p-line(1px 옅은 선)",
+      "reason": "스킬의 \"1px 옅은 선\" 규칙 그대로. 컨트롤 경계 3:1 권고에 못 미친다. 입력 칸은 배경·높이·라벨로 식별되고 포커스 때 테두리가 --p-primary로 바뀐다.",
+      "min": {
+        "control.border/light": 1.22,
+        "control.border/dark": 1.78
+      }
+    },
+    "focus-border": {
+      "themes": [
+        "light"
+      ],
+      "basis": "Frontend 결정 — 보고 필요(FE-05에서 새로 발견, ADR-004 (6) 목록에 없음)",
+      "scope": "입력 포커스 테두리 --p-primary(라이트 2.74) — 2px 글로우가 함께 그려진다",
+      "reason": "스킬 원본. 포커스 링이 필요한 곳(버튼 등 :focus-visible)은 --p-focus 5.19로 통과. 입력은 테두리 색 + 글로우 조합이라 Architect 확인을 요청한다.",
+      "min": {
+        "focus.border/light": 2.74
+      }
+    },
+    "chart-light": {
+      "themes": [
+        "light"
+      ],
+      "basis": "Frontend 결정 (design-system-mapping §10.2 차트 팔레트: 시안·노랑은 흰 배경 대비 2 미만이라 값 라벨·지시선을 항상 붙인다)",
+      "scope": "차트 팔레트 선·막대 색(스킬 원본 값, 라이트) — 비텍스트 3:1",
+      "reason": "색만으로 값을 전달하지 않는다(값 라벨·지시선 병기). 차트 화면은 아직 없다 — 값 정의와 검증까지. 다크 값은 전부 3:1 이상으로 정했다.",
+      "min": {
+        "chart.4/light": 1.77,
+        "chart.5/light": 2.55,
+        "chart.6/light": 2.4,
+        "chart.7/light": 1.66,
+        "chart.alt/light": 2.14
+      }
+    },
+    "resource-light": {
+      "themes": [
+        "light"
+      ],
+      "basis": "Frontend 결정 (스킬 리소스 색 페어 원본 — 스킬 tokens.md)",
+      "scope": "리소스 색 페어 글자·테두리(blue·red·green·violet·amber, 라이트)",
+      "reason": "스킬 원본 값. 옅은 채움 + 진한 글자 구조라 이름(글자)이 함께 있다. 화면은 PHASE 3 일정·예약 단위에서 만든다 — 그때 본문 글자색으로 올릴지 다시 본다. 다크 값은 4.5:1 이상.",
+      "min": {
+        "res.blue/light": 3.64,
+        "res.red/light": 3.16,
+        "res.green.fill/light": 3.29,
+        "res.green.chip/light": 2.98,
+        "res.violet.fill/light": 4.33,
+        "res.violet.chip/light": 3.74,
+        "res.amber.fill/light": 3.13,
+        "res.amber.chip/light": 2.85
+      }
+    }
+  }
+}

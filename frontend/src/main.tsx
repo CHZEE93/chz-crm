@@ -7,10 +7,14 @@ import { createQueryClient } from './api/query';
 import { buildRoutes } from './app/routes';
 import { api } from './api';
 import { AuthProvider } from './auth/AuthProvider';
+import { startThemeSync } from './theme/theme';
 import './styles/app.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root 요소가 없습니다.');
+
+// 테마: OS 설정 변경(시스템 선택일 때)·다른 탭의 변경을 따라간다. 첫 그리기 전 적용은 public/theme-init.js(FE-05)
+startThemeSync();
 
 // 라우터는 React 트리 밖에서 한 번만 만든다(React Router 문서 권고).
 const router = createBrowserRouter(buildRoutes());

@@ -9,11 +9,12 @@
 # 백엔드 (backend/scripts/check-all.sh): ruff, ruff format --check, mypy, import-linter, 업무 시각 검사,
 #   float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL).
 #   작업 트리로 test 이미지를 빌드 → 격리된 Compose 프로젝트에서 db를 띄우고 test 컨테이너에서 실행 → 정리.
-# 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, check:api, build) 실행.
+# 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, check:api, check:contrast, build) 실행.
 #   이미지에는 frontend/ 와 함께 계약 원천을 저장소와 같은 상대 경로로 넣는다(FE-03b):
 #   /backend/openapi/openapi.json (check:api — 생성 타입 diff), /docs/architecture/api-conventions.md
 #   (tests/error-catalog.test.ts — 오류 코드 매핑표 동기화). BuildKit 이름 있는 빌드 컨텍스트(--build-context).
-#   대비 검사(FE-05)가 npm 스크립트로 생기면 FRONTEND_STEPS에 추가한다.
+#   check:contrast(FE-05) = 토큰 조합 × 두 테마 대비 계산(브라우저 불필요). 그려진 값 기준 전수 검사(npm run contrast-all)는
+#   Playwright Chromium이 필요해 CI 이미지(node:slim, 브라우저 없음)에서는 돌리지 않는다 — 로컬 명령(frontend/docs/fe-05-theme.md).
 # 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
 #   띄운다(db → migrate(alembic upgrade head) → 시드: 최초 관리자(seed_admin, ADMIN 역할) + 기준 정보·역할
 #   (provisioning) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
@@ -41,7 +42,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="${CRM_CI_PROJECT:-chz-crm-ci}"
 LIVE_PROJECT="${PROJECT}-live"
 NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
-FRONTEND_STEPS=(lint typecheck test check:api build)
+FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
 LIVE_TEST_FILE="tests/live-backend.test.ts"
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-backend.test.ts). 줄면 실패한다(늘리는 것은 자유).
 LIVE_MIN_PASSED=8  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인)

@@ -2,7 +2,7 @@
 
 - 실행: `npm run form-check` (devtools 모드 빌드 `.compare-tmp/dist-forms`, vite preview, Playwright Chromium 159.0.8154.6)
 - 대상: 개발 전용 예시 `/dev/forms`와 FE-03d 상세 `/dev/list/opportunities/OP-0412`
-- 결과: **통과** · 콘솔 오류·경고 0건 · 대비 검사 7760건 중 4.5(큰 글자·장식 3) 미달 105건(예외 아닌 것 0건)
+- 결과: **통과** · 콘솔 오류·경고 0건 · 대비 검사 7762건 중 4.5(큰 글자·장식 3) 미달 105건(예외 아닌 것 0건)
 
 ## 모달 배치 (폭 × 테마)
 

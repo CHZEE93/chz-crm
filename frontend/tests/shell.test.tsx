@@ -2,6 +2,7 @@
 /**
  * FE-03a 앱 셸·라우팅 — 라우트 등록, 권한에 따른 메뉴 숨김, 없는 경로·권한 없음·렌더링 오류 화면, 내비 aria-current.
  */
+import { resetThemeState } from '../src/theme/theme';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, data, type RouteObject } from 'react-router';
@@ -36,6 +37,8 @@ const h1 = () => screen.getByRole('heading', { level: 1 });
 beforeEach(() => {
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
   document.documentElement.removeAttribute('data-theme');
+  window.localStorage.clear();
+  resetThemeState();
 });
 afterEach(() => cleanup());
 
@@ -75,7 +78,7 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(SCREENS.length).toBe(SITEMAP.length);
   });
 
-  it.each(SITEMAP)('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
+  it.each(SITEMAP.filter(([p]) => p !== '/settings'))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
     // 셸에는 토스트 라이브 영역(role=status, data-state-region="toast")도 늘 있다(FE-03c) — 화면 영역으로 찾는다

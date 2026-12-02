@@ -1,6 +1,7 @@
 // 빌드 결과 CSS 검사 (npm run build 마지막 단계)
 //  1. prefers-color-scheme 이 없다 — 테마 전환 경로는 data-theme 하나 (dark: 변형이 새어 들어오면 여기서 걸린다)
-//  2. 색 값(hex·rgb·hsl·oklch 등)은 @layer pallet(스킬 원본) 안에만 있다 — Tailwind·crm-ext 쪽에 색 값이 없다
+//  2. 색 값(hex·rgb·hsl·oklch 등)은 @layer pallet(스킬 원본) 안에만 있다 — Tailwind·crm-ext 쪽에 색 값이 없다.
+//     예외(FE-05): crm-ext의 `--c-*` 변수 정의 줄(스킬에 같은 색 토큰이 없는 차트 팔레트·리소스 색·알파 값). 사용하는 쪽 규칙은 var(--c-*)여야 한다.
 //  3. pallet.css 규칙이 레이어 밖으로 새지 않았다
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -29,6 +30,8 @@ for (const f of files) {
     .split(pallet)
     .join('')
     .replace(/\/\*[\s\S]*?\*\//g, '')
+    // --c-* 변수 정의의 값은 색 값을 둘 수 있다(FE-05) — 사용하는 쪽은 var(--c-*)
+    .replace(/--c-[\w-]+\s*:[^;}]*/g, '--c-x:v')
     // @supports 조건식(Tailwind의 브라우저 기능 탐지: color:rgb(from red r g b))은 색 사용이 아니다
     .replace(/@supports[^{]*\{/g, '@supports{');
   const colors = [...outside.matchAll(COLOR_LITERAL)].map((m) => {

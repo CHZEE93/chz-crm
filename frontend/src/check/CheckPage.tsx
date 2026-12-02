@@ -8,7 +8,7 @@
  *  - data-tw: Tailwind 유틸리티가 .p-* 와 같은 요소·부모에서 의도대로 먹는지 확인하는 요소.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { applyTheme, currentTheme, resolveTheme, type ThemePreference } from '../theme/theme';
+import { currentTheme, getPreference, setPreference, type ThemePreference } from '../theme/theme';
 
 function Section({ title, children, tw }: { title: string; children: ReactNode; tw?: string }) {
   return (
@@ -22,11 +22,11 @@ function Section({ title, children, tw }: { title: string; children: ReactNode; 
 }
 
 function ThemeSwitch() {
-  const [pref, setPref] = useState<ThemePreference>('system');
+  const [pref, setPref] = useState<ThemePreference>(getPreference);
   const [, force] = useState(0);
   const choose = (p: ThemePreference) => {
     setPref(p);
-    applyTheme(resolveTheme(p));
+    setPreference(p); // 저장 + 반영(FE-05: 앱과 같은 한 경로)
     force((n) => n + 1);
   };
   const root = document.documentElement;
