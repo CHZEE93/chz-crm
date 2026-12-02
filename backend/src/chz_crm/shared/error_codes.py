@@ -71,9 +71,8 @@ FIELD_CODES: frozenset[str] = DOCUMENTED_FIELD_CODES | F07_FIELD_CODES
 
 # ------------------------------------------------------------------ 최상위 오류 코드·nextAction
 
-#: 공통·IAM이 내는 최상위 코드. 업무 모듈의 코드는 `register_problem_codes`로 더한다.
-#: 이 목록이 OpenAPI `Problem.code` enum의 단일 원천이다(api §6.1). 목록 밖 코드는 `ApiError` 생성 시 거부된다.
-PROBLEM_CODES: set[str] = {
+#: 지금 코드가 실제로 내는 최상위 코드(공통·IAM). 업무 모듈은 `register_problem_codes`로 더한다.
+USED_PROBLEM_CODES: set[str] = {
     # HTTP 일반 (`errors._HTTP_CODES`와 같은 집합)
     "BAD_REQUEST",
     "UNAUTHENTICATED",
@@ -98,15 +97,64 @@ PROBLEM_CODES: set[str] = {
     "INVALID_FILTER",
     "INVALID_SORT",
     "PAGE_SIZE_EXCEEDED",
-    "INVALID_PAGINATION",
-    "INVALID_CURSOR",
     # 인증·세션
     "SESSION_EXPIRED",
     "CSRF_FAILED",
 }
 
-#: `nextAction` 값 (api §6.1)
-NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN"}
+#: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
+#: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
+UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
+    {
+        "INVALID_STATE_TRANSITION",
+        "DUPLICATE_ACCOUNT",
+        "DUPLICATE_REQUIRES_ADMIN",
+        "ALREADY_CONVERTED",
+        "ALREADY_ACCEPTED",
+        "ACCOUNT_HAS_OPEN_WORK",
+        "ACCOUNT_ARCHIVED",
+        "CONTACT_NOT_IN_ACCOUNT",
+        "OPEN_QUOTATION_EXISTS",
+        "SECOND_QUOTATION_LINEAGE",
+        "QUOTATION_NOT_EDITABLE",
+        "QUOTATION_EXPIRED",
+        "NOT_LATEST_REVISION",
+        "SELF_DECISION_FORBIDDEN",
+        "STAGE_NOT_ALLOWED",
+        "LEAD_STEP_SKIPPED",
+        "TASK_CLOSED",
+        "INACTIVE_ASSIGNEE",
+        "INTEGRATION_NOT_RETRYABLE",
+    }
+)
+
+#: 등록 목록 전체 = OpenAPI `Problem.code` enum의 단일 원천(api §6). 목록 밖 코드는 `ApiError` 생성 시 거부된다.
+PROBLEM_CODES: set[str] = set(USED_PROBLEM_CODES) | set(UNUSED_DOCUMENTED_PROBLEM_CODES)
+
+#: 지금 쓰는 `nextAction`. (`LOGIN`은 구현에 있으나 api-conventions §6에는 아직 없다.)
+USED_NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN"}
+
+#: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
+UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
+    {
+        "SELECT_EXISTING",
+        "CONTACT_ADMIN",
+        "OPEN_RESULT",
+        "RESOLVE_OPEN_WORK",
+        "CHOOSE_ACTIVE_ACCOUNT",
+        "CHOOSE_CONTACT",
+        "WITHDRAW_QUOTATION",
+        "OPEN_EXISTING",
+        "REVISE",
+        "OPEN_LATEST",
+        "CHANGE_STAGE",
+        "START_CONTACT",
+        "CREATE_FOLLOW_UP",
+        "CHOOSE_ASSIGNEE",
+    }
+)
+
+NEXT_ACTIONS: set[str] = set(USED_NEXT_ACTIONS) | set(UNUSED_DOCUMENTED_NEXT_ACTIONS)
 
 
 def register_problem_codes(*codes: str, next_actions: Iterable[str] = ()) -> None:

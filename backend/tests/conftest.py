@@ -306,10 +306,7 @@ def _test_only_problem_codes(request: pytest.FixtureRequest) -> Iterator[None]:
         error_codes.register_problem_codes(
             "SAMPLE_REJECTED",
             "SAMPLE_EXPIRED",
-            "QUOTATION_EXPIRED",
             "EXAMPLE_HAS_OPEN_CHILDREN",
-            "ACCOUNT_HAS_OPEN_WORK",
-            next_actions=["RESOLVE_OPEN_WORK"],
         )
     try:
         yield
