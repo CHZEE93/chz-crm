@@ -19,6 +19,7 @@
     "compare": "node scripts/compare.mjs",
     "shell-check": "node scripts/shell-check.mjs",
     "list-check": "node scripts/list-check.mjs",
+    "form-check": "node scripts/form-check.mjs",
     "detail-check": "node scripts/detail-check.mjs",
     "check:css": "node scripts/check-built-css.mjs"
   },
@@ -27,6 +28,7 @@
     "@tanstack/react-table": "9.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-hook-form": "7.92.0",
     "react-router": "8.5.3"
   },
   "devDependencies": {

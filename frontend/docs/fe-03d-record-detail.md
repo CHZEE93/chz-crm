@@ -96,6 +96,8 @@ const actions = resolveActions(SPECS, d.availableActions);                      
 
 ## 6. FE-03e(폼·모달 공통·422 필드 매핑)에 넘기는 경계
 
+> **FE-03e에서 처리됨** — `StageMoveDialogs`는 공통 `ConfirmDialog`로 교체(props 동일 + 선택 `error`), `활동 기록`·`고객 수락 기록`·`실패 처리`는 예시 모달을 연다, 역행 사유 422는 사유 칸 아래. 자세한 것은 [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) §3.6. 아래는 FE-03d 시점의 기록이다.
+
 - **`StageMoveDialogs`**(`detail/StageMoveDialogs.tsx`)가 교체 대상이다. 입력 `{ request: StageMoveRequest | null, busy?, onConfirm(request, { reason? }), onCancel }`, 신호는 `StageBar`의 `StageMoveRequest = { to, from, direction: 'forward'|'backward' }`. 같은 props로 만들면 호출부(`OpportunityDetailPage`의 `confirmMove`)는 그대로다. 문구는 `MOVE_TEXT`·테스트가 기준(`'협상' 단계로 이동합니다.` · `이전 단계로 되돌립니다.` + `역행 사유*`). 역행 사유의 서버 422(`errors[].field = reason`)는 사유 칸 아래에 표시하면 된다(지금은 헤더 한 줄로 옴).
 - **`Layer`**(`ui/Layer.tsx`)가 모달·서랍의 초점 규칙(가둠·Esc·딤·복귀)을 이미 갖고 있다 — 폼·모달 공통은 이 위에 머리·본문·푸터·필드 검증·`dirty` 보호를 얹거나, 같은 동작으로 교체한다. `kind`는 `drawer`(480) · `modal`(520) · `confirm`(360).
 - **`onAction(action: ResolvedAction)`**(헤더 액션·`⋯`·`PathActions`): 예시는 입력이 필요한 행위를 전부 서랍 자리로 연다(`활동 기록`·`수정`·`고객 수락 기록`·`＋ Task 추가`·`＋ 견적 작성`·`실패 처리` — 행위 이름은 `ResolvedAction.action`). FE-03e는 이 자리에서 실제 폼·모달을 연다. 연 요소 복귀는 `data-focus-key`(`act-<행위>`, `step-<단계 id>`, `task-<id>`)로 이미 표시돼 있다.

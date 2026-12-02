@@ -380,3 +380,71 @@ a.p-btn { text-decoration: none; }
   .c-tl p { grid-column: 1; }
   .c-drawer { border-radius: 0; }
 }
+
+/* ---------- 폼·모달 공통 (FE-03e) — 스킬 .p-modal*·.p-field·.p-hint·.p-seg·.p-banner-err 위에 보탠다 ---------- */
+/* 모달 안 <form>/<fieldset>은 레이아웃에 끼지 않는다: 머리·본문·푸터가 .p-modal(flex 세로)의 자식처럼 놓인다. fieldset[disabled]는 전송 중 입력·버튼을 잠근다 */
+.c-modal-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+.c-fieldset { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+.p-modal-b > .p-field, .p-modal-b .c-form-row { min-width: 0; }
+.c-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.c-form-sub { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--p-line); }
+.c-form-sub-h { font-size: 12px; font-weight: 700; margin: 6px 0 0; }
+.c-f-hint { flex: 0 1 auto; min-width: 0; }
+.p-app .p-modal.confirm .p-modal-f { flex-wrap: wrap; }
+.p-app .p-modal.confirm .c-f-hint { flex-basis: 100%; }
+.p-app .p-modal.confirm .p-modal-f .p-spacer { flex: 1 1 0; }
+.c-confirm-ic { color: var(--p-danger); }
+.c-confirm-body { color: var(--p-text); }
+
+/* 필드: 라벨 입력 위 · 필수 * · 도움말/오류는 아래. 오류 안내문은 본문 색 + 빨강 ⚠ (§11.2 C), 입력 테두리는 빨강 */
+.p-app .p-hint.err { color: var(--c-text-error); }
+.p-app .p-hint.err::before { content: "⚠" / ""; color: var(--p-danger); margin-right: 4px; }
+.p-app .p-input[aria-invalid="true"], .p-app .p-select[aria-invalid="true"] { border-color: var(--p-danger); }
+.p-app .p-seg[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--p-danger); }
+.p-app .p-field > label.c-cbx { color: var(--p-text); font-size: 13px; font-weight: 500; }
+.c-cbx { display: flex; align-items: center; gap: 8px; }
+.c-cbx input { width: 16px; height: 16px; margin: 0; accent-color: var(--p-primary); }
+.c-seg { flex-wrap: wrap; justify-self: start; max-width: 100%; }
+.c-input-row { display: flex; align-items: center; gap: 8px; }
+.c-input-row .p-input { flex: 1; min-width: 0; }
+.c-suffix { color: var(--p-text); flex: none; }
+.c-num { text-align: right; font-variant-numeric: tabular-nums; }
+.p-input[type="date"], .p-input[type="datetime-local"] { color-scheme: light; }
+:root[data-theme="dark"] .p-input[type="date"], :root[data-theme="dark"] .p-input[type="datetime-local"] { color-scheme: dark; }
+
+/* 폼 상단 배너: 원인 + 다음 조치 버튼 + 요청 참조. 글자는 본문 색, 링크도 본문 색 + 밑줄(위험 배경 위라 링크색 대비가 모자란다) */
+.c-form-banner { align-items: flex-start; flex-wrap: wrap; }
+.c-form-banner:focus-visible { outline-offset: 2px; }
+.c-banner-body { display: grid; gap: 4px; min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.c-banner-list { margin: 0; padding-left: 18px; }
+.c-banner-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.p-app .c-form-banner .p-link { color: var(--p-text); text-decoration: underline; font-size: 12px; }
+
+/* 맥락 패널(wide 모달 왼쪽): 보조 표면(--p-surface-sub) 위 — 보조 글자색 대신 본문 색(§11.2 A) */
+.p-app .p-modal-ctx { color: var(--p-text); }
+.p-app .p-modal-ctx .p-hint, .p-app .p-modal-ctx .c-kv dt { color: var(--p-text); }
+.p-modal-ctx section { display: grid; gap: 6px; }
+.p-modal-ctx .c-kv { padding: 0; grid-template-columns: 64px minmax(0, 1fr); }
+.p-modal-ctx ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+
+/* 콤보박스 목록 */
+.c-combo { position: relative; display: grid; }
+.c-combo-list { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 220px; overflow-y: auto; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); box-shadow: var(--p-shadow-float); }
+.c-combo-opt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: var(--p-r-ctl); cursor: pointer; color: var(--p-text); }
+.c-combo-opt.c-active { background: var(--p-surface-box); }
+.c-combo-opt[aria-selected="true"] { font-weight: 600; }
+.c-combo-detail { color: var(--p-text-2); font-size: 12px; font-weight: 400; }
+.c-combo-note { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--p-text-2); }
+
+@media (max-width: 480px) {
+  .c-form-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+.c-inline-form { display: grid; gap: 12px; }
+.c-inline-f { display: flex; align-items: center; gap: 10px; }
+
+/* 개발 전용 예시(/dev/forms) */
+.c-devforms { display: grid; gap: 12px; }
+.c-devforms-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.c-reqlog { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; }
+.c-reqlog li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 0; border-top: 1px solid var(--p-line); }

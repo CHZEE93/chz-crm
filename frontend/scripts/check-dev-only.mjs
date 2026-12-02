@@ -10,7 +10,7 @@ const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const dist = path.resolve(FRONTEND_DIR, process.argv[2] ?? 'dist');
 
 // 개발 전용 모듈에만 있는 문자열
-const MARKERS = ['FE-02 확인 페이지', '/dev/check', 'data-dev-only', '개발용 · 가짜 사용자', '/dev/list', '목록 뷰 예시', 'chz-crm-dev-scenario', '응답 시나리오', '__chzDevServer', '입력 화면은 FE-03e에서 만듭니다', '사양 협의 미팅'];
+const MARKERS = ['FE-02 확인 페이지', '/dev/check', 'data-dev-only', '개발용 · 가짜 사용자', '/dev/list', '목록 뷰 예시', 'chz-crm-dev-scenario', '응답 시나리오', '__chzDevServer', '입력 화면은 FE-03e에서 만듭니다', '사양 협의 미팅', '/dev/forms', 'chz-crm-dev-form-scenario', '__chzDevFormServer', '폼 응답 시나리오', '폼·모달 예시'];
 
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

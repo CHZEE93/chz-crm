@@ -900,13 +900,13 @@ describe('영업기회 상세 예시 — 탭·서랍·관련 패널', () => {
     expect(document.activeElement).toBe(task);
   });
 
-  it('헤더 `활동 기록`(입력 화면은 FE-03e): 서랍 자리 → 닫으면 `활동 기록` 버튼으로, `⋯` 메뉴 항목은 `⋯`로 돌아온다', async () => {
+  it('헤더 `활동 기록`: FE-03e 활동 기록 모달 → 취소하면 `활동 기록` 버튼으로, `⋯` 메뉴 항목은 `⋯`로 돌아온다', async () => {
     const user = userEvent.setup();
     await openDetail('OP-0412');
     const log = within(document.querySelector('.c-rh-title') as HTMLElement).getByRole('button', { name: '활동 기록' });
     await user.click(log);
-    expect(screen.getByRole('dialog', { name: '활동 기록' })).toBeTruthy();
-    await user.click(document.querySelector('[data-action="drawer-dismiss"]')!);
+    expect(screen.getByRole('dialog', { name: '활동을 기록합니다.' })).toBeTruthy();
+    await user.click(document.querySelector('[data-action="cancel"]')!);
     expect(document.activeElement).toBe(log);
     const more = screen.getByRole('button', { name: '더보기' });
     await user.click(more);
