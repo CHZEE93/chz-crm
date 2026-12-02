@@ -134,7 +134,7 @@ erDiagram
 - **사용자 = 전역 신원 + 기업 소속(`company_membership`).** 역할·팀·활성은 membership 단위. 로그인하면 `is_default` membership의 기업이 현재 기업이 된다(기업 전환 UI는 MVP 제외, D-10)(V-22).
 - `user_session`: 서버 세션 저장소. 토큰·CSRF 토큰은 해시로 저장. 유휴 만료는 오너 결정 DE-1(권장 30분).
   - (v1.0.8, F-04) CSRF 토큰은 세션 토큰에서 **단방향으로 유도**한다(세션 토큰을 모르면 만들 수 없고, CSRF 토큰으로 세션 토큰을 되돌릴 수 없음). 폐기 시 `revoked_at`과 함께 **폐기 사유 `revoked_reason`**(로그아웃·비활성화·권한 변경 등)을 남긴다.
-  - (v1.0.8, F-04) **요청마다 사용자(`app_user.status`)와 membership 활성을 다시 확인**한다 — 세션이 살아 있어도 비활성화된 사용자·membership의 요청은 401로 끊는다(ADR-012 즉시 폐기 원칙).
+  - (v1.0.8, F-04) **요청마다 사용자(`app_user.status`)와 membership 활성을 다시 확인**한다 — 세션이 살아 있어도 비활성화된 사용자·membership의 요청은 인증 실패로 처리한다(ADR-012 즉시 폐기 원칙).
 - (v1.0.8, F-04) **IAM 세 테이블(`app_user`·`user_session`·`company_membership`)에 `created_at`·`updated_at`**(앱 Clock). §1.1 공통 컬럼을 상속하지 않는 RLS 제외 테이블이라 따로 둔다.
 - (v1.0.8, F-04·F-05) `company_membership`: **사용자당 기본 membership 하나** — 부분 유일 인덱스 `UNIQUE(user_id) WHERE is_default`. `membership_role`의 복합 FK `(company_id, membership_id)` 대상으로 **`UNIQUE(company_id, id)`**(소유자 FK 대상 `UNIQUE(company_id, user_id)`와 별도).
 - **로그인 실패 제한 `login_throttle`** (v1.0.8, F-04·F-04b 검수 판단):
