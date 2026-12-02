@@ -11,7 +11,8 @@ iam이 선언한 훅 `iam.public.SECURITY_EVENT_RECORDER`를 audit가 구현하�
   (`event=security_event.write_failing`, `alert=true`)로 운영 경보 대상임을 표시한다. 성공하면 횟수를 0으로 되돌린다.
   외부 경보 연동은 없다. 횟수는 프로세스(기록기 인스턴스) 단위다.
 - `detail`의 민감 키(password·token·secret 등, `shared.audit.SENSITIVE_FIELD_PARTS`)는 저장하지 않는다.
-- 이메일: data-model `security_event.email_attempted` 정의대로 정규화한 시도 이메일을 저장한다.
+- 이메일 (F-06b, Architect 2026-12-01): 원문은 저장하지 않는다. iam이 계산한 `email_hmac`(`login_throttle` 키와
+  같은 키·정규화)과 `email_masked`(로컬부 앞 2자 + `***` + `@도메인`)만 받는다. 계정이 있으면 `user_id`도 남는다.
 
 iam 밖에서 세션 없이 기록해야 하는 경우(예: 권한 거부 반복, PHASE 3 이후)는 `record_security_event(database, …)`가
 보조 풀 독립 트랜잭션을 열어 같은 기록기로 쓴다.
@@ -41,7 +42,8 @@ T = TypeVar("T")
 #: 길이 상한 (컬럼과 같다)
 EVENT_TYPE_MAX = 64
 OUTCOME_MAX = 32
-EMAIL_MAX = 320
+EMAIL_HMAC_MAX = 64
+EMAIL_MASKED_MAX = 320
 IP_MAX = 64
 #: 연속 실패 경보 임계값 기본값 (설정 `security_event_alert_after_failures`)
 DEFAULT_ALERT_AFTER_FAILURES = 3
@@ -89,7 +91,8 @@ class SecurityEventWriter:
             user_id=event.user_id,
             actor_user_id=event.actor_user_id,
             session_id=event.session_id,
-            email_attempted=event.email,
+            email_hmac=event.email_hmac,
+            email_masked=event.email_masked,
             ip=event.client_ip,
         )
 
@@ -107,7 +110,8 @@ class SecurityEventWriter:
         user_id: UUID | None = None,
         actor_user_id: UUID | None = None,
         session_id: UUID | None = None,
-        email_attempted: str | None = None,
+        email_hmac: str | None = None,
+        email_masked: str | None = None,
         ip: str | None = None,
         trace_id: str | None = None,
         detail: Mapping[str, Any] | None = None,
@@ -127,7 +131,8 @@ class SecurityEventWriter:
                 user_id=user_id,
                 actor_user_id=actor_user_id,
                 session_id=session_id,
-                email_attempted=email_attempted[:EMAIL_MAX] if email_attempted else None,
+                email_hmac=_optional_bounded("email_hmac", email_hmac, EMAIL_HMAC_MAX),
+                email_masked=email_masked[:EMAIL_MASKED_MAX] if email_masked else None,
                 ip=ip[:IP_MAX] if ip else None,
                 trace_id=trace,
                 detail=to_jsonable(dict(detail or {})),
@@ -170,6 +175,10 @@ def _bounded(name: str, value: str, limit: int) -> str:
     if not value or len(value) > limit:
         raise ValueError(f"{name}은 1~{limit}자: {value!r}")
     return value
+
+
+def _optional_bounded(name: str, value: str | None, limit: int) -> str | None:
+    return None if value is None else _bounded(name, value, limit)
 
 
 def _unknown_type(event_type: str) -> str:

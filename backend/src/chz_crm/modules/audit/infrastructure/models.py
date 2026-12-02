@@ -7,7 +7,7 @@
   상태를 담지 않는다 — 로그인 실패 횟수·잠금 상태는 iam의 `login_throttle`이다(Architect 2026-12-01).
 - FK는 create_table에서 함께: `company_id → company`, `user_id`·`actor_user_id → app_user`(모두 NULL 허용).
   참조 무결성 검사는 RLS를 받지 않는다.
-- 컬럼은 iam `SecurityEvent`(F-04)와 맞춘다: `email` → `email_attempted`, `client_ip` → `ip`(data-model 이름),
+- 컬럼은 iam `SecurityEvent`(F-04)와 맞춘다: `client_ip` → `ip`(data-model 이름), `email_hmac`·`email_masked`(F-06b),
   `session_id`·`reason`·`actor_user_id`. data-model ERD에 없는 F-06 추가 컬럼: `outcome`·`trace_id`(설계 이탈 1, 수용),
   `session_id`·`reason`·`actor_user_id`(F-04 이벤트 필드). `session_id`는 FK 없는 참조(세션 행 정리와 무관하게 남긴다).
 
@@ -57,8 +57,10 @@ class SecurityEventRecord(Base):
     #: 수동 해제 등 행위자가 따로 있을 때
     actor_user_id: Mapped[UUID | None] = mapped_column(Uuid)
     session_id: Mapped[UUID | None] = mapped_column(Uuid)
-    #: 로그인 시도 ID(정규화 이메일). data-model `email_attempted` 정의대로 저장한다
-    email_attempted: Mapped[str | None] = mapped_column(String(320))
+    #: 로그인 시도 ID의 HMAC-SHA256 16진(`login_throttle` 키와 같은 키·정규화). 이메일 원문은 저장하지 않는다(F-06b)
+    email_hmac: Mapped[str | None] = mapped_column(String(64))
+    #: 로그인 시도 ID의 마스킹 표시(로컬부 앞 2자 + `***` + `@도메인`)
+    email_masked: Mapped[str | None] = mapped_column(String(320))
     ip: Mapped[str | None] = mapped_column(String(64))
     trace_id: Mapped[str | None] = mapped_column(String(64))
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

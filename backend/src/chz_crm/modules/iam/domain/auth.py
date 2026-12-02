@@ -81,3 +81,21 @@ CLEARED = LockoutState(failed_count=0, locked_until=None)
 def normalize_email(email: str) -> str:
     """로그인 ID 정규화: 앞뒤 공백 제거 + 소문자. 저장·조회가 같은 함수를 쓴다."""
     return email.strip().lower()
+
+
+#: 마스킹 표시에 남기는 로컬부 앞 글자 수 (Architect 2026-12-01, F-06b)
+MASK_VISIBLE_CHARS = 2
+MASK = "***"
+
+
+def mask_email(normalized_email: str) -> str:
+    """보안 이벤트용 마스킹 표시: 로컬부 앞 2자 + `***` + `@도메인` (F-06b).
+
+    로컬부가 2자 이하면 있는 만큼만 남긴다(`a@x.io` → `a***@x.io`, `@x.io` → `***@x.io`).
+    `***`는 길이와 무관하게 고정이라 로컬부 길이를 드러내지 않는다. `@`가 없는 입력(형식 오류 시도)은
+    앞 2자 + `***`. 도메인은 마지막 `@` 뒤 전체다. 입력은 정규화된 값(`normalize_email`)이다.
+    """
+    local, at, domain = normalized_email.rpartition("@")
+    if not at:
+        return normalized_email[:MASK_VISIBLE_CHARS] + MASK
+    return f"{local[:MASK_VISIBLE_CHARS]}{MASK}@{domain}"
