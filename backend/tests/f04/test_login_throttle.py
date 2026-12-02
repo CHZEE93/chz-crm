@@ -246,3 +246,55 @@ def test_login_origin_allowlist_is_a_setting(
         LOGIN, json={"email": account.email, "password": PASSWORD}
     )
     assert same_host.status_code == 403
+
+
+def _count_rows(admin_engine: Engine, *emails: str) -> int:
+    with admin_engine.connect() as conn:
+        return int(
+            conn.execute(
+                text("SELECT count(*) FROM login_throttle WHERE key_hash = ANY(:k)"),
+                {"k": [throttle_key(e) for e in emails]},
+            ).scalar_one()
+        )
+
+
+def test_stale_partial_failure_rows_are_purged_after_24h(
+    auth: AuthApp, admin_engine: Engine
+) -> None:
+    old, fresh, locked = _unknown(), _unknown(), _unknown()
+    _attempt(auth.client, old, "bad")
+    for i in range(20):
+        _attempt(auth.client, locked, f"bad-{i}")
+    auth.clock.advance(timedelta(hours=23))
+    _attempt(auth.client, fresh, "bad")
+    auth.clock.advance(timedelta(hours=1, minutes=1))  # old: 24시간 1분 전 실패, fresh: 1시간 1분 전
+    _attempt(auth.client, _unknown(), "other")
+    assert _count_rows(admin_engine, old) == 0  # (1) 24시간 지난 부분 실패 행 삭제
+    assert throttle_row(admin_engine, fresh)["failed_count"] == 1  # (2) 24시간 이내는 남는다
+    _attempt(auth.client, fresh, "bad")
+    assert throttle_row(admin_engine, fresh)["failed_count"] == 2  # 횟수가 이어진다
+
+
+def test_locked_rows_survive_while_locked_even_if_old(
+    make_auth_app: AuthAppFactory, admin_engine: Engine
+) -> None:
+    auth = make_auth_app(login_lock_seconds=3 * 24 * 3600)
+    locked = _unknown()
+    for i in range(20):
+        _attempt(auth.client, locked, f"bad-{i}")
+    auth.clock.advance(timedelta(hours=25))
+    _attempt(auth.client, _unknown(), "other")
+    assert throttle_row(admin_engine, locked)["locked_until"] is not None  # (3)
+    assert _count_rows(admin_engine, locked) == 1
+
+
+def test_stale_purge_is_bounded_by_batch_size(
+    make_auth_app: AuthAppFactory, admin_engine: Engine
+) -> None:
+    auth = make_auth_app(login_throttle_purge_batch=2)
+    emails = [_unknown() for _ in range(5)]
+    for e in emails:
+        _attempt(auth.client, e, "bad")
+    auth.clock.advance(timedelta(hours=25))
+    _attempt(auth.client, _unknown(), "other")
+    assert _count_rows(admin_engine, *emails) == 3  # (4) 한 번에 2건만

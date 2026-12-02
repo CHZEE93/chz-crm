@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     login_max_failures: int = Field(default=20, ge=1)
     #: 계정 잠금 시간(초) (1분)
     login_lock_seconds: int = Field(default=60, ge=1)
+    #: 잠기지 않은 부분 실패 행을 마지막 실패 후 이 시간(시간)이 지나면 지운다 (24시간)
+    login_throttle_stale_hours: int = Field(default=24, ge=1)
+    #: 로그인 시도 한 번에 지우는 login_throttle 행 최대 건수
+    login_throttle_purge_batch: int = Field(default=100, ge=1)
     #: 같은 IP의 로그인 시도 허용 횟수(창마다). 넘으면 429 RATE_LIMITED (분당 20회)
     login_ip_max_attempts: int = Field(default=20, ge=1)
     login_ip_window_seconds: int = Field(default=60, ge=1)
