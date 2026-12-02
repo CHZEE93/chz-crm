@@ -138,7 +138,7 @@ const actions = resolveActions(SPECS, d.availableActions);                      
 
 ### 8a. 전체 CI
 
-(아래 결과 기록)
+커밋 `43a885f` 상태에서 실행 — **통과**(`[ci] 결과: 통과`, 종료 코드 0). 백엔드 전 단계(ruff·mypy·import-linter·pytest 등) 통과. 프론트엔드(node:24.12.0-slim): lint·typecheck·test(349개 중 345 통과·4 건너뜀 — live-backend 3 + 문서 문구 대조 1, 이미지에 `docs/ux` 없음)·check:api·build 통과. 명령: WSL에서 `DOCKER_HOST=unix:///mnt/wsl/docker-desktop/shared-sockets/guest-services/docker.sock CRM_CI_PROJECT=fe03d CRM_CI_DB_HOST_PORT=55481 bash scripts/ci.sh`.
 
 ## 9. 다음 작업에 넘길 것
 
