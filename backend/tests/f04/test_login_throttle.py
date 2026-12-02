@@ -267,7 +267,8 @@ def test_stale_partial_failure_rows_are_purged_after_24h(
         _attempt(auth.client, locked, f"bad-{i}")
     auth.clock.advance(timedelta(hours=23))
     _attempt(auth.client, fresh, "bad")
-    auth.clock.advance(timedelta(hours=1, minutes=1))  # old: 24시간 1분 전 실패, fresh: 1시간 1분 전
+    # old: 24시간 1분 전 실패, fresh: 1시간 1분 전
+    auth.clock.advance(timedelta(hours=1, minutes=1))
     _attempt(auth.client, _unknown(), "other")
     assert _count_rows(admin_engine, old) == 0  # (1) 24시간 지난 부분 실패 행 삭제
     assert throttle_row(admin_engine, fresh)["failed_count"] == 1  # (2) 24시간 이내는 남는다
