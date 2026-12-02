@@ -1,6 +1,7 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §4.3(`security_event` 기록 = iam 선언·audit 구현 훅, audit는 조회만), §6.1(로그인 실패 제한·CSRF·요청마다 활성 재확인), §6.2(`role_permission.access_level`), §7(live-contract CI 필수, 운영 문서 경로 비활성). 근거: F-04, F-05, F-06.
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4.2(레이어 규칙: application → infrastructure 허용, api → infrastructure 금지, domain의 FastAPI·Starlette 금지), §4.3(의존 허용 = 상류 전체, audit → iam 허용, Integration은 동기 훅 구독, 훅 등록 지점 `composition.py`), §7(CI 프론트엔드 단계, 이미지 접두사). 근거: F-09 (05398a6).
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §4.3 import-linter 문서 확인, §7 Compose `migrate`·`test` 서비스와 고정 버전, §8.4 변경 이력, §11 미확인 정리. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
@@ -121,6 +122,7 @@ flowchart TD
 
 - **Integration의 구독** (v1.0.5, F-09 (05398a6)): Integration은 비동기 이벤트 버스로 구독하지 않는다. Customer·Quotation이 `public.py`에 선언한 **동기 훅을 Integration이 구현**해, 업무 변경과 **같은 트랜잭션**에서 `integration_request`·`outbox_event`를 기록한다(rules §4 표의 `QuotationAcceptedHandler`·`CustomerChangedHandler`). 상류(Quotation·Customer)는 Integration을 import하지 않는다.
 - **Audit** (v1.0.5, F-09 (05398a6)): 감사 기록 **쓰기**는 모든 모듈이 `shared`의 감사 헬퍼로 하고 audit 모듈을 import하지 않는다. audit 모듈 자신은 조회 API의 권한 확인을 위해 **`iam.public` import를 허용**한다(audit는 IAM의 하류). 그 밖의 모듈 import는 금지.
+  - (v1.0.8, F-06) **`security_event` 기록**: iam은 audit를 import할 수 없으므로 **iam이 `public.py`에 훅(`SECURITY_EVENT_RECORDER`)을 선언하고 audit가 구현**해 `composition.py`에서 등록한다(또는 shared 헬퍼). audit 모듈이 다른 모듈에 내놓는 것은 **조회뿐**이다. 기록 실패 처리는 rules §5.
 
 규칙 **[제안]**:
 
@@ -155,11 +157,12 @@ flowchart TD
 - **[제안]** 이메일+비밀번호 로컬 인증, 비밀번호는 Argon2id 해시. 로그인 시 서버 세션 생성, `HttpOnly; Secure; SameSite=Lax` 쿠키. SPA와 API는 같은 출처(리버스 프록시)로 제공.
 - 상태 변경 요청(POST/PUT/PATCH/DELETE)은 CSRF 토큰 헤더(`X-CSRF-Token`) 필수.
 - 로그인 실패 횟수 제한, 로그인/로그아웃/권한 변경은 Audit(보안 이벤트)로 기록.
+  - (v1.0.8, F-04) 실패 제한은 **정규화 입력 이메일 기준 `login_throttle`**(24시간 창 안 연속 20회 실패 → 1분 잠금, 없는 계정도 같은 응답), IP당 분당 제한은 프로세스 메모리. CSRF 토큰은 세션 토큰에서 단방향 유도, 로그인 요청은 CSRF 대신 `Origin`(없으면 `Referer`) 확인. 요청마다 사용자·membership 활성 재확인. 상세는 [ADR-012](adr/ADR-012-authentication.md) v1.0.8, api-conventions §9.
 - JWT를 택하지 않는 이유: 같은 출처 SPA에서는 쿠키 세션이 단순하고 즉시 폐기(로그아웃·권한 회수)가 쉽다. ERP·MES와 SSO가 필요해지면 **OIDC(IdP 도입)** 로 옮기며, 앱 내부의 "현재 사용자 컨텍스트" 인터페이스는 그대로 둔다 → [ADR-012](adr/ADR-012-authentication.md), 오너 결정 D-6.
 
 ### 6.2 RBAC
 - 권한 문자열: `<resource>.<action>` — 예: `account.read`, `account.update`, `opportunity.change_stage`, `quotation.approve`, `quotation.accept`, `admin.user.manage`.
-- `role_permission(role_id, permission, scope)` — 같은 권한이라도 역할별로 범위가 다르다.
+- `role_permission(role_id, permission, scope)` — 같은 권한이라도 역할별로 범위가 다르다. (v1.0.8, F-05) 접근 수준 `access_level`(`FULL|SUMMARY`)을 함께 저장하고, scope CHECK는 `OWN`·`COMPANY`만(TEAM은 P1). 런타임 역할은 `role`·`role_permission`을 쓰지 않고 `membership_role`(역할 배정)만 쓴다([ADR-013](adr/ADR-013-rbac-data-scope.md) v1.0.8).
 - 기본 역할(시드, MVP는 고정 세트 — 사용자 정의 역할 편집 UI는 P2) `[DE G1]`:
 
 | 역할 | 핵심 권한 | 기본 범위 |
@@ -198,6 +201,8 @@ flowchart TD
 - DB 마이그레이션: Alembic, 마이그레이션은 forward-only 원칙, 파괴적 변경은 오너 승인.
 - CI(저장소 생성 후): lint(ruff, eslint), 타입(mypy/pyright, tsc), 테스트(pytest, vitest), import-linter, OpenAPI diff, Playwright(핵심 시나리오).
   - v1.0.5 (F-09 (05398a6)): 원격 CI가 없어 **`scripts/ci.sh` 한 명령이 CI 역할**을 한다 — 백엔드 9단계(ruff, ruff format 검사, mypy, import-linter, 업무 시각 검사, float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL)) + 프론트엔드 lint·typecheck·test·build. 한 단계라도 실패하면 실패.
+  - v1.0.8 (F-05): **실제 백엔드 대조 테스트(live-contract)** — `api`+`db`를 띄워 프론트 대조 테스트를 실행하는 단계 — 가 `ci.sh`의 **필수 단계**이고 PHASE 3 수직 단위의 병합 조건이다(api-conventions §1).
+- v1.0.8 (F-05): `/docs`·`/redoc`·`/openapi.json`은 **운영에서 비활성**(설정으로 개발·CI만). 계약 원천은 저장소 스냅샷 `backend/openapi/openapi.json`(api-conventions §1).
   - v1.0.5: 이미지는 **고정 태그**를 유지하고(`<접두사>-backend:test`, `<접두사>-frontend:check`), 스크립트는 프로젝트별 이미지 이름 접두사 `CRM_IMAGE_PREFIX`(기본: Compose 프로젝트 이름)를 써서 여러 체크아웃이 이미지를 덮어쓰지 않게 한다.
 - 테스트 DB는 SQLite가 아니라 **실제 PostgreSQL**(컨테이너)로 — RLS, JSONB, NUMERIC 동작을 그대로 검증해야 한다.
 
