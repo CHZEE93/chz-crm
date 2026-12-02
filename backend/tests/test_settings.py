@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -64,7 +65,9 @@ def test_aux_pool_is_small(clean_env: pytest.MonkeyPatch) -> None:
 
 def test_repository_has_only_example_env() -> None:
     if not (REPO_ROOT / "compose.yaml").exists():
-        pytest.skip("저장소 루트가 마운트되지 않은 환경(이미지 안 실행)")
+        if os.environ.get("CRM_REQUIRE_REPO_FILES") == "1":
+            pytest.fail(f"CI 에서는 저장소 루트 파일이 있어야 한다(건너뛰지 않는다): {REPO_ROOT}")
+        pytest.skip("저장소 루트가 없는 로컬 단독 실행")
     assert (REPO_ROOT / ".env.example").is_file()
     gitignore = (REPO_ROOT / ".gitignore").read_text()
     assert ".env" in gitignore.splitlines()

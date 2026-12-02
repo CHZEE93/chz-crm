@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -71,9 +72,12 @@ def _column(block: str, col: int) -> set[str]:
     return out
 
 
+@pytest.mark.registry_baseline  # 테스트 전용 샘플 코드를 빼고 제품 코드의 등록 목록만 문서와 대조한다
 def test_registry_matches_api_conventions_section_6() -> None:
     if not DOC.is_file():
-        pytest.skip("docs/ 가 마운트되지 않은 환경(ci.sh의 test 컨테이너는 backend만 담는다)")
+        if os.environ.get("CRM_REQUIRE_REPO_FILES") == "1":
+            pytest.fail(f"CI 에서는 문서가 있어야 한다(건너뛰지 않는다): {DOC}")
+        pytest.skip("docs/ 가 없는 로컬 단독 실행")
     text = DOC.read_text(encoding="utf-8")
     s61 = _section(text, "### 6.1", "### 6.2")
     s62 = _section(text, "### 6.2", "**422 업무 세부 코드")
