@@ -64,7 +64,7 @@ export function defaultSortForStatus(status: string): string {
 }
 
 const AVATAR: Record<string, [string, string]> = { 지은솔: ['은솔', ''], 한민재: ['민재', 'blue'], 오지후: ['지후', 'pink'] };
-function Owner({ p }: { p: PersonRef }) {
+export function Owner({ p }: { p: PersonRef }) {
   const [ini, cls] = AVATAR[p.name] ?? [p.name.slice(-2), ''];
   return (
     <span className="c-owner">

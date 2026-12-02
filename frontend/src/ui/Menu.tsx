@@ -16,6 +16,8 @@ export interface MenuItem {
   checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
+  /** 항목 오른쪽 보조 글자 — 비활성 사유(`availableActions`의 reasonCode 문구) */
+  hint?: string;
 }
 
 export interface MenuButtonProps {
@@ -165,6 +167,7 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
               }}
             >
               {it.label}
+              {it.hint && <small>{it.hint}</small>}
             </button>
           ))}
         </div>

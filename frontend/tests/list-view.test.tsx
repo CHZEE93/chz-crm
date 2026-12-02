@@ -498,8 +498,9 @@ describe('목록 ↔ 상세 맥락 (QA D05·N01 목록 부분)', () => {
 
   it('목록 맥락 없이 직접 연 상세: 이전·다음은 비활성 버튼(숫자 없음), 목록 링크는 기본 목록', async () => {
     renderDev('/dev/list/opportunities/OP-0412');
-    const crumb = await screen.findByRole('navigation', { name: '위치' });
-    expect(crumb.querySelector('[aria-current="page"]')!.textContent).toBe('OP-0412 라인 증설');
+    // 현재 항목은 상세 응답이 오면 `<번호> <이름>`(FE-03d — 그 전에는 경로의 번호). 응답 전후로 헤더가 다시 그려지므로 매번 다시 찾는다
+    await waitFor(() => expect(screen.getByRole('navigation', { name: '위치' }).querySelector('[aria-current="page"]')!.textContent).toBe('OP-0412 라인 증설'));
+    const crumb = screen.getByRole('navigation', { name: '위치' });
     expect(within(crumb).getByRole('link', { name: '영업기회' }).getAttribute('href')).toBe('/dev/list/opportunities');
     expect((screen.getByRole('button', { name: '이전 영업기회 없음' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '다음 영업기회 없음' }) as HTMLButtonElement).disabled).toBe(true);

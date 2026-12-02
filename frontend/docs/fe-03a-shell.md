@@ -8,7 +8,7 @@
 | 영역 | 파일 | 내용 |
 |---|---|---|
 | 라우팅 | `src/app/screens.ts`, `src/app/routes.tsx`, `src/main.tsx` | React Router 8.5.3 data mode(`createBrowserRouter` + `react-router/dom`의 `RouterProvider`). ui-sitemap §4 경로 25개를 `screens.ts` 한 곳에 정의하고 메뉴·상단바·가드가 함께 읽는다. 각 화면은 자리 표시(제목 + 스킬 빈 상태 `준비 중입니다.`) |
-| 셸 | `src/shell/AppShell.tsx`, `Nav.tsx`, `TopBar.tsx`, `AvatarMenu.tsx`, `icons.tsx` | 스킬 `.p-app`·`.p-nav`·`.p-top`·`.p-main`·`.p-body` 그대로. 내비: 기업명 자리 → 주 메뉴(하위 메뉴 ⌄ 펼침) → 하단 버전 문구·`메뉴 접기`·`환경설정`·`로그아웃`(FE-04 전까지 비활성). 상단바: 제목, 통합 검색 입력 자리, 화면별 아웃라인 버튼(`+ 신규 Lead/고객사/견적`), 알림, 아바타 메뉴 |
+| 셸 | `src/shell/AppShell.tsx`, `Nav.tsx`, `TopBar.tsx`, `AvatarMenu.tsx`, `icons.tsx` | 스킬 `.p-app`·`.p-nav`·`.p-top`·`.p-main`·`.p-body` 그대로. 내비: 기업명 자리 → 주 메뉴(하위 메뉴 ⌄ 펼침) → 하단 버전 문구·`메뉴 접기`·`환경설정`·`로그아웃`(FE-04 전까지 비활성). 상단바: 제목, 통합 검색 입력 자리, ~~화면별 아웃라인 버튼(`+ 신규 Lead/고객사/견적`)~~ (FE-03d에서 없앰 — 목록 머리 주 버튼과 겹쳐서, `fe-03d-record-detail.md` §1), 알림, 아바타 메뉴 |
 | 역할별 메뉴 | `src/auth/user.ts`, `fakeUsers.ts`, `UserContext.tsx`, `src/app/menu.ts` | `UserProvider`로 현재 사용자(권한 목록)를 주입 → `visibleMenu()`가 메뉴를 거른다. 보이는 하위 항목이 없는 묶음은 숨긴다. 가짜 사용자 4명(역할 4종), 기본은 영업 담당자. 개발 모드에서만 아바타 메뉴에 `개발용 · 가짜 사용자` 선택이 보인다 |
 | 경로 처리 | `src/pages/states.tsx`, `routes.tsx` | 없는 경로(`*`)·서버 404 → 같은 화면 `찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.` + 요청 참조 자리(`traceId`가 있을 때 + 복사) + `목록으로`. 권한 없는 화면 → `이 화면을 볼 권한이 없습니다.` 화면 단위 오류 경계(`ScreenErrorBoundary`, 셸은 유지), 셸 자체 오류 경계(`RootErrorBoundary`) |
 | 개발 전용 경로 | `routes.tsx` `DEV_ROUTES`, `scripts/check-dev-only.mjs` | FE-02 확인 페이지를 `/dev/check`(lazy)로 옮김. `import.meta.env.DEV || MODE === 'devtools'`일 때만 등록 — 운영 빌드에서는 상수로 접혀 빠진다. `npm run build` 마지막 단계가 dist에 확인 페이지·가짜 사용자 전환 문자열이 없는지 검사 |

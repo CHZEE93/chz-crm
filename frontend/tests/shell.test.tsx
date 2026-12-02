@@ -104,12 +104,11 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(screen.getByRole('alert').textContent).toContain(MSG.notFound);
   });
 
-  it('상단바: 화면별 아웃라인 버튼 자리(권한이 있을 때만)', () => {
+  it('상단바: 화면별 아웃라인 버튼 자리가 없다(FE-03d — 목록 머리 주 버튼과 겹쳤다), 통합 검색·알림은 그대로', () => {
     renderAt('/accounts');
-    expect(screen.getByRole('button', { name: '＋ 신규 고객사' }).className).toBe('p-btn outline');
-    cleanup();
-    renderAt('/accounts', { ...ALL, permissions: [PERM.accountRead] });
     expect(screen.queryByRole('button', { name: /신규 고객사/ })).toBeNull();
+    expect(document.querySelector('.p-top .p-btn')).toBeNull();
+    expect(document.querySelector('[data-slot="page-action"]')).toBeNull();
     cleanup();
     renderAt('/products');
     expect(document.querySelector('[data-slot="page-action"]')).toBeNull();

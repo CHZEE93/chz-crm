@@ -2,7 +2,7 @@
 //
 // 사용: npm run build && npm run shell-check
 // 결과: docs/screenshots/shell-<폭>-<테마>.png, docs/screenshots/shell-avatar-menu-<테마>.png,
-//       docs/shell-check/summary.md (콘솔 오류, 내비 폭, 활성 내비·아웃라인 버튼 글자색, 가로 스크롤, 키보드 이동)
+//       docs/shell-check/summary.md (콘솔 오류, 내비 폭, 활성 내비 글자색, 상단바에 화면별 버튼 없음(FE-03d), 가로 스크롤, 키보드 이동)
 // 차이·콘솔 오류·키보드 실패가 하나라도 있으면 종료 코드 1.
 import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const SHOT_WIDTHS = new Set([1920, 1440, 1281, 1280, 720]);
 const CRUMB_PAGE = '/opportunities/OP-0412';
 const CRUMB_SHOT_WIDTHS = new Set([1440, 1281, 1280, 720]);
 const THEMES = ['light', 'dark'];
-const PAGE = '/accounts'; // 고객 묶음 펼침 + 아웃라인 버튼(신규 고객사)이 있는 화면
+const PAGE = '/accounts'; // 고객 묶음 펼침이 있는 화면(FE-03d: 상단바 화면별 버튼은 없앴다 — 목록 머리 주 버튼이 대신한다)
 
 function measure() {
   const cs = (el) => (el ? getComputedStyle(el) : null);
@@ -282,7 +282,7 @@ async function main() {
 
   for (const r of rows) {
     if (r['가로 스크롤'] !== 'false') failed = true;
-    if (r['활성 내비 글자 = --c-text-selected'] === 'false' || r['아웃라인 = --c-text-outline'] === 'false') failed = true;
+    if (r['활성 내비 글자 = --c-text-selected'] === 'false' || r['상단바 화면별 버튼 없음'] === 'false') failed = true;
     const expectWide = r.width >= 1281;
     const expectRow = r.width <= 720;
     const w = Number(r['내비 폭'].split('x')[0]);
@@ -313,7 +313,7 @@ async function main() {
     '',
     `- 생성: ${new Date().toISOString()} · 운영 빌드(dist) · 경로 ${PAGE} · 높이 900`,
     `- 콘솔 오류·경고: ${consoleMsgs.length}건${consoleMsgs.length ? '\n' + consoleMsgs.map((c) => `  - ${c}`).join('\n') : ''}`,
-    '- 기대: ≥1281 내비 160(`메뉴 접기` 보임), 721–1280 내비 56(아이콘, `메뉴 접기` 숨김), ≤720 상단 가로 메뉴 — 모두 스킬 pallet.css 기본(FE-03a2에서 1281–1439 접힘 확장 제거). 가로 스크롤 없음. 활성 내비·아웃라인 버튼 글자 = --c-text-*',
+    '- 기대: ≥1281 내비 160(`메뉴 접기` 보임), 721–1280 내비 56(아이콘, `메뉴 접기` 숨김), ≤720 상단 가로 메뉴 — 모두 스킬 pallet.css 기본(FE-03a2에서 1281–1439 접힘 확장 제거). 가로 스크롤 없음. 활성 내비 글자 = --c-text-selected, 상단바에 화면별 버튼 없음',
     `- 판정: ${failed ? '실패 있음' : '모두 통과'}`,
     '',
     '## 폭 × 테마',

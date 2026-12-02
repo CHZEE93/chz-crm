@@ -50,7 +50,7 @@ export function contrastInPage() {
   };
   const exceptionOf = (el) => {
     if (el.closest(':disabled, [aria-disabled="true"]')) return '비활성 컨트롤';
-    if (el.closest('.p-btn.primary')) return 'Primary 버튼 글자';
+    if (el.closest('.p-btn.primary, .p-btn.strong')) return 'Primary 버튼 글자'; // .strong = 모달 확정용 Primary 강(스킬 원본 흰 글자, 라이트 3.98) — FE-03d
     if (el.closest('.p-chip')) return '상태 칩';
     if (el.closest('.p-st, [class*="p-tag"]')) return '상태 글자';
     return '';

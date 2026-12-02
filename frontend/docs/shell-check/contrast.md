@@ -1,9 +1,9 @@
 # 셸 글자 대비 전수 검사 (자동 생성 — scripts/shell-check.mjs)
 
-- 생성: 2026-12-01T13:25:21.903Z · 운영 빌드(dist) · Chromium
+- 생성: 2026-12-02T11:21:30.408Z · 운영 빌드(dist) · Chromium
 - 방법: 화면에 그려진 모든 텍스트 노드(+ 빈 입력의 placeholder)의 **계산된 글자색**과 **실효 배경색**(조상 배경을 겹쳐 합성, 글자 불투명도·조상 opacity 반영)으로 WCAG 2 대비를 낸다. 토큰 조합 계산이 아니라 렌더링 값이라 `pallet.css` 고정 색도 잡힌다.
 - 기준: 4.5:1 (24px 이상 또는 18.66px 이상 굵게는 3:1). 승인 예외: Primary 버튼 글자, 상태 글자, 상태 칩, placeholder, 비활성 컨트롤.
-- 결과: 검사 296건 · 기준 미달 0건 중 **예외 아님 0건**
+- 결과: 검사 288건 · 기준 미달 0건 중 **예외 아님 0건**
 
 ## 화면별 요약
 
@@ -15,8 +15,8 @@
 | light | 없는 경로 | 18 | 4.55 | 0 | 0 |
 | light | 권한 없음 | 17 | 4.55 | 0 | 0 |
 | light | 브레드크럼(/opportunities/OP-0412, 1280) | 10 | 4.55 | 0 | 0 |
-| light | 접힌 내비(/accounts, 1280) | 7 | 4.55 | 0 | 0 |
-| light | 접힌 내비 툴팁(마우스) | 8 | 4.55 | 0 | 0 |
+| light | 접힌 내비(/accounts, 1280) | 5 | 4.55 | 0 | 0 |
+| light | 접힌 내비 툴팁(마우스) | 6 | 4.55 | 0 | 0 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 19 | 4.55 | 0 | 0 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 23 | 6.9 | 0 | 0 |
 | dark | 기본(/accounts, 1440) | 18 | 6.9 | 0 | 0 |
@@ -24,8 +24,8 @@
 | dark | 없는 경로 | 18 | 7.19 | 0 | 0 |
 | dark | 권한 없음 | 17 | 7.19 | 0 | 0 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1280) | 10 | 7.19 | 0 | 0 |
-| dark | 접힌 내비(/accounts, 1280) | 7 | 7.19 | 0 | 0 |
-| dark | 접힌 내비 툴팁(마우스) | 8 | 7.19 | 0 | 0 |
+| dark | 접힌 내비(/accounts, 1280) | 5 | 7.19 | 0 | 0 |
+| dark | 접힌 내비 툴팁(마우스) | 6 | 7.19 | 0 | 0 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 19 | 6.9 | 0 | 0 |
 
 ## 기준 미달 목록 (예외 포함)
@@ -152,16 +152,12 @@
 | light | 브레드크럼(/opportunities/OP-0412, 1280) | 영업기회 OP-0412 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #6B7280 | #FFFFFF | 4.83 |
 | light | 브레드크럼(/opportunities/OP-0412, 1280) | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #6B7280 | #F7F8FA | 4.55 |
 | light | 접힌 내비(/accounts, 1280) | 고객사 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 접힌 내비(/accounts, 1280) | ＋ | `header.p-top > button.p-btn.outline` | #256BCB | #FFFFFF | 5.19 |
-| light | 접힌 내비(/accounts, 1280) | 신규 고객사 | `header.p-top > button.p-btn.outline` | #256BCB | #FFFFFF | 5.19 |
 | light | 접힌 내비(/accounts, 1280) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 접힌 내비(/accounts, 1280) | 준비 중입니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 접힌 내비(/accounts, 1280) | 고객사 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #6B7280 | #FFFFFF | 4.83 |
 | light | 접힌 내비(/accounts, 1280) | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #6B7280 | #F7F8FA | 4.55 |
 | light | 접힌 내비 툴팁(마우스) | 대시보드 | `nav.p-nav > div.c-nav-tip` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 접힌 내비 툴팁(마우스) | 고객사 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 접힌 내비 툴팁(마우스) | ＋ | `header.p-top > button.p-btn.outline` | #256BCB | #FFFFFF | 5.19 |
-| light | 접힌 내비 툴팁(마우스) | 신규 고객사 | `header.p-top > button.p-btn.outline` | #256BCB | #FFFFFF | 5.19 |
 | light | 접힌 내비 툴팁(마우스) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 접힌 내비 툴팁(마우스) | 준비 중입니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 접힌 내비 툴팁(마우스) | 고객사 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #6B7280 | #FFFFFF | 4.83 |
@@ -300,16 +296,12 @@
 | dark | 브레드크럼(/opportunities/OP-0412, 1280) | 영업기회 OP-0412 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #B3C2D2 | #192532 | 8.55 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1280) | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #B3C2D2 | #223244 | 7.19 |
 | dark | 접힌 내비(/accounts, 1280) | 고객사 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
-| dark | 접힌 내비(/accounts, 1280) | ＋ | `header.p-top > button.p-btn.outline` | #A6CDFF | #192532 | 9.47 |
-| dark | 접힌 내비(/accounts, 1280) | 신규 고객사 | `header.p-top > button.p-btn.outline` | #A6CDFF | #192532 | 9.47 |
 | dark | 접힌 내비(/accounts, 1280) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 접힌 내비(/accounts, 1280) | 준비 중입니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
 | dark | 접힌 내비(/accounts, 1280) | 고객사 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #B3C2D2 | #192532 | 8.55 |
 | dark | 접힌 내비(/accounts, 1280) | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #B3C2D2 | #223244 | 7.19 |
 | dark | 접힌 내비 툴팁(마우스) | 대시보드 | `nav.p-nav > div.c-nav-tip` | #E9F0F7 | #192532 | 13.51 |
 | dark | 접힌 내비 툴팁(마우스) | 고객사 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
-| dark | 접힌 내비 툴팁(마우스) | ＋ | `header.p-top > button.p-btn.outline` | #A6CDFF | #192532 | 9.47 |
-| dark | 접힌 내비 툴팁(마우스) | 신규 고객사 | `header.p-top > button.p-btn.outline` | #A6CDFF | #192532 | 9.47 |
 | dark | 접힌 내비 툴팁(마우스) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 접힌 내비 툴팁(마우스) | 준비 중입니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
 | dark | 접힌 내비 툴팁(마우스) | 고객사 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #B3C2D2 | #192532 | 8.55 |
