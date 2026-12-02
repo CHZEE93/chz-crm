@@ -17,7 +17,7 @@ def test_runs_on_real_postgresql(database: Database, admin_engine: Engine) -> No
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert version_num >= 180000
     assert dbname.startswith("crm_test_")
-    assert head == "0009"  # F-06b security_event 이메일 원문 제거
+    assert head == "0010"  # F-08 기준 정보
 
 
 def test_default_harness_connects_as_crm_app(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]

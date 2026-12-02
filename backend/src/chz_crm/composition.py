@@ -9,7 +9,7 @@
 3. 하류 모듈에 구현을 만들고 `register_hook_implementations`에서 `registry.register(..., provider="<하류>")`.
 
 F-04 iam 자리(`chz_crm.modules.iam.public`): 보안 이벤트 기록기(F-06), 역할·권한 제공자(F-05),
-기업 기준 정보 제공자(F-08). 지금은 iam의 기본 구현(아무것도 하지 않음·빈 값)만 등록한다. 뒤 Task는 자기 구현을
+기업 기준 정보 제공자(F-08: iam 통화 + sales 단계). 보안 이벤트·권한은 기본 구현만 등록한다. 뒤 Task는 자기 구현을
 **추가로** 등록한다 — 결과가 합쳐지므로 기본 구현은 그대로 둬도 된다.
 """
 
@@ -19,6 +19,7 @@ from typing import Any
 
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.iam import public as iam
+from chz_crm.modules.sales import public as sales
 from chz_crm.shared.config import Settings
 from chz_crm.shared.hooks import HookPoint, HookRegistry
 
@@ -27,6 +28,8 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     iam.SECURITY_EVENT_RECORDER,
     iam.AUTHORIZATION_PROVIDER,
     iam.COMPANY_REFERENCE_PROVIDER,
+    iam.CODE_USAGE_GUARD,
+    iam.BASE_CURRENCY_CHANGE_GUARD,
 )
 
 
@@ -35,8 +38,12 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     # F-04 기본 구현. F-06(audit)·F-05(iam RBAC)·F-08(기준 정보)이 실제 구현을 더 등록한다.
     registry.register(iam.SECURITY_EVENT_RECORDER, iam.NoopSecurityEventRecorder(), provider="iam")
     registry.register(iam.AUTHORIZATION_PROVIDER, iam.EmptyAuthorizationProvider(), provider="iam")
+    # F-08: /auth/me 기준 정보 — 통화 자릿수는 iam(currency 테이블), 단계 목록은 sales(기본 파이프라인). 합쳐진다.
     registry.register(
-        iam.COMPANY_REFERENCE_PROVIDER, iam.EmptyCompanyReferenceProvider(), provider="iam"
+        iam.COMPANY_REFERENCE_PROVIDER, iam.company_reference_provider(), provider="iam"
+    )
+    registry.register(
+        iam.COMPANY_REFERENCE_PROVIDER, sales.stage_reference_provider(), provider="sales"
     )
     # F-06: security_event 기록기 (audit가 iam 훅을 구현). iam은 audit를 import하지 않는다.
     alert_after = settings.security_event_alert_after_failures if settings is not None else None

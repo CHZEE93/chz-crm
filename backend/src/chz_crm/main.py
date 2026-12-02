@@ -6,18 +6,21 @@ uvicorn: `uvicorn chz_crm.main:create_app --factory`
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from chz_crm.composition import build_hook_registry
+from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.concurrency import install_concurrency_handlers
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
+from chz_crm.shared.decimals import set_currency_minor_units
 from chz_crm.shared.errors import install_error_handlers
 from chz_crm.shared.hooks import HookRegistry
 from chz_crm.shared.logging import configure_logging
@@ -25,6 +28,18 @@ from chz_crm.shared.openapi import install_openapi
 from chz_crm.shared.request_context import RequestContextMiddleware
 
 API_PREFIX = "/api/v1"
+logger = logging.getLogger("chz_crm.main")
+
+
+def _link_currency_minor_units(database: Database) -> None:
+    """통화 자릿수 원본을 `currency` 테이블로 연결한다(F-08, `decimals.set_currency_minor_units`).
+
+    읽지 못하면(DB 장애 등) ISO 4217 기본값을 쓰고 오류 로그를 남긴다 — 시작을 막지 않는다(헬스 체크가 보고).
+    """
+    try:
+        set_currency_minor_units(iam.load_currency_minor_units(database.engine))
+    except Exception:
+        logger.exception("currency 테이블을 읽지 못해 기본 통화 자릿수를 쓴다")
 
 
 def create_app(
@@ -47,6 +62,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        _link_currency_minor_units(database)
         yield
         if owns_database:
             database.dispose()

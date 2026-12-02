@@ -178,6 +178,24 @@ record_security_event(
   오류 로그(`traceId`·이벤트 유형)와 연속 실패 횟수를 남기며 `CRM_SECURITY_EVENT_ALERT_AFTER_FAILURES`(기본 3) 이상이면
   `CRITICAL` `security_event.write_failing`(`alert=true`) 로그를 낸다.
 
+## 기준 정보·채번·시드 (F-08)
+
+- **테이블**: `currency`(전역, 읽기 전용 — 마이그레이션이 ISO 4217 값을 넣는다), 기업 테이블(RLS) `code_set`·`code_value`·
+  `tax_rate`·`unit_of_measure`·`number_sequence`(iam), `pipeline`·`pipeline_stage`(sales). `company.base_currency → currency` FK.
+- **기업 생성 시드 함수 하나**: `chz_crm.provisioning.provision_company(conn, name=…, now=…)` — `crm_owner` + 기업 컨텍스트에서
+  기업 행, 시스템 사용자(`system@system.crm.invalid`, 로그인 불가), 코드셋(`requires_note`)·세율 10%·단위·채번 행·
+  파이프라인 단계 5개를 넣는다. 멱등(`seed_company`는 기존 값을 덮어쓰지 않고 없는 행만 채운다). 테스트 fixture도 같은 함수
+  (`tests/f08/conftest.py`). 역할 4종은 F-05 소관 — `provisioning.ROLE_SEEDERS` 자리만 있다.
+- **이미 있는 기업에 시드**(`seed_admin`이 만든 기업 포함): `docker compose run --rm migrate python -m chz_crm.provisioning`
+  (부트스트랩 자격 증명은 `migrate` 서비스에만).
+- **채번** (`iam.public`): 견적 `allocate_gapless_number(session, DocType.QUOTATION)` — 업무 트랜잭션 안(`number_sequence FOR UPDATE`,
+  잠금 순서 마지막). 고객·기회 `preallocate_number(database, tenant=…, doc_type=…, now=…)` — 보조 풀 독립 트랜잭션(결번 허용).
+- **규칙 계층** (관리 API는 범위 밖): `update_code_value`·`delete_code_value`(시스템 코드값은 삭제·코드 변경 거부, 사용 중인 코드는
+  삭제 거부 — 훅 `CODE_USAGE_GUARD`), `update_company_settings`(스키마 검증, 거래 데이터가 있으면 기준 통화 변경 거부 — 훅
+  `BASE_CURRENCY_CHANGE_GUARD`). 두 훅은 업무 테이블이 생기는 PHASE 3 모듈이 구현한다(지금은 테스트 대역).
+- `/auth/me` 제공자: 통화 자릿수는 iam(`currency` 테이블), 단계 목록은 sales. 앱 시작 시 `currency` 테이블을
+  `shared.decimals.set_currency_minor_units()`로 연결한다.
+
 ## 실행 (저장소 루트에서)
 
 ```sh
