@@ -16,11 +16,11 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from chz_crm.shared.context import current_trace_id
-from chz_crm.shared.error_codes import business_code, message_for
+from chz_crm.shared.error_codes import FIELD_CODES, business_code, check_registered, message_for
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,13 @@ class FieldError(BaseModel):
     field: str
     code: str
     message: str
+
+    @field_validator("code")
+    @classmethod
+    def _registered(cls, value: str) -> str:
+        if value not in FIELD_CODES:
+            raise ValueError(f"등록되지 않은 필드 오류 코드: {value!r} (error_codes.FIELD_CODES)")
+        return value
 
 
 class RelatedRef(BaseModel):
@@ -52,7 +59,7 @@ class Problem(BaseModel):
     status: int
     code: str
     detail: str | None
-    traceId: str | None  # JSON 필드명은 camelCase (api §2)
+    traceId: str  # 항상 값이 있다(미들웨어가 요청마다 부여). JSON 필드명은 camelCase (api §2)
     errors: list[FieldError]
     nextAction: str | None
     related: list[RelatedRef]
@@ -74,6 +81,7 @@ class ApiError(Exception):
         headers: dict[str, str] | None = None,
         extensions: dict[str, Any] | None = None,
     ) -> None:
+        check_registered(code, next_action)
         super().__init__(f"{status} {code}")
         self.status = status
         self.code = code
@@ -102,13 +110,14 @@ def problem_body(
     related: Sequence[RelatedRef] = (),
     extensions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    check_registered(code, next_action)
     body = Problem(
         type=problem_type(code),
         title=title,
         status=status,
         code=code,
         detail=detail,
-        traceId=current_trace_id(),
+        traceId=current_trace_id() or "",
         errors=list(errors),
         nextAction=next_action,
         related=list(related),

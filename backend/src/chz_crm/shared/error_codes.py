@@ -12,7 +12,7 @@ F-07부터 요청 검증 오류의 `errors[].code`는 이 모듈의 업무 코�
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 # ------------------------------------------------------------------ 필드 오류 코드 (errors[].code)
@@ -68,6 +68,111 @@ F07_FIELD_CODES: frozenset[str] = frozenset(
 )
 
 FIELD_CODES: frozenset[str] = DOCUMENTED_FIELD_CODES | F07_FIELD_CODES
+
+# ------------------------------------------------------------------ 최상위 오류 코드·nextAction
+
+#: 지금 코드가 실제로 내는 최상위 코드(공통·IAM). 업무 모듈은 `register_problem_codes`로 더한다.
+USED_PROBLEM_CODES: set[str] = {
+    # HTTP 일반 (`errors._HTTP_CODES`와 같은 집합)
+    "BAD_REQUEST",
+    "UNAUTHENTICATED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "METHOD_NOT_ALLOWED",
+    "NOT_ACCEPTABLE",
+    "PAYLOAD_TOO_LARGE",
+    "UNSUPPORTED_MEDIA_TYPE",
+    "RATE_LIMITED",
+    "SERVICE_UNAVAILABLE",
+    "HTTP_ERROR",
+    "INTERNAL_ERROR",
+    # 검증·동시성·멱등
+    "VALIDATION_ERROR",
+    "VERSION_CONFLICT",
+    "PRECONDITION_REQUIRED",
+    "IDEMPOTENCY_KEY_REQUIRED",
+    "IDEMPOTENCY_KEY_REUSED",
+    "IDEMPOTENCY_IN_PROGRESS",
+    # 목록 파서 (400)
+    "INVALID_FILTER",
+    "INVALID_SORT",
+    "PAGE_SIZE_EXCEEDED",
+    # 인증·세션
+    "SESSION_EXPIRED",
+    "CSRF_FAILED",
+}
+
+#: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
+#: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
+UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
+    {
+        "INVALID_STATE_TRANSITION",
+        "DUPLICATE_ACCOUNT",
+        "DUPLICATE_REQUIRES_ADMIN",
+        "ALREADY_CONVERTED",
+        "ALREADY_ACCEPTED",
+        "ACCOUNT_HAS_OPEN_WORK",
+        "ACCOUNT_ARCHIVED",
+        "CONTACT_NOT_IN_ACCOUNT",
+        "OPEN_QUOTATION_EXISTS",
+        "SECOND_QUOTATION_LINEAGE",
+        "QUOTATION_NOT_EDITABLE",
+        "QUOTATION_EXPIRED",
+        "NOT_LATEST_REVISION",
+        "SELF_DECISION_FORBIDDEN",
+        "STAGE_NOT_ALLOWED",
+        "LEAD_STEP_SKIPPED",
+        "TASK_CLOSED",
+        "INACTIVE_ASSIGNEE",
+        "INTEGRATION_NOT_RETRYABLE",
+    }
+)
+
+#: 등록 목록 전체 = OpenAPI `Problem.code` enum의 단일 원천(api §6). 목록 밖 코드는 `ApiError` 생성 시 거부된다.
+PROBLEM_CODES: set[str] = set(USED_PROBLEM_CODES) | set(UNUSED_DOCUMENTED_PROBLEM_CODES)
+
+#: 지금 쓰는 `nextAction`. (`LOGIN`은 구현에 있으나 api-conventions §6에는 아직 없다.)
+USED_NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN"}
+
+#: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
+UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
+    {
+        "SELECT_EXISTING",
+        "CONTACT_ADMIN",
+        "OPEN_RESULT",
+        "RESOLVE_OPEN_WORK",
+        "CHOOSE_ACTIVE_ACCOUNT",
+        "CHOOSE_CONTACT",
+        "WITHDRAW_QUOTATION",
+        "OPEN_EXISTING",
+        "REVISE",
+        "OPEN_LATEST",
+        "CHANGE_STAGE",
+        "START_CONTACT",
+        "CREATE_FOLLOW_UP",
+        "CHOOSE_ASSIGNEE",
+    }
+)
+
+NEXT_ACTIONS: set[str] = set(USED_NEXT_ACTIONS) | set(UNUSED_DOCUMENTED_NEXT_ACTIONS)
+
+
+def register_problem_codes(*codes: str, next_actions: Iterable[str] = ()) -> None:
+    """업무 모듈이 자기 최상위 오류 코드·nextAction을 등록한다(모듈 import 시점)."""
+    for code in codes:
+        if not _UPPER_CODE.match(code):
+            raise ValueError(f"오류 코드는 UPPER_SNAKE여야 한다: {code!r}")
+    PROBLEM_CODES.update(codes)
+    NEXT_ACTIONS.update(next_actions)
+
+
+def check_registered(code: str, next_action: str | None) -> None:
+    """등록 밖 코드·nextAction으로 오류를 만들면 즉시 실패한다(프로그래밍 오류)."""
+    if code not in PROBLEM_CODES:
+        raise ValueError(f"등록되지 않은 오류 코드: {code!r} (error_codes.PROBLEM_CODES)")
+    if next_action is not None and next_action not in NEXT_ACTIONS:
+        raise ValueError(f"등록되지 않은 nextAction: {next_action!r} (error_codes.NEXT_ACTIONS)")
+
 
 # ------------------------------------------------------------------ Pydantic 유형 → 업무 코드
 

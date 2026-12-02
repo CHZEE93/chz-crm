@@ -17,6 +17,7 @@ from fastapi.openapi.utils import get_openapi
 from pydantic.json_schema import models_json_schema
 
 from chz_crm.shared.concurrency import version_conflict_schema
+from chz_crm.shared.error_codes import FIELD_CODES, NEXT_ACTIONS, PROBLEM_CODES
 from chz_crm.shared.errors import PROBLEM_JSON, Problem
 
 _DESCRIPTIONS: dict[int, str] = {
@@ -45,12 +46,22 @@ def _problem_content(status: int) -> dict[str, Any]:
     return {PROBLEM_JSON: {"schema": {"$ref": ref}}}
 
 
+def _inject_code_enums(components: dict[str, Any]) -> None:
+    """코드 열거값은 `error_codes` 등록 목록에서만 만든다(손으로 적은 사본 없음)."""
+    components["Problem"]["properties"]["code"]["enum"] = sorted(PROBLEM_CODES)
+    components["FieldError"]["properties"]["code"]["enum"] = sorted(FIELD_CODES)
+    components["Problem"]["properties"]["nextAction"] = {
+        "anyOf": [{"type": "string", "enum": sorted(NEXT_ACTIONS)}, {"type": "null"}]
+    }
+
+
 def customize_openapi(schema: dict[str, Any]) -> dict[str, Any]:
     components = schema.setdefault("components", {}).setdefault("schemas", {})
     _, defs = models_json_schema(
         [(Problem, "serialization")], ref_template="#/components/schemas/{model}"
     )
     components.update(defs.get("$defs", {}))
+    _inject_code_enums(components)
     components["VersionConflictProblem"] = version_conflict_schema()
     for name in ("HTTPValidationError", "ValidationError"):
         components.pop(name, None)

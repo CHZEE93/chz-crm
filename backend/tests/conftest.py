@@ -294,3 +294,24 @@ def seed_user(test_db_url: URL) -> UUID:
     finally:
         engine.dispose()
     return uid
+
+
+@pytest.fixture(autouse=True)
+def _test_only_problem_codes(request: pytest.FixtureRequest) -> Iterator[None]:
+    """테스트 전용 코드를 등록 목록에 임시로 더하고 끝나면 되돌린다(OpenAPI 스냅샷에 새지 않게)."""
+    from chz_crm.shared import error_codes
+
+    codes, actions = set(error_codes.PROBLEM_CODES), set(error_codes.NEXT_ACTIONS)
+    if request.node.get_closest_marker("registry_baseline") is None:
+        error_codes.register_problem_codes(
+            "SAMPLE_REJECTED",
+            "SAMPLE_EXPIRED",
+            "EXAMPLE_HAS_OPEN_CHILDREN",
+        )
+    try:
+        yield
+    finally:
+        error_codes.PROBLEM_CODES.clear()
+        error_codes.PROBLEM_CODES.update(codes)
+        error_codes.NEXT_ACTIONS.clear()
+        error_codes.NEXT_ACTIONS.update(actions)

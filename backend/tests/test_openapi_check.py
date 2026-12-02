@@ -9,6 +9,8 @@ import pytest
 
 from chz_crm.devtools import openapi_check as oc
 
+pytestmark = pytest.mark.registry_baseline
+
 
 def test_committed_snapshot_matches_current_app(capsys: pytest.CaptureFixture[str]) -> None:
     assert oc.main([]) == 0, capsys.readouterr().out
