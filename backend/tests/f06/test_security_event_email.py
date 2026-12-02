@@ -42,12 +42,13 @@ from tests.f04.conftest import (
     [
         ("hong.gildong@example.com", "ho***@example.com"),
         ("abc@x.io", "ab***@x.io"),
-        ("ab@x.io", "ab***@x.io"),  # 로컬부 2자: 있는 만큼
+        ("ab@x.io", "a***@x.io"),  # 로컬부 2자: 앞 1자만
         ("a@x.io", "a***@x.io"),  # 로컬부 1자
         ("@x.io", "***@x.io"),  # 로컬부 없음
         ("a@b@sub.x.io", "a@***@sub.x.io"),  # 도메인은 마지막 @ 뒤
         ("not-an-email", "no***"),  # @ 없는 시도
         ("x", "x***"),
+        ("ab", "a***"),
         ("", "***"),
     ],
 )
@@ -169,10 +170,12 @@ def _migration_0009() -> ModuleType:
 
 
 @pytest.mark.parametrize(
-    "raw", ["hong@example.com", " Mixed.Case@Example.COM ", "a@x.io", "ab@x.io", "no-at-sign"]
+    "raw", ["hong@example.com", " Mixed.Case@Example.COM ", "a@x.io", "abc@x.io", "no-at-sign"]
 )
 def test_migration_functions_match_app(raw: str) -> None:
-    """마이그레이션에 고정한 정규화·HMAC·마스킹이 앱(login_throttle 키·mask_email)과 같다."""
+    """마이그레이션에 고정한 정규화·HMAC·마스킹이 앱(login_throttle 키·mask_email)과 같다.
+    (2자 로컬부는 F-06c에서 앱 규칙만 바뀌어 비교 대상이 아니다.)
+    """
     m = _migration_0009()
     n = normalize_email(raw)
     assert m._normalize(raw) == n

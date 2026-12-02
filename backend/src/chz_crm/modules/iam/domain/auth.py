@@ -88,14 +88,19 @@ MASK_VISIBLE_CHARS = 2
 MASK = "***"
 
 
-def mask_email(normalized_email: str) -> str:
-    """보안 이벤트용 마스킹 표시: 로컬부 앞 2자 + `***` + `@도메인` (F-06b).
+def _visible(local: str) -> str:
+    """2자 이하면 앞 1자만, 3자 이상이면 앞 2자(원문이 통째로 드러나지 않게)."""
+    return local[:1] if len(local) <= MASK_VISIBLE_CHARS else local[:MASK_VISIBLE_CHARS]
 
-    로컬부가 2자 이하면 있는 만큼만 남긴다(`a@x.io` → `a***@x.io`, `@x.io` → `***@x.io`).
+
+def mask_email(normalized_email: str) -> str:
+    """보안 이벤트용 마스킹 표시: 로컬부 앞 2자(2자 이하면 앞 1자) + `***` + `@도메인` (F-06b).
+
+    로컬부가 2자 이하면 앞 1자만 남긴다(`ab@x.io` → `a***@x.io`, `a@x.io` → `a***@x.io`, `@x.io` → `***@x.io`).
     `***`는 길이와 무관하게 고정이라 로컬부 길이를 드러내지 않는다. `@`가 없는 입력(형식 오류 시도)은
     앞 2자 + `***`. 도메인은 마지막 `@` 뒤 전체다. 입력은 정규화된 값(`normalize_email`)이다.
     """
     local, at, domain = normalized_email.rpartition("@")
     if not at:
-        return normalized_email[:MASK_VISIBLE_CHARS] + MASK
-    return f"{local[:MASK_VISIBLE_CHARS]}{MASK}@{domain}"
+        return _visible(normalized_email) + MASK
+    return f"{_visible(local)}{MASK}@{domain}"
