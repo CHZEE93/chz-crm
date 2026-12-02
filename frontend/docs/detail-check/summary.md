@@ -2,7 +2,7 @@
 
 - 실행: `npm run detail-check` (devtools 모드 빌드 `.compare-tmp/dist-detail`, vite preview, Playwright Chromium 159.0.8154.6)
 - 대상: 개발 전용 예시 `/dev/list/opportunities/OP-0412`(영업기회 OP-0412 — 발송된 견적, 활동 12건, Task 3건)
-- 결과: **통과** · 콘솔 오류·경고 0건 · 대비 검사 6216건 중 4.5(큰 글자 3) 미달 116건(예외 아닌 것 0건)
+- 결과: **통과** · 콘솔 오류·경고 0건 · 대비 검사 6436건 중 4.5(큰 글자 3) 미달 116건(예외 아닌 것 0건)
 
 ## 폭 × 테마 (QA D01: 페이지 가로 스크롤 · 패널 위치 · 핵심 필드 · 진행 바)
 
@@ -55,7 +55,7 @@
 | light | Task 서랍 | ✕ 버튼 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | light | Task 서랍 | 푸터 닫기 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | light | Task 서랍 | 딤 클릭 | 열려 있음 | 열려 있음(닫히지 않음) | 통과 |
-| light | 헤더 활동 기록 → 서랍 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
+| light | 헤더 활동 기록 → 모달 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
 | light | `⋯` 메뉴 항목 → 서랍 | Esc | button[더보기]:⋯ | `⋯` 버튼 | 통과 |
 | light | 확인 창(다음 단계) | 취소 | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |
 | light | 확인 창(다음 단계) | Esc | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |
@@ -69,7 +69,7 @@
 | dark | Task 서랍 | ✕ 버튼 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | dark | Task 서랍 | 푸터 닫기 | button:견적 회신 확인 | 연 Task 항목 | 통과 |
 | dark | Task 서랍 | 딤 클릭 | 열려 있음 | 열려 있음(닫히지 않음) | 통과 |
-| dark | 헤더 활동 기록 → 서랍 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
+| dark | 헤더 활동 기록 → 모달 | Esc | button:활동 기록 | `활동 기록` 버튼 | 통과 |
 | dark | `⋯` 메뉴 항목 → 서랍 | Esc | button[더보기]:⋯ | `⋯` 버튼 | 통과 |
 | dark | 확인 창(다음 단계) | 취소 | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |
 | dark | 확인 창(다음 단계) | Esc | button[협상 — 이 단계로 이동]:협상 | 누른 단계 `협상` | 통과 |
@@ -86,10 +86,10 @@
 
 | 테마 | 폭 | 스크롤 전 | 400 스크롤 후 | 결과 |
 |---|---|---|---|---|
-| light | 1440 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 353 | 통과 |
+| light | 1440 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 400 | 통과 |
 | light | 1024 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 400 | 통과 |
 | light | 390 | top 144 stuck false | top -256 / 스크롤 영역 top 96, data-stuck false, 아래 선 0px, scrollTop 400 | 통과 |
-| dark | 1440 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 353 | 통과 |
+| dark | 1440 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 400 | 통과 |
 | dark | 1024 | top 108 stuck false | top 56 / 스크롤 영역 top 56, data-stuck true, 아래 선 1px, scrollTop 400 | 통과 |
 | dark | 390 | top 144 stuck false | top -256 / 스크롤 영역 top 96, data-stuck false, 아래 선 0px, scrollTop 400 | 통과 |
 

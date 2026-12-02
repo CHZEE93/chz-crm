@@ -5,12 +5,15 @@
  *   헤더(브레드크럼·이전/다음 · 이름·상태·액션 고정 줄 · 핵심 필드 · 오류 한 줄 · 단계 진행 바) + 탭 본문 + 관련 패널 320 + 서랍.
  * 데이터는 가짜 응답 계층(`fakeServer.ts`의 `GET /opportunities/:id`, `availableActions` 포함). 목업 `opportunity-detail.html`과 같은 구성.
  *
- * 단계 이동: 진행 바가 신호(`onRequestMove`) → 최소 확인 창·사유 창(`StageMoveDialogs`) → `move-stage` 행위(If-Match = 상세 version,
- * 새 멱등 키) → 성공이면 다시 조회 + 토스트, 실패하면 헤더 아래 빨강 한 줄. 입력이 필요한 행위(활동 기록·수정·Task 추가·실패 처리 …)의
- * 폼·모달은 FE-03e — 여기서는 눌렀을 때 서랍으로 자리만 보여 준다(서랍 초점 규칙 시연).
+ * 단계 이동: 진행 바가 신호(`onRequestMove`) → 확인 창·사유 창(`StageMoveDialogs` — FE-03e 공통 `ConfirmDialog`) → `move-stage` 행위(If-Match = 상세 version,
+ * 새 멱등 키) → 성공이면 다시 조회 + 토스트, 실패하면 헤더 아래 빨강 한 줄(사유 422는 창 안 사유 칸 아래). 입력이 필요한 행위 중
+ * `활동 기록`·`실패 처리`·`고객 수락 기록`은 FE-03e 폼·모달 예시(`src/dev/forms/examples.tsx`, 가짜 폼 서버)를 연다. 나머지(수정·Task 추가 …)는 서랍 자리만 보여 준다.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ComponentProps } from 'react';
+import { useModalFlow } from '../../forms';
+import { AcceptModal, ActivityModal, DEMO_USER_OPTIONS, FailDialog } from '../forms/examples';
+import { FormScenarioBar } from '../forms/demoEnv';
 import { Link, useParams } from 'react-router';
 import type { ApiClient } from '../../api/client';
 import { formatMoney } from '../../api/decimal';
@@ -112,11 +115,16 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const [move, setMove] = useState<StageMoveRequest | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<unknown>(null);
+  const [moveDialogError, setMoveDialogError] = useState<unknown>(null);
+  const formModal = useModalFlow<'activity' | 'accept' | 'fail'>();
 
   // 종결된 기회에는 `⋯`가 없다(목업) — 화면 이동용 `활동 전체 보기`는 진행 중일 때만
   const actions = resolveActions(d.status === 'OPEN' ? SPECS : SPECS.filter((s) => s.action !== 'viewActivities'), d.availableActions);
   const onAction: ActionHandler = (a: ResolvedAction) => {
     if (a.action === 'viewActivities') selectTab('activity');
+    else if (a.action === 'logActivity') formModal.open('activity');
+    else if (a.action === 'acceptLatestQuotation') formModal.open('accept');
+    else if (a.action === 'fail') formModal.open('fail');
     else setLayer({ kind: 'pending', label: a.label.replace(/^＋ /, '') });
   };
 
@@ -127,6 +135,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const confirmMove = async (req: StageMoveRequest, input: { reason?: string }) => {
     setMoving(true);
     setMoveError(null);
+    setMoveDialogError(null);
     try {
       // If-Match = 지금 보고 있는 상세의 version, 멱등 키는 새로(FE-03b prepareAction)
       await api.prepareAction(`/opportunities/${encodeURIComponent(d.id)}/actions/move-stage`, d, { stageId: req.to.id, ...(input.reason ? { reason: input.reason } : {}) }).send();
@@ -134,8 +143,12 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
       setMove(null);
       toast(`'${req.to.label}' 단계로 이동했습니다.`);
     } catch (e) {
-      setMove(null);
-      setMoveError(e);
+      if (isApiErrorOf(e, 'validation')) {
+        setMoveDialogError(e); // 사유 거부(422) — 창을 열어 둔 채 사유 칸 아래에 표시
+      } else {
+        setMove(null);
+        setMoveError(e);
+      }
     } finally {
       setMoving(false);
     }
@@ -192,10 +205,10 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
             <>
               <Tabs tabs={tabs} selectedId={tab} onSelect={selectTab} label="영업기회 내용" idPrefix={idPrefix} />
               <TabPanel idPrefix={idPrefix} id="overview" selected={tab === 'overview'}>
-                <Overview d={d} onAll={() => selectTab('activity')} canLog={!!actions.secondary.find((a) => a.action === 'logActivity')} />
+                <Overview d={d} onAll={() => selectTab('activity')} onLog={() => formModal.open('activity')} canLog={!!actions.secondary.find((a) => a.action === 'logActivity')} />
               </TabPanel>
               <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
-                <ActivityTab d={d} canLog={!!actions.secondary.find((a) => a.action === 'logActivity')} onLog={() => setLayer({ kind: 'pending', label: '활동 기록' })} />
+                <ActivityTab d={d} canLog={!!actions.secondary.find((a) => a.action === 'logActivity')} onLog={() => formModal.open('activity')} />
               </TabPanel>
               <TabPanel idPrefix={idPrefix} id="quote" selected={tab === 'quote'}>
                 <QuoteTab d={d} />
@@ -234,7 +247,41 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
         />
       </RecordHeader>
 
-      <StageMoveDialogs request={move} busy={moving} onConfirm={(req, input) => void confirmMove(req, input)} onCancel={() => setMove(null)} />
+      <StageMoveDialogs request={move} busy={moving} error={moveDialogError} onConfirm={(req, input) => void confirmMove(req, input)} onCancel={() => { setMove(null); setMoveDialogError(null); }} />
+      {formModal.key === 'activity' && (
+        <ActivityModal
+          opportunity={{ id: d.id, name: d.name }}
+          contacts={d.account.contacts.map((c) => ({ value: c.name, label: `${c.name} ${c.title}` }))}
+          assignees={DEMO_USER_OPTIONS}
+          now={`${TODAY}T15:20`}
+          onClose={formModal.close}
+          returnFocus={formModal.returnFocus}
+        />
+      )}
+      {formModal.key === 'accept' && d.quotation && (
+        <AcceptModal
+          quotation={{ id: d.quotation.number, version: d.version, number: d.quotation.number, revision: d.quotation.revision, supply: formatMoney(d.quotation.supplyAmount, d.currency), total: formatMoney(d.quotation.totalAmount, d.currency), validUntil: d.quotation.validUntil, sentAt: '2026-11-27T10:00' }}
+          contacts={d.account.contacts.map((c) => ({ value: c.name, label: `${c.name} ${c.title}` }))}
+          accountName={d.account.name}
+          recorder={d.owner.name}
+          now={`${TODAY}T18:00`}
+          onClose={formModal.close}
+          returnFocus={formModal.returnFocus}
+        />
+      )}
+      {formModal.key === 'fail' && (
+        <FailDialog
+          opportunity={{ id: d.id, name: d.name, version: d.version }}
+          quotation={
+            d.quotation && d.quotation.status !== 'ACCEPTED'
+              ? { number: d.quotation.number, revision: d.quotation.revision, statusLabel: d.quotation.status === 'SENT' ? '발송됨' : '작성중', draftRevisions: d.quotation.revisions.filter((r) => r.status === 'DRAFT' && r.revision !== d.quotation!.revision).map((r) => r.revision), canWithdraw: true }
+              : null
+          }
+          onClose={formModal.close}
+          returnFocus={formModal.returnFocus}
+        />
+      )}
+      <FormScenarioBar />
       {layer?.kind === 'task' && (
         <Drawer
           title={layer.task.title}
@@ -270,7 +317,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
 
 // ---------------------------------------------------------------- 탭 본문
 
-function Overview({ d, onAll, canLog }: { d: OpportunityDetail; onAll: () => void; canLog: boolean }) {
+function Overview({ d, onAll, onLog, canLog }: { d: OpportunityDetail; onAll: () => void; onLog: () => void; canLog: boolean }) {
   const recent = d.activities.slice(0, 3).map(toEntry);
   return (
     <>
@@ -317,7 +364,7 @@ function Overview({ d, onAll, canLog }: { d: OpportunityDetail; onAll: () => voi
           <span className="p-count">{d.activityTotal}</span>
           <span className="p-spacer" />
           {canLog && (
-            <button className="p-link" type="button" data-focus-key="ov-act">
+            <button className="p-link" type="button" data-focus-key="ov-act" onClick={onLog}>
               활동 기록
             </button>
           )}

@@ -9,6 +9,7 @@
  *  /login       로그인 자리(FE-04)
  *  /dev/check   FE-02 확인 페이지 — 개발 전용(개발 서버, devtools 모드 빌드). 운영 빌드에는 들어가지 않는다
  *  /dev/list/…  FE-03c 목록 뷰 예시(셸 안) — 개발 전용, 같은 조건
+ *  /dev/forms   FE-03e 폼·모달 예시(셸 안) — 개발 전용, 같은 조건
  */
 import type { ReactNode } from 'react';
 import {
@@ -170,6 +171,12 @@ export const DEV_SHELL_ROUTES: RouteObject[] =
           path: 'dev/list/*',
           handle: { title: '목록 뷰 예시 (개발 전용)' } satisfies RouteHandle,
           lazy: async () => ({ Component: (await import('../dev/list/DevListApp')).DevListApp }),
+          HydrateFallback: () => null,
+        },
+        {
+          path: 'dev/forms',
+          handle: { title: '폼·모달 예시 (개발 전용)' } satisfies RouteHandle,
+          lazy: async () => ({ Component: (await import('../dev/forms/DevFormsApp')).DevFormsApp }),
           HydrateFallback: () => null,
         },
       ]

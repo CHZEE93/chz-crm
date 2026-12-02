@@ -386,14 +386,14 @@ async function main() {
       await page.keyboard.press('Escape');
       await sleep(page);
 
-      // 헤더 `활동 기록` → 서랍 자리 → Esc
+      // 헤더 `활동 기록` → 활동 기록 모달(FE-03e 폼·모달 공통) → Esc
       const logBtn = page.locator('.c-rh-title .c-actions >> text=활동 기록');
       await logBtn.click();
-      await page.waitForSelector('.c-drawer');
+      await page.waitForSelector('.p-modal');
       await page.keyboard.press('Escape');
       await sleep(page);
       a = await active(page);
-      record('헤더 활동 기록 → 서랍', 'Esc', a, '`활동 기록` 버튼', a.key === 'act-logActivity');
+      record('헤더 활동 기록 → 모달', 'Esc', a, '`활동 기록` 버튼', a.key === 'act-logActivity');
 
       // `⋯` → ＋ Task 추가 → 서랍 → Esc (→ `⋯`)
       await page.click('button[aria-label="더보기"]');

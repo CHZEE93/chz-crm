@@ -19,6 +19,7 @@ npm run dev
 |---|---|
 | `/dev/list/opportunities` | 영업기회 목록(가짜 137건): `진행중|성공|실패`·`내 것|전체`·검색(입력 후 0.3초)·`담당자 ⌄`·정렬 헤더·행 `⋯`(단계 이동 → 성공 토스트)·페이지네이션 |
 | `/dev/list/accounts` | 고객사 목록(가짜 1,248건, 50건씩 25쪽): 검색·`활성|보관`·`분류 ⌄`·결과 없음 CTA |
+| `/dev/forms` | FE-03e 폼·모달 예시: 활동 기록·고객 수락 기록·실패 처리·Lead 전환(wide 분할)·품목 행 입력. 위쪽 `폼 응답 시나리오`(422·409·412·네트워크·느린 응답·응답 유실)와 서버가 받은 요청 기록(멱등 키). 사용법: `docs/fe-03e-forms-modals.md` |
 | 행 클릭 → `/dev/list/…/:id` | 상세 자리: 레코드 헤더 첫 줄(브레드크럼 + `‹ n / 전체 ›` 이전·다음). 브레드크럼으로 돌아가면 조건·스크롤·행 초점 복원 |
 
 - 화면 위 `개발용 예시` 줄의 **응답 시나리오**로 `지연(1.5초)`·`빈 결과`·`검색 0건`·`오류 500`·`네트워크 오류`·`느린 재조회`를 고른다. **다음 조회부터** 적용된다 — `↻`(새로고침), 오류 배너의 `다시 시도`, 필터·정렬·페이지 변경 때. 검색 0건은 아무 글자(예: `zzz`)를 검색해도 보인다. `성공 토스트 보기` 버튼도 있다. 테마는 아바타 메뉴 → `화면 테마`.
@@ -42,6 +43,7 @@ npm run compare                  # devtools 모드로 따로 빌드해 /dev/chec
 npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
 npm run detail-check             # devtools 모드로 따로 빌드해 /dev/list/opportunities/:id 레코드 상세를 폭·테마별로 확인(대비 전수·초점 복귀·키보드·고정·목업 대조) (docs/detail-check, docs/screenshots/detail-*)
 npm run list-check               # devtools 모드로 따로 빌드해 /dev/list 목록 뷰를 폭·테마별로 확인(대비 전수·초점·키보드·복원·목업 대조) (docs/list-check, docs/screenshots/list-*)
+npm run form-check               # devtools 모드로 따로 빌드해 /dev/forms 폼·모달을 폭·테마별로 확인(대비 전수·키보드 흐름·초점 복귀·목업 대조) (docs/form-check, docs/screenshots/form-*)
 ```
 
 ## 구조
