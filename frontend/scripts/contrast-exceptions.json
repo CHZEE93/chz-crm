@@ -88,17 +88,6 @@
         "control.border/dark": 1.78
       }
     },
-    "focus-border": {
-      "themes": [
-        "light"
-      ],
-      "basis": "Frontend 결정 — 보고 필요(FE-05에서 새로 발견, ADR-004 (6) 목록에 없음)",
-      "scope": "입력 포커스 테두리 --p-primary(라이트 2.74) — 2px 글로우가 함께 그려진다",
-      "reason": "스킬 원본. 포커스 링이 필요한 곳(버튼 등 :focus-visible)은 --p-focus 5.19로 통과. 입력은 테두리 색 + 글로우 조합이라 Architect 확인을 요청한다.",
-      "min": {
-        "focus.border/light": 2.74
-      }
-    },
     "chart-light": {
       "themes": [
         "light"

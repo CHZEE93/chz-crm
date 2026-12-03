@@ -48,7 +48,9 @@
     { "id": "icon.search", "fg": "--c-search-icon", "bg": "--p-surface", "need": 3, "exception": "decorative-icon" },
     { "id": "icon.nav", "fg": "--p-text-2", "bg": "--p-surface", "need": 3 },
     { "id": "focus.ring", "fg": "--p-focus", "bg": "--p-surface", "need": 3 },
-    { "id": "focus.border", "fg": "--p-primary", "bg": "--p-surface", "need": 3, "exception": "focus-border" },
+    { "id": "focus.border.surface", "fg": "--c-focus-ring", "bg": "--p-surface", "need": 3 },
+    { "id": "focus.border.box", "fg": "--c-focus-ring", "bg": "--p-surface-box", "need": 3 },
+    { "id": "focus.border.sub", "fg": "--c-focus-ring", "bg": "--p-surface-sub", "need": 3 },
     { "id": "control.border", "fg": "--p-line", "bg": "--p-surface", "need": 3, "exception": "input-border" },
 
     { "id": "chart.1", "fg": "--c-chart-1", "bg": "--p-surface", "need": 3 },

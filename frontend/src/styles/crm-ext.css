@@ -46,6 +46,8 @@
  */
 :root {
   /* §5 #108 입력·셀렉트 포커스 글로우 — 라이트는 스킬 원본 값(rgba(90,157,252,.25)) 그대로 */
+  /* 입력·셀렉트 포커스 테두리 색 — 스킬 --p-primary는 라이트 표면 대비 2.74(비텍스트 3:1 미달). Architect 결정(FE-05): --p-focus 5.19 */
+  --c-focus-ring: var(--p-focus);
   --c-focus-glow: rgba(90, 157, 252, .25);
   /* §5 #110 밑줄형 입력 돋보기 — 스킬 SVG의 색(#A0A7B4)과 같은 토큰 */
   --c-search-icon: var(--p-text-3);
@@ -80,6 +82,7 @@
 }
 
 :root[data-theme="dark"] {
+  --c-focus-ring: var(--p-primary);               /* 다크 스킬 원본이 이미 3:1 이상 */
   --c-focus-glow: rgba(141, 190, 255, .3);       /* 다크 primary(--p-primary #8DBEFF) 기준 */
   --c-search-icon: var(--p-text-3);
   --c-seg-shadow: var(--p-line);                  /* 어두운 배경에서 그림자가 안 보이므로 1px 테두리로 */
@@ -107,7 +110,8 @@
   --c-res-amber-ink: #F1BD72;
 }
 
-.p-app .p-input:focus, .p-app .p-select:focus { box-shadow: 0 0 0 2px var(--c-focus-glow); }
+.p-app .p-input:focus, .p-app .p-select:focus { border-color: var(--c-focus-ring); box-shadow: 0 0 0 2px var(--c-focus-glow); }
+.p-app .p-qty:focus { border-bottom-color: var(--c-focus-ring); }
 .p-app .p-seg button[aria-pressed="true"] { box-shadow: 0 1px 2px var(--c-seg-shadow); }
 :root[data-theme="dark"] .p-app .p-seg button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--c-seg-shadow); }
 .p-app .p-toast { color: var(--c-toast-text); }
