@@ -13,7 +13,7 @@ import { THEME_STORAGE_KEY, resetThemeState } from '../src/theme/theme';
 const ALL: CurrentUser = { ...FAKE_USERS.SALES_MANAGER, id: 'all', permissions: Object.values(PERM) };
 
 function renderAt(path: string) {
-  const router = createMemoryRouter(buildRoutes([]), { initialEntries: [path] });
+  const router = createMemoryRouter(buildRoutes([], undefined, { auth: false }), { initialEntries: [path] });
   return render(
     <UserProvider initialUser={ALL}>
       <RouterProvider router={router} />

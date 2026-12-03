@@ -86,8 +86,8 @@
 
 ## 키보드만으로 필터 → 정렬 → 행 열기 → 복귀
 
-- light: 통과 — 상태 세그먼트: Tab 19회 → → 성공(URL status=won&sort=-closedAt) → 정렬 버튼(수락 공급가액): Tab 8회 → Enter → aria-sort=descending: 수락 공급가액 ↓ → 첫 행 링크: Tab 2회 → Enter → 상세 /dev/list/opportunities/OP-0376 → 브레드크럼 목록 링크: Tab 1회 → Enter → 목록 복귀: 조건 같음 true, 초점 = 연 행(OP-0376) 링크
-- dark: 통과 — 상태 세그먼트: Tab 19회 → → 성공(URL status=won&sort=-closedAt) → 정렬 버튼(수락 공급가액): Tab 8회 → Enter → aria-sort=descending: 수락 공급가액 ↓ → 첫 행 링크: Tab 2회 → Enter → 상세 /dev/list/opportunities/OP-0376 → 브레드크럼 목록 링크: Tab 1회 → Enter → 목록 복귀: 조건 같음 true, 초점 = 연 행(OP-0376) 링크
+- light: 통과 — 상태 세그먼트: Tab 20회 → → 성공(URL status=won&sort=-closedAt) → 정렬 버튼(수락 공급가액): Tab 8회 → Enter → aria-sort=descending: 수락 공급가액 ↓ → 첫 행 링크: Tab 2회 → Enter → 상세 /dev/list/opportunities/OP-0376 → 브레드크럼 목록 링크: Tab 1회 → Enter → 목록 복귀: 조건 같음 true, 초점 = 연 행(OP-0376) 링크
+- dark: 통과 — 상태 세그먼트: Tab 20회 → → 성공(URL status=won&sort=-closedAt) → 정렬 버튼(수락 공급가액): Tab 8회 → Enter → aria-sort=descending: 수락 공급가액 ↓ → 첫 행 링크: Tab 2회 → Enter → 상세 /dev/list/opportunities/OP-0376 → 브레드크럼 목록 링크: Tab 1회 → Enter → 목록 복귀: 조건 같음 true, 초점 = 연 행(OP-0376) 링크
 
 ## 스크롤 위치·행 초점·선택 복원 (고객사 `?category=제조&page=2`, 그리드 영역 scrollTop 900)
 

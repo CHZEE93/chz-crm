@@ -1,6 +1,6 @@
 # 셸 글자 대비 전수 검사 (자동 생성 — scripts/shell-check.mjs)
 
-- 생성: 2026-12-02T13:40:31.688Z · 운영 빌드(dist) · Chromium
+- 생성: 2026-12-03T12:11:51.492Z · 운영 빌드(dist) · Chromium
 - 방법: 화면에 그려진 모든 텍스트 노드(+ 빈 입력의 placeholder)의 **계산된 글자색**과 **실효 배경색**(조상 배경을 겹쳐 합성, 글자 불투명도·조상 opacity 반영)으로 WCAG 2 대비를 낸다. 토큰 조합 계산이 아니라 렌더링 값이라 `pallet.css` 고정 색도 잡힌다.
 - 기준: 4.5:1 (24px 이상 또는 18.66px 이상 굵게는 3:1). 승인 예외: Primary 버튼 글자, 상태 글자, 상태 칩, placeholder, 비활성 컨트롤.
 - 결과: 검사 288건 · 기준 미달 0건 중 **예외 아님 0건**
@@ -49,7 +49,7 @@
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #6B7280 | #FFFFFF | 4.83 |
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 브레드크럼(/opportunities/OP-0412, 1440) | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 브레드크럼(/opportunities/OP-0412, 1440) | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | 영업기회 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 브레드크럼(/opportunities/OP-0412, 1440) | 영업기회 | `nav.c-crumb > a` | #256BCB | #FFFFFF | 5.19 |
@@ -72,7 +72,7 @@
 | light | 기본(/accounts, 1440) | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #6B7280 | #FFFFFF | 4.83 |
 | light | 기본(/accounts, 1440) | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 기본(/accounts, 1440) | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 기본(/accounts, 1440) | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 기본(/accounts, 1440) | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 기본(/accounts, 1440) | 영업기회 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 기본(/accounts, 1440) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 기본(/accounts, 1440) | 준비 중입니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
@@ -90,7 +90,7 @@
 | light | 아바타 메뉴 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #6B7280 | #FFFFFF | 4.83 |
 | light | 아바타 메뉴 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 아바타 메뉴 | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 아바타 메뉴 | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 아바타 메뉴 | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 아바타 메뉴 | 영업기회 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 아바타 메뉴 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 아바타 메뉴 | 지은솔 | `div.c-who > b` | #2B2F36 | #FFFFFF | 13.44 |
@@ -102,7 +102,7 @@
 | light | 아바타 메뉴 | 라이트 | `div.p-seg > button` | #2B2F36 | #EFF1F5 | 11.88 |
 | light | 아바타 메뉴 | 다크 | `div.p-seg > button` | #2B2F36 | #EFF1F5 | 11.88 |
 | light | 아바타 메뉴 | 개인 환경설정 | `div.p-pop.c-user-menu > a.p-menu-item` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 아바타 메뉴 | 로그아웃 | `div.p-pop.c-user-menu > button.p-menu-item` | #6B7280 | #FFFFFF | 4.83 |
+| light | 아바타 메뉴 | 로그아웃 | `div.p-pop.c-user-menu > button.p-menu-item` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 아바타 메뉴 | 준비 중입니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 아바타 메뉴 | 영업기회 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #6B7280 | #FFFFFF | 4.83 |
 | light | 아바타 메뉴 | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #6B7280 | #F7F8FA | 4.55 |
@@ -118,7 +118,7 @@
 | light | 없는 경로 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #6B7280 | #FFFFFF | 4.83 |
 | light | 없는 경로 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 없는 경로 | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 없는 경로 | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 없는 경로 | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 없는 경로 | 찾을 수 없음 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 없는 경로 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 없는 경로 | 찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
@@ -136,7 +136,7 @@
 | light | 권한 없음 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #6B7280 | #FFFFFF | 4.83 |
 | light | 권한 없음 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 권한 없음 | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 권한 없음 | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 권한 없음 | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 권한 없음 | 사용자 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 권한 없음 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #2B2F36 | #E3DDF8 | 10.22 |
 | light | 권한 없음 | 이 화면을 볼 권한이 없습니다. | `div.p-empty > b` | #2B2F36 | #FFFFFF | 13.44 |
@@ -171,7 +171,7 @@
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 견적 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 상품 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 환경설정 | `a > span` | #2B2F36 | #FFFFFF | 13.44 |
-| light | 브레드크럼(/opportunities/OP-0412, 720) | 로그아웃 | `button.c-nav-btn > span` | #6B7280 | #FFFFFF | 4.83 |
+| light | 브레드크럼(/opportunities/OP-0412, 720) | 로그아웃 | `button.c-nav-btn > span` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 영업기회 | `header.p-top > h1` | #2B2F36 | #FFFFFF | 13.44 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | 영업기회 | `nav.c-crumb > a` | #256BCB | #FFFFFF | 5.19 |
 | light | 브레드크럼(/opportunities/OP-0412, 720) | › | `nav.c-crumb > span` | #6B7280 | #FFFFFF | 4.83 |
@@ -193,7 +193,7 @@
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #B3C2D2 | #192532 | 8.55 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 브레드크럼(/opportunities/OP-0412, 1440) | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 브레드크럼(/opportunities/OP-0412, 1440) | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 영업기회 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 브레드크럼(/opportunities/OP-0412, 1440) | 영업기회 | `nav.c-crumb > a` | #97C5FF | #192532 | 8.69 |
@@ -216,7 +216,7 @@
 | dark | 기본(/accounts, 1440) | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #B3C2D2 | #192532 | 8.55 |
 | dark | 기본(/accounts, 1440) | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 기본(/accounts, 1440) | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 기본(/accounts, 1440) | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 기본(/accounts, 1440) | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 기본(/accounts, 1440) | 영업기회 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 기본(/accounts, 1440) | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 기본(/accounts, 1440) | 준비 중입니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
@@ -234,7 +234,7 @@
 | dark | 아바타 메뉴 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #B3C2D2 | #192532 | 8.55 |
 | dark | 아바타 메뉴 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 아바타 메뉴 | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 아바타 메뉴 | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 아바타 메뉴 | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 아바타 메뉴 | 영업기회 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 아바타 메뉴 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 아바타 메뉴 | 지은솔 | `div.c-who > b` | #E9F0F7 | #192532 | 13.51 |
@@ -246,7 +246,7 @@
 | dark | 아바타 메뉴 | 라이트 | `div.p-seg > button` | #E9F0F7 | #2A3A4C | 10.11 |
 | dark | 아바타 메뉴 | 다크 | `div.p-seg > button` | #E9F0F7 | #2A3A4C | 10.11 |
 | dark | 아바타 메뉴 | 개인 환경설정 | `div.p-pop.c-user-menu > a.p-menu-item` | #E9F0F7 | #192532 | 13.51 |
-| dark | 아바타 메뉴 | 로그아웃 | `div.p-pop.c-user-menu > button.p-menu-item` | #B3C2D2 | #192532 | 8.55 |
+| dark | 아바타 메뉴 | 로그아웃 | `div.p-pop.c-user-menu > button.p-menu-item` | #E9F0F7 | #192532 | 13.51 |
 | dark | 아바타 메뉴 | 준비 중입니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
 | dark | 아바타 메뉴 | 영업기회 화면은 이후 작업에서 만듭니다. | `div.p-empty > span` | #B3C2D2 | #192532 | 8.55 |
 | dark | 아바타 메뉴 | (placeholder) 통합 검색 | `header.p-top > input.p-input.fill.c-search` | #B3C2D2 | #223244 | 7.19 |
@@ -262,7 +262,7 @@
 | dark | 없는 경로 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #B3C2D2 | #192532 | 8.55 |
 | dark | 없는 경로 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 없는 경로 | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 없는 경로 | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 없는 경로 | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 없는 경로 | 찾을 수 없음 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 없는 경로 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 없는 경로 | 찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
@@ -280,7 +280,7 @@
 | dark | 권한 없음 | CHZ CRM · 가상 데이터 | `div.c-nav-bottom > div.p-nav-foot` | #B3C2D2 | #192532 | 8.55 |
 | dark | 권한 없음 | 메뉴 접기 | `button.c-nav-btn.c-nav-collapse > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 권한 없음 | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 권한 없음 | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 권한 없음 | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 권한 없음 | 사용자 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 권한 없음 | 은솔 | `button.c-avatar-btn > span.p-avatar` | #E0D2FF | #3D3556 | 8.05 |
 | dark | 권한 없음 | 이 화면을 볼 권한이 없습니다. | `div.p-empty > b` | #E9F0F7 | #192532 | 13.51 |
@@ -315,7 +315,7 @@
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 견적 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 상품 | `a > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 환경설정 | `a > span` | #E9F0F7 | #192532 | 13.51 |
-| dark | 브레드크럼(/opportunities/OP-0412, 720) | 로그아웃 | `button.c-nav-btn > span` | #B3C2D2 | #192532 | 8.55 |
+| dark | 브레드크럼(/opportunities/OP-0412, 720) | 로그아웃 | `button.c-nav-btn > span` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 영업기회 | `header.p-top > h1` | #E9F0F7 | #192532 | 13.51 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | 영업기회 | `nav.c-crumb > a` | #97C5FF | #192532 | 8.69 |
 | dark | 브레드크럼(/opportunities/OP-0412, 720) | › | `nav.c-crumb > span` | #B3C2D2 | #192532 | 8.55 |

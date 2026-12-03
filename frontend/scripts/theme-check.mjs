@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { contrastInPage } from './contrast-in-page.mjs';
+import { mockAuth } from './mock-auth.mjs';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(FRONTEND_DIR, 'docs/screenshots');
@@ -40,12 +41,16 @@ function record(section, check, result, ok) {
 }
 
 async function newPage(browser, theme, width, label, extra = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 860 }, colorScheme: theme, ...extra });
+  const { noAuth, ...ctxOpts } = extra;
+  const ctx = await browser.newContext({ viewport: { width, height: 860 }, colorScheme: theme, ...ctxOpts });
+  const state = noAuth ? null : await mockAuth(ctx); // FE-04: 셸 경로는 /auth/me 가 필요하다(대역)
   const page = await ctx.newPage();
   page.on('console', (m) => {
+    if (/Failed to load resource: the server responded with a status of 401/.test(m.text())) return; // 미인증 대역의 의도한 401
     if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`${label} [${m.type()}] ${m.text()}`);
   });
   page.on('pageerror', (e) => consoleMsgs.push(`${label} [pageerror] ${e.message}`));
+  void state;
   return { ctx, page };
 }
 
@@ -355,6 +360,24 @@ async function main() {
       await page.getByRole('button', { name: /사용자 메뉴/ }).click();
       await scan(page, theme, '아바타 메뉴');
       await shot(page, 'avatar-menu', theme);
+      await ctx.close();
+    }
+
+    // ---------------------------------------------------------------- 6b. 로그인 화면(FE-05 → FE-04 연결)
+    for (const theme of THEMES) {
+      const S = `6b. 로그인 화면 ${theme}`;
+      const { ctx, page } = await newPage(browser, theme, 1440, S, { noAuth: true });
+      const st = await mockAuth(ctx);
+      st.authenticated = false;
+      await page.goto(`${base}/login`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('[data-slot="login-form"]');
+      const grp = page.getByRole('radiogroup', { name: '화면 테마' });
+      record(S, '로그인 화면에 3선택지가 있다', JSON.stringify(await grp.locator('[role=radio]').allInnerTexts()), (await grp.locator('[role=radio]').count()) === 3);
+      await grp.getByRole('radio', { name: theme === 'dark' ? '라이트' : '다크', exact: true }).click();
+      const a = await attr(page);
+      record(S, '로그인 전에도 바꾸면 저장·반영', JSON.stringify(a) + ' 저장=' + (await stored(page)), a.theme === (theme === 'dark' ? 'light' : 'dark') && (await stored(page)) === a.theme);
+      await scan(page, a.theme, '로그인 화면(테마 전환 뒤)');
+      await shot(page, 'login', a.theme);
       await ctx.close();
     }
 

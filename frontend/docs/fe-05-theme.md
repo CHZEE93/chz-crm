@@ -9,7 +9,7 @@
 |---|---|
 | 테마 규칙(저장 키·3선택지·system 해석·OS 변경 감지·인쇄) | `src/theme/theme.ts` — 첫 그리기 전 같은 규칙: `public/theme-init.js` (`tests/theme-preference.test.ts`가 저장값 × OS 설정 14조합으로 두 파일의 결과를 비교) |
 | 3선택지 컴포넌트(재사용) | `src/theme/ThemeChoice.tsx` — `ThemeSetting`(라벨+세그먼트, 앱 전체 선택에 연결)·`ThemeChoice`(세그먼트만)·`useThemePreference` |
-| 쓰는 곳 | 아바타 메뉴(`src/shell/AvatarMenu.tsx`), 개인 환경설정 `/settings`(`src/pages/SettingsScreen.tsx`), 확인 페이지 |
+| 쓰는 곳 | 아바타 메뉴(`src/shell/AvatarMenu.tsx`), 개인 환경설정 `/settings`(`src/pages/SettingsScreen.tsx`), **로그인 화면 `/login`(카드 아래, `src/auth/LoginPage.tsx`)**, 확인 페이지. 세션 만료 로그인 모달에는 두지 않는다 |
 | 다크 보충 `--c-*` | `src/styles/crm-ext.css` "다크 보충 (FE-05)" 절 |
 | 대비 검사 (a) 토큰 조합 × 두 테마 | `npm run check:contrast` → `scripts/contrast-tokens.mjs` + `scripts/contrast-pairs.json`(허용 조합표) + `scripts/contrast-exceptions.json`(예외 목록). **CI(`scripts/ci.sh` 프론트 단계)에 들어 있다** |
 | 대비 검사 (b) 그려진 값 전수 | `npm run contrast-all` → shell-check · list-check · detail-check · form-check · theme-check (각각 라이트·다크). **로컬 명령** |
@@ -35,7 +35,7 @@
 
 정한 방식과 이유: 과제의 안(상단 가로 메뉴 끝 항목)만으로는 720 이하에서 가로 메뉴가 화면보다 길어(`theme-nav-720-*.png`) 끝 항목이 화면 밖에 있어, 가로로 밀거나 Tab으로 가야만 닿는다 — 있어도 찾기 어렵다. 그래서 늘 보이는 상단바에 아이콘 하나를 더했다(`src/shell/TopBar.tsx`). 메뉴 끝 항목은 지우지 않았다(키보드·가로 스크롤로도 닿는다). 확인: `theme-check` §3(720·390 × 라이트·다크 — 톱니가 화면 안에 보임 → 클릭 → `/settings` → 세그먼트로 전환, 가로 스크롤 없음).
 
-로그인 화면(③)은 FE-04와 충돌하므로 만들지 않았다 — §6.
+로그인 화면(③): FE-04 병합 뒤 `LoginPage` 카드 아래에 `ThemeSetting`을 연결했다(로그인 전에도 3선택지 변경·저장). `login-check`·`theme-check` §6b가 두 테마로 확인하고 그려진 값 대비를 잰다.
 
 ## 4. 보충한 `--c-*` (crm-ext.css, 라이트 `:root` · 다크 `:root[data-theme="dark"]` 두 벌)
 
@@ -45,6 +45,7 @@
 |---|---|---|---|---|
 | #108 입력·셀렉트 포커스 글로우 | `--c-focus-glow` | `rgba(90,157,252,.25)`(스킬 원본 값) | `rgba(141,190,255,.3)`(다크 `--p-primary` 기준) | `.p-app .p-input:focus, .p-select:focus` |
 | #110 밑줄 입력 돋보기 | `--c-search-icon` | `var(--p-text-3)`(= 원본 `#A0A7B4`) | `var(--p-text-3)` | `.c-search-under::before` — `mask-image`(색 없는 SVG) + `background-color`. 입력은 래퍼 `<span class="c-search-under">` 안(`src/list/ListParts.tsx` SearchInput). 입력 자신의 data URI 배경은 `background-image: none` |
+| (Architect 결정) 입력 포커스 테두리 | `--c-focus-ring` | `var(--p-focus)` — 표면 5.19·박스 4.89·보조 표면 4.79 (스킬 `--p-primary` 2.74 미달 교체) | `var(--p-primary)` 8.09 (스킬 원본 유지) | `.p-app .p-input:focus, .p-select:focus`의 `border-color`, `.p-qty:focus` 밑줄. 글로우(`--c-focus-glow`)와 함께 쓴다. 조합표 `focus.border.*`(3:1) |
 | #117 세그먼트 눌림 그림자 | `--c-seg-shadow` | `rgba(30,40,70,.12)`(원본) | `var(--p-line)` — 어두운 배경에서 그림자는 안 보이므로 1px 테두리 | `.p-app .p-seg button[aria-pressed="true"]` (앱의 라디오형 세그먼트 `aria-checked`는 FE-03a부터 이미 1px 테두리) |
 | #250 토스트 글자 | `--c-toast-text` | `var(--p-surface)`(흰색) | `var(--p-text)` | `.p-app .p-toast` |
 | #253 토스트 링크 | `--c-toast-action` | `#9CC4FF`(원본) | `var(--p-link)` | `.p-app .p-toast button` |
@@ -65,9 +66,9 @@
 - **(b) `npm run contrast-all`** (로컬): 운영 빌드 후 shell-check·list-check·detail-check·form-check·theme-check를 차례로 실행. 각 확인이 화면에 그려진 모든 글자의 계산된 글자색 × 실효 배경색 대비를 두 테마로 재서 승인 예외 밖 미달을 실패 처리한다(`scripts/contrast-in-page.mjs`). 로컬 명령인 이유: Playwright Chromium이 필요하고 CI 프론트 이미지(`node:slim`)에는 브라우저가 없다. 결과는 `docs/*-check/contrast.md`.
 - Vitest: `tests/contrast-tokens.test.ts`가 실제 파일 위반 0건, 위반 예(예외 없는 미달·낡은 예외·하한 악화·없는 토큰)가 실패하는지, 다크 테마의 예외가 입력 테두리 하나뿐인지 확인한다.
 
-## 6. FE-04에 넘길 것
+## 6. FE-04 연결 결과(2026-12-03 rebase 뒤)
 
-- **로그인 화면의 테마 선택(design-system-mapping §10.3 ③ 오른쪽 위)**: `import { ThemeSetting } from '../theme/ThemeChoice'` 한 줄로 쓴다. 라벨 모양은 `labelClassName`·`label` 속성으로 바꾼다(기본은 아바타 메뉴 모양). 선택·저장·OS 변경 감지는 `src/main.tsx`의 `startThemeSync()`가 이미 모든 경로(로그인 포함)에 적용한다 — 로그인 화면에서 따로 할 일 없음. 세그먼트만 필요하면 `ThemeChoice`+`useThemePreference`.
+- **로그인 화면의 테마 선택(완료)**: `import { ThemeSetting } from '../theme/ThemeChoice'` 한 줄로 쓴다. 라벨 모양은 `labelClassName`·`label` 속성으로 바꾼다(기본은 아바타 메뉴 모양). 선택·저장·OS 변경 감지는 `src/main.tsx`의 `startThemeSync()`가 이미 모든 경로(로그인 포함)에 적용한다 — 로그인 화면에서 따로 할 일 없음. 세그먼트만 필요하면 `ThemeChoice`+`useThemePreference`.
 - 로그인 화면 대비: 새 조합은 `scripts/contrast-pairs.json`에 먼저 넣고 `npm run check:contrast`·`contrast-all`로 확인.
 - `src/main.tsx`에 FE-05가 `startThemeSync()` 두 줄(import + 호출)을 더했다. FE-04가 같은 파일을 고치면 이 두 줄만 유지하면 된다. `src/app/routes.tsx`의 `ScreenPage`에도 `settings` 한 줄(`SettingsScreen`)이 있다. `src/shell/TopBar.tsx`에는 톱니 링크가 있다(FE-04가 로그아웃을 옮긴다면 거기에 맞춰 둔다).
 

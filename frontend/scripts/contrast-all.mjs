@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const STEPS = ['shell-check', 'list-check', 'detail-check', 'form-check', 'theme-check'];
+const STEPS = ['shell-check', 'list-check', 'detail-check', 'form-check', 'login-check', 'theme-check'];
 
 const results = [];
 console.log('[contrast-all] 운영 빌드(dist)');

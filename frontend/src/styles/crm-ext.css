@@ -559,6 +559,9 @@ a.p-btn { text-decoration: none; }
 .c-login-title { font-size: 20px; font-weight: 700; margin: 0 0 16px; }
 .c-login-form .c-fieldset { display: flex; flex-direction: column; gap: 12px; }
 .c-login-form .p-field { margin: 0; }
+.c-login-theme { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--p-line); }
+.c-login-theme .c-menu-h { padding-left: 0; }
+.c-login-theme .c-theme { padding: 2px 0 0; }
 .c-login-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .c-login-actions .c-f-hint { flex: 1; min-width: 0; }
 .c-login-retry { margin: 0; }
