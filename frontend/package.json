@@ -20,6 +20,7 @@
     "shell-check": "node scripts/shell-check.mjs",
     "list-check": "node scripts/list-check.mjs",
     "form-check": "node scripts/form-check.mjs",
+    "login-check": "node scripts/login-check.mjs",
     "detail-check": "node scripts/detail-check.mjs",
     "check:css": "node scripts/check-built-css.mjs"
   },

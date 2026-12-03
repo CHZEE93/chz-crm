@@ -698,7 +698,7 @@ type Entry = string | { pathname: string; search?: string; hash?: string; state?
 
 function renderDev(entry: Entry, server: FakeListServer = createFakeListServer({ baseDelay: 0 })) {
   const dev: RouteObject[] = [{ path: 'dev/list/*', element: <DevListApp server={server} />, handle: { title: '목록 뷰 예시 (개발 전용)' } }];
-  const router = createMemoryRouter(buildRoutes([], dev), { initialEntries: [entry] });
+  const router = createMemoryRouter(buildRoutes([], dev, { auth: false }), { initialEntries: [entry] });
   const utils = render(
     <UserProvider initialUser={ALL}>
       <RouterProvider router={router} />

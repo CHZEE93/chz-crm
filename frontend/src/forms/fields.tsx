@@ -116,14 +116,15 @@ const af = (on?: boolean) => (on ? { 'data-autofocus': '' } : {});
 
 // ---------------------------------------------------------------- 텍스트
 
-export function TextField(props: FieldBaseProps & { placeholder?: string; maxLength?: number; inputMode?: 'text' | 'tel' | 'email' | 'url' }) {
+/** `type`·`autoComplete`는 로그인 칸(FE-04)용 — 기본은 일반 텍스트·자동 완성 끔 */
+export function TextField(props: FieldBaseProps & { placeholder?: string; maxLength?: number; inputMode?: 'text' | 'tel' | 'email' | 'url'; type?: 'text' | 'password' | 'email'; autoComplete?: string }) {
   const f = useField(props);
   return (
     <Shell id={f.id} label={props.label} required={props.required && !props.disabled} hint={props.hint} hintId={f.hintId} error={f.error} errId={f.errId} name={props.name}>
       <input
         id={f.id}
         className="p-input"
-        type="text"
+        type={props.type ?? 'text'}
         name={props.name}
         value={(f.value as string | undefined) ?? ''}
         onChange={(e) => f.onChange(e.target.value)}
@@ -132,7 +133,7 @@ export function TextField(props: FieldBaseProps & { placeholder?: string; maxLen
         placeholder={props.placeholder}
         maxLength={props.maxLength}
         inputMode={props.inputMode}
-        autoComplete="off"
+        autoComplete={props.autoComplete ?? 'off'}
         aria-invalid={f.invalid || undefined}
         aria-describedby={f.describedBy}
         aria-required={props.required && !props.disabled ? true : undefined}

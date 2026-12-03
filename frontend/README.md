@@ -1,8 +1,34 @@
 # CHZ CRM — frontend
 
 React + TypeScript + Vite SPA (ADR-004). 스타일은 디자인 스킬 `pallet.css` 원본(무수정) + 배치용 Tailwind.
-현재는 **FE-03a 앱 셸·라우팅** + **FE-03b API 클라이언트·타입 생성** + **FE-03c 목록 뷰 공통 컴포넌트**까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`), 공통 API 클라이언트(`src/api/`), 목록 뷰 공통 컴포넌트(`src/list/`·`src/ui/` — 목록 머리·필터·그리드·페이지네이션·상태 5종·목록↔상세 맥락)와 개발 전용 예시 화면(`/dev/list`)이 있다. 도메인 화면은 아직 없다.
-결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/fe-03b-api-client.md`](docs/fe-03b-api-client.md) (API 클라이언트·타입 생성·오류 매핑표), [`docs/fe-03c-list-view.md`](docs/fe-03c-list-view.md) (목록 뷰 — 사용법·결정·확인 결과), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안).
+현재는 **FE-03a 앱 셸·라우팅** + **FE-03b API 클라이언트·타입 생성** + **FE-03c 목록 뷰 공통 컴포넌트** + **FE-04 로그인·세션·권한 기반 메뉴**(`/auth/me` 연동)까지다: 내비·상단바·라우터와 화면별 자리 표시(`준비 중`), 공통 API 클라이언트(`src/api/`), 목록 뷰 공통 컴포넌트(`src/list/`·`src/ui/` — 목록 머리·필터·그리드·페이지네이션·상태 5종·목록↔상세 맥락)와 개발 전용 예시 화면(`/dev/list`)이 있다. 도메인 화면은 아직 없다.
+결과 기록: [`docs/fe-02-build-check.md`](docs/fe-02-build-check.md) (골격·Tailwind 공존), [`docs/fe-03a-shell.md`](docs/fe-03a-shell.md) (셸·라우팅), [`docs/fe-03b-api-client.md`](docs/fe-03b-api-client.md) (API 클라이언트·타입 생성·오류 매핑표), [`docs/fe-03c-list-view.md`](docs/fe-03c-list-view.md) (목록 뷰 — 사용법·결정·확인 결과), [`docs/webfont-proposal.md`](docs/webfont-proposal.md) (웹폰트 제안), [`docs/fe-04-auth.md`](docs/fe-04-auth.md) (로그인·세션·권한 메뉴 — 구조·결정·확인 결과·FE-05로 넘길 것).
+
+## 실제 백엔드에 붙여 개발하기 (FE-04)
+
+앱은 시작할 때 `GET /api/v1/auth/me`로 사용자·권한을 받는다 — **백엔드 없이 `npm run dev`만 켜면 "서버에 연결하지 못했습니다" 오류와 `다시 시도`가 보인다**(셸 안의 `/dev/list`·`/dev/forms` 예시도 같은 게이트 아래다). **백엔드 없이 예시 화면만 열려면 `VITE_CRM_FAKE_AUTH=1 npm run dev`**(개발 서버·devtools 빌드 전용 — `/auth/me` 대신 가짜 영업 담당자로 시작, 운영 빌드에는 이 경로도 가짜 사용자 데이터도 없다). 확인 스크립트(`shell-check` 등)는 `scripts/mock-auth.mjs`가 `/auth/*`를 대신 답한다.
+
+Vite 개발 서버가 `/api`를 백엔드로 넘긴다(`vite.config.ts` `server.proxy`, 대상 `CRM_DEV_API` 기본 `http://127.0.0.1:8000` = compose의 `api` 게시 포트). 브라우저는 계속 `http://localhost:5173` 한 출처만 보므로 세션 쿠키·`X-CSRF-Token`·로그인 출처 확인이 그대로 동작한다.
+
+```sh
+# 1. 저장소 루트: 백엔드 띄우기 (db → migrate → api). .env는 .env.example을 복사해 쓴다
+cp .env.example .env                        # 없으면. 자리표시자 값이라 로컬 전용
+docker compose up -d --build db migrate api
+
+# 2. 시드 사용자 만들기 — **고정 계정은 없다**(저장소에 계정·비밀번호를 두지 않는다). 이메일·비밀번호(12자 이상)는 직접 정한다
+read -rs CRM_SEED_ADMIN_PASSWORD && export CRM_SEED_ADMIN_PASSWORD
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD   migrate python -m chz_crm.modules.iam.application.seed_admin      # 최초 관리자(ADMIN 역할)
+docker compose run --rm migrate python -m chz_crm.provisioning      # 기준 정보·역할 4종·권한표(멱등)
+
+# 3. 프론트
+cd frontend && npm ci && npm run dev        # http://localhost:5173 → 위 이메일·비밀번호로 로그인
+```
+
+- **`localhost`로 열어야 한다**: 세션 쿠키가 `Secure`라 `http://localhost`에서만 저장된다(`127.0.0.1`·PC 이름으로 열면 로그인은 되어도 쿠키가 안 남아 곧바로 다시 로그인 화면). Chrome·Firefox·Edge는 localhost를 보안 맥락으로 본다.
+- 프록시에 `changeOrigin`을 켜지 않는다: 서버가 로그인 요청의 `Origin`이 요청 `Host`(또는 `CRM_AUTH_ALLOWED_ORIGINS`)와 같은지 확인한다 — Host를 바꾸면 403 `CSRF_FAILED`. 다른 포트·주소로 열려면 api 컨테이너 환경 변수 `CRM_AUTH_ALLOWED_ORIGINS='["http://localhost:5173"]'`.
+- 다른 역할(영업 담당자 등)로 보려면 운영 관리자 화면(사용자·역할 배정, PHASE 3) 전에는 `iam.assign_roles`를 직접 불러야 한다 — 지금은 시드가 만드는 ADMIN 하나뿐이다. 역할별 메뉴는 Vitest(`tests/auth.test.tsx`)가 문서 권한표로 만든 `/auth/me` 응답으로 확인하고, 개발 모드에서는 아바타 메뉴의 `개발용 · 가짜 사용자`로 메뉴만 바꿔 볼 수 있다(서버 호출은 그대로 시드 사용자).
+- 로그아웃은 내비 맨 아래·아바타 메뉴 두 곳. 세션 만료는 유휴 30분·절대 12시간(서버 설정) — 개발 중에 보려면 `backend`의 세션 설정을 줄이거나 `docker compose exec db`로 `user_session`을 지운 뒤 아무 요청이나 보낸다.
+- 비밀번호는 입력 칸·요청 본문에만 있다. 화면 상태·로그·오류 보고·테스트 출력에 남기지 않는다.
 
 ## 목록 뷰 예시 화면 보기 (개발 전용, FE-03c)
 
@@ -43,6 +69,7 @@ npm run compare                  # devtools 모드로 따로 빌드해 /dev/chec
 npm run shell-check              # build 후: 운영 빌드의 셸을 라이트·다크 × 폭별로 열어 확인·스크린샷 (docs/shell-check, docs/screenshots/shell-*)
 npm run detail-check             # devtools 모드로 따로 빌드해 /dev/list/opportunities/:id 레코드 상세를 폭·테마별로 확인(대비 전수·초점 복귀·키보드·고정·목업 대조) (docs/detail-check, docs/screenshots/detail-*)
 npm run list-check               # devtools 모드로 따로 빌드해 /dev/list 목록 뷰를 폭·테마별로 확인(대비 전수·초점·키보드·복원·목업 대조) (docs/list-check, docs/screenshots/list-*)
+npm run login-check              # devtools 모드로 따로 빌드해 로그인 화면·실패 안내·세션 만료 모달을 폭·테마별로 확인(대비 전수·키보드만 로그인·입력 유지·초점 복귀) (docs/login-check, docs/screenshots/login-*)
 npm run form-check               # devtools 모드로 따로 빌드해 /dev/forms 폼·모달을 폭·테마별로 확인(대비 전수·키보드 흐름·초점 복귀·목업 대조) (docs/form-check, docs/screenshots/form-*)
 ```
 
@@ -63,12 +90,12 @@ npm run form-check               # devtools 모드로 따로 빌드해 /dev/form
 | `src/list/` | 목록 뷰 공통(FE-03c): `listState.ts`(URL ↔ 조건, 단일 원천), `listDef.ts`(목록 정의), `useListQuery.ts`·`useListView.ts`(조회·그리드 상태·복귀 복원), `ListParts.tsx`(목록 머리·필터 줄·페이지네이션), `DataGrid.tsx`(TanStack Table), `listContext.ts`·`useRecordNav.ts`(목록 ↔ 상세 맥락, 이전·다음) |
 | `src/ui/` | 화면 상태 5종(`states.tsx` — `StateRegion` 등), 성공 토스트(`toast.tsx` — `useToast`), 메뉴 버튼(`Menu.tsx`) |
 | `src/dev/list/` | FE-03c 목록 뷰 예시 — **개발 전용 경로 `/dev/list/…`**(운영 빌드에는 없음). 가짜 응답 계층(`fakeServer.ts`, fetch 대역)·가짜 데이터·예시 목록 정의 |
-| `src/auth/` | 현재 사용자 형태·권한 판정(`user.ts`), 가짜 사용자 4명(`fakeUsers.ts`), `UserContext` — FE-04가 `/auth/me`로 바꾼다 |
+| `src/auth/` | 로그인·세션(FE-04, `docs/fe-04-auth.md`): `AuthProvider`(`/auth/me` 부트스트랩·로그인·로그아웃·만료 상태), `RequireAuth`(셸 경로 게이트), `LoginPage`(`/login`), `SessionExpiredModal`, `loginForm.tsx`, `me.ts`(`/auth/me` → 화면용 세션), `user.ts`(사용자 형태·권한 판정), `permissionCatalog.ts`(권한 문자열 확정 목록), `UserContext`, `fakeUsers.ts`(**개발 전용** 가짜 사용자 4명 — 운영 번들에 없음) |
 | `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10, 틀은 FE-03c `StateRegion`) |
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
 | `src/styles/crm-base.css` | base 레이어: 브라우저 기본 바깥 여백(margin)만 0 (`docs/fe-03a-shell.md` §3) |
 | `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지 규칙 |
-| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰·레코드 상세 브라우저 확인(`shell-check`·`list-check`·`detail-check`, 대비 검사 함수 `contrast-in-page.mjs`) |
+| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰·레코드 상세·폼·로그인 브라우저 확인(`shell-check`·`list-check`·`detail-check`·`form-check`·`login-check`, 대비 검사 함수 `contrast-in-page.mjs`, 백엔드 없는 확인용 `/auth/me` 대역 `mock-auth.mjs`) |
 | `tests/` | Vitest |
 
 ## 스타일 규칙 (ADR-004 v0.3·v1.0)

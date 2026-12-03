@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { contrastInPage } from './contrast-in-page.mjs';
+import { mockAuth } from './mock-auth.mjs';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOCKUPS = path.resolve(FRONTEND_DIR, '../mockups');
@@ -37,6 +38,7 @@ const fail = (msg) => failures.push(msg);
 
 async function newPage(browser, theme, width, consoleMsgs, label) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+  await mockAuth(ctx);
   await ctx.addInitScript(() => {
     try {
       if (!sessionStorage.getItem('chz-list-check-init')) {

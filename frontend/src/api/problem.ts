@@ -51,7 +51,7 @@ export type ApiProblem =
   | (Base & { kind: 'versionConflict'; status: 412; currentVersion: number | null })
   | (Base & { kind: 'validation'; status: 422; code: string })
   | (Base & { kind: 'preconditionRequired'; status: 428 })
-  | (Base & { kind: 'rateLimited'; status: 429 })
+  | (Base & { kind: 'rateLimited'; status: 429; /** `Retry-After` 헤더(초). 없거나 해석할 수 없으면 null — 로그인 잠금·IP 제한의 남은 시간(FE-04) */ retryAfterSeconds: number | null })
   | (Base & { kind: 'badRequest'; status: 400 })
   | (Base & { kind: 'client'; status: number })
   | (Base & { kind: 'server'; status: number })
@@ -139,7 +139,7 @@ export function isProblemContentType(contentType: string | null): boolean {
  * problem+json 본문 → ApiProblem. 상태 코드는 HTTP 응답 상태를 믿는다(본문 status가 달라도).
  * 서버는 해당 없는 필드도 항상 보내지만(api §6), 빠져 있어도 깨지지 않게 기본값을 채운다.
  */
-export function problemFromBody(status: number, body: Problem, headerTraceId: string | null): ApiProblem {
+export function problemFromBody(status: number, body: Problem, headerTraceId: string | null, retryAfter: string | null = null): ApiProblem {
   const raw = body as unknown as Record<string, unknown>;
   const base: Base = {
     status,
@@ -172,10 +172,16 @@ export function problemFromBody(status: number, body: Problem, headerTraceId: st
     case 428:
       return { ...base, kind: 'preconditionRequired', status };
     case 429:
-      return { ...base, kind: 'rateLimited', status };
+      return { ...base, kind: 'rateLimited', status, retryAfterSeconds: parseRetryAfter(retryAfter) };
   }
   if (status >= 500) return { ...base, kind: 'server', status };
   return { ...base, kind: 'client', status };
+}
+
+/** `Retry-After`는 초 단위 정수만 쓴다(서버: str(int)). HTTP 날짜 형식은 해석하지 않는다 → null */
+export function parseRetryAfter(v: string | null): number | null {
+  if (v === null || !/^[0-9]{1,6}$/.test(v.trim())) return null;
+  return Number(v.trim());
 }
 
 const EMPTY: Omit<Base, 'status'> = {
@@ -204,7 +210,7 @@ export async function errorFromResponse(res: Response, request: RequestInfo): Pr
   if (isProblemContentType(res.headers.get('Content-Type'))) {
     try {
       const body: unknown = await res.json();
-      if (looksLikeProblem(body)) return new ApiError(problemFromBody(res.status, body, headerTrace), request);
+      if (looksLikeProblem(body)) return new ApiError(problemFromBody(res.status, body, headerTrace, res.headers.get('Retry-After')), request);
     } catch {
       // 아래 nonProblem
     }

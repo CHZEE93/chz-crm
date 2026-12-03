@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 import { contrastInPage } from './contrast-in-page.mjs';
+import { mockAuth } from './mock-auth.mjs';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(FRONTEND_DIR, 'docs/screenshots');
@@ -175,6 +176,7 @@ async function main() {
     for (const theme of THEMES) {
       for (const width of WIDTHS) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
+        await mockAuth(ctx);
         const page = await ctx.newPage();
         page.on('console', (m) => {
           if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[${theme} ${width}] ${m.type()}: ${m.text()}`);

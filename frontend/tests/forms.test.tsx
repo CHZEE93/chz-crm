@@ -774,13 +774,17 @@ describe('초점 가둠·복귀', () => {
     const { user, dlg } = await openActivity(env);
     const subjectFirst = within(dlg).getByRole('radio', { name: '통화' }); // 첫 입력 요소 = 유형 세그먼트(선택된 라디오)
     expect(document.activeElement).toBe(subjectFirst);
-    for (let i = 0; i < 25; i++) {
-      await user.tab();
-      expect(dlg.contains(document.activeElement)).toBe(true);
-    }
-    for (let i = 0; i < 25; i++) {
-      await user.tab({ shift: true });
-      expect(dlg.contains(document.activeElement)).toBe(true);
+    // 한 바퀴 돌아 처음 요소로 돌아올 때까지만 누른다(고정 25번×2는 user.tab() 50번 — 무부하 3.1초로 기본 5초의 63%였고 부하에서 간헐 실패).
+    // 돌아왔다는 것 자체가 "모달 밖으로 새지 않고 안에서 순환한다"의 증거라 검사는 더 강하다.
+    const start = document.activeElement;
+    for (const shift of [false, true]) {
+      let presses = 0;
+      do {
+        await user.tab({ shift });
+        presses += 1;
+        expect(dlg.contains(document.activeElement)).toBe(true);
+      } while (document.activeElement !== start && presses < 40);
+      expect(document.activeElement, shift ? 'Shift+Tab도 처음 요소로 한 바퀴' : 'Tab은 처음 요소로 한 바퀴').toBe(start);
     }
     // 열 때 뒤 화면의 열기 버튼으로 새어 나가지 않는다
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: '열기' }));

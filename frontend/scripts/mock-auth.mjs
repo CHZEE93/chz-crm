@@ -1,0 +1,64 @@
+// 브라우저 확인 스크립트용 `/auth/me` 대역 (FE-04).
+// 앱은 시작할 때 `/auth/me`로 사용자·권한을 받는다(셸 경로 전체가 RequireAuth 아래). 정적 서버(vite preview)에는 백엔드가 없어
+// Playwright의 route로 같은 형태(MeOut)의 응답을 돌려준다. 실제 백엔드 대조는 tests/live-backend.test.ts(ci.sh live).
+// 권한 묶음은 api-conventions §3.2·ui-sitemap §2.3의 메뉴 노출에 필요한 것만(역할 4종).
+
+const COMPANY = { id: '0192a8f0-0000-7000-8000-000000000001', name: '데모 기업(가상)' };
+const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'opportunity.read', 'account.read', 'account.create', 'contact.read', 'activity.read', 'quotation.read', 'quotation.create', 'catalog.read'];
+const FULL = {
+  SALES_REP: SALES_COMMON,
+  SALES_MANAGER: [...SALES_COMMON, 'quotation.approve'],
+  ADMIN: ['account.read', 'account.create', 'contact.read', 'catalog.read', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
+  INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
+};
+const NAME = { SALES_REP: '지은솔', SALES_MANAGER: '한도윤', ADMIN: '서하린', INTEGRATION_OPERATOR: '문재희' };
+
+export function meFor(role = 'SALES_REP', csrfToken = 'check-csrf-1') {
+  return {
+    user: { id: `check-${role}`, email: `${role.toLowerCase()}@example.invalid`, displayName: NAME[role] },
+    company: COMPANY,
+    roles: [role],
+    permissions: FULL[role].map((permission) => ({ permission, scope: 'COMPANY', accessLevel: 'FULL' })),
+    companySettings: { baseCurrency: 'KRW', currencyMinorUnit: 0, timezone: 'Asia/Seoul', locale: 'ko-KR' },
+    stages: [
+      { stageKey: 'PROSPECT', label: '발굴', category: 'OPEN', allowsQuoteSend: false, sortOrder: 10 },
+      { stageKey: 'PROPOSAL', label: '제안', category: 'OPEN', allowsQuoteSend: true, sortOrder: 20 },
+    ],
+    csrfToken,
+  };
+}
+
+// 오류(4xx)는 서버처럼 problem+json — 앱이 오류 종류(401 → unauthenticated 등)를 이 형식으로 알아본다
+const json = (status, body, headers = {}) => ({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', headers, body: JSON.stringify(body) });
+
+/** 컨텍스트의 `/api/v1/auth/*`를 대신 답한다. 기본: 로그인된 상태(GET me → 200). 반환 객체로 상태를 바꾼다. */
+export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
+  /** loginMode: ok | bad(401) | lock(429, 잠금) | ip(429, IP 제한) */
+  const state = { role, authenticated: true, loginMode: 'ok', retryAfter: 45, calls: [] };
+  await ctx.route('**/api/v1/auth/**', async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    state.calls.push(`${req.method()} ${p}`);
+    if (p.endsWith('/auth/me')) {
+      return route.fulfill(state.authenticated ? json(200, meFor(state.role)) : json(401, problem(401, 'UNAUTHENTICATED')));
+    }
+    if (p.endsWith('/auth/login')) {
+      if (state.loginMode === 'bad') return route.fulfill(json(401, problem(401, 'UNAUTHENTICATED', '이메일 또는 비밀번호가 올바르지 않습니다.')));
+      if (state.loginMode === 'lock') return route.fulfill(json(429, problem(429, 'RATE_LIMITED', '로그인 실패가 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.'), { 'Retry-After': String(state.retryAfter) }));
+      if (state.loginMode === 'ip') return route.fulfill(json(429, problem(429, 'RATE_LIMITED', '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.'), { 'Retry-After': String(state.retryAfter) }));
+      state.authenticated = true;
+      return route.fulfill(json(200, meFor(state.role, 'check-csrf-2')));
+    }
+    if (p.endsWith('/auth/logout')) {
+      state.authenticated = false;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill(json(404, problem(404, 'NOT_FOUND')));
+  });
+  return state;
+}
+
+export function problem(status, code, detail = null, extra = {}) {
+  return { type: 'about:blank', title: 'T', status, code, detail, traceId: '4bf92f3577b34da6a3ce929d0e0e4736', errors: [], nextAction: null, related: [], ...extra };
+}
+export { json as jsonResponse };

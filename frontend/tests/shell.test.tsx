@@ -19,7 +19,7 @@ import { RecordNav } from '../src/shell/Crumbs';
 
 const ALL: CurrentUser = { ...FAKE_USERS.SALES_MANAGER, id: 'all', permissions: Object.values(PERM) };
 
-function renderAt(path: string, user: CurrentUser = ALL, routes: RouteObject[] = buildRoutes([])) {
+function renderAt(path: string, user: CurrentUser = ALL, routes: RouteObject[] = buildRoutes([], undefined, { auth: false })) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const utils = render(
     <UserProvider initialUser={user}>
@@ -92,15 +92,9 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(router.state.location.search).toBe('?rev=3');
   });
 
-  it('/login은 셸 밖 자리 표시(FE-04)', () => {
-    renderAt('/login');
-    expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('FE-04');
-  });
-
   it('/dev/check는 개발 전용 경로 목록(DEV_ROUTES)에만 있다 — 빼고 만들면 없는 경로', () => {
     expect(DEV_ROUTES.map((r) => r.path)).toEqual(['/dev/check']);
-    renderAt('/dev/check', ALL, buildRoutes([]));
+    renderAt('/dev/check', ALL, buildRoutes([], undefined, { auth: false }));
     expect(screen.getByRole('alert').textContent).toContain(MSG.notFound);
   });
 
@@ -140,12 +134,14 @@ describe('역할별 메뉴 (ui-sitemap §2.3, 가짜 사용자)', () => {
       'Audit Log',
     ]);
   });
-  it('연동 운영자: ERP 연동 요청·매핑 점검만', () => {
-    expect(labels(FAKE_USERS.INTEGRATION_OPERATOR)).toEqual(['ERP 연동 요청', 'ERP 매핑 점검']);
+  it('연동 운영자: 상품(읽기 전용, PM 결정) + ERP 연동 요청·매핑 점검만', () => {
+    expect(labels(FAKE_USERS.INTEGRATION_OPERATOR)).toEqual(['상품', 'ERP 연동 요청', 'ERP 매핑 점검']);
   });
   it('보이는 하위 항목이 없는 묶음은 통째로 숨긴다', () => {
     const groups = visibleMenu(FAKE_USERS.INTEGRATION_OPERATOR).map((e) => e.label);
-    expect(groups).toEqual(['관리']);
+    expect(groups).toEqual(['상품', '관리']);
+    // 고객 묶음(고객사·담당자)은 요약(SUMMARY) 권한뿐이라 목록 메뉴가 없다 → 묶음째 숨김
+    expect(groups).not.toContain('고객');
   });
 
   it('렌더링된 내비에서도 권한 없는 메뉴가 없다', () => {
@@ -173,7 +169,8 @@ describe('역할별 메뉴 (ui-sitemap §2.3, 가짜 사용자)', () => {
     renderAt('/products', FAKE_USERS.SALES_REP);
     fireEvent.click(screen.getByRole('button', { name: /사용자 메뉴/ }));
     fireEvent.change(screen.getByLabelText('개발용 · 가짜 사용자'), { target: { value: 'INTEGRATION_OPERATOR' } });
-    expect(within(nav()).queryByRole('link', { name: '상품' })).toBeNull();
+    expect(within(nav()).queryByRole('link', { name: '홈' })).toBeNull();
+    expect(within(nav()).getByRole('link', { name: '상품' })).toBeTruthy();
     expect(within(nav()).getByRole('button', { name: '관리' })).toBeTruthy();
   });
 });
@@ -373,7 +370,7 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
     renderAt('/opportunities/OP-1/no-such');
     expect(crumbNav()).toBeNull();
     cleanup();
-    const routes = buildRoutes([]);
+    const routes = buildRoutes([], undefined, { auth: false });
     // 상세 경로의 loader가 서버 404를 던지면 오류 경계가 화면 틀째 바꾼다
     const frame = routes[0]!.children![0]!;
     const opp = frame.children!.find((r) => r.path === 'opportunities/:id')!;

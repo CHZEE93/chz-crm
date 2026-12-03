@@ -26,6 +26,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'no
 import http from 'node:http';
 import path from 'node:path';
 import { build, preview } from 'vite';
+import { mockAuth } from './mock-auth.mjs';
 import { PALLET_PATH } from './pallet-integrity.mjs';
 import { FRONTEND_DIR, compileCss, readAppCss } from './tailwind-compile.mjs';
 
@@ -340,6 +341,7 @@ async function main() {
   try {
     for (const theme of THEMES) {
       const ctx = await browser.newContext({ viewport: VIEWPORT, colorScheme: theme });
+      await mockAuth(ctx); // FE-04: 앱은 시작할 때 /auth/me를 부른다(백엔드 없음)
       const page = await ctx.newPage();
       page.on('console', (m) => {
         if (m.type() === 'error' || m.type() === 'warning') results.console.push({ theme, type: m.type(), text: m.text() });
@@ -367,6 +369,7 @@ async function main() {
       const variants = { app: live };
       const renderVariant = async (name, css) => {
         const vctx = await browser.newContext({ viewport: VIEWPORT });
+        await mockAuth(vctx); // FE-04: 앱은 시작할 때 /auth/me를 부른다(백엔드 없음)
         const vp = await vctx.newPage();
         await vp.setContent(htmlDoc(theme, css, snapshot), { waitUntil: 'load' });
         const r = { styles: await vp.evaluate(measureInPage, PROPS) };
@@ -411,6 +414,7 @@ async function main() {
     // ---------------- 테마 전환 (세그먼트 클릭)
     {
       const ctx = await browser.newContext({ viewport: VIEWPORT, colorScheme: 'light' });
+      await mockAuth(ctx); // FE-04: 앱은 시작할 때 /auth/me를 부른다(백엔드 없음)
       const page = await ctx.newPage();
       await page.goto(base, { waitUntil: 'networkidle' });
       const snap = () =>
@@ -443,6 +447,7 @@ async function main() {
 
       // 첫 그리기 전 적용: ?theme 없이 OS 다크로 열면 첫 프레임부터 dark
       const ctx2 = await browser.newContext({ viewport: VIEWPORT, colorScheme: 'dark' });
+      await mockAuth(ctx2); // FE-04: 앱은 시작할 때 /auth/me를 부른다(백엔드 없음)
       const p2 = await ctx2.newPage();
       await p2.addInitScript(() => {
         // DOMContentLoaded 이전(CSS 적용 시점)의 상태를 기록
@@ -466,6 +471,7 @@ async function main() {
       results.skillExample = { dir: '(SKILL_EXAMPLE_DIR)', console: [] };
       for (const theme of THEMES) {
         const ctx = await browser.newContext({ viewport: VIEWPORT });
+        await mockAuth(ctx); // FE-04: 앱은 시작할 때 /auth/me를 부른다(백엔드 없음)
         const page = await ctx.newPage();
         page.on('console', (m) => m.type() === 'error' && results.skillExample.console.push({ theme, text: m.text() }));
         await page.goto(`${url}?theme=${theme}`, { waitUntil: 'networkidle' });

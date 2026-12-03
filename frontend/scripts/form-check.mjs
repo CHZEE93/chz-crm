@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { contrastInPage } from './contrast-in-page.mjs';
+import { mockAuth } from './mock-auth.mjs';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOCKUPS = path.resolve(FRONTEND_DIR, '../mockups');
@@ -40,6 +41,7 @@ const flows = [];
 
 async function newPage(browser, theme, width, label, height = 860) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme });
+  await mockAuth(ctx);
   const page = await ctx.newPage();
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`${label} [${m.type()}] ${m.text()}`);

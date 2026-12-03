@@ -5,8 +5,8 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { createQueryClient } from './api/query';
 import { buildRoutes } from './app/routes';
-import { UserProvider } from './auth/UserContext';
-import { DEFAULT_FAKE_ROLE, FAKE_USERS } from './auth/fakeUsers';
+import { api } from './api';
+import { AuthProvider } from './auth/AuthProvider';
 import './styles/app.css';
 
 const container = document.getElementById('root');
@@ -16,13 +16,16 @@ if (!container) throw new Error('#root 요소가 없습니다.');
 const router = createBrowserRouter(buildRoutes());
 const queryClient = createQueryClient();
 
+// 개발 전용(운영 빌드에서는 상수로 접혀 빠진다 — check-dev-only): 브라우저 확인 스크립트(login-check)가 세션 만료(401)를 일으키는 데 쓴다
+if (import.meta.env.DEV || import.meta.env.MODE === 'devtools') (window as unknown as { __chzDevApi?: typeof api }).__chzDevApi = api;
+
 createRoot(container).render(
   <StrictMode>
-    {/* FE-04 전까지 고정 가짜 사용자. FE-04가 /auth/me 결과로 바꾼다 */}
-    <UserProvider initialUser={FAKE_USERS[DEFAULT_FAKE_ROLE]}>
-      <QueryClientProvider client={queryClient}>
+    {/* 사용자·권한은 AuthProvider가 /auth/me로 받아 RequireAuth(셸 경로)가 공급한다. 가짜 사용자는 개발 전용(AvatarMenu DevUserSwitch) */}
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
         <RouterProvider router={router} />
-      </QueryClientProvider>
-    </UserProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );

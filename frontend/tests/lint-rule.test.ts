@@ -1,7 +1,7 @@
 import { ESLint, RuleTester } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import tseslint from 'typescript-eslint';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import chz, { checkClassToken } from '../eslint-rules/tailwind-guard.js';
 
 (RuleTester as unknown as { afterAll: typeof afterAll }).afterAll = afterAll;
@@ -68,6 +68,16 @@ describe('checkClassToken 단위', () => {
 
 describe('저장소 ESLint 설정에서 실제로 잡히는지 (위반 예제 실행 결과)', () => {
   const cwd = fileURLToPath(new URL('..', import.meta.url));
+  // 느린 부분은 규칙 검사가 아니라 저장소 설정(eslint.config.js)·플러그인(typescript-eslint, react-hooks) 로딩이다 — 이 테스트가 확인하려는
+  // 대상이 "저장소 설정에서 규칙이 켜져 있는가"라 설정을 가볍게 바꿀 수 없다. 그래서 준비를 테스트 본문 밖(beforeAll, 한 번)으로 옮겼다.
+  // 이전에는 첫 lintText가 테스트 본문(기본 5초)에 들어가 병렬 부하에서 간헐 실패했다(부하 하 24회 중 13회, 모두 이 테스트 하나).
+  // 준비 시간 실측(이 PC, 12코어, 준비만 따로 잼): 부하 없음 약 0.65초(3회 0.64~0.65) · 전체 스위트 4개 동시 실행(약 8배 느려짐) 24회 중
+  // 최소 2.8초·중앙값 약 6.4초·최대 21.3초. hook 제한 시간 30초는 그 최대값에 약 40% 여유 — 필요한 최소로 잡은 값이다(전역 제한 시간·재시도는 건드리지 않는다).
+  let eslint: ESLint;
+  beforeAll(async () => {
+    eslint = new ESLint({ cwd });
+    await eslint.lintText('export const Warm = 1;', { filePath: 'src/__lint_warmup__.tsx' });
+  }, 30_000);
   const violating = [
     'export function Bad({ on }: { on: boolean }) {',
     '  return (',
@@ -79,7 +89,6 @@ describe('저장소 ESLint 설정에서 실제로 잡히는지 (위반 예제 �
   ].join('\n');
 
   it('src/ 아래 .tsx 위반 예제에서 chz/no-theme-escape 오류 6건', async () => {
-    const eslint = new ESLint({ cwd });
     const [result] = await eslint.lintText(violating, { filePath: 'src/__lint_fixture__.tsx' });
     const ours = result!.messages.filter((m) => m.ruleId === 'chz/no-theme-escape');
     expect(ours.map((m) => m.messageId).sort()).toEqual(
@@ -89,7 +98,6 @@ describe('저장소 ESLint 설정에서 실제로 잡히는지 (위반 예제 �
   });
 
   it('같은 설정에서 위반이 없는 코드는 통과한다', async () => {
-    const eslint = new ESLint({ cwd });
     const ok = 'export const Ok = () => <div className="grid gap-2 bg-surface text-text-2 p-btn primary" />;';
     const [result] = await eslint.lintText(ok, { filePath: 'src/__lint_fixture_ok__.tsx' });
     expect(result!.messages.filter((m) => m.ruleId === 'chz/no-theme-escape')).toEqual([]);
