@@ -1,0 +1,118 @@
+"""API 진입점 · composition root.
+
+uvicorn: `uvicorn chz_crm.main:create_app --factory`
+모듈 라우터 등록은 이 파일에서, 동기 훅 선언 목록·구현 등록은 `chz_crm.composition`에서 한다(rules §4).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from chz_crm.composition import build_hook_registry
+from chz_crm.modules.iam import public as iam
+from chz_crm.modules.iam.api.routes import install_auth
+from chz_crm.ops import health
+from chz_crm.shared.clock import Clock, SystemClock
+from chz_crm.shared.concurrency import install_concurrency_handlers
+from chz_crm.shared.config import Settings
+from chz_crm.shared.db import Database
+from chz_crm.shared.decimals import set_currency_minor_units
+from chz_crm.shared.errors import install_error_handlers
+from chz_crm.shared.hooks import HookRegistry
+from chz_crm.shared.logging import configure_logging
+from chz_crm.shared.openapi import install_openapi
+from chz_crm.shared.request_context import RequestContextMiddleware
+
+API_PREFIX = "/api/v1"
+logger = logging.getLogger("chz_crm.main")
+
+#: 권한 선언 없이 열리는 라우트 — **이 목록으로만** 공개한다(F-05). (메서드, 경로) → 근거
+PUBLIC_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", f"{API_PREFIX}/health"): "헬스 검사(api §9: 세션·CSRF 검사 밖)",
+    ("POST", f"{API_PREFIX}/auth/login"): "로그인(세션 전 — 자기 출처 확인·시도 제한, ADR-012)",
+}
+#: 문서 경로 — `Settings.docs_enabled`가 켜졌을 때만 열리고 공개 목록에 든다(운영 기본: 꺼짐)
+DOC_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", "/openapi.json"): "OpenAPI 문서(FastAPI 기본, 계약 원천)",
+    ("GET", "/docs"): "OpenAPI 문서 화면(FastAPI 기본)",
+    ("GET", "/docs/oauth2-redirect"): "OpenAPI 문서 화면 보조(FastAPI 기본)",
+    ("GET", "/redoc"): "OpenAPI 문서 화면(FastAPI 기본)",
+}
+
+
+def public_routes(docs_enabled: bool) -> dict[tuple[str, str], str]:
+    """앱이 가진 공개 라우트 목록. 문서 경로는 켠 앱만 포함한다."""
+    return {**PUBLIC_ROUTES, **DOC_ROUTES} if docs_enabled else dict(PUBLIC_ROUTES)
+
+
+#: 로그인만 필요하고 특정 권한이 없는 라우트(F-05). (메서드, 경로) → 근거
+AUTHENTICATED_ROUTES: dict[tuple[str, str], str] = {
+    ("GET", f"{API_PREFIX}/auth/me"): "현재 사용자·권한 조회(모든 역할, api §9)",
+    ("POST", f"{API_PREFIX}/auth/logout"): "로그아웃(모든 역할)",
+}
+
+
+def _link_currency_minor_units(database: Database) -> None:
+    """통화 자릿수 원본을 `currency` 테이블로 연결한다(F-08, `decimals.set_currency_minor_units`).
+
+    읽지 못하면(DB 장애 등) ISO 4217 기본값을 쓰고 오류 로그를 남긴다 — 시작을 막지 않는다(헬스 체크가 보고).
+    """
+    try:
+        set_currency_minor_units(iam.load_currency_minor_units(database.engine))
+    except Exception:
+        logger.exception("currency 테이블을 읽지 못해 기본 통화 자릿수를 쓴다")
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Clock | None = None,
+    database: Database | None = None,
+    configure_logs: bool = True,
+    hooks: HookRegistry | None = None,
+) -> FastAPI:
+    # 동기 훅(rules §4): 필수 훅이 빠졌으면 MissingHookError로 시작하지 않는다. DB 연결보다 먼저 확인한다.
+    settings = settings or Settings()  # 값은 환경 변수에서 (DB 연결 없음)
+    hooks = hooks if hooks is not None else build_hook_registry(settings)
+    hooks.validate()
+    clock = clock or SystemClock()
+    owns_database = database is None
+    database = database or Database(settings)
+    if configure_logs:
+        configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        _link_currency_minor_units(database)
+        yield
+        if owns_database:
+            database.dispose()
+
+    docs_on = settings.docs_on()
+    app = FastAPI(
+        title="CHZ CRM API",
+        version="0.1.0",
+        lifespan=lifespan,
+        openapi_url="/openapi.json" if docs_on else None,
+        docs_url="/docs" if docs_on else None,
+        redoc_url="/redoc" if docs_on else None,
+    )
+    app.state.settings = settings
+    app.state.clock = clock
+    app.state.database = database
+    app.state.hooks = hooks
+
+    install_error_handlers(app)
+    install_concurrency_handlers(app)  # VersionConflict → 412 (F-07)
+    install_auth(app, prefix=API_PREFIX)  # 세션 쿠키 인증·CSRF 가드 + /auth 라우터 (F-04)
+    install_openapi(app)  # 오류 problem+json 스키마 (F-07)
+    app.add_middleware(RequestContextMiddleware, clock=clock)
+
+    app.include_router(health.router, prefix=API_PREFIX)
+    # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
+    iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
+    return app

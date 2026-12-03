@@ -1,0 +1,64 @@
+"""기업 생성 시 기본 파이프라인·단계 5개 시드 (F-08, rules §2 "시드 경로").
+
+`crm_owner` + 기업 컨텍스트에서 INSERT한다. 멱등: 기본 파이프라인이 있으면 없는 단계 키만 채우고 기존 값(표시명·순서)은
+덮어쓰지 않는다.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import Connection, select
+from sqlalchemy.orm import Session
+
+from chz_crm.modules.sales.domain.pipeline_data import DEFAULT_PIPELINE_NAME, STAGES
+from chz_crm.modules.sales.infrastructure.models import Pipeline, PipelineStage
+from chz_crm.shared.migration_ops import assume_owner_role
+from chz_crm.shared.tenancy import set_db_company_context
+
+
+def seed_company_pipeline(
+    conn: Connection, *, company_id: UUID, actor_user_id: UUID, now: datetime
+) -> None:
+    assume_owner_role(conn)
+    set_db_company_context(conn, company_id)
+    session = Session(bind=conn)
+    audit = {
+        "company_id": company_id,
+        "created_at": now,
+        "updated_at": now,
+        "created_by": actor_user_id,
+        "updated_by": actor_user_id,
+    }
+    pipeline = session.scalars(
+        select(Pipeline).where(Pipeline.company_id == company_id, Pipeline.is_default.is_(True))
+    ).one_or_none()
+    if pipeline is None:
+        pipeline = Pipeline(name=DEFAULT_PIPELINE_NAME, is_default=True, is_active=True, **audit)
+        session.add(pipeline)
+        session.flush()
+    existing = {
+        s.stage_key
+        for s in session.scalars(
+            select(PipelineStage).where(
+                PipelineStage.company_id == company_id, PipelineStage.pipeline_id == pipeline.id
+            )
+        )
+    }
+    for stage in STAGES:
+        if stage.stage_key not in existing:
+            session.add(
+                PipelineStage(
+                    pipeline_id=pipeline.id,
+                    stage_key=stage.stage_key,
+                    label=stage.label,
+                    sort_order=stage.sort_order,
+                    category=stage.category,
+                    allows_quote_send=stage.allows_quote_send,
+                    is_active=True,
+                    **audit,
+                )
+            )
+    session.flush()
+    session.close()

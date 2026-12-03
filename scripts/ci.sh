@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# 한 명령 전체 검증 (F-09, architecture §7, 실행 계획 완료 기준). 원격 CI가 없어서 이 스크립트가 CI 역할을 한다.
+#
+#   bash scripts/ci.sh                     # 전체 (백엔드 → 프론트엔드 → 실서버 대조)
+#   bash scripts/ci.sh mypy pytest         # 백엔드 일부 단계만 (backend/scripts/check-all.sh 의 단계 이름)
+#   bash scripts/ci.sh frontend            # 프론트엔드만
+#   bash scripts/ci.sh live                # 실서버 대조만
+#
+# 백엔드 (backend/scripts/check-all.sh): ruff, ruff format --check, mypy, import-linter, 업무 시각 검사,
+#   float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL).
+#   작업 트리로 test 이미지를 빌드 → 격리된 Compose 프로젝트에서 db를 띄우고 test 컨테이너에서 실행 → 정리.
+# 프론트엔드: node 이미지에서 npm ci 후 FRONTEND_STEPS(lint, typecheck, test, check:api, check:contrast, build) 실행.
+#   이미지에는 frontend/ 와 함께 계약 원천을 저장소와 같은 상대 경로로 넣는다(FE-03b):
+#   /backend/openapi/openapi.json (check:api — 생성 타입 diff), /docs/architecture/api-conventions.md
+#   (tests/error-catalog.test.ts — 오류 코드 매핑표 동기화). BuildKit 이름 있는 빌드 컨텍스트(--build-context).
+#   check:contrast(FE-05) = 토큰 조합 × 두 테마 대비 계산(브라우저 불필요). 그려진 값 기준 전수 검사(npm run contrast-all)는
+#   Playwright Chromium이 필요해 CI 이미지(node:slim, 브라우저 없음)에서는 돌리지 않는다 — 로컬 명령(frontend/docs/fe-05-theme.md).
+# 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
+#   띄운다(db → migrate(alembic upgrade head) → 시드: 최초 관리자(seed_admin, ADMIN 역할) + 기준 정보·역할
+#   (provisioning) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
+#   (`frontend/tests/live-backend.test.ts`, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
+#   통과 수가 LIVE_MIN_PASSED보다 적으면 실패. 끝나면 그 프로젝트의 컨테이너·네트워크·볼륨을 지운다.
+#
+# 한 단계라도 실패하면 종료 코드 1. 실패해도 나머지 단계(백엔드 → 프론트엔드 → 실서버 대조)는 끝까지 돈다.
+#
+# 환경 변수:
+#   CRM_CI_PROJECT       Compose 프로젝트 이름 (기본 chz-crm-ci). 동시에 돌리려면 서로 다르게.
+#                        실서버 대조는 `<이 이름>-live` 프로젝트를 쓴다.
+#   CRM_IMAGE_PREFIX     이미지 이름 접두사 (기본: 프로젝트 이름) → <접두사>-backend:test|dev, <접두사>-frontend:check
+#   CRM_CI_DB_HOST_PORT  db가 게시할 호스트 포트 (기본 55439). 검증 자체는 호스트 포트를 쓰지 않는다.
+#   CRM_CI_LIVE_DB_PORT  실서버 대조 db 호스트 포트 (기본 55440). 판정에 쓰지 않는다(겹침만 피한다)
+#   CRM_CI_LIVE_API_PORT 실서버 대조 api 호스트 포트 (기본 18090). 판정에 쓰지 않는다
+#   CRM_CI_LIVE_API_URL  프론트 대조 테스트가 부를 api 주소 (기본 http://api:8000 — Compose 네트워크 안).
+#                        실패 확인용으로 바꿀 수 있다(예: http://api:9 → 대조 단계 실패, 종료 코드 1)
+#   CRM_CI_LIVE_TIMEOUT  migrate 종료·api 헬스 대기 상한 초 (기본 120)
+#   CRM_CI_NODE_IMAGE    프론트엔드 검사 이미지 (기본 node:24.12.0-slim, frontend/README의 확인 버전)
+#   CRM_ENV_FILE         접속 정보 파일 (기본 .env, 없으면 .env.example)
+#   CRM_KEEP=1           끝나도 컨테이너·볼륨을 남긴다(디버깅)
+#   DOCKER_HOST          Docker 엔진 주소(필요한 환경만)
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT="${CRM_CI_PROJECT:-chz-crm-ci}"
+LIVE_PROJECT="${PROJECT}-live"
+NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
+FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
+LIVE_TEST_FILE="tests/live-backend.test.ts"
+#: 프론트 실서버 대조 테스트 수 (frontend/tests/live-backend.test.ts). 줄면 실패한다(늘리는 것은 자유).
+LIVE_MIN_PASSED=8  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인)
+LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
+LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
+# shellcheck source=lib/compose.sh
+source "$ROOT/scripts/lib/compose.sh"
+compose_init
+export CRM_DB_HOST_PORT="${CRM_CI_DB_HOST_PORT:-55439}"
+FRONTEND_IMAGE="${CRM_IMAGE_PREFIX:-$PROJECT}-frontend:check"
+frontend_image_state=""  # "" = 아직, ok, failed
+
+live_cmd() {
+  CRM_DB_HOST_PORT="${CRM_CI_LIVE_DB_PORT:-55440}" CRM_API_HOST_PORT="${CRM_CI_LIVE_API_PORT:-18090}" \
+    compose_cmd_for "$LIVE_PROJECT" "$@"
+}
+
+live_cleanup() {
+  if [ "${CRM_KEEP:-0}" = "1" ]; then
+    echo "[live] CRM_KEEP=1 → 정리 생략. 정리: docker compose -p $LIVE_PROJECT down -v --remove-orphans"
+  else
+    live_cmd down -v --remove-orphans >/dev/null 2>&1 || true
+  fi
+}
+
+cleanup() {
+  live_cleanup
+  compose_cleanup
+}
+trap cleanup EXIT
+
+run_backend=1
+run_frontend=1
+run_live=1
+backend_args=()
+if [ "$#" -gt 0 ]; then
+  run_backend=0
+  run_frontend=0
+  run_live=0
+  for a in "$@"; do
+    case "$a" in
+      frontend) run_frontend=1 ;;
+      live) run_live=1 ;;
+      *) backend_args+=("$a"); run_backend=1 ;;
+    esac
+  done
+fi
+
+declare -a SUMMARY=()
+failed=0
+
+build_frontend_image() {
+  if [ -n "$frontend_image_state" ]; then
+    [ "$frontend_image_state" = "ok" ]
+    return
+  fi
+  echo "[ci] 프론트엔드 이미지 · $NODE_IMAGE 에서 npm ci"
+  set +e
+  printf '%s\n' \
+    "FROM $NODE_IMAGE" \
+    'WORKDIR /app' \
+    'COPY package.json package-lock.json ./' \
+    'RUN npm ci --no-audit --no-fund' \
+    'COPY . .' \
+    'COPY --from=backend_openapi openapi.json /backend/openapi/openapi.json' \
+    'COPY --from=api_docs api-conventions.md /docs/architecture/api-conventions.md' |
+    docker build -t "$FRONTEND_IMAGE" \
+      --build-context backend_openapi="$ROOT/backend/openapi" \
+      --build-context api_docs="$ROOT/docs/architecture" \
+      -f - "$ROOT/frontend"
+  local rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then frontend_image_state=ok; else frontend_image_state=failed; fi
+  [ "$rc" -eq 0 ]
+}
+
+if [ "$run_backend" -eq 1 ]; then
+  echo "[ci] 백엔드 · 프로젝트 $PROJECT · test 이미지 빌드"
+  set +e
+  compose_cmd --profile test build test &&
+    compose_cmd --profile test run --rm test bash scripts/check-all.sh "${backend_args[@]}"
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then SUMMARY+=("PASS  backend"); else SUMMARY+=("FAIL  backend (exit $rc)"); failed=1; fi
+fi
+
+if [ "$run_frontend" -eq 1 ]; then
+  if ! build_frontend_image; then
+    SUMMARY+=("FAIL  frontend: 이미지 빌드(npm ci)")
+    failed=1
+  else
+    for step in "${FRONTEND_STEPS[@]}"; do
+      echo
+      echo "=================================================================== [frontend:$step] npm run $step"
+      set +e
+      docker run --rm "$FRONTEND_IMAGE" npm run "$step"
+      rc=$?
+      set -e
+      if [ "$rc" -eq 0 ]; then SUMMARY+=("PASS  frontend:$step"); else SUMMARY+=("FAIL  frontend:$step (exit $rc)"); failed=1; fi
+    done
+  fi
+fi
+
+# ------------------------------------------------------------------ 실서버 대조 (live)
+
+live_wait() {  # live_wait <설명> <명령...>: LIVE_TIMEOUT초 안에 성공할 때까지 1초 간격 재시도
+  local what="$1"
+  shift
+  local deadline=$((SECONDS + LIVE_TIMEOUT))
+  until "$@" >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "[live] 시간 초과: $what (${LIVE_TIMEOUT}s)" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+live_migrate_exited() {
+  [ "$(docker inspect -f '{{.State.Status}}' "$1")" = "exited" ]
+}
+
+LIVE_HEALTH_PY='import json, urllib.request as u
+r = u.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=3)
+raise SystemExit(0 if r.status == 200 and json.load(r) == {"status": "ok", "database": "ok"} else 1)'
+
+live_health_ok() {
+  live_cmd exec -T api python -c "$LIVE_HEALTH_PY"
+}
+
+# 성공 여부를 판정한다(반환 0 = 통과). 출력은 그대로 보인다.
+live_stage() {
+  echo "[live] 프로젝트 $LIVE_PROJECT · 이전 자원 삭제(빈 볼륨에서 시작)"
+  live_cmd down -v --remove-orphans >/dev/null 2>&1 || true
+  if docker volume inspect "${LIVE_PROJECT}_db-data" >/dev/null 2>&1; then
+    echo "[live] 이전 볼륨이 남아 있다: ${LIVE_PROJECT}_db-data" >&2
+    return 1
+  fi
+  build_frontend_image || { echo "[live] 프론트 이미지 빌드 실패" >&2; return 1; }
+
+  echo "[live] 1. 백엔드 이미지 빌드·db·migrate 기동"
+  live_cmd build migrate || return 1
+  live_cmd up -d db migrate || return 1
+  local migrate_id
+  migrate_id="$(live_cmd ps -a -q migrate)"
+  [ -n "$migrate_id" ] || { echo "[live] migrate 컨테이너가 없다" >&2; return 1; }
+  live_wait "migrate 종료" live_migrate_exited "$migrate_id" || return 1
+  local migrate_rc
+  migrate_rc="$(docker inspect -f '{{.State.ExitCode}}' "$migrate_id")"
+  if [ "$migrate_rc" != "0" ]; then
+    echo "[live] migrate 종료 코드 $migrate_rc" >&2
+    live_cmd logs --tail 40 migrate >&2 || true
+    return 1
+  fi
+
+  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등)"
+  local admin_password
+  admin_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"  # 실행마다 새 값, 출력하지 않는다
+  CRM_SEED_ADMIN_PASSWORD="$admin_password" live_cmd run --rm -T \
+    -e CRM_SEED_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \
+    -e CRM_SEED_COMPANY_NAME="CI 가상기업" \
+    migrate python -m chz_crm.modules.iam.application.seed_admin || return 1
+  live_cmd run --rm -T migrate python -m chz_crm.provisioning || return 1
+
+  echo "[live] 3. api 기동·헬스 대기"
+  live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }
+  live_wait "api 헬스 200" live_health_ok || { live_cmd logs --tail 40 api >&2 || true; return 1; }
+
+  echo "[live] 4. 프론트 실서버 대조 테스트 ($LIVE_TEST_FILE, CRM_LIVE_API=$LIVE_API_URL)"
+  # 건너뛴 테스트·통과 수 부족도 실패: vitest JSON 결과로 판정한다(건너뛰기 조건이 다시 켜지면 잡힌다).
+  # shellcheck disable=SC2016  # $… 는 컨테이너 안 sh에서 펼친다
+  # FE-04: 시드 관리자로 로그인 대조. 비밀번호는 프로세스 인자에 싣지 않고 환경 변수로만 넘긴다(출력하지 않는다).
+  CRM_LIVE_ADMIN_PASSWORD="$admin_password" docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
+    -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD \
+    -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" "$FRONTEND_IMAGE" sh -c '
+      npx vitest run "$0" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
+      rc=$?
+      node -e "
+        const r = require(\"/tmp/live.json\");
+        const min = Number(process.env.LIVE_MIN_PASSED);
+        console.log(\"[live] 통과 \" + r.numPassedTests + \" · 실패 \" + r.numFailedTests + \" · 건너뜀 \" + (r.numPendingTests + r.numTodoTests) + \" (최소 통과 \" + min + \")\");
+        process.exit(r.success && r.numFailedTests === 0 && r.numPendingTests === 0 && r.numTodoTests === 0 && r.numPassedTests >= min ? 0 : 1);
+      " || exit 1
+      exit $rc
+    ' "$LIVE_TEST_FILE"
+}
+
+if [ "$run_live" -eq 1 ]; then
+  echo
+  echo "=================================================================== [live] 실서버 대조 (api + db)"
+  live_start=$SECONDS
+  rc=0
+  live_stage || rc=$?  # 검사 문맥으로 불러 단계 안의 실패가 스크립트를 끝내지 않게 한다
+  live_took=$((SECONDS - live_start))
+  if [ "$rc" -ne 0 ]; then
+    echo "[live] ---- 서비스 상태" >&2
+    live_cmd ps -a >&2 || true
+  fi
+  live_cleanup
+  if [ "$rc" -eq 0 ]; then
+    SUMMARY+=("PASS  live-contract (${live_took}s)")
+  else
+    SUMMARY+=("FAIL  live-contract (exit $rc, ${live_took}s)")
+    failed=1
+  fi
+fi
+
+echo
+echo "=================================================================== [ci] 요약"
+printf '%s\n' "${SUMMARY[@]}"
+if [ "$failed" -ne 0 ]; then
+  echo "[ci] 결과: 실패"
+  exit 1
+fi
+echo "[ci] 결과: 통과"

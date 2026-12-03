@@ -1,0 +1,59 @@
+/* 1차 목업(구조 폐기) 전용 레이아웃 — 대상 목록 232 + 작업면 열 + 레일 + 1281–1439 내비 접힘.
+   2차 목업에서 공용 crm-ext.css에서 분리해 1차 화면만 불러온다. 수정하지 않는다. */
+
+/* 1280–1439에서도 내비를 56으로 접는다(스킬은 1280 이하에서만 접음). 레이아웃만 바꾸고 --p-nav-w는 재정의하지 않는다. */
+@media (max-width: 1439px) {
+  .p-app { grid-template-columns: 56px 1fr; }
+  .p-nav a span, .p-org span, .p-nav .p-nav-foot { display: none; }
+  .p-nav a { justify-content: center; padding: 0; }
+}
+/* =========================================================
+   4. 대상 목록 + 작업면 (스킬 index.html의 .v-chart/.work 예제 스타일을 c-로 옮김)
+   ========================================================= */
+.c-split { display: grid; grid-template-columns: var(--p-list-w) minmax(0, 1fr); height: 100%; min-height: 0; }
+.c-split > .p-list { border-radius: var(--p-r-card) 0 0 var(--p-r-card); border-right: 0; }
+.c-work { background: var(--p-surface); border-radius: 0 var(--p-r-card) var(--p-r-card) 0; border-left: 8px solid var(--p-gutter); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.c-list-h { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; font-weight: 600; }
+.c-list-h .n { color: var(--p-text-2); font-size: 12px; font-weight: 500; }
+.c-list-sub { padding: 0 14px 10px; display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--p-text-2); }
+
+/* 작업면 열: 폭 구간별로 보이는 열이 바뀐다. 작업(카드) 열은 항상 640 이상.
+   구간 계산: 내비 + 목록 232 + 바깥 여백·거터 32 + 고정 열 + 640 (README "폭 구간" 참고) */
+.c-work-cols { position: relative; display: grid; grid-template-columns: 300px minmax(640px, 1fr) 260px 230px 48px; min-height: 0; }
+.c-work-cols > .c-slot { display: flex; }
+.c-work-cols > .c-aside, .c-work-cols > .c-slot { min-height: 0; }
+.c-panel-x { display: none; }
+.c-rail [data-slot="ref"] { display: none; }
+
+@media (max-width: 1909px) {            /* 1680–1909: 이력 · 카드 · 참고 · 레일, 메모는 레일에서 참고 자리로 */
+  .c-work-cols { grid-template-columns: 300px minmax(640px, 1fr) 260px 48px; }
+  .c-work-cols > .c-slot { display: none; }
+  .c-work-cols:is([data-slot="memo"], [data-slot="task"], [data-slot="log"]) > .c-aside { display: none; }
+  .c-work-cols:is([data-slot="memo"], [data-slot="task"], [data-slot="log"]) > .c-slot { display: flex; }
+}
+@media (max-width: 1679px) {            /* 1440–1679: 이력 300 · 카드 · 레일. 참고·메모는 덮어 여는 패널 */
+  .c-work-cols { grid-template-columns: 300px minmax(640px, 1fr) 48px; }
+  .c-rail [data-slot="ref"] { display: grid; }
+  .c-work-cols > .c-aside,
+  .c-work-cols > .c-slot { display: none; position: absolute; top: 0; bottom: 0; right: 48px; width: 280px; z-index: 30; background: var(--p-surface); border-left: 1px solid var(--p-line); border-right: 1px solid var(--p-line); box-shadow: var(--p-shadow-float); }
+  .c-work-cols > .c-slot.c-on-sub { background: var(--p-surface-sub); }
+  .c-work-cols[data-slot="ref"] > .c-aside { display: flex; }
+  .c-work-cols:is([data-slot="memo"], [data-slot="task"], [data-slot="log"]) > .c-slot { display: flex; }
+  .c-panel-x { display: inline-grid; }
+}
+@media (max-width: 1439px) {            /* 1280–1439: 내비 56 + 이력 240 · 카드 · 레일 */
+  .c-work-cols { grid-template-columns: 240px minmax(640px, 1fr) 48px; }
+}
+
+.c-main-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--p-line); }
+.c-col-foot { padding: 10px 12px; border-top: 1px solid var(--p-line); display: grid; gap: 8px; flex: none; }
+
+/* 레일 */
+.c-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; min-height: 0; }
+.c-rail button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: var(--p-r-ctl); background: transparent; color: var(--p-text-2); padding: 0; }
+.c-rail button:hover { background: var(--p-surface-box); }
+.c-rail button[aria-pressed="true"] { background: var(--p-tint); color: var(--c-text-selected); }
+/* 레일 슬롯 패널: 열(.p-col)의 머리·본문을 그대로 쓰기 위해 상자를 만들지 않는다 */
+[data-slot-panel] { display: contents; }
+[data-slot-panel][hidden] { display: none; }
+.c-work-cols .p-col-b { grid-template-columns: minmax(0, 1fr); }

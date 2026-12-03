@@ -1,6 +1,7 @@
 # ADR-013: RBAC × 데이터 범위 × 접근 수준
 
 - 상태: **Accepted · 2026-11-30 (오너 결정 반영)** · 제안 2026-11-29 · 오너 결정 D-11 (v0.3 개정: 접근 수준 FULL/SUMMARY, 활동 조회 근거 한정, TEAM P1, 이관 행위, 역할표 DE 기준)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — `role_permission.access_level`, scope CHECK, 역할 테이블 런타임 쓰기 범위, 소유자 지정 응답, live-contract. 근거: F-05.
 
 ## 맥락
 - [사실] master-prompt §5-G RBAC·데이터 접근 범위, §8 권한 없는 접근 차단.
@@ -25,3 +26,11 @@
 ## 결과
 - (+) 한 곳에서 범위·노출 필드를 강제, 공유 설정 기능 불필요.
 - (−) 고객·연락처 응답이 두 형태(+약 1단위). 스코프 함수의 접근 수준 계산 테스트 필요.
+
+## v1.0.8 변경 (F-05 검수 판단, DOC-P2)
+- `role_permission`에 **`access_level`(`FULL|SUMMARY`)** 추가 — 권한표의 "COMPANY 요약"(S)을 데이터로 둔다. `/auth/me` permissions 항목에 `accessLevel`(api-conventions §3.2·§9).
+- `role_permission.scope` CHECK는 **`OWN`·`COMPANY`만**. TEAM은 P1에서 마이그레이션으로 추가.
+- 런타임 역할은 `role`·`role_permission`에 쓰기 없음(MVP 역할 정의 고정, 시드). **`membership_role` 쓰기는 `crm_app`에 유지**(역할 배정).
+- `company_membership`에 `UNIQUE(company_id, id)`(`membership_role` 복합 FK 대상).
+- 다른 기업 사용자·없는 사용자를 소유자로 지정해도 **409 `INACTIVE_ASSIGNEE`** — 비활성 사용자와 같은 응답으로 존재를 드러내지 않는다(위 "없음·범위 밖은 같은 404"와 같은 원칙).
+- 교차 테스트(F-05 스위트)와 함께 **실제 백엔드 대조 테스트(live-contract)가 F-05부터 CI 필수 단계**이고 PHASE 3 수직 단위 병합 조건이다(api-conventions §1).

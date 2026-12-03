@@ -1,0 +1,111 @@
+# CHZ CRM 개발 환경 (architecture §7). 비밀값은 .env(커밋 금지)에서 읽는다. 예시는 .env.example.
+# web 서비스는 FE-02 이후 추가된다.
+name: chz-crm
+
+x-backend-env: &backend-env
+  CRM_ENV: ${CRM_ENV:-dev}
+  CRM_LOG_LEVEL: ${CRM_LOG_LEVEL:-INFO}
+  CRM_DB_HOST: db
+  CRM_DB_PORT: "5432"
+  CRM_DB_NAME: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+
+services:
+  db:
+    image: postgres:18.7
+    # 기본 /dev/shm 64MB에서는 동시 25 병렬 쿼리가 DiskFull로 실패했다(rls-spike-report §4.4).
+    shm_size: 256mb
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    ports:
+      - "127.0.0.1:${CRM_DB_HOST_PORT:-55432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # 일회성: 빈 DB에 Alembic 전체 적용 후 종료. api·worker는 이 서비스의 성공을 기다린다.
+  # 0002가 DB 역할 3종(crm_owner/crm_app/crm_worker)을 만들므로 부트스트랩 관리자로 접속한다.
+  # 테이블 DDL은 마이그레이션 안에서 SET LOCAL ROLE crm_owner로 실행되어 crm_owner 소유가 된다.
+  migrate:
+    build: { context: ./backend, target: runtime }
+    image: chz-crm-backend:dev
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *backend-env
+      CRM_DB_USER: ${POSTGRES_USER}
+      CRM_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DB_MIGRATION_USER: ${POSTGRES_USER}
+      CRM_DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DB_OWNER_PASSWORD: ${CRM_DB_OWNER_PASSWORD:?CRM_DB_OWNER_PASSWORD must be set in .env}
+      CRM_DB_APP_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      CRM_DB_WORKER_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+  # 런타임 역할 crm_app (소유자 아님, BYPASSRLS 없음 — rules §2)
+  api:
+    image: chz-crm-backend:dev
+    environment:
+      <<: *backend-env
+      CRM_APP_NAME: crm-api
+      CRM_DB_USER: crm_app
+      CRM_DB_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      # 로그인 실패 제한 키(정규화 이메일 HMAC, F-04). 없으면 api가 시작하지 않는다.
+      CRM_LOGIN_THROTTLE_KEY: ${CRM_LOGIN_THROTTLE_KEY:?CRM_LOGIN_THROTTLE_KEY must be set in .env}
+      CRM_AUTH_ALLOWED_ORIGINS: ${CRM_AUTH_ALLOWED_ORIGINS:-[]}
+    ports:
+      - "127.0.0.1:${CRM_API_HOST_PORT:-8000}:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # 같은 이미지, 다른 진입점. 리더 잠금(rules §9 T-4)으로 여러 개가 떠도 1개만 폴링한다.
+  # 런타임 역할 crm_worker.
+  worker:
+    image: chz-crm-backend:dev
+    command: ["python", "-m", "chz_crm.worker"]
+    environment:
+      <<: *backend-env
+      CRM_APP_NAME: crm-worker
+      CRM_DB_USER: crm_worker
+      CRM_DB_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # 테스트 실행용 (docker compose --profile test run --rm test).
+  # 테스트마다 빈 DB를 새로 만들므로 관리자 역할(DB 생성 권한) 자격 증명을 받지만, 관리자는 슈퍼유저라
+  # DB 생성·스키마 준비·관찰에만 쓴다. 테스트의 기본 접속은 런타임 역할(crm_app·crm_worker)이다(F-03 기준 8).
+  # 역할 비밀번호는 마이그레이션(0002)이 역할에 설정하고 픽스처가 접속에 쓴다.
+  test:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      target: dev
+      additional_contexts:
+        repo_docs: ./docs/architecture
+        repo_root: .
+    image: chz-crm-backend:test
+    environment:
+      CRM_REQUIRE_REPO_FILES: "1"  # CI 에서는 문서·저장소 파일이 없으면 건너뛰지 않고 실패
+      CRM_TEST_DB_HOST: db
+      CRM_TEST_DB_PORT: "5432"
+      CRM_TEST_DB_ADMIN_USER: ${POSTGRES_USER}
+      CRM_TEST_DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_TEST_DB_ADMIN_DB: ${POSTGRES_DB}
+      CRM_DB_OWNER_PASSWORD: ${CRM_DB_OWNER_PASSWORD:?CRM_DB_OWNER_PASSWORD must be set in .env}
+      CRM_DB_APP_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
+      CRM_DB_WORKER_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db-data:

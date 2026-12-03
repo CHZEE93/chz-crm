@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화면 상태 5종 · CHZ CRM 목업 2차</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app" data-nav="states">
+  <div class="p-main">
+    <main class="p-body" id="main">
+      <div class="c-page">
+        <section class="p-card">
+          <div class="c-listhead"><h1>화면 상태 5종</h1><span class="c-count">로딩 · 빈 화면 · 검색 결과 없음 · 오류 · 성공</span></div>
+          <div class="c-cap2">새 구조의 목록 틀(머리·필터 줄·표)과 레코드 상세 틀(헤더·탭·관련 패널) 안에서 보여 준다. 틀은 유지하고 내용 자리만 상태로 바뀐다. 스켈레톤은 쓰지 않는다. 각 영역에 <code>data-state</code>(상태 종류)와 <code>data-state-region</code>(영역 이름), <code>role</code>·<code>aria-busy</code>를 붙인다.</div>
+        </section>
+
+        <h2 class="c-sech">목록 틀 — 영업기회·고객사 목록</h2>
+        <div class="c-statesgrid">
+          <!-- 1. 로딩 -->
+          <section class="p-card c-mini" aria-labelledby="s-load">
+            <div class="c-listhead"><h2 id="s-load">1. 로딩</h2><span class="p-chip line">data-state="loading"</span></div>
+            <div class="c-filters"><input class="p-input under c-search" placeholder="고객 코드, 표시명, 도메인으로 검색" aria-label="고객사 검색 (예시)"></div>
+            <div class="c-gridbody" data-state="loading" data-state-region="account-list" role="status" aria-busy="true" aria-live="polite">
+              <table class="p-table"><thead><tr><th>고객 코드</th><th>표시명</th><th>소유자</th></tr></thead>
+                <tbody><tr class="c-loading-row"><td colspan="3">··· 고객사를 불러오는 중입니다.</td></tr></tbody></table>
+            </div>
+          </section>
+          <!-- 2. 빈 화면 -->
+          <section class="p-card c-mini" aria-labelledby="s-empty">
+            <div class="c-listhead"><h2 id="s-empty">2. 빈 화면</h2><span class="p-chip line">data-state="empty"</span><span class="c-spacer"></span><button class="p-btn primary" type="button">＋ 신규 영업기회</button></div>
+            <div class="c-gridbody">
+              <div class="p-empty" data-state="empty" data-state-region="opportunity-list" role="status">
+                <svg class="c-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg>
+                <b>등록된 영업기회가 없습니다.</b>
+                <span>Lead를 전환하거나 신규 영업기회를 등록해보세요.</span>
+              </div>
+            </div>
+          </section>
+          <!-- 3. 검색 결과 없음 -->
+          <section class="p-card c-mini" aria-labelledby="s-nores">
+            <div class="c-listhead"><h2 id="s-nores">3. 검색 결과 없음</h2><span class="p-chip line">data-state="no-results"</span></div>
+            <div class="c-filters"><input class="p-input under c-search" value="한빛상사" aria-label="고객사 검색 (예시)"></div>
+            <div class="c-gridbody">
+              <div class="p-empty" data-state="no-results" data-state-region="account-list" role="status">
+                <b>ⓘ 조건에 맞는 고객사가 없습니다.</b>
+                <span>검색어나 필터를 바꿔보세요.</span>
+                <button class="p-link" type="button">필터 초기화</button>
+              </div>
+            </div>
+            <div class="c-cta-bar"><span class="p-hint">찾는 고객사가 없나요?</span><span class="c-spacer"></span><button class="p-btn outline" type="button">＋ 신규 고객사 등록</button></div>
+          </section>
+          <!-- 4. 오류 -->
+          <section class="p-card c-mini" aria-labelledby="s-err">
+            <div class="c-listhead"><h2 id="s-err">4. 오류</h2><span class="p-chip line">data-state="error"</span></div>
+            <div class="c-filters"><input class="p-input under c-search" placeholder="고객 코드, 표시명, 도메인으로 검색" aria-label="고객사 검색 (예시)"></div>
+            <div class="c-gridbody" style="padding:12px 14px" data-state="error" data-state-region="account-list" role="alert">
+              <div class="p-banner-err">
+                <span style="color:var(--p-danger)" aria-hidden="true">⚠</span>
+                <span>목록을 불러오지 못했습니다.<br><span class="c-ref-code">요청 참조 trc-7f3a9c21</span></span>
+                <span class="p-spacer"></span>
+                <button class="p-btn" type="button">복사</button>
+                <button class="p-btn" type="button">다시 시도</button>
+              </div>
+            </div>
+            <div class="c-cap2" style="padding-top:8px">조회 실패는 카드 안 배너. 필터 줄은 그대로 둔다. 원인 + 다음 조치 + 요청 참조.</div>
+          </section>
+          <!-- 5. 성공 -->
+          <section class="p-card c-mini" aria-labelledby="s-ok">
+            <div class="c-listhead"><h2 id="s-ok">5. 성공</h2><span class="p-chip line">data-state="success"</span></div>
+            <div class="c-cap2">하단 가운데 다크 토스트, 문장 한 줄. 업무 전이에는 되돌리기를 두지 않는다. (아래는 같은 토스트를 제자리에 그린 예시)</div>
+            <div class="p-toast c-static" data-state="success" data-state-region="toast-demo" role="status" aria-live="polite"><span>세림전자를 등록했습니다.</span></div>
+            <div class="c-cta-bar"><span class="p-hint">실제 위치에서 보기</span><span class="c-spacer"></span><button class="p-btn" type="button" id="showToast">토스트 띄우기</button></div>
+          </section>
+        </div>
+
+        <h2 class="c-sech">상세 틀 — 영업기회 상세</h2>
+        <div class="c-statesgrid">
+          <!-- 상세 로딩: 브레드크럼과 탭 틀은 유지, 본문 자리에 스피너 + 한 줄 -->
+          <section class="c-rec c-mini" aria-labelledby="s-dload">
+            <div class="c-rh c-first c-crumbrow"><nav class="c-crumb" aria-label="위치 (예시)"><a href="opportunities.html">영업기회</a><span aria-hidden="true">›</span><span aria-current="page">OP-0412</span></nav></div>
+            <div class="c-rh c-rh-title"><h2 id="s-dload">1. 로딩</h2><span class="p-chip line">data-state="loading"</span></div>
+            <div class="c-rh c-last">
+              <div class="c-loading-box" data-state="loading" data-state-region="opportunity-detail" role="status" aria-busy="true" aria-live="polite" style="border-top:1px solid var(--p-line)"><span class="c-spin" aria-hidden="true"></span>영업기회를 불러오고 있습니다…</div>
+            </div>
+          </section>
+          <!-- 상세 빈 탭·패널 -->
+          <section class="c-rec c-mini" aria-labelledby="s-dempty">
+            <div class="c-rh c-first c-rh-title"><h2 id="s-dempty">2. 빈 화면 (탭·관련 패널)</h2><span class="p-chip line">data-state="empty"</span></div>
+            <div class="c-rh c-last" style="display:grid;gap:10px">
+              <div class="p-card"><div class="p-empty" data-state="empty" data-state-region="opportunity-activities" role="status"><b>기록된 활동이 없습니다.</b><span>상단의 활동 기록 버튼으로 첫 활동을 남겨보세요.</span></div></div>
+              <div class="p-card c-rel" style="border-top:1px solid var(--p-line)"><div class="c-rel-h"><h2>Task</h2><span class="p-count">0</span></div><span class="c-sub" data-state="empty" data-state-region="opportunity-tasks">예정된 Task가 없습니다.</span></div>
+            </div>
+          </section>
+          <!-- 상세 전이 거부: 헤더 아래 한 줄(하단 액션 바 대신) -->
+          <section class="c-rec c-mini" aria-labelledby="s-derr">
+            <div class="c-rh c-first c-rh-title"><h2 id="s-derr">3. 오류 (전이 거부)</h2><span class="p-chip line">data-state="error"</span>
+              <div class="c-actions"><button class="p-btn danger" type="button">철회</button><button class="p-btn primary" type="button" disabled>▶ 발송 기록</button></div></div>
+            <div class="c-rh c-last">
+              <div class="c-err-line" role="alert" data-state="error" data-state-region="quote-header">견적을 발송하려면 영업기회를 제안 또는 협상 단계로 옮겨주세요. <a class="p-link" href="opportunity-detail.html?id=OP-0412">기회 열기</a> <span class="c-ref-code">(요청 참조 trc-51c0e8aa)</span></div>
+              <span class="p-hint">전이 거부·저장 실패는 헤더 바로 아래 한 줄. 원인 + 현재 상태에서 가능한 조치 + 요청 참조.</span>
+            </div>
+          </section>
+          <!-- 없는 대상 / 접근 범위 밖 -->
+          <section class="c-rec c-mini" aria-labelledby="s-dnf">
+            <div class="c-rh c-first c-crumbrow"><nav class="c-crumb" aria-label="위치 (예시)"><a href="opportunities.html">영업기회</a><span aria-hidden="true">›</span><span aria-current="page">OP-9999</span></nav></div>
+            <div class="c-rh c-rh-title"><h2 id="s-dnf">4. 없는 대상 · 범위 밖</h2><span class="p-chip line">data-state="error"</span></div>
+            <div class="c-rh c-last">
+              <div class="p-empty" data-state="error" data-state-region="opportunity-detail" role="alert">
+                <b>영업기회를 찾을 수 없습니다.</b>
+                <span>삭제되었거나 접근할 수 없습니다. (요청 참조 trc-0c4d11e2)</span>
+                <a class="p-btn" href="opportunities.html">목록으로</a>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="p-card">
+          <div class="p-card-h"><h2>상태 식별자</h2></div>
+          <dl class="c-kv">
+            <dt>로딩</dt><dd><code>data-state="loading"</code> · <code>role="status"</code> · <code>aria-busy="true"</code></dd>
+            <dt>빈 화면</dt><dd><code>data-state="empty"</code> · <code>role="status"</code></dd>
+            <dt>결과 없음</dt><dd><code>data-state="no-results"</code> · <code>role="status"</code></dd>
+            <dt>오류</dt><dd><code>data-state="error"</code> · <code>role="alert"</code></dd>
+            <dt>성공</dt><dd><code>data-state="success"</code> · <code>role="status"</code></dd>
+            <dt>영역</dt><dd style="white-space:normal"><code>data-state-region</code>: opportunity-list · account-list · opportunity-detail · opportunity-activities · opportunity-tasks · opportunity-quotes · quote-items · quote-totals · quote-header · catalog · kanban-column · toast</dd>
+          </dl>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+$("#showToast").onclick = () => toast("세림전자를 등록했습니다.");
+</script>
+</body>
+</html>

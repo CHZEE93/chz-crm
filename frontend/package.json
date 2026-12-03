@@ -1,0 +1,60 @@
+{
+  "name": "chz-crm-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && node scripts/check-built-css.mjs && node scripts/check-dev-only.mjs",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/gen-api.mjs --check",
+    "verify:pallet": "node scripts/verify-pallet.mjs",
+    "compare": "node scripts/compare.mjs",
+    "shell-check": "node scripts/shell-check.mjs",
+    "list-check": "node scripts/list-check.mjs",
+    "form-check": "node scripts/form-check.mjs",
+    "login-check": "node scripts/login-check.mjs",
+    "detail-check": "node scripts/detail-check.mjs",
+    "check:css": "node scripts/check-built-css.mjs",
+    "check:contrast": "node scripts/contrast-tokens.mjs",
+    "contrast-all": "node scripts/contrast-all.mjs",
+    "theme-check": "node scripts/theme-check.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "@tanstack/react-table": "9.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.92.0",
+    "react-router": "8.5.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@hey-api/openapi-ts": "0.99.0",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "jsdom": "29.1.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

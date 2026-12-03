@@ -1,0 +1,316 @@
+# CHZ CRM backend
+
+Python 3.14 · FastAPI · SQLAlchemy 2.1(동기) · Alembic · Pydantic v2 · PostgreSQL 18. 모듈형 모놀리스: API와 Worker는 같은 이미지, 다른 진입점.
+버전 고정과 근거: [docs/backend/tech-facts-verification.md](../docs/backend/tech-facts-verification.md) §2.
+
+패키지 관리 도구는 **uv**: 해시가 들어간 단일 잠금 파일(`uv.lock`)로 로컬·이미지·CI 설치를 같게 하고 의존성 그룹·빌드를 한 도구로 처리한다.
+
+## 구조
+
+```
+src/chz_crm/
+  main.py              API 진입점·composition root (uvicorn chz_crm.main:create_app --factory)
+  worker/              Worker 진입점(python -m chz_crm.worker), 리더 잠금(T-4), 폴링 루프 자리
+  shared/              공유 커널: config(환경 변수), clock(업무 시각), db(주 풀·보조 풀), errors(RFC 9457),
+                       request_context(traceId·요청당 업무 시각), logging(JSON)
+                       F-02 공통 데이터 기반:
+                       model(CompanyScoped·Versioned·company_fk·제외 목록), tenancy(기업 컨텍스트·자동 필터·
+                       SET LOCAL·공통 컬럼), uow(UnitOfWork·Rejected·VersionConflict), locking(상위 행 잠금·
+                       순서·T-1), sql(tenant_sql 직접 SQL 헬퍼), db_roles·migration_ops(DB 역할 3종·RLS 헬퍼·기업 생성),
+                       rls(RLS 정책 정의, F-03)
+                       F-07 API 공통:
+                       command(검사 순서 강제 실행기), idempotency(전송 멱등 저장소), concurrency(ETag·If-Match),
+                       listing(필터·정렬·페이지), decimals(고정 자릿수), api_model(camelCase), hashing(정규 해시),
+                       error_codes(422 업무 코드), lock_timeout(구간 한정 lock_timeout), openapi(오류 스키마)
+                       F-06 감사: audit(audit_log 모델·감사 헬퍼 record_audit·행위 목록 AUDIT_ACTIONS)
+  ops/health.py        GET /api/v1/health (DB 연결 확인)
+  modules/<module>/    iam, customer, sales, activity, catalog, quotation, integration, audit, reporting
+    api/ application/ domain/ infrastructure/ public.py   (architecture §4.2)
+  composition.py       동기 훅 선언 목록·하류 구현 등록(rules §4). create_app이 시작 시 필수 훅을 검사
+  models.py            ORM metadata 등록 지점(Alembic·스키마 일치 검사)
+  devtools/            business_time_check(SQL now() 검사), migrations_check(빈 DB 적용 + 스키마 일치 + 규약),
+                       schema_conventions(기업 테이블 규약), rls_check(RLS 정책 메타 검사),
+                       raw_sql_check(헬퍼 밖 직접 SQL), float_check(float 금지),
+                       openapi_check(OpenAPI 기준 스냅샷 비교)
+migrations/            Alembic (forward-only: downgrade는 NotImplementedError)
+openapi/openapi.json   OpenAPI 기준 스냅샷 (openapi_check가 비교)
+scripts/check-all.sh   백엔드 전체 검증 (CI 단계 목록)
+.importlinter          모듈 경계 계약 (lint-imports)
+tests/                 실제 PostgreSQL 하네스, tech_facts/(기술 사실 확인), f02/(공통 모델·격리·트랜잭션), f04/(인증·세션),
+                       hook_example/(테스트 전용 예시 훅), rbac/(교차 권한 스위트·F-05, 등록부 endpoints.py)
+```
+
+모듈 경계·동기 훅·CI 설명: [docs/backend/f09-boundaries-ci.md](../docs/backend/f09-boundaries-ci.md),
+리뷰 체크리스트: [docs/backend/review-checklist.md](../docs/backend/review-checklist.md).
+
+## 공통 데이터 기반 사용법 (F-02)
+
+```python
+class Quotation(CompanyScoped, Versioned, Base):           # 기업 테이블 + 집계 루트(version)
+    __tablename__ = "quotation"
+    __company_table_args__ = (company_fk("opportunity_id", "opportunity"),)  # 복합 FK
+
+def submit(uow: UnitOfWorkDep, ...):                         # 요청 1건 = 트랜잭션 1건
+    result = uow.run(lambda s: service.submit(s, ...))       # 예외 → 전체 롤백
+    if isinstance(result, Rejected):                         # 거부 + 커밋(사실 기록만)
+        raise result.to_api_error()
+
+lock_row(s, Opportunity, opp_id, LockMode.SHARE)             # 전역 잠금 순서·T-1 검사
+tenant_sql(s, "SELECT … WHERE company_id = :company_id", {...})  # 직접 SQL은 이것만
+```
+
+- 기업 컨텍스트(`TenantContext(company_id, user_id)`)는 인증(F-04)이 `request.state.tenant`에 넣는다.
+  없으면 기업 테이블 접근은 오류다(빈 결과 아님).
+- DB 역할: 마이그레이션은 부트스트랩 관리자로 접속하고(0002가 역할 생성), 테이블 DDL은
+  `run_as_owner()`(= `SET LOCAL ROLE crm_owner`)로 실행한다. api = `crm_app`, worker = `crm_worker`.
+- 새 마이그레이션에서 테이블을 만들면 `upgrade()` 첫 줄에 `run_as_owner()`를 부른다(소유자 검사).
+
+## API 공통 사용법 (F-07)
+
+```python
+# 생성·행위 POST/PATCH: 검사 순서(인증→CSRF→전송 멱등 재생→권한→범위→업무 멱등→If-Match→실행)는 실행기가 강제
+@router.post(
+    "/x/{id}/actions/close", response_model=XOut, responses=problem_responses(409, 412, 428)
+)
+def close(id: UUID, runner: VersionedCommandRunnerDep) -> Response:  # If-Match·Idempotency-Key 헤더
+    return runner.run(
+        Command(
+            authorize=require(...),  # F-05. 재생할 때도 다시 부른다
+            scope=lambda ctx: ctx.load_target(X, id),  # 없음·다른 기업 = 404, FOR UPDATE
+            current_version=lambda ctx: ctx.target.version,  # 있으면 If-Match 검사(428/412/400)
+            execute=lambda ctx: CommandResult(
+                XOut.of(ctx.target), version=ctx.target.version
+            ),  # 또는 Rejected
+            idempotency=IdempotencyMode.OPTIONAL,  # 전환·수락·재시도는 REQUIRED
+        )
+    )
+
+
+# 단건 GET: 본문 version + 강한 ETag
+return versioned_response(XOut.of(x), x.version)
+
+# 목록: 선언 한 번 → 파서(의존성) + OpenAPI 파라미터
+X_LIST = ListSpec(
+    id_column=X.id,
+    filters={"status": FilterField(X.status, FieldType.ENUM, choices=...)},
+    sorts={"name": SortField(X.name, FieldType.STRING)},
+    default_sort=("name",),
+)
+
+
+@router.get("/x", response_model=Page[XItem], openapi_extra=X_LIST.openapi_extra())
+def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: UnitOfWorkDep):
+    ...
+    # rows, total = uow.run(lambda s: query.fetch_offset(s, select(X))); return query.to_page(items, total)
+```
+
+- 스키마: 응답 `ApiModel`/`VersionedModel`, 요청 `ApiRequest`(camelCase만, 선언 밖 필드 422).
+  Decimal은 `Quantity`·`UnitPrice`·`Rate`·`Money`(`shared.decimals`) — 문자열만, 고정 자릿수.
+- 업무 멱등 입력 해시: `shared.hashing.input_hash(...)`. 422 코드 매핑: `shared.error_codes`.
+- `lock_timeout`은 `shared.lock_timeout.lock_timeout_window`로 구간에만 건다(멱등 삽입 전용).
+- 멱등 기록 만료 정리: Worker 리더가 `worker/idempotency_purge.py`로 일 1회 배치 삭제(crm_worker 전용 정책
+  `worker_purge_*` + 정리 트랜잭션 한정 sentinel 컨텍스트. 설계 이탈, Architect 검수 대상).
+
+## 인증·세션 사용법 (F-04)
+
+- `POST /api/v1/auth/login` `{email, password}` → 200 `/auth/me`와 같은 본문 + 세션 쿠키
+  (`crm_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 절대 12시간). 실패는 이유와 관계없이 같은 401
+  `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `RATE_LIMITED` + `Retry-After`),
+  같은 IP 분당 20회 초과 → 429. 수치는 모두 설정(`.env.example`).
+- 문서 경로(`/docs`·`/redoc`·`/openapi.json`)는 `CRM_DOCS_ENABLED`(true/false)로 켜고 끈다. 비우면 `CRM_ENV=prod`에서만 꺼진다(404·공개 목록에서 제외). OpenAPI 스냅샷 검사(`openapi_check`)와 `ci.sh`는 이 값과 무관하다.
+- 실패 횟수·잠금은 **정규화 이메일의 HMAC 키**(`login_throttle`, 비밀 키 `CRM_LOGIN_THROTTLE_KEY` 필수 — 없으면 API가
+  시작하지 않는다)로 센다. 없는 계정도 똑같이 잠기고 같은 응답을 받는다. 성공하면 그 행을 지우고, 끝난 잠금 행은
+  로그인 시도 때 최대 100건씩 함께 지운다.
+- **IP 시도 제한은 API 프로세스 메모리에 있다.** 재시작하면 초기화되고, API 인스턴스가 여럿이면 인스턴스마다 따로
+  센다 — 여러 인스턴스로 늘릴 때는 공유 저장소(DB 등)로 옮겨야 한다.
+- 로그인 POST는 `Origin`(없으면 `Referer`)의 출처가 허용 출처(`CRM_AUTH_ALLOWED_ORIGINS`, 비우면 요청 자신의 출처)
+  여야 한다. 둘 다 없거나 다르면 403 `CSRF_FAILED`.
+- `GET /api/v1/auth/me` → 사용자, 현재 기업, `roles`·`permissions`(F-05 제공자), `companySettings`
+  `{baseCurrency, currencyMinorUnit(F-08 제공자), timezone, locale}`, `stages`(F-08 제공자), `csrfToken`.
+- `POST /api/v1/auth/logout` (인증 → `X-CSRF-Token`) → 204, 세션 즉시 무효.
+- 세션: DB(`user_session`)에 토큰·CSRF 토큰 해시만. 유휴 30분·절대 12시간 중 먼저 닿는 쪽(401 `SESSION_EXPIRED`).
+  요청마다 사용자·membership 활성을 다시 확인한다.
+- 라우트에서: 명령(POST·PATCH)은 명령 실행기가 인증 → CSRF를 먼저 부른다. 그 밖의 라우트는
+  `AuthenticatedTenant`(조회)·`AuthenticatedMutation`(상태 변경) 의존성(`shared.command`). 기업 컨텍스트는
+  `request.state.tenant`, 주체는 `request.state.principal`.
+- 다른 Task가 붙일 자리(`modules/iam/public.py`): 보안 이벤트 기록기(F-06), 역할·권한 제공자(F-05),
+  통화 자릿수·단계 제공자(F-08), 세션 무효화 `revoke_membership_sessions`(역할 변경)·`deactivate_membership`.
+- `app_user`·`company_membership`·`user_session`은 RLS 제외 — `iam/infrastructure/identity_repository.py`만
+  접근하고, 키 조건(`id`·`user_id`·`company_id`·`token_hash`·`email`)이 없는 ORM 문장은 오류(`identity_guard`).
+
+### 최초 관리자 (시드 명령)
+
+비밀번호는 환경 변수로만 넘긴다(코드·저장소·`.env`에 두지 않는다). 부트스트랩 자격 증명이 있는 `migrate` 서비스로 실행:
+
+```sh
+read -rs CRM_SEED_ADMIN_PASSWORD && export CRM_SEED_ADMIN_PASSWORD   # 12자 이상
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \
+  migrate python -m chz_crm.modules.iam.application.seed_admin
+```
+
+기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에 붙인다.
+같은 이메일이 있으면 아무것도 바꾸지 않는다. 역할(ADMIN) 부여는 F-05.
+
+## 감사·보안 이벤트 (F-06)
+
+```python
+# 업무 변경과 같은 트랜잭션. 변경한 뒤에 부른다. 행위는 shared/audit.py의 AUDIT_ACTIONS에 먼저 선언한다
+# (AuditAction(name, entity_type, description, owner_module="<소유 모듈>")).
+record_audit(s, "account.update", account, context=AuditContext(reason=..., request_ref=...))
+record_audit(s, "x.y", entity_id=..., changes={"field": (old, new)})  # ORM 엔터티가 아닌 대상
+
+# 보안 이벤트: iam 훅 SECURITY_EVENT_RECORDER를 audit의 SecurityEventWriter가 구현(composition 등록).
+# 로그인·로그아웃은 iam이 연 보조 풀 세션에 기록된다. 세션 없는 호출자만:
+record_security_event(
+    database, writer, occurred_at=now, event_type="PERMISSION_DENIED", outcome="DENIED"
+)
+```
+
+- `audit_log`: 기업 테이블(RLS), 변경 필드만 `{field: [old, new]}`, 민감 필드(password·token·secret 등)와
+  모델의 `__audit_exclude__`는 기록하지 않는다. 추가 전용(런타임 역할 UPDATE·DELETE 권한 회수, `rls_check`).
+  모듈은 audit 모듈을 import하지 않고 이 shared 헬퍼만 쓴다.
+- 거부 + 커밋(rules §5 방식 A)에서는 `commit_on_rejection=True` 행위의 감사만 사실 기록과 함께 커밋된다.
+- 행위를 추가하면 `tests/f06/audit_coverage.py`의 `BUSINESS_SCENARIOS`에 시나리오를 함께 등록한다(없으면 테스트 실패).
+- **상태 전이 명령**(제출·승인·수락·보관 등)은 같은 파일의 `TRANSITION_CASES`에 `TransitionCase(행위, prepare, command,
+  expected=(이전, 이후))`를 등록한다 — 공통 테스트가 명령을 실행해 그 행위의 감사와 `status` [이전, 이후]를 확인한다.
+- `security_event`: RLS 제외·`company_id` NULL 허용·추가 전용, 전용 리포지토리
+  (`modules/audit/infrastructure/security_event_repository.py`)만 접근한다.
+  상태(잠금 등)는 담지 않는다(iam `login_throttle`). 기록 실패는 요청을 막지 않고(iam SAVEPOINT), 기록기가
+  오류 로그(`traceId`·이벤트 유형)와 연속 실패 횟수를 남기며 `CRM_SECURITY_EVENT_ALERT_AFTER_FAILURES`(기본 3) 이상이면
+  `CRITICAL` `security_event.write_failing`(`alert=true`) 로그를 낸다.
+
+## 기준 정보·채번·시드 (F-08)
+
+- **테이블**: `currency`(전역, 읽기 전용 — 마이그레이션이 ISO 4217 값을 넣는다), 기업 테이블(RLS) `code_set`·`code_value`·
+  `tax_rate`·`unit_of_measure`·`number_sequence`(iam), `pipeline`·`pipeline_stage`(sales). `company.base_currency → currency` FK.
+- **기업 생성 시드 함수 하나**: `chz_crm.provisioning.provision_company(conn, name=…, now=…)` — `crm_owner` + 기업 컨텍스트에서
+  기업 행, 시스템 사용자(`system@system.crm.invalid`, 로그인 불가), 코드셋(`requires_note`)·세율 10%·단위·채번 행·
+  파이프라인 단계 5개를 넣는다. 멱등(`seed_company`는 기존 값을 덮어쓰지 않고 없는 행만 채운다). 테스트 fixture도 같은 함수
+  (`tests/f08/conftest.py`). 역할 4종·권한표는 F-05가 `provisioning.ROLE_SEEDERS`에 등록했다(`iam.role_seeder`).
+- **이미 있는 기업에 시드**(`seed_admin`이 만든 기업 포함): `docker compose run --rm migrate python -m chz_crm.provisioning`
+  (부트스트랩 자격 증명은 `migrate` 서비스에만).
+- **채번** (`iam.public`): 견적 `allocate_gapless_number(session, DocType.QUOTATION)` — 업무 트랜잭션 안(`number_sequence FOR UPDATE`,
+  잠금 순서 마지막). 고객·기회 `preallocate_number(database, tenant=…, doc_type=…, now=…)` — 보조 풀 독립 트랜잭션(결번 허용).
+- **규칙 계층** (관리 API는 범위 밖): `update_code_value`·`delete_code_value`(시스템 코드값은 삭제·코드 변경 거부, 사용 중인 코드는
+  삭제 거부 — 훅 `CODE_USAGE_GUARD`), `update_company_settings`(스키마 검증, 거래 데이터가 있으면 기준 통화 변경 거부 — 훅
+  `BASE_CURRENCY_CHANGE_GUARD`). 두 훅은 업무 테이블이 생기는 PHASE 3 모듈이 구현한다(지금은 테스트 대역).
+- `/auth/me` 제공자: 통화 자릿수는 iam(`currency` 테이블), 단계 목록은 sales. 앱 시작 시 `currency` 테이블을
+  `shared.decimals.set_currency_minor_units()`로 연결한다.
+
+## RBAC·데이터 범위 (F-05)
+
+권한표(api-conventions §3.2)는 **`iam/domain/rbac.py`의 `_TABLE` 한 곳**에 있다. 기업 생성 시드가 기업마다 `role`·
+`role_permission`·(배정은) `membership_role`로 복사한다(RLS, 런타임 역할은 `role`·`role_permission` 읽기만). 범위는 OWN·COMPANY,
+TEAM은 거부(P1, 코드와 DB CHECK). `role_permission.access_level`(FULL·SUMMARY)이 표의 `S`·`O + S` 칸이다. 권한은 **요청마다 DB에서**
+읽고 세션에 두지 않는다. 역할 변경(`iam.assign_roles`)은 그 membership 세션을 즉시 무효화한다(`ROLES_CHANGED`).
+최초 관리자 시드(`seed_admin`)는 ADMIN 역할을 붙인다. 이미 있는 기업은 `python -m chz_crm.provisioning`(멱등)으로 역할이 채워진다.
+
+PHASE 3 모듈이 쓰는 진입점(모두 `chz_crm.modules.iam.public`):
+
+```python
+ACCOUNT_READ = iam.Permission("account.read")          # 권한 선언(없는 권한 문자열은 import 때 실패)
+ACCOUNT_UPDATE = iam.Permission("account.update")
+
+def account_scope(auth: iam.Authorization, permission: str) -> iam.RowScope:   # 리소스당 스코프 함수 하나
+    return iam.owner_scope(auth, permission, owner_column=Account.owner_user_id,
+                           summary_when=Account.status == "ACTIVE")       # 요약은 활성 레코드만
+ACCOUNT_SCOPE = iam.register_resource_scope("account", entity=Account,
+                                            read_permission="account.read", fn=account_scope)
+
+.get("/accounts")                                 # 조회: 의존성 = 인증 → 권한(없으면 403)
+def list_accounts(auth: Annotated[iam.Authorization, Depends(ACCOUNT_READ)],
+                  query: Annotated[ListQuery, Depends(ACCOUNT_LIST.parse_request)], uow: UnitOfWorkDep):
+    rows, total = uow.run(lambda s: ACCOUNT_SCOPE.list_page(s, query, auth))   # [(행, AccessLevel)], 건수
+# 단건: ACCOUNT_SCOPE.get(s, id, auth) → (행, 수준), 범위 밖·다른 기업·없음 = 같은 404
+# 집계: ACCOUNT_SCOPE.count_by_level(s, auth). 응답은 수준별 모델(SUMMARY = 허용 필드만 담은 별도 모델)
+
+.patch("/accounts/{id}", dependencies=[Depends(ACCOUNT_UPDATE.declared)])   # 명령: 선언만 + 실행기에서 검사
+def update(id: UUID, body: AccountPatch, runner: VersionedCommandRunnerDep):
+    def scope(ctx):  # 행위 권한의 범위로 대상 행(FOR UPDATE)
+        ctx.target, _ = ACCOUNT_SCOPE.get(ctx.session, id, ctx.data[iam.AUTHORIZATION_CONTEXT_KEY],
+                                          "account.update", for_update=True)
+    return runner.run(Command(authorize=ACCOUNT_UPDATE.authorize, scope=scope, ...))
+
+iam.lock_assignable_member(session, company_id=…, user_id=new_owner)   # 소유자·담당자 지정: 활성 membership만,
+                                                                       # FOR SHARE(rules §3.2), 아니면 409 INACTIVE_ASSIGNEE
+```
+
+- **선언 검사**: 모든 라우트는 권한 선언(`Permission` 의존성·`.declared`) 또는 `chz_crm.main`의 명시 목록 `PUBLIC_ROUTES`·
+  `AUTHENTICATED_ROUTES` 중 정확히 하나가 있어야 한다. 없으면 `create_app`이 `RouteAccessUndeclared`로 시작하지 않는다.
+  선언은 라우트 자신의 의존성에 단다(라우터 단위 `dependencies`로 선언하지 않는다).
+- **교차 권한 스위트**: `tests/rbac/endpoints.py`의 `ENDPOINTS`에 엔드포인트를 등록한다(리소스면 `Resource`·레코드 생성기
+  `World.makers`도). 2개 기업 × 역할별 사용자로 401·403·같은 404 본문·범위 안 성공·보이는 행과 접근 수준·SUMMARY 본문 필드를
+  확인한다. 앱 라우트가 등록부에 없으면 `test_every_route_is_declared_and_registered_in_the_suite`가 실패한다. 테스트 전용
+  샘플 리소스(`tests/rbac/sample.py`)가 틀의 사용 예다.
+- **실서버 대조**(ci.sh `live`, 필수 단계): 빈 볼륨 db + migrate + 시드(최초 관리자·provisioning) + api를 별도 Compose 프로젝트로
+  띄우고 프론트 `tests/live-backend.test.ts`를 돌린다. PHASE 3 수직 단위는 이 단계 통과가 병합 조건이다.
+
+## 실행 (저장소 루트에서)
+
+```sh
+cp .env.example .env                       # 값은 로컬용 자리표시자
+docker compose up -d --build               # db → migrate(일회성) → api, worker
+curl http://127.0.0.1:8000/api/v1/health   # {"status":"ok","database":"ok"}
+docker compose up -d --scale worker=2      # 리더 잠금: 1개만 폴링, 나머지 대기
+```
+
+## 검사·테스트
+
+**한 명령 전체 검증 (CI)** — 저장소 루트에서. 실패가 하나라도 있으면 종료 코드 1.
+
+```sh
+bash scripts/ci.sh                  # 백엔드 9단계 + 프론트엔드(lint·typecheck·test·check:api·build) + 실서버 대조(live)
+bash scripts/ci.sh mypy pytest      # 백엔드 일부 단계만 / bash scripts/ci.sh frontend / bash scripts/ci.sh live
+bash scripts/compose-smoke.sh       # 빈 볼륨 기동 → 마이그레이션 → 헬스 200 → Worker 리더 1개 → 정리
+```
+
+격리: 둘 다 Compose 프로젝트 이름(`CRM_CI_PROJECT`, `CRM_SMOKE_PROJECT`)과 이미지 이름을 따로 쓰고, 끝나면 자기 프로젝트만 지운다.
+Docker 접속(`DOCKER_HOST`)은 환경에서 받는다. 변수 목록은 각 스크립트 머리말.
+
+OpenAPI를 일부러 바꿨으면 기준 스냅샷을 갱신해 같은 커밋에 넣는다(bash, 저장소 루트. test 이미지를 다시 빌드한 뒤):
+
+```sh
+docker compose --profile test run --rm -T test python -m chz_crm.devtools.openapi_check --print > backend/openapi/openapi.json
+# 의존성을 직접 설치한 환경이면: cd backend && python -m chz_crm.devtools.openapi_check --update
+```
+
+스냅샷을 바꾸면 같은 브랜치에서 프론트 생성 타입도 갱신해 함께 커밋한다(`cd frontend && npm run gen:api` →
+`frontend/src/api/generated/`만 바뀌어야 한다. 그 밖의 frontend 수정은 Frontend 소관). 안 하면 ci.sh의 `frontend:check:api`가 실패한다.
+
+개별 단계:
+
+```sh
+docker compose --profile test build test
+docker compose --profile test run --rm test ruff check .
+docker compose --profile test run --rm test ruff format --check .
+docker compose --profile test run --rm test mypy
+docker compose --profile test run --rm test pytest
+docker compose --profile test run --rm test python -m chz_crm.devtools.business_time_check
+docker compose --profile test run --rm test python -m chz_crm.devtools.migrations_check
+docker compose --profile test run --rm test python -m chz_crm.devtools.raw_sql_check
+docker compose --profile test run --rm test lint-imports
+docker compose --profile test run --rm test python -m chz_crm.devtools.float_check
+docker compose --profile test run --rm test python -m chz_crm.devtools.openapi_check
+```
+
+테스트는 실행마다 빈 데이터베이스(`crm_test_*`)를 만들어 마이그레이션을 적용하고 끝나면 지운다.
+**기본 접속은 런타임 역할이다(F-03, 기준 8)**: 기본 `settings`/`database`와 `app_database`/`app_engine`은
+`crm_app`, `worker_database`/`worker_engine`은 `crm_worker`. 이 엔진들은 커넥션마다 접속 역할을 검사해
+슈퍼유저·BYPASSRLS·소유자면 실패한다. 관리자 접속(슈퍼유저, RLS 우회)은 DB 생성·스키마 준비·관찰에만 쓴다.
+기업 행은 시드 경로(`tests.conftest.create_companies` → `migration_ops.create_company`)로 만든다.
+
+## RLS (F-03)
+
+기업 테이블은 모두 `ENABLE` + `FORCE ROW LEVEL SECURITY`와 정책
+`company_id = current_setting('app.company_id')::uuid`(USING·WITH CHECK)를 갖는다. 새 기업 테이블은
+마이그레이션에서 한 줄로 붙인다:
+
+```python
+op.create_table("quotation", ...)
+enable_tenant_rls("quotation")  # chz_crm.shared.migration_ops
+```
+
+빠뜨리거나 식을 감싸면(`missing_ok`·`NULLIF`·`COALESCE`·text 비교) `rls_check`(마이그레이션 검사·메타 테스트)가
+실패한다. RLS 제외는 rules §1 목록(`PRE_COMPANY_TABLES`)뿐. 큐 테이블 2개만 `crm_worker` 교차 기업 점유
+(SELECT/UPDATE) 정책을 더 갖는다. 기준 5 성능 측정은 `tools/rls_spike/` (일반 테스트에 포함되지 않음).
+판정 보고서: [docs/backend/rls-spike-report.md](../docs/backend/rls-spike-report.md).

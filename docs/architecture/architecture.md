@@ -1,6 +1,10 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §4.3(`security_event` 기록 = iam 선언·audit 구현 훅, audit는 조회만), §6.1(로그인 실패 제한·CSRF·요청마다 활성 재확인), §6.2(`role_permission.access_level`), §7(live-contract CI 필수, 운영 문서 경로 비활성). 근거: F-04, F-05, F-06.
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4.2(레이어 규칙: application → infrastructure 허용, api → infrastructure 금지, domain의 FastAPI·Starlette 금지), §4.3(의존 허용 = 상류 전체, audit → iam 허용, Integration은 동기 훅 구독, 훅 등록 지점 `composition.py`), §7(CI 프론트엔드 단계, 이미지 접두사). 근거: F-09 (05398a6).
+- v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §4.3 import-linter 문서 확인, §7 Compose `migrate`·`test` 서비스와 고정 버전, §8.4 변경 이력, §11 미확인 정리. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - 상태: **확정** — 오너가 D-1~D-12·업무 정책·UI 결정을 승인(owner-decisions.md). v0.3까지: Backend 2차 검토(V-01~V-26, P-1~P-10), DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 구현성 검토, PM 조정안 반영. v1.0: Backend 3차(RLS 기준·T-1~T-5), DE 동의 2건, Frontend `calculate` 조건, 다크 모드 MVP 포함, Backend 미정 수치 권장 기본값.
 - 표기: 아래 본문의 [제안]은 v1.0에서 오너 승인된 설계로 읽는다. [미확인]은 여전히 확인 전 기술 사실이다.
 - 기준 문서: [`master-prompt.md`](../project/master-prompt.md) (PM 보관 원문, 2026-11-29).
@@ -88,6 +92,12 @@ modules/<module>/
 
 **[제안]** 의존 방향: `api → application → domain`, `infrastructure → domain`(리포지토리 구현). `domain`은 FastAPI·HTTP를 모른다. 단, 과도한 추상화를 피하기 위해 **SQLAlchemy 모델과 도메인 엔터티를 분리하지 않는다**(ORM 모델이 곧 엔터티, 계산·전이 규칙은 `domain/`의 순수 함수/메서드). 순수 DDD의 이중 모델은 MVP 규모에서 비용 대비 이득이 작다.
 
+**레이어 규칙 (v1.0.5, F-09 (05398a6) 검수 판단)** — `backend/.importlinter`의 `layers`·`api-not-infrastructure`·`domain-no-http` 계약으로 강제한다.
+- `application → infrastructure` **허용**: ORM 모델이 곧 엔터티이므로 application이 모델·리포지토리를 직접 쓴다. 리포지토리 포트(인터페이스) 추상화는 두지 않는다. 레이어 순서는 `api → application → infrastructure → domain`(위가 아래를 import, 아래는 위를 import하지 않음).
+- `api → infrastructure` **금지**: api는 같은 모듈의 `application`과 다른 모듈의 `public`만 쓴다(HTTP 계층이 ORM·리포지토리를 직접 쓰지 않는다).
+- `domain`은 FastAPI·Starlette를 import하지 않는다(자동 검사). `domain`은 DB 세션을 직접 쓰지 않는다 — 세션은 application이 다룬다(리뷰 체크, `docs/backend/review-checklist.md`).
+- `public.py`는 레이어 밖(모듈의 facade)이라 레이어 계약의 대상이 아니다.
+
 트랜잭션: 하나의 HTTP 요청 = 하나의 DB 트랜잭션(Unit of Work). 상태 변경, Audit Log, Outbox 이벤트가 **같은 트랜잭션**에 기록된다. 이것이 Outbox 패턴의 전제다. 예외 두 가지(거부하되 만료 기록은 커밋, 보안 이벤트는 독립 트랜잭션)와 잠금 순서·멱등·업무 시각 주입은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 정한다.
 
 ### 4.3 모듈 간 의존 규칙
@@ -105,17 +115,22 @@ flowchart TD
   Quotation --> Customer
   Quotation --> Catalog
   Reporting -.읽기.-> Customer & Sales & Activity & Quotation
-  Integration -.이벤트 구독.-> Customer & Quotation & Catalog
-  Audit -.shared 훅.-> all((모든 쓰기 모듈))
+  Integration -.동기 훅 구독(같은 트랜잭션).-> Customer & Quotation & Catalog
+  Audit --> IAM
+  all((모든 쓰기 모듈)) -.shared 감사 헬퍼.-> AuditLog[(audit_log)]
 ```
+
+- **Integration의 구독** (v1.0.5, F-09 (05398a6)): Integration은 비동기 이벤트 버스로 구독하지 않는다. Customer·Quotation이 `public.py`에 선언한 **동기 훅을 Integration이 구현**해, 업무 변경과 **같은 트랜잭션**에서 `integration_request`·`outbox_event`를 기록한다(rules §4 표의 `QuotationAcceptedHandler`·`CustomerChangedHandler`). 상류(Quotation·Customer)는 Integration을 import하지 않는다.
+- **Audit** (v1.0.5, F-09 (05398a6)): 감사 기록 **쓰기**는 모든 모듈이 `shared`의 감사 헬퍼로 하고 audit 모듈을 import하지 않는다. audit 모듈 자신은 조회 API의 권한 확인을 위해 **`iam.public` import를 허용**한다(audit는 IAM의 하류). 그 밖의 모듈 import는 금지.
+  - (v1.0.8, F-06) **`security_event` 기록**: iam은 audit를 import할 수 없으므로 **iam이 `public.py`에 훅(`SECURITY_EVENT_RECORDER`)을 선언하고 audit가 구현**해 `composition.py`에서 등록한다(또는 shared 헬퍼). audit 모듈이 다른 모듈에 내놓는 것은 **조회뿐**이다. 기록 실패 처리는 rules §5.
 
 규칙 **[제안]**:
 
 1. 다른 모듈의 `infrastructure`·`domain`을 import하지 않는다. **`<module>.public`만** import한다.
-2. 의존은 위 그래프 방향(하류 → 상류)으로만. **순환 금지**. 상류가 하류의 정보를 비동기로 알면 되면 이벤트를 구독하거나 Reporting에서 조회한다. **같은 트랜잭션 안에서 하류를 확인·거부해야 하면 동기 훅**을 쓴다: 상류가 `public.py`에 훅 인터페이스를 선언하고, 하류가 구현을 앱 시작 시 등록한다(예: 고객 보관 가드, 기회 Lost 훅, 기회 담당 변경 훅). 목록은 transaction-and-consistency-rules §4 (V-03).
+2. 의존은 위 그래프 방향(하류 → 상류)으로만. **순환 금지**. (v1.0.5, F-09 (05398a6)) 허용 범위는 그래프의 **직접 화살표뿐 아니라 그 상류 전체**(추이 폐포)다 — 예: Activity·Quotation → IAM은 직접 화살표가 없어도 상류의 상류이므로 허용. 이때도 항상 `<module>.public`만 import하고, 순환은 import-linter `acyclic_siblings` 계약으로 막는다. 상류가 하류의 정보를 비동기로 알면 되면 이벤트를 구독하거나 Reporting에서 조회한다. **같은 트랜잭션 안에서 하류를 확인·거부·기록해야 하면 동기 훅**을 쓴다: 상류가 `public.py`에 훅 인터페이스를 선언하고, 하류가 구현을 앱 시작 시 등록한다(예: 고객 보관 가드, 기회 Lost 훅, 기회 담당 변경 훅, 견적 수락 훅). 목록은 transaction-and-consistency-rules §4 (V-03). **훅 구현의 등록 지점은 composition root `chz_crm/composition.py` 하나**이고, 다른 곳(모듈 내부·`main` 등)에서 등록하지 않는다(v1.0.5).
 3. **DB FK는 같은 방향으로만 허용**한다 (예: `opportunity.account_id → account.id` 허용). 상류가 하류 행을 가리키는 컬럼(예: `opportunity.won_quotation_revision_id`)은 **FK 없는 ID 참조**로 두고, 그 값을 쓰는 단일 트랜잭션이 무결성을 보장한다.
-4. 모든 쓰기 모듈은 연동이 필요한 사실을 **도메인 이벤트**로 발행한다. Integration 모듈이 이를 Outbox로 옮긴다. 쓰기 모듈은 ERP를 모른다.
-5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구) [미확인: 도구 기능은 기억 기반, 착수 시 확인] 를 CI에 넣는다.
+4. 모든 쓰기 모듈은 연동이 필요한 사실을 **도메인 이벤트**로 발행한다. Integration 모듈이 이를 Outbox로 옮긴다. 쓰기 모듈은 ERP를 모른다. (v1.0.5) "발행"은 상류 `public.py`가 선언한 동기 훅 호출이고, Integration의 훅 구현이 같은 트랜잭션에서 `integration_request`·`outbox_event`를 기록한다(규칙 2, rules §4).
+5. 강제 수단: `import-linter`(Python 패키지 의존 계약 검사 도구)를 CI에 넣는다. F-01에서 문서로 확인됨 [사실]: 계약 종류 Forbidden·Layers·Independence·Protected 등으로 "`public`만 import"(Forbidden/Protected), 의존 방향(Layers/Forbidden), 순환 금지(Independence·Layers)를 표현할 수 있다(근거: tech-facts-verification.md §3.15 (8362723)). (v1.0.5) F-09 (05398a6)에서 실행 확인 [사실]: 계약 파일 `backend/.importlinter` — 모듈별 `protected`(규칙 1), 모듈별 `forbidden`(규칙 2, 상류 전체 허용), `acyclic_siblings`(순환), `layers`·`api-not-infrastructure`·`domain-no-http`(§4.2). 그래프를 바꾸려면 이 절을 먼저 고친다(Architect 검토).
 
 ## 5. 횡단 관심사 요약
 
@@ -142,11 +157,12 @@ flowchart TD
 - **[제안]** 이메일+비밀번호 로컬 인증, 비밀번호는 Argon2id 해시. 로그인 시 서버 세션 생성, `HttpOnly; Secure; SameSite=Lax` 쿠키. SPA와 API는 같은 출처(리버스 프록시)로 제공.
 - 상태 변경 요청(POST/PUT/PATCH/DELETE)은 CSRF 토큰 헤더(`X-CSRF-Token`) 필수.
 - 로그인 실패 횟수 제한, 로그인/로그아웃/권한 변경은 Audit(보안 이벤트)로 기록.
+  - (v1.0.8, F-04) 실패 제한은 **정규화 입력 이메일 기준 `login_throttle`**(24시간 창 안 연속 20회 실패 → 1분 잠금, 없는 계정도 같은 응답), IP당 분당 제한은 프로세스 메모리. CSRF 토큰은 세션 토큰에서 단방향 유도, 로그인 요청은 CSRF 대신 `Origin`(없으면 `Referer`) 확인. 요청마다 사용자·membership 활성 재확인. 상세는 [ADR-012](adr/ADR-012-authentication.md) v1.0.8, api-conventions §9.
 - JWT를 택하지 않는 이유: 같은 출처 SPA에서는 쿠키 세션이 단순하고 즉시 폐기(로그아웃·권한 회수)가 쉽다. ERP·MES와 SSO가 필요해지면 **OIDC(IdP 도입)** 로 옮기며, 앱 내부의 "현재 사용자 컨텍스트" 인터페이스는 그대로 둔다 → [ADR-012](adr/ADR-012-authentication.md), 오너 결정 D-6.
 
 ### 6.2 RBAC
 - 권한 문자열: `<resource>.<action>` — 예: `account.read`, `account.update`, `opportunity.change_stage`, `quotation.approve`, `quotation.accept`, `admin.user.manage`.
-- `role_permission(role_id, permission, scope)` — 같은 권한이라도 역할별로 범위가 다르다.
+- `role_permission(role_id, permission, scope)` — 같은 권한이라도 역할별로 범위가 다르다. (v1.0.8, F-05) 접근 수준 `access_level`(`FULL|SUMMARY`)을 함께 저장하고, scope CHECK는 `OWN`·`COMPANY`만(TEAM은 P1). 런타임 역할은 `role`·`role_permission`을 쓰지 않고 `membership_role`(역할 배정)만 쓴다([ADR-013](adr/ADR-013-rbac-data-scope.md) v1.0.8).
 - 기본 역할(시드, MVP는 고정 세트 — 사용자 정의 역할 편집 UI는 P2) `[DE G1]`:
 
 | 역할 | 핵심 권한 | 기본 범위 |
@@ -155,6 +171,8 @@ flowchart TD
 | `SALES_MANAGER` 영업 관리자 | 기업 영업 데이터 조회, **견적 승인·반려**, 이관(Account·Contact·Lead·기회·Task 재배정), Lead·Lost 재개, 해당 견적 증빙 조회 | COMPANY |
 | `SALES_REP` 영업 담당자 | 본인 소유 영업 레코드 생성·수정·전환, 견적 제출·발송·수락 기록, 본인 담당 열린 Task 기한 변경 | Lead/기회/견적/활동/Task: OWN. Account/Contact: 요약 조회·연결 COMPANY, 편집 OWN (D-11 A-1안) |
 | `INTEGRATION_OPERATOR` 연동 운영 | 연동 요청 조회·재시도, 매핑 등록·정정 | 연동 요청·매핑: COMPANY. 증빙 전체·영업 메모 접근 불가 |
+
+  전체 권한 목록과 역할별 범위는 [api-conventions §3.2](api-conventions.md#32-권한-목록과-기본-역할).
 
   한 사용자가 여러 역할을 가질 수 있다(예: 관리자 겸 연동 운영). 견적 자기 승인 금지는 역할이 아니라 규칙으로 강제 `[DE D2]`.
 
@@ -177,9 +195,15 @@ flowchart TD
 ## 7. 배포·개발 환경 (MVP)
 
 - Docker Compose: `web`(Vite 빌드 정적 파일 + 리버스 프록시), `api`, `worker`, `db`(PostgreSQL). Redis 등 추가 인프라 없음.
+  - v1.0.2 추가(F-01 구현 be72aac, 설계 이탈 수용): **`migrate`** — `alembic upgrade head`를 한 번 실행하고 끝나는 일회성 서비스. `db` 헬스 뒤 실행하고, `api`·`worker`는 `migrate`가 성공적으로 끝난 뒤 시작한다(앱 프로세스가 마이그레이션을 하지 않음). **`test`** — `test` 프로필에서만 뜨는 테스트 실행 서비스(실제 PostgreSQL에 붙어 pytest 실행). 기본 `docker compose up`에는 포함되지 않는다.
+- 고정 버전(F-01, 근거: tech-facts-verification.md §2 (8362723)): Python 3.14, PostgreSQL 18.7, FastAPI 0.165.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Alembic 1.20.1, Pydantic 2.14.4, 패키지 관리 uv 0.13.10. 최신(Python 3.15, PostgreSQL 19) 대신 고른 근거는 [ADR-002](adr/ADR-002-backend-stack.md) "v1.0.2".
 - 설정: 환경 변수(12-factor), 비밀은 `.env`(커밋 금지) — master-prompt §8.
 - DB 마이그레이션: Alembic, 마이그레이션은 forward-only 원칙, 파괴적 변경은 오너 승인.
 - CI(저장소 생성 후): lint(ruff, eslint), 타입(mypy/pyright, tsc), 테스트(pytest, vitest), import-linter, OpenAPI diff, Playwright(핵심 시나리오).
+  - v1.0.5 (F-09 (05398a6)): 원격 CI가 없어 **`scripts/ci.sh` 한 명령이 CI 역할**을 한다 — 백엔드 9단계(ruff, ruff format 검사, mypy, import-linter, 업무 시각 검사, float 검사, OpenAPI 변경 검출, 마이그레이션 검사, pytest(실제 PostgreSQL)) + 프론트엔드 lint·typecheck·test·build. 한 단계라도 실패하면 실패.
+  - v1.0.8 (F-05): **실제 백엔드 대조 테스트(live-contract)** — `api`+`db`를 띄워 프론트 대조 테스트를 실행하는 단계 — 가 `ci.sh`의 **필수 단계**이고 PHASE 3 수직 단위의 병합 조건이다(api-conventions §1).
+- v1.0.8 (F-05): `/docs`·`/redoc`·`/openapi.json`은 **운영에서 비활성**(설정으로 개발·CI만). 계약 원천은 저장소 스냅샷 `backend/openapi/openapi.json`(api-conventions §1).
+  - v1.0.5: 이미지는 **고정 태그**를 유지하고(`<접두사>-backend:test`, `<접두사>-frontend:check`), 스크립트는 프로젝트별 이미지 이름 접두사 `CRM_IMAGE_PREFIX`(기본: Compose 프로젝트 이름)를 써서 여러 체크아웃이 이미지를 덮어쓰지 않게 한다.
 - 테스트 DB는 SQLite가 아니라 **실제 PostgreSQL**(컨테이너)로 — RLS, JSONB, NUMERIC 동작을 그대로 검증해야 한다.
 
 ## 8. 변경 이력 (v0.3 · v1.0)
@@ -238,6 +262,20 @@ flowchart TD
 | Backend 미정 수치 | 오너 결정(세션 절대 12시간, 로그인 연속 20회 실패 시 1분 잠금, 페이지 상한 초과 400, 보존 = 최소 1년·자동 삭제 없음) — 오너 확인 대상 | owner-decisions §6 |
 | PHASE 2 Task 검토 | 선행 조정 제안 5건(F-03·F-05·F-07·FE-02·FE-03), Task별 설계 인수 조건 | phase2-foundation-tasks.md |
 
+### 8.4 v1.0.2 변경 (2026-11-30, F-01 기술 사실 확인 반영)
+
+근거: tech-facts-verification.md (8362723), F-01 구현 be72aac 커밋 메시지의 설계 이탈 8건.
+
+| 입력 | 반영 | 위치 |
+|---|---|---|
+| D-1 `current_setting` 미설정 동작(42704 / 재사용 커넥션 22P02) | 정책 식 형태 고정(감싸기 금지), 기준 9 문구, `SET LOCAL`은 트랜잭션 시작 뒤 | rules §2, tasks F-02·F-03 |
+| D-2 B 행 UPDATE·DELETE는 0행 | 기준 6 문구 "오류 또는 영향 0행 + 대상 불변" | rules §2 |
+| D-3 RFC 9110 If-Match 강한 비교 | `W/` 수용 유지, RFC 이탈로 명시 | ADR-009, api §7, tasks F-07 |
+| D-4 CloudEvents 명칭 | "CloudEvents 1.0 참고 자체 형식" + 대응표 | ic §3.1 |
+| UUIDv7 단조성은 프로세스 안에서만 | Outbox 처리 순서를 `aggregate_version`·`(occurred_at, id)`로 | rules §9, ic §2, ADR-014 |
+| `lock_timeout` 뒤 트랜잭션 중단(25P02), flush 순서 문서 근거 없음, Decimal 기본 컨텍스트 | T-3 롤백 동반, flush 분리 유지, C-07 전용 컨텍스트 | rules §7·§11, dm §1.3 |
+| 설계 이탈 8건(Compose `migrate`·`test`, 상태 코드 5개, 오류 필드 항상 포함, 422 임시 코드, `traceId` 32 hex·요청 헤더 무시, 리더 잠금 쿨다운, 고정 버전, 헬스 엔드포인트) | 수용 | §7, api §2·§6·§9, rules §9, ADR-002, tasks F-07 |
+
 ## 9. 쟁점
 
 설계 쟁점은 모두 해소되었다. v0.3의 남은 쟁점 4건은 DE 동의(만료 DRAFT, 수락 집계 시각), Backend 3차 기준 보강(RLS 스파이크), Frontend 조건부 동의(`calculate`)로 닫혔다. D-11·D-12는 오너가 결정했다.
@@ -250,7 +288,7 @@ flowchart TD
 
 ## 11. 미확인 사항 / 다음 단계
 
-- [미확인] 기술 사실은 F-01 첫 작업에서 확인한다 — 목록은 phase2-foundation-tasks.md §3.
+- 기술 사실은 F-01에서 확인됨(v1.0.2) — 결과 요약은 phase2-foundation-tasks.md §3, 원문은 tech-facts-verification.md (8362723). 남은 [미확인]: SQLAlchemy flush 순서 보장 문구(규칙으로 회피), 사용자 정의 GUC가 `''`로 남는 동작의 문서 근거(실행으로 확인), import-linter 실행(F-09), 런타임 역할 직접 접속 RLS 검증(F-03).
 - [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치(정책은 오너 확정), 보존 기간의 관할 요건, 다크 토큰의 실제 대비(스킬이 측정값 아님으로 표기).
 - [미확인] Architect는 Web_Design_Pallet 스킬 파일을 직접 읽지 않았다 — 다크 테마 구조는 Frontend [`design-system-mapping.md`](../ux/design-system-mapping.md)의 기술에 근거한다.
 - 읽지 않은 문서: Backend 리뷰 §10 본문(PM 요약으로 반영), DE "Frontend 화면 규칙과 인수 기준" 본문, DE product-vision·backlog-draft, QA test-plan·test-scenarios·rtm-template.

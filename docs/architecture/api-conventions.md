@@ -1,6 +1,10 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(오류 코드·`nextAction` OpenAPI 열거값, `Idempotency-Key` 엔드포인트별 선언, live-contract CI 필수, 운영 문서 경로 비활성·계약 원천 스냅샷), §3(`calculate` 금액 형식), §3.2(`access_level`), §4(eq 필터 정식 형태), §6(`nextAction` `LOGIN`·`HTTP_ERROR`·428 `RELOAD`, `traceId` 필수 문자열, `INACTIVE_ASSIGNEE` 확장), §8(게이트웨이 502~504 같은 키 재전송), §9(로그인 실패 제한·CSRF·Origin 확인·요청마다 활성 재확인·`accessLevel`). 근거: FE-03b, F-04, F-05.
+- v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1 필터 선언 방식, §2 헬스 엔드포인트, §6 오류 본문 필드 항상 포함·RFC 9457 확인·`traceId` 형식, §6.1 상태 코드 5개 추가, §6.2 422 `errors[].code` 임시 규칙, §7 `W/` 수용을 RFC 9110 이탈로 명시(D-3), §9 `X-Trace-Id`. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac의 설계 이탈 8건 중 해당 항목.
+- v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1(필터 파라미터 OpenAPI를 `ListSpec`에서 자동 생성), §6.1(깨진 JSON 400, 422는 필드 검증), §6.3 공통 검증 코드 표(신규, F-01 임시 규칙 대체), §7(`If-Match` `*`·여러 태그·형식 오류 = 400 확정, 412 `currentVersion`), §8(키 누락 400 `IDEMPOTENCY_KEY_REQUIRED` 확정, 재생 헤더 허용 목록). 근거: F-07 (733627d).
 - v1.0 변경: `calculate` 응답 조건(Frontend 동의 조건) 확정, 매핑 정정 권한 = 연동 운영자 명시, 만료 DRAFT 제출은 422, 멱등 경합 코드 추가, D-11(요약 응답) 확정.
 - v0.3 반영: Frontend 검토(availableActions, 목록 version, 강한 ETag, 집계 필터, 멱등 키 규칙, 자릿수, 연동 요약, Task 지연, 라인 일괄 저장, `/auth/me`), Backend 2차 V-05·V-08·V-13·V-15·V-23·V-26, DE 인수 기준·Frontend 화면 규칙 7건.
 - 범위: 브라우저 SPA ↔ CRM API (REST/JSON). 시스템 간 이벤트 계약은 integration-contract.md, 트랜잭션·멱등 공통 규칙은 transaction-and-consistency-rules.md.
@@ -9,13 +13,21 @@
 
 - Base path `/api/v1`. URL 메이저 버전만. 하위 호환 변경(필드·선택 파라미터 추가)은 버전 유지, 필드 제거·의미 변경은 `v2`.
 - `application/json; charset=utf-8`, 오류는 `application/problem+json`(§6).
-- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. 예외: `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고 OpenAPI 설명을 수동으로 보강한다(V-23) [미확인: FastAPI 선언 방식 한계는 착수 시 확인].
+- OpenAPI(FastAPI 생성)가 계약의 단일 원천. PR마다 OpenAPI diff 리뷰, 프론트 타입은 OpenAPI에서 생성. `field[op]=` 필터 파라미터는 공통 파서 모듈이 처리하고, OpenAPI 파라미터는 **리소스별 목록 선언(`ListSpec`)에서 자동 생성**한다(V-23, v1.0.6 F-07 (733627d)). 선언과 OpenAPI가 한 원천이라 어긋나지 않는다.
+  - F-01에서 확인됨 [사실]: FastAPI는 고정 키 `field[op]`를 `Query(alias="amount[gte]")` 또는 쿼리 파라미터 모델(`Annotated[Model, Query()]`, 필드 alias, `extra="forbid"`면 선언 밖 키 422)로 선언할 수 있고 OpenAPI에 그 이름이 자동으로 나온다(쿼리 모델은 FastAPI 0.115.0+). 임의 조합(동적 키)은 선언할 수 없어 `Request.query_params` 파서로 읽어야 하고, 그때는 OpenAPI를 수동으로 보강해야 한다(근거: tech-facts-verification.md §3.11 (8362723), PY-5).
+  - **리소스별 허용 필터가 고정 목록이면 쿼리 모델 방식을 우선한다**(OpenAPI 자동). 동적 조합이 꼭 필요한 리소스만 공통 파서 + 수동 보강. 최종 판단은 F-07.
+  - **F-07 판단 (v1.0.6, F-07 (733627d) 수용)**: 화이트리스트는 고정이지만 필드 × 연산자 조합이 많고 같은 키 반복(= IN)도 받아야 해서 쿼리 모델 대신 **공통 파서**를 쓴다. 대신 파서가 쓰는 같은 선언(`ListSpec`)에서 OpenAPI 파라미터를 자동으로 만들어 넣는다 — 수동 보강은 없다. 선언 밖 쿼리 파라미터는 400 `INVALID_FILTER`(§6.3).
+- **오류 계약의 OpenAPI 노출** (v1.0.8, FE-03b 검수 판단): 오류 본문의 `code`(§6.1~§6.3)와 `nextAction`(§6)은 **OpenAPI 열거값으로 노출**한다(`enum` 또는 `x-error-codes` 확장 — Backend 작업). `traceId`는 **필수 문자열**로 선언한다. 이것이 되면 프론트는 OpenAPI만 읽고, 지금 쓰는 **백엔드 소스 정규식 대조(오류 코드 매핑표 생성)를 없앤다**(phase2-foundation-tasks FE-03b 후속).
+- **`Idempotency-Key` 헤더 선언** (v1.0.8, FE-03b): 명령 엔드포인트(생성·행위 POST)는 `Idempotency-Key` 헤더를 OpenAPI에 **엔드포인트별로 필수·선택을 구분해** 선언한다(§8). **PHASE 3 각 수직 단위의 인수 조건**이다.
+- **실제 백엔드 대조 테스트(live-contract)** (v1.0.8, F-05): 프론트 클라이언트를 실제로 띄운 `api`+`db`에 붙여 돌리는 대조 테스트는 **F-05부터 `scripts/ci.sh`의 필수 단계**이고, **PHASE 3 수직 단위의 병합 조건**이다.
+- **문서 경로** (v1.0.8, F-05): `/docs`·`/redoc`·`/openapi.json`은 **운영에서 비활성**이다(설정으로 개발·CI에서만 켬, F-05 구현 `CRM_DOCS_ENABLED`). 계약의 원천은 실행 중인 서버가 아니라 **저장소 스냅샷 `backend/openapi/openapi.json`**이고, 프론트 타입은 이 스냅샷에서 생성한다(`npm run gen:api`).
 
 ## 2. 명명
 
 - 리소스: 복수형 kebab-case. `/accounts`, `/contacts`, `/leads`, `/opportunities`, `/pipelines/{id}/stages`, `/activities`, `/tasks`, `/products`, `/quotations`, `/quotations/{id}/revisions`, `/admin/users`, `/admin/roles`, `/admin/code-sets`, `/integration/requests`, `/audit-logs`. (`/admin/custom-fields`는 P2)
 - 중첩은 소유 관계가 강할 때만 (`/quotations/{id}/revisions/{revNo}/lines`까지 허용). 그 외는 필터: `/activities?opportunityId=...`.
 - JSON 필드 camelCase, 열거값 `UPPER_SNAKE`, ID는 UUID 문자열, 사람이 읽는 번호는 별도 필드(`quoteNumber`).
+- **헬스 엔드포인트 `GET /api/v1/health`** (v1.0.2, F-01 구현 be72aac): 인증·CSRF·RBAC 밖. DB 연결(`SELECT 1`)까지 확인해 200 `{ "status": "ok", "database": "ok" }`, 실패하면 503 `SERVICE_UNAVAILABLE`(`application/problem+json`). 업무 데이터는 노출하지 않는다.
 
 ## 3. 메서드와 행위
 
@@ -37,6 +49,7 @@
     - `errors[]`의 형태·필드 경로(`lines[2].quantity`)·코드는 **저장 API의 422 응답과 같다**. 같은 검증 함수를 쓴다.
     - 잘못된 행이 하나라도 있으면 문서 합계(`subtotal`, `taxTotal`, `grandTotal`)는 `null`. 유효한 행의 행별 값(`lineNet`, `lineTax`)은 계속 돌려주고, 잘못된 행의 행별 값은 `null`.
     - 문서 한도(합계 금액·200행) 초과도 `errors[]`(경로는 `totals` 또는 `lines`)로 알리고 합계는 `null`.
+    - (v1.0.8, FE-03b) 금액 형식: 금액 필드는 **Decimal 문자열**(§5 자릿수 규칙)이고 통화는 응답의 `currency` 필드 하나로 함께 준다 — 금액마다 `{ amount, currency }` Money 객체로 감싸지 않는다. 실제 요청·응답 필드 계약은 PHASE 3 견적 수직 단위에서 정한다.
   - Task: `complete`, `cancel`(사유), `change-due`(본인 담당 열린 Task — 영업 담당자 허용), `reassign`(영업 관리자). 일반 PATCH는 제목·설명만.
   - Account: `archive`, `reactivate`(운영 관리자), `transfer`(영업 관리자). Contact: `transfer`(영업 관리자).
   - Product(카탈로그): 생성·수정(`PATCH`)·`deactivate`·`activate`는 권한 `catalog.manage` — **기본 역할 중 운영 관리자(`ADMIN`)만** 보유(기준 정보 관리). 조회(`catalog.read`)는 모든 역할. 견적 라인에서는 활성·선택 가능 품목만 선택. ERP 도입 후(ADR-015) ERP 원본 필드는 읽기 전용.
@@ -60,12 +73,71 @@
 - 목록 항목에는 넣지 않는다. 기회 목록의 Kanban 이동처럼 단순한 경우는 권한 + 단계 `category`로 화면이 판단한다.
 - 기회 단건에는 고객 수락 기록 바로가기를 위한 `acceptLatestQuotation` 항목을 넣는다: 최신·유효한 SENT 버전이 있고 수락 권한이 있을 때만 `enabled: true`, 대상 버전 참조 포함(DE 규칙 1).
 
+### 3.2 권한 목록과 기본 역할
+
+형식 `<resource>.<action>`(architecture §6.2). 범위: **O** = OWN, **C** = COMPANY, **S** = COMPANY 요약(SUMMARY — 다른 담당자 레코드는 요약 필드만, D-11). 빈칸 = 권한 없음. 서버 시드(F-05)와 화면 메뉴(`frontend/src/auth/user.ts`의 `PERM`)는 **이 표를 단일 원천**으로 쓴다. TEAM 범위는 P1.
+
+| 권한 | 대상 행위 | 영업 담당자 | 영업 관리자 | 운영 관리자 | 연동 운영자 |
+|---|---|---|---|---|---|
+| account.read | 고객 목록·상세·검색·중복 확인 | O + S | C | C | S |
+| account.create | 고객 생성 | O | C | C | |
+| account.update | 고객 수정(PATCH) | O | C | C | |
+| account.archive | 보관 | O | C | C | |
+| account.reactivate | 보관 고객 재활성화 | | | C | |
+| account.transfer | 소유자 이관 | | C | | |
+| contact.read | 담당자 조회 | O + S | C | C | S |
+| contact.create / contact.update | 담당자 생성·수정 | O | C | C | |
+| contact.transfer | 담당자 소유자 이관 | | C | | |
+| lead.read / lead.create / lead.update | Lead 조회·생성·수정 | O | C | | |
+| lead.transition | start-contact·qualify·disqualify | O | C | | |
+| lead.reopen | 부적격 재개 | | C | | |
+| lead.convert | 전환 | O | C | | |
+| lead.transfer | Lead 이관 | | C | | |
+| opportunity.read / opportunity.create / opportunity.update | 기회 조회·생성·수정 | O | C | | |
+| opportunity.change_stage | 진행 단계 이동 | O | C | | |
+| opportunity.lose | Lost 처리(철회 동반 포함) | O | C | | |
+| opportunity.reopen | Lost 재개 | | C | | |
+| opportunity.transfer | 기회 이관 | | C | | |
+| activity.read / activity.create / activity.update | 활동 | O | C | | |
+| task.read / task.create / task.update | Task 조회·생성·제목/설명 수정 | O | C | | |
+| task.complete / task.cancel | 완료·취소 | O | C | | |
+| task.change_due | 기한 변경(본인 담당 열린 Task) | O | C | | |
+| task.reassign | 재배정 | | C | | |
+| quotation.read | 견적 조회 | O | C | | |
+| quotation.create | 계보·개정 생성, DRAFT 라인 저장, revise | O | C | | |
+| quotation.submit / quotation.withdraw | 승인 요청·철회 | O | C | | |
+| quotation.approve | 승인·반려(자기 제출본 제외, 규칙) | | C | | |
+| quotation.send | 발송 기록 | O | C | | |
+| quotation.accept | 고객 수락·거절 기록 | O | C | | |
+| quotation.evidence.read | 수락 증빙 참조 조회 | O | C | | |
+| catalog.read | 상품 조회 | C | C | C | C |
+| catalog.manage | 상품 생성·수정·활성/비활성 | | | C | |
+| report.read | 대시보드 | O | C | | |
+| integration.read | 연동 요청 조회 | | | | C |
+| integration.retry | 연동 재시도 | | | | C |
+| integration.mapping.manage | 매핑 등록·정정 | | | | C |
+| audit.read | 감사 조회(민감 증빙 본문 제외) | | | C | |
+| admin.user.manage | 사용자·membership | | | C | |
+| admin.role.manage | 역할 배정(MVP 역할 고정 세트) | | | C | |
+| admin.company.manage | 기업 설정 | | | C | |
+| admin.code.manage | 공통 코드 | | | C | |
+| admin.pipeline.manage | 단계 표시명·순서 | | | C | |
+
+- 영업 담당자 "O + S": 자기 소유는 전체, 같은 기업의 다른 활성 고객·담당자는 요약(코드·표시명·활성 / 이름·업무 이메일·업무 전화)으로 찾기·연결만.
+- 연동 운영자 account/contact S: 매핑 정정 때 고객 식별용. 상품 조회(`catalog.read`)는 모든 역할 — 연동 운영자는 매핑 정정 시 CRM 품목 코드·단위 확인에 쓴다. 화면 메뉴도 이 권한을 따른다(상품 메뉴를 연동 운영자에게 읽기 전용으로 표시, ui-sitemap §2.3).
+- 운영 관리자는 영업 레코드(Lead·기회·견적·활동·Task·대시보드) 권한이 없다 — 필요하면 영업 역할을 함께 배정(DE 인수 기준 G).
+- 홈(`/`)은 `task.read` 기준. 이 권한이 없는 역할은 첫 허용 메뉴로 이동(FE-03a 구현과 같음).
+- 견적 자기 승인 금지·보관 차단 등은 권한이 아니라 업무 규칙(409).
+- 권한 없음 403, 범위 밖 404(§6).
+- (v1.0.8, F-05) 표의 범위는 `role_permission(scope, access_level)`로 저장한다: **O** = `OWN`·`FULL`, **C** = `COMPANY`·`FULL`, **S** = `COMPANY`·`SUMMARY`(dm §3.1). scope는 `OWN`·`COMPANY`만(TEAM은 P1에서 추가). `/auth/me` 권한 항목에 `accessLevel`이 나간다(§9).
+
 ## 4. 목록: 페이지네이션·필터·정렬·검색
 
 - 업무 그리드: offset `?page=1&pageSize=50`(최대 200, **초과하면 400 `PAGE_SIZE_EXCEEDED`** — 잘라내지 않음, 오너 결정), 응답에 `total`.
 - 피드형(타임라인·감사 로그·연동 시도): cursor `?limit=50&cursor=<opaque>`, 응답 `nextCursor`.
 - **목록 항목에도 `version`을 넣는다**(Frontend §2.1, V-05). 견적 목록 항목은 `effectiveStatus`도 포함.
 - 필터: 단순 일치 `?status=OPEN`(같은 키 반복 = IN), 연산자 `field[op]=value`(`eq, ne, gt, gte, lt, lte, in, contains, isNull`), 검색어 `?q=`, 범위 `?scope=mine|all`(`team`은 P1). 허용 필드는 리소스별 화이트리스트, 아니면 400.
+  - (v1.0.8, FE-03b) **일치(eq)의 정식 형태는 `field=값`(반복 = IN)**이다. `field[eq]=값`도 받지만 **OpenAPI에는 광고하지 않는다**(`ListSpec` 자동 생성 파라미터에서 제외). 프론트는 정식 형태만 만든다.
 - 정렬: `?sort=-expectedAmount,name`. 동률이면 `id ASC`를 마지막 키로 붙인다 `[DE 인수 기준 A]`. 타임라인 기본은 `occurredAt DESC, id ASC`, 예정 작업은 `dueAt ASC, id ASC`.
 - Task 목록: 서버가 계산한 `isOverdue`, `dueBucket`(`OVERDUE|TODAY|THIS_WEEK|LATER`)을 넣고 `?dueBucket=` 필터를 제공한다(Frontend §4-2). 화면은 기업 시간대 경계를 직접 계산하지 않는다.
 - Kanban: 단계별로 목록 API를 따로 부르는 방식(`?stageId=`)으로 충분하다(MVP 진행 단계 3개). Frontend §2.5-2 질문에 대한 답.
@@ -82,7 +154,9 @@
 - 견적·기회 응답에 **연동 요청 요약** `integration: { status, actionCode, externalOrderRef, isMock }`(Frontend §4-1).
 - 보관 차단(409 `ACCOUNT_HAS_OPEN_WORK`) 응답의 `related[]`에 정리할 거래 목록(권한 범위 안)을 넣는다.
 
-## 6. 오류 형식 — RFC 9457 Problem Details [미확인: RFC 번호·필드는 기억 기반]
+## 6. 오류 형식 — RFC 9457 Problem Details
+
+F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `type`·`status`·`title`·`detail`·`instance`(§3.1), 확장 멤버 허용(§3.2), 미디어 타입 `application/problem+json`, `type` 기본값 `about:blank`(§4.2.1). 이 API는 `instance`를 쓰지 않고(선택 멤버), `code`·`traceId`·`errors`·`nextAction`·`related`는 확장 멤버다(근거: tech-facts-verification.md §3.13 (8362723)).
 
 ```json
 {
@@ -91,7 +165,7 @@
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "2개 항목을 확인해 주세요.",
-  "traceId": "4bf92f3577b34da6",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "errors": [
     { "field": "lines[0].quantity", "code": "DECIMAL_SCALE_EXCEEDED", "message": "소수점 이하 4자리까지 입력할 수 있습니다." },
     { "field": "expectedCloseDate", "code": "REQUIRED", "message": "필수 항목입니다." }
@@ -101,24 +175,38 @@
 }
 ```
 
-- `traceId`는 화면에 "요청 참조"로 보여도 되는 값이다(요청 추적용 난수, 내부 정보 없음 — Frontend §2.2-3 답) `[DE G4]`.
+- **오류 본문은 `type`·`title`·`status`·`code`·`detail`·`traceId`·`errors`·`nextAction`·`related`를 항상 포함한다**(v1.0.2, F-01 구현 be72aac). 해당 없는 `nextAction`·`detail`은 `null`, `errors`·`related`는 빈 배열. 화면은 필드 존재 여부로 분기하지 않는다.
+- `traceId`는 화면에 "요청 참조"로 보여도 되는 값이다(요청 추적용 난수, 내부 정보 없음 — Frontend §2.2-3 답) `[DE G4]`. 형식은 **32자리 16진 난수**다(v1.0.2. v1.0 예시의 16자리는 예시였다). 같은 값이 응답 헤더 `X-Trace-Id`와 구조화 로그의 `traceId`에 들어간다. **요청의 `X-Trace-Id`는 받지 않고 서버가 요청마다 항상 새로 만든다**(클라이언트가 로그의 추적 ID를 위조하지 못하게). 분산 추적 헤더(W3C `traceparent`) 수용은 관측성 확장 때 결정한다.
 - `related`: `[{ "type": "quotation", "id": "uuid", "label": "Q-2026-000123 v2" }]` 고정 형식(Frontend §2.2-1). 권한 범위 밖 리소스는 넣지 않는다.
 - 없는 레코드와 다른 기업·범위 밖 레코드는 **같은 404 본문**을 쓴다 `[DE 인수 기준 G]`.
+- (v1.0.8, FE-03b) `traceId`는 OpenAPI에서 **필수 문자열**이다(`null` 없음). `code`·`nextAction`은 OpenAPI 열거값으로 노출한다(§1).
+- **`nextAction` 공통 값** (v1.0.8, FE-03b 검수 판단): §6.2 표의 409 값 외에 아래를 쓴다.
+
+| nextAction | 쓰는 응답 | 화면 동작 |
+|---|---|---|
+| `LOGIN` | 401 `UNAUTHENTICATED`·`SESSION_EXPIRED` | 재로그인 안내 |
+| `RELOAD` | 412 `VERSION_CONFLICT`, **428 `PRECONDITION_REQUIRED`**, §6.2의 `RELOAD` 항목 | 최신 데이터를 다시 불러온다 |
+| `HTTP_ERROR` | **표에 없는 상태의 대체 코드** — 프록시·게이트웨이가 만든 비 Problem 응답 등 서버가 `nextAction`을 정하지 않은 경우의 클라이언트 쪽 대체 값. 정상 경로의 API 응답에서는 나오지 않는다 | 일반 오류 안내 + `traceId`(있으면) |
 
 ### 6.1 상태 코드
 
 | HTTP | code (예) | 상황 |
 |---|---|---|
-| 400 | `BAD_REQUEST`, `INVALID_FILTER` | 형식 오류, 허용되지 않은 필터 |
+| 400 | `BAD_REQUEST`, `INVALID_FILTER`, `INVALID_SORT`, `PAGE_SIZE_EXCEEDED`, `IDEMPOTENCY_KEY_REQUIRED` | 형식 오류(**본문이 JSON으로 해석되지 않음** = `BAD_REQUEST` + `errors[].code` `MALFORMED_JSON`, 헤더 형식 오류), 허용되지 않은 필터·정렬, 페이지 크기 초과, 필수 멱등 키 누락 (v1.0.6, §6.3) |
 | 401 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | 세션 없음/만료 → 재로그인 안내 |
 | 403 | `FORBIDDEN`, `CSRF_FAILED` | 행위 권한 없음 |
 | 404 | `NOT_FOUND` | 없음 또는 범위 밖 |
+| 405 | `METHOD_NOT_ALLOWED` | 경로는 있으나 메서드가 없음 (v1.0.2, F-01 구현) |
+| 406 | `NOT_ACCEPTABLE` | `Accept`로 낼 수 있는 표현이 없음 (v1.0.2) |
 | 409 | §6.2 | 다른 업무 행위가 먼저 필요 |
 | 412 | `VERSION_CONFLICT` | `If-Match` 불일치. `currentVersion` 포함 → 최신 데이터 새로고침 |
-| 422 | `VALIDATION_ERROR` + `errors[].code` | 입력을 고치면 해결 |
+| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문 크기 초과 (v1.0.2) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 `Content-Type` (v1.0.2) |
+| 422 | `VALIDATION_ERROR` + `errors[].code`, `IDEMPOTENCY_KEY_REUSED` | 입력을 고치면 해결 — **필드 검증**(JSON으로는 해석된 본문의 값 오류). 깨진 JSON은 400 |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` 없음 |
-| 429 | `RATE_LIMITED` | 로그인 시도 제한 |
+| 429 | `RATE_LIMITED` | 로그인 시도 제한. `Retry-After` 포함. 계정 유무와 관계없이 같은 본문(v1.0.8, F-04 — §9) |
 | 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만 |
+| 503 | `SERVICE_UNAVAILABLE` | 헬스 검사에서 DB 연결 불가 등 일시적 서비스 불가 (v1.0.2) |
 
 구분 원칙: 데이터를 다시 보면 해결 → 412, 다른 업무 행위가 먼저 필요 → 409, 입력을 고치면 해결 → 422.
 
@@ -144,25 +232,80 @@
 | `STAGE_NOT_ALLOWED` | 발송 불가 단계의 기회 | `CHANGE_STAGE` |
 | `LEAD_STEP_SKIPPED` | Lead NEW → QUALIFIED 직접 이동 | `START_CONTACT` |
 | `TASK_CLOSED` | 완료·취소된 Task 조작 | `CREATE_FOLLOW_UP` |
-| `INACTIVE_ASSIGNEE` | 비활성 사용자 배정 | `CHOOSE_ASSIGNEE` |
+| `INACTIVE_ASSIGNEE` | 비활성 사용자 배정. (v1.0.8, F-05) **다른 기업 사용자·없는 사용자를 소유자·담당자로 지정해도 같은 코드** — 존재를 드러내지 않는다 | `CHOOSE_ASSIGNEE` |
 | `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
 
-**422 세부 코드(예)**: `DECIMAL_SCALE_EXCEEDED`, `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`.
+**422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
+
+**422 `errors[].code` 임시 규칙 (v1.0.2, F-01 구현 be72aac)**: F-01에서는 요청 검증 오류를 누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 이름을 대문자로 바꾼 값(예: `missing` → `REQUIRED`, `decimal_max_places` → `DECIMAL_MAX_PLACES`)으로 냈다. → **v1.0.6: F-07 (733627d)에서 매핑을 완료해 이 임시 규칙은 폐기한다.** 코드 체계는 §6.3.
+
+### 6.3 공통 검증 코드 (v1.0.6, F-07 (733627d))
+
+F-07 공통 모듈(`shared/error_codes.py`·`decimals.py`·`listing.py`·`concurrency.py`·`idempotency.py`·`errors.py`)이 실제로 내는 코드다. **Pydantic 내부 오류 유형 이름(`missing`, `decimal_max_places` 등)은 계약이 아니며 응답에 나가지 않는다.** Pydantic 기본 유형은 명시 매핑 → 접미사 규칙(`*_type` → `INVALID_TYPE`, `*_parsing` → `INVALID_FORMAT`) → `INVALID_VALUE` 순으로 바꾸고, 업무 검증이 대문자 코드로 직접 올린 오류는 등록된 코드(`FIELD_CODES`)일 때만 그대로 나간다(미등록은 `INVALID_VALUE`). 새 코드는 코드의 등록 목록과 이 표(업무 코드는 §6.2)에 함께 추가한다. `calculate`의 200 `errors[]`도 같은 코드를 쓴다(§3).
+
+**응답 `code` (최상위)**
+
+| code | HTTP | 의미 |
+|---|---|---|
+| `BAD_REQUEST` | 400 | 형식 오류: 본문이 JSON으로 해석되지 않음(`errors[]`에 `MALFORMED_JSON`), `If-Match` 형식 오류·`*`·여러 태그(§7), `Idempotency-Key` 형식 오류(공백 없는 ASCII 1~200자 아님)·키를 받지 않는 요청에 키를 보냄, 그 밖의 목록 파라미터 오류(페이지·커서·중복 파라미터) |
+| `INVALID_FILTER` | 400 | 화이트리스트 밖 필터 필드·연산자, `cf.*`(P2), 필터 값 해석 실패, 선언 밖 쿼리 파라미터 |
+| `INVALID_SORT` | 400 | 화이트리스트 밖 정렬 필드, `id`가 마지막 정렬 기준이 아님 |
+| `PAGE_SIZE_EXCEEDED` | 400 | `pageSize`·`limit`가 상한 200 초과(잘라내지 않음). 목록 오류가 섞이면 이 코드가 우선(그다음 `INVALID_FILTER` → `INVALID_SORT` → `BAD_REQUEST`) |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | 키 필수 엔드포인트(Lead `convert`·견적 `accept`·연동 `retry`)에서 `Idempotency-Key` 누락 (§8) |
+| `VALIDATION_ERROR` | 422 | 필드 검증 실패. 상세는 `errors[]` |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | 같은 키로 다른 요청 (§8) |
+
+409 `IDEMPOTENCY_IN_PROGRESS`는 §6.2, 412 `VERSION_CONFLICT`·428 `PRECONDITION_REQUIRED`는 §6.1·§7.
+
+**`errors[].code` (필드 단위)**
+
+| code | HTTP | 의미 |
+|---|---|---|
+| `REQUIRED` | 422 | 필수 항목 누락 |
+| `UNKNOWN_FIELD` | 422 | 선언되지 않은 필드(요청 모델은 선언 밖 필드를 거부) |
+| `INVALID_TYPE` | 422 | 형이 다름(문자열 자리에 객체 등) |
+| `INVALID_FORMAT` | 422 | 형식 해석 실패(날짜·UUID·정수 문자열·통화 코드 형식 등) |
+| `INVALID_CHOICE` | 422 | 허용 값(열거·리터럴) 밖 |
+| `TOO_SHORT` | 422 | 문자열·목록 최소 길이 미만 |
+| `TOO_LONG` | 422 | 문자열·목록 최대 길이 초과 |
+| `OUT_OF_RANGE` | 422 | 수 범위·날짜 과거/미래 조건 위반 |
+| `INVALID_VALUE` | 422 | 그 밖의 값 오류(매핑되지 않은 유형의 기본값) |
+| `DECIMAL_STRING_REQUIRED` | 422 | Decimal을 JSON number로 보냄 — 문자열만 받는다(§5) |
+| `INVALID_DECIMAL` | 422 | 숫자 문자열 형식 아님(지수 표기·부호·앞자리 0 등) |
+| `DECIMAL_SCALE_EXCEEDED` | 422 | 소수 자릿수 초과(data-model §1.4) |
+| `DECIMAL_PRECISION_EXCEEDED` | 422 | 정수부 자릿수가 DB 정밀도 초과(`numeric(19,4)` → 15자리 등) |
+| `CURRENCY_NOT_SUPPORTED` | 422 | 자릿수를 알 수 없는 통화 |
+| `MALFORMED_JSON` | 400 | 본문이 JSON으로 해석되지 않음(최상위 `BAD_REQUEST`, `field`는 빈 문자열) |
+| `FILTER_NOT_ALLOWED` | 400 | 화이트리스트 밖 필터 필드·연산자, `cf.*`, 선언 밖 파라미터(최상위 `INVALID_FILTER`) |
+| `INVALID_FILTER_VALUE` | 400 | 필터 값 해석 실패(최상위 `INVALID_FILTER`) |
+| `DUPLICATE_PARAMETER` | 400 | 한 번만 올 수 있는 키가 반복됨 |
+| `SORT_NOT_ALLOWED` | 400 | 정렬할 수 없는 필드·`id` 위치 위반(최상위 `INVALID_SORT`) |
+| `PAGE_SIZE_EXCEEDED` | 400 | 페이지 크기 상한 초과(최상위 코드도 같음) |
+| `INVALID_PAGINATION` | 400 | `page`·`pageSize`·`limit`이 1 이상의 정수가 아님 |
+| `INVALID_CURSOR` | 400 | 커서 해석 실패·정렬 불일치 |
 
 ## 7. 동시성 (ADR-009)
 
 - 단건 응답 헤더 **`ETag: "<version>"`(강한 ETag)**, 본문 `version` (V-05, Frontend 요청).
-- `PATCH`·행위는 `If-Match: "<version>"` 필수 → 없으면 428, 불일치 412. 압축 프록시가 `W/`를 붙여 돌려보내는 경우를 대비해 서버는 `"3"`와 `W/"3"`를 모두 받아 정수 버전만 비교한다 [미확인: RFC 9110 비교 규칙은 착수 시 확인].
+- `PATCH`·행위는 `If-Match: "<version>"` 필수 → 없으면 428, 불일치 412. 압축 프록시가 `W/`를 붙여 돌려보내는 경우를 대비해 서버는 `"3"`와 `W/"3"`를 모두 받아 정수 버전만 비교한다.
+- **`W/` 수용은 RFC 9110 §13.1.1 이탈이다(v1.0.2, D-3 결정).** [사실] RFC 9110 §13.1.1은 `If-Match`에 강한 비교를 요구하고, 강한 비교에서 `W/"3"`은 어떤 태그와도 일치하지 않는다(§8.8.3.2)(근거: tech-facts-verification.md §1 D-3·§3.8 (8362723)). 그래도 수용을 유지하는 이유: 이 ETag는 바이트 표현 검증자가 아니라 리소스 `version` 값을 실은 **낙관적 잠금 토큰**이고, 서버는 태그 문자열이 아니라 정수 버전만 비교한다. 압축 프록시가 `W/`를 붙여도 동시성 판단은 바뀌지 않는다.
+  - 발급은 계속 강한 형태 `ETag: "<version>"`로 한다.
+  - `If-Match` 처리: `"3"`·`W/"3"` 모두 버전 3으로 비교(일치 → 진행, 불일치 → 412). 그 밖의 형식(따옴표 없음, 숫자 아님, 빈 값), `*`, 여러 태그 목록은 받지 않는다 — **모두 400 `BAD_REQUEST`** (v1.0.6 확정, F-07 (733627d)). `*`는 "어떤 버전이든 일치"라 낙관적 잠금을 우회하므로 받지 않는다. (v1.0.2의 "412/400"을 400으로 정했다.)
+  - 412 본문에 `currentVersion`과 현재 `ETag`를 넣는다(설계와 같음, F-07 확인). flush 시점 경합처럼 현재 버전을 알 수 없는 412는 `currentVersion: null`이다.
+  - `If-None-Match`(캐시 검증)는 MVP에서 쓰지 않는다.
 - 목록 항목의 `version`으로 상세 조회 없이 행위 호출 가능.
 - 412 수신 시 화면은 최신 데이터를 다시 불러와 비교 후 재시도(자동 덮어쓰기 금지).
 - 견적 라인 변경은 개정 version을 명시적으로 1 올린다.
 
 ## 8. 멱등성 (transaction-and-consistency-rules §7)
 
-- `Idempotency-Key`: 모든 생성·행위 POST에서 허용, Lead `convert`·견적 `accept`·연동 `retry`에서 필수.
+- `Idempotency-Key`: 모든 생성·행위 POST에서 허용, Lead `convert`·견적 `accept`·연동 `retry`에서 필수. **필수 엔드포인트에서 키가 없으면 400 `IDEMPOTENCY_KEY_REQUIRED`** (v1.0.6 확정, F-07 (733627d)). 키 형식은 공백 없는 ASCII 1~200자, 어기면 400 `BAD_REQUEST`. 키를 받지 않는 요청에 키를 보내도 무시하지 않고 400 `BAD_REQUEST`.
+- 재생 응답은 저장된 상태 코드·본문과 **허용 목록 헤더 `ETag`·`Location`만** 복원한다(`idempotency_record.response_headers`, v1.0.6). `Set-Cookie` 등 다른 헤더는 저장하지 않는다.
 - **성공한 응답만 키에 묶인다.** 검증 오류(422)·업무 거부(409)·버전 충돌(412)은 트랜잭션이 롤백되면서 멱등 기록도 사라진다. 그래서 입력을 고쳐 같은 키로 다시 보내도 처음 요청처럼 처리된다. 예외: 만료 기록을 커밋하는 409(`QUOTATION_EXPIRED`)도 키에 응답을 묶지 않는다.
 - 같은 키 + 같은 본문(성공 후) → 저장된 응답 재생(권한 재검사). 같은 키 + 다른 본문(성공 후) → 422 `IDEMPOTENCY_KEY_REUSED`.
 - 화면 규칙(Frontend §2.3 제안에 동의): "보내기" 한 번마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송, 본문이 바뀌면 새 키. 이미 처리된 대상은 업무 멱등이 판정한다(같은 입력 200, 다른 입력 409).
+  - (v1.0.8, FE-03b) **게이트웨이 502·503·504**는 요청이 서버에 닿았는지 알 수 없는 경우라 "응답을 못 받음"과 같이 보고 **같은 키로 재전송을 허용**한다.
+- (v1.0.8, FE-03b) 키를 받는 엔드포인트와 필수 여부는 OpenAPI에 엔드포인트별로 선언한다(§1, PHASE 3 인수 조건).
 - 검사 순서: 인증 → CSRF → 전송 멱등 재생 → 권한 → 데이터 범위 → 업무 멱등 → `If-Match` → 상태·규칙.
 
 ## 9. 인증·세션
@@ -170,7 +313,13 @@
 - 세션 쿠키(HttpOnly, Secure, SameSite=Lax), 상태 변경 요청은 `X-CSRF-Token` 필수.
 - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
 - `/auth/me` 응답 (Frontend §2.4-3): 사용자, 현재 기업, 권한(행위·범위), **기업 설정 요약 `{ baseCurrency, currencyMinorUnit, timezone, locale }`**, 단계 목록(`stageKey, label, category, allowsQuoteSend, sortOrder`), CSRF 토큰. 메뉴·버튼 노출용이며 최종 판단은 서버.
-- 응답 헤더 `X-Trace-Id`.
+- 응답 헤더 `X-Trace-Id`(오류 본문 `traceId`와 같은 값, 32자리 16진). 요청 헤더 `X-Trace-Id`는 무시하고 서버가 새로 만든다(§6, v1.0.2).
+- `GET /api/v1/health`는 이 절의 세션·CSRF 검사 밖이다(§2).
+- **v1.0.8 (F-04·F-05 검수 판단)**:
+  - CSRF 토큰은 **세션 토큰에서 단방향으로 유도**한다(dm §3.1). `POST /auth/login`은 세션이 없으므로 **CSRF 검사에서 제외**하고, 대신 **`Origin`(없으면 `Referer`)이 자기 출처인지 확인**한다(권고, F-04 구현 반영).
+  - 로그인 실패 제한: **정규화 입력 이메일 기준**(`login_throttle`, dm §3.1)으로 **24시간 창 안 연속 20회 실패 → 1분 잠금**. 없는 계정도 같은 기준으로 잠기고 같은 429 + `Retry-After`, 없는 계정에도 더미 Argon2 검증으로 응답 시간을 맞춘다. **IP당 분당 20회 초과 429는 프로세스 메모리**로 센다(MVP 인스턴스 1개 전제, 재시작 시 초기화, 다중 인스턴스가 되면 공유 저장소로 이전).
+  - **요청마다 사용자·membership 활성을 다시 확인**한다(ADR-012 즉시 폐기 원칙). 비활성이면 세션이 살아 있어도 인증 실패다.
+  - `/auth/me` 권한 항목은 행위·범위와 함께 **`accessLevel`(`FULL|SUMMARY`)**을 준다(§3.2, dm §3.1).
 
 ## 10. 대시보드
 
@@ -184,4 +333,4 @@
 
 ## 12. 쟁점
 
-남은 쟁점 없음. `field[op]=` 필터 파서(V-23)는 Frontend·Backend 수용, `calculate` 응답 형식은 §3 조건으로 확정.
+남은 쟁점 없음. `field[op]=` 필터 파서(V-23)는 Frontend·Backend 수용(OpenAPI는 `ListSpec` 자동 생성, v1.0.6), `calculate` 응답 형식은 §3 조건으로 확정.

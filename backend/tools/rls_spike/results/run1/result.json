@@ -1,0 +1,120 @@
+{
+  "config": {
+    "accounts": 10000,
+    "opps": 50000,
+    "activities": 200000,
+    "concurrency": 25,
+    "iterations": 20,
+    "rounds": 2,
+    "seed": 7,
+    "out": "/app/tools/rls_spike/results/run1"
+  },
+  "server": {
+    "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "shared_buffers": "128MB",
+    "work_mem": "4MB",
+    "effective_cache_size": "4GB",
+    "max_parallel_workers_per_gather": "2",
+    "random_page_cost": "4",
+    "jit": "on",
+    "rows.spike_account": "20000",
+    "size.spike_account": "5632 kB",
+    "rows.spike_opportunity": "100000",
+    "size.spike_opportunity": "36 MB",
+    "rows.spike_activity": "400000",
+    "size.spike_activity": "104 MB",
+    "client_cpu_count": "12"
+  },
+  "summary": {
+    "rls_off": {
+      "opp_list": {
+        "n": 1000,
+        "p50_ms": 17.2,
+        "p95_ms": 59.5,
+        "max_ms": 241.7,
+        "mean_ms": 22.8
+      },
+      "activity_agg": {
+        "n": 1000,
+        "p50_ms": 249.4,
+        "p95_ms": 510.2,
+        "max_ms": 945.0,
+        "mean_ms": 271.6
+      },
+      "pipeline_agg": {
+        "n": 1000,
+        "p50_ms": 57.7,
+        "p95_ms": 134.7,
+        "max_ms": 363.6,
+        "mean_ms": 66.2
+      },
+      "opp_list_all": {
+        "n": 1000,
+        "p50_ms": 114.0,
+        "p95_ms": 266.4,
+        "max_ms": 466.4,
+        "mean_ms": 129.7
+      }
+    },
+    "rls_on": {
+      "opp_list_all": {
+        "n": 1000,
+        "p50_ms": 99.4,
+        "p95_ms": 195.3,
+        "max_ms": 427.1,
+        "mean_ms": 107.0
+      },
+      "opp_list": {
+        "n": 1000,
+        "p50_ms": 13.5,
+        "p95_ms": 40.8,
+        "max_ms": 112.8,
+        "mean_ms": 17.1
+      },
+      "pipeline_agg": {
+        "n": 1000,
+        "p50_ms": 51.0,
+        "p95_ms": 104.2,
+        "max_ms": 193.0,
+        "mean_ms": 54.7
+      },
+      "activity_agg": {
+        "n": 1000,
+        "p50_ms": 204.0,
+        "p95_ms": 420.1,
+        "max_ms": 693.5,
+        "mean_ms": 221.4
+      }
+    },
+    "rls_only": {
+      "opp_list": {
+        "n": 1000,
+        "p50_ms": 17.0,
+        "p95_ms": 51.5,
+        "max_ms": 189.6,
+        "mean_ms": 20.6
+      },
+      "opp_list_all": {
+        "n": 1000,
+        "p50_ms": 269.9,
+        "p95_ms": 525.1,
+        "max_ms": 1071.4,
+        "mean_ms": 292.9
+      },
+      "pipeline_agg": {
+        "n": 1000,
+        "p50_ms": 53.9,
+        "p95_ms": 111.9,
+        "max_ms": 241.6,
+        "mean_ms": 58.7
+      },
+      "activity_agg": {
+        "n": 1000,
+        "p50_ms": 393.5,
+        "p95_ms": 792.5,
+        "max_ms": 1583.2,
+        "mean_ms": 427.7
+      }
+    }
+  }
+}

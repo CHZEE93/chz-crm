@@ -1,6 +1,12 @@
 # CHZ CRM — Data Model / ERD
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1.1(기업 컬럼 예외에 `login_throttle`), §3.1(`login_throttle` 신규, IAM 세 테이블 `created_at`·`updated_at`, `user_session.revoked_reason`, 기본 membership 부분 유일 인덱스, `company_membership` `UNIQUE(company_id, id)`, `role_permission.access_level`·scope CHECK, 역할 테이블 런타임 쓰기 범위, 다른 기업·없는 사용자 소유자 지정), §3.4(`security_event` 컬럼: `email_attempted` → `email_hmac`·`email_masked`, `outcome`·`trace_id`, 추가 전용). 근거: F-04, F-04b, F-05, F-06, F-06b.
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
+- v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
+- v1.0.6 · 2026-12-01 · F-03 RLS 판정·F-07 검수 판단 반영 — §1.1(`company_id → company` FK 믹스인 자동 부여, 나중에 추가하는 FK의 검증), §2(RLS 도입 판정, 시드 경로), §3.1(`company` 최소 컬럼·`status`·후속 컬럼), §3.4(큐 테이블 Worker 컬럼 권한, `idempotency_record.response_headers`·만료 정리 정책). 근거: F-03 (a9b5147), F-07 (733627d).
+- v1.0.7 · 2026-12-01 · F-07 nil 정리 컨텍스트·F-02b 판단 — §3.1(`company.id` nil UUID 금지 CHECK). 근거: F-07 (d65a74b), F-02b (100d208).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §3.3 수락 트랜잭션(`integration_request`·Outbox 기록은 Integration의 필수 동기 훅 `QuotationAcceptedHandler` 구현, quotation → integration 의존 금지 유지, 훅 예외 시 전체 롤백). 근거: F-09 (05398a6).
 - v1.0 변경: 오너 결정(D-9·D-9a·D-11·D-12·B-2~B-5·DE-1·DE-2, 기본 부가세 10%, Lost 시 유효 DRAFT 자동 철회) 확정 표기, DE 동의 2건(만료 DRAFT는 유효일 수정, 수락 집계는 서버 기록 시각) 확정, Backend T-5(DRAFT→EXPIRED 없음, 만료 검사는 제출 시점) 반영.
 - v0.3 반영: Backend 2차 V-01~V-26, DE 인수 기준·v0.2 검토 의견·Frontend 화면 규칙 7건, Frontend 검토, PM 조정안. 공통 트랜잭션·잠금·멱등 규칙은 [transaction-and-consistency-rules.md](transaction-and-consistency-rules.md)에 있다.
 - 표기: [사실]/[제안]/[가정]/[미확인] — architecture.md §0. DE 요구 ID는 `[DE A1]`, Backend 검토는 `(V-03)`처럼 표기.
@@ -12,13 +18,15 @@
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `id` | `uuid` PK | UUIDv7, 앱에서 생성 (ADR-014) |
-| `company_id` | `uuid` NOT NULL | 테넌트 경계. **하위 테이블도 자기 행에 보유**(V-01). 모든 유일 제약·주요 인덱스의 선두 |
+| `id` | `uuid` PK | UUIDv7, 앱에서 Python 3.14 `uuid.uuid7()`로 생성 (ADR-014, F-01 확인) |
+| `company_id` | `uuid` NOT NULL | 테넌트 경계. **하위 테이블도 자기 행에 보유**(V-01). 모든 유일 제약에 포함, 모든 인덱스의 선두(유일한 예외: 큐 점유 인덱스, §3.4 — v1.0.3) |
 | `created_at`, `updated_at` | `timestamptz` | 앱 Clock 값(UTC) |
-| `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자 |
+| `created_by`, `updated_by` | `uuid` → app_user | 시스템 작업은 시드된 시스템 사용자. FK는 `app_user`를 만드는 F-04에서 건다(보류 FK, phase2-foundation-tasks §2 F-02) |
 | `version` | `integer` NOT NULL DEFAULT 1 | 낙관적 잠금 — 집계 루트에만 (ADR-009) |
 
-- 기업 컬럼이 없는 테이블은 `app_user`, `user_session`, `currency`뿐이다. `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
+- 기업 컬럼이 없는 테이블은 `company`, `app_user`, `user_session`, `currency`, `login_throttle`(v1.0.8, F-04)뿐이다. `company`는 테넌트 루트(자기 `id`가 기업 ID)라 기업 컬럼이 없지만 **RLS는 적용**한다 — 정책 `id = current_setting('app.company_id')::uuid` (v1.0.3, 규칙 문서 §1). `company_membership`·`security_event`는 `company_id`를 갖지만 RLS 제외(규칙 문서 §1).
+- `company_id → company(id)` FK는 **단순 FK**(복합 아님). 대상 테이블이 생기기 전까지는 보류 FK로 관리한다(v1.0.3, F-02 (a23e9e6)). → v1.0.6: F-03 (a9b5147)에서 `company`를 만들었고, **공통 믹스인(`CompanyScoped`)이 `UNIQUE(company_id, id)`와 함께 이 FK를 자동으로 붙인다**(보류 목록에서 제외, 누락은 규약 검사 실패).
+- RLS 테이블의 FK는 `create_table`에서 함께 만든다. 기존 RLS 테이블에 FK를 추가할 때는 `SET ROLE` 없이 부트스트랩 관리자(RLS 우회)로 실행해 모든 기업 행을 검증한다(v1.0.6, 규칙 문서 §11).
 - 하위 FK는 복합 FK `(company_id, parent_id) → parent(company_id, id)`.
 - **소유자 FK** (V-26): `(company_id, owner_user_id) → company_membership(company_id, user_id)`. 다른 기업 사용자를 소유자로 지정하는 것을 DB가 막는다. `company_membership`에 `UNIQUE(company_id, user_id)`.
 - 소유 엔터티: Account, Contact, Lead, Opportunity, Activity, Task, Quotation. 모두 `owner_user_id`와 `owner_team_id`(TEAM 범위는 P1, 컬럼만 예약 — 오너 결정 B-4)를 가진다.
@@ -36,7 +44,7 @@
 | 할인율·세율(%) | `numeric(5,2)` | 소수 2자리 이하, 0~100 | — |
 | 문서당 라인 수 | — | — | ≤ 200 |
 
-- 통화 소수 자릿수: `currency.minor_unit` (KRW 0, USD 2 [미확인: ISO 4217 표로 확인]).
+- 통화 소수 자릿수: `currency.minor_unit` (KRW 0, USD 2). F-01에서 확인됨 [사실]: ISO 4217 유지기관(SIX) 목록 1(발행 2026-09-17)에서 KRW minor unit 0, USD 2(JPY 0, EUR 2, CNY 2)(근거: tech-facts-verification.md §3.12 (8362723)).
 - 기준 통화: 기업별 1개 `[DE D4]`. 견적 통화 = 기준 통화, 환율 없음.
 - 반올림: `ROUND_HALF_UP`, 라인 단위 세액 반올림 후 합산 `[DE D5]`. 정책 값(`rounding_mode='HALF_UP'`, `tax_calc_mode='LINE'`)은 개정에 복사 저장.
 - 한도 초과는 라인 단위와 문서 합계 단위 모두에서 검사하고 422로 거부한다. 라인 하나하나가 유효해도 합계가 넘으면 거부 `[DE 인수 기준 D]`.
@@ -51,7 +59,9 @@ round_currency = ROUND_HALF_UP, currency.minor_unit 자리
 ```
 
 - 고정 테스트: KRW 1.25 × 1001, 할인 10%, 세율 10% → 공급가 **1126**, 세액 **113**, 총 **1239** `[DE S06]`. USD 0.05 두 행, 세율 10% → 행별 세액 0.01씩, 세액 합 0.02, 총 0.12 `[DE 인수 기준 D]`.
-- 계산 모듈은 Decimal 정밀도를 **명시적으로 넉넉하게(예: 유효 자릿수 50) 설정**하고, 정밀도 손실(부정확 연산)·오버플로를 오류로 처리한다(V-14) [미확인: Python Decimal 기본 정밀도 28자리는 기억 기반]. 입력 한도 검증이 계산보다 먼저다.
+- 계산 모듈은 Decimal 정밀도를 **명시적으로 넉넉하게(예: 유효 자릿수 50) 설정**하고, 정밀도 손실(부정확 연산)·오버플로를 오류로 처리한다(V-14). 입력 한도 검증이 계산보다 먼저다.
+  - F-01에서 확인됨 [사실]: Python `Decimal` 기본 컨텍스트는 `prec=28`, `ROUND_HALF_EVEN`, 트랩은 `InvalidOperation`·`DivisionByZero`·`Overflow`만 켜져 있고 **`Inexact` 트랩은 꺼져 있다** — 기본값으로는 반올림 손실이 오류가 되지 않는다(근거: tech-facts-verification.md §3.9 (8362723), PY-1).
+  - 그래서 **C-07 계산 모듈은 전용 컨텍스트(`prec=50`, `rounding=ROUND_HALF_UP`)**에서 계산한다. 중간 곱셈(`quantity × unit_price × (1 − discount_rate/100)`, `line_net × tax_rate/100`)은 **`Inexact` 트랩을 켠 상태**로 수행해 정밀도 손실을 오류로 만들고, 통화 반올림(`round_currency`, `quantize`)만 트랩을 끈 범위에서 명시적으로 수행한다. 전역 기본 컨텍스트는 바꾸지 않는다(로컬 컨텍스트 사용).
 - float 금지(린트 규칙). 서버 `calculate`가 정본이고 화면은 그 결과를 표시한다.
 - **행 세율은 읽기 전용**이다 `[DE Frontend 규칙 5]`, 오너 승인. 라인을 추가할 때 품목의 기본 세율(없으면 기업 기본 세율)을 서버가 채운다. 요청 본문에 세율이 있으면 422. **기업 기본 부가세는 10%로 시드**(`tax_rate` 기본 행). 면세·영세·혼합세는 확장(MVP는 기업 기본 세율 1개 + 품목별 기본 세율 지정만, 품목 세율도 시드는 10%).
 
@@ -72,7 +82,12 @@ API·이벤트·스냅샷 해시에서 같은 표기를 쓴다.
 
 - 모든 기업 테이블에 `company_id`(§1.1). 공통 코드·세율·단위·역할·파이프라인은 기업 생성 시 시드 복사. `company_id NULL` 공용 행 없음.
 - MVP 운영은 1개 기업, **테스트 시드는 2개 기업**(격리 검증). 기업 생성 UI는 MVP 제외.
-- 앱: 요청 컨텍스트의 기업을 ORM 세션에 자동 주입. Raw SQL은 테넌트 헬퍼만.
+- 앱: 요청 컨텍스트의 기업을 ORM 세션에 자동 주입. Raw SQL은 테넌트 헬퍼(`tenant_sql`)만. Core 테이블 객체 조회에는 ORM 자동 필터가 붙지 않으므로 정적 검사로 금지한다(규칙 문서 §11).
+- DB 기업 컨텍스트는 트랜잭션마다 `SET LOCAL`(또는 동등한 `set_config('app.company_id', :id, true)`, **구현은 후자**)로 설정한다 (v1.0.3, F-02 (a23e9e6), 규칙 문서 §2).
+- 기업 생성·시드는 마이그레이션/시드 경로(`crm_owner` + 해당 기업 컨텍스트 설정)에서만 한다. 런타임 역할은 `company` INSERT·DELETE 권한이 없고, UPDATE(기업 설정 변경)는 자기 행만 된다.
+  - (v1.0.6, F-03 (a9b5147) 판정) 시드는 `crm_owner`(BYPASSRLS 없음)로, 기업마다 `set_config('app.company_id', …, true)` 후 `company` INSERT와 그 기업의 시드를 넣는다. 부트스트랩 자격 증명은 `migrate`(및 같은 일회성 시드) 서비스에만 둔다. 런타임 기업 생성은 MVP 밖이며, 필요해지면 별도 설계(`SECURITY DEFINER` 등)한다.
+- (v1.0.6) **RLS는 F-03에서 도입으로 판정됐다**(2026-12-01). 앱 자동 필터도 유지한다 — 정책만 있으면 순차 스캔 쿼리의 p95가 약 2배(규칙 문서 §2 "F-03 판정").
+- 로그인: `app_user`·`company_membership`(RLS 제외)으로 기업을 정함 → 기업 컨텍스트 설정 → `company` 조회(`/auth/me`) 순서다.
 - RLS 범위·DB 역할·Worker 접근·스파이크 합격 기준: 규칙 문서 §1~§2.
 
 ## 3. ERD
@@ -98,14 +113,15 @@ erDiagram
   company ||--o{ unit_of_measure : defines
   currency ||--o{ company : base_currency
 
-  company { uuid id PK; string name; string base_currency FK; string timezone; string locale; jsonb settings; string status }
-  app_user { uuid id PK; string email UK; string password_hash; string display_name; string status; boolean is_system; timestamptz last_login_at }
-  user_session { uuid id PK; uuid user_id FK; uuid company_id; string token_hash UK; string csrf_token_hash; timestamptz last_seen_at; timestamptz idle_expires_at; timestamptz absolute_expires_at; timestamptz revoked_at }
-  company_membership { uuid id PK; uuid company_id FK; uuid user_id FK; string status "ACTIVE|INACTIVE"; boolean is_default; timestamptz deactivated_at }
+  company { uuid id PK; string name; string base_currency FK; string timezone; string locale; jsonb settings; string status "ACTIVE|INACTIVE" }
+  app_user { uuid id PK; string email UK; string password_hash; string display_name; string status; boolean is_system; timestamptz last_login_at; timestamptz created_at; timestamptz updated_at }
+  user_session { uuid id PK; uuid user_id FK; uuid company_id; string token_hash UK; string csrf_token_hash; timestamptz created_at; timestamptz last_seen_at; timestamptz idle_expires_at; timestamptz absolute_expires_at; timestamptz revoked_at; string revoked_reason }
+  company_membership { uuid id PK; uuid company_id FK; uuid user_id FK; string status "ACTIVE|INACTIVE"; boolean is_default; timestamptz deactivated_at; timestamptz created_at; timestamptz updated_at }
+  login_throttle { string key_hash PK "정규화 이메일 HMAC"; int failed_count; timestamptz locked_until; timestamptz updated_at }
   team { uuid id PK; string name; uuid parent_id; uuid manager_user_id }
   team_member { uuid team_id FK; uuid membership_id FK; boolean is_primary }
   role { uuid id PK; string code; string name; boolean is_system }
-  role_permission { uuid role_id FK; string permission; string scope "OWN|TEAM|COMPANY" }
+  role_permission { uuid role_id FK; string permission; string scope "OWN|COMPANY (TEAM은 P1)"; string access_level "FULL|SUMMARY" }
   membership_role { uuid membership_id FK; uuid role_id FK }
   code_set { uuid id PK; string code "LEAD_SOURCE, LOSS_REASON, DISQUALIFY_REASON, ACCOUNT_CLASS ..."; boolean is_system }
   code_value { uuid id PK; uuid code_set_id FK; string code; string label; boolean requires_note; int sort_order; boolean is_active }
@@ -117,8 +133,27 @@ erDiagram
 
 - **사용자 = 전역 신원 + 기업 소속(`company_membership`).** 역할·팀·활성은 membership 단위. 로그인하면 `is_default` membership의 기업이 현재 기업이 된다(기업 전환 UI는 MVP 제외, D-10)(V-22).
 - `user_session`: 서버 세션 저장소. 토큰·CSRF 토큰은 해시로 저장. 유휴 만료는 오너 결정 DE-1(권장 30분).
-- **보안 이벤트**: `security_event`(Audit 모듈, 규칙 문서 §5). 로그인 실패 등 기업 컨텍스트가 없을 수 있으므로 `company_id` NULL 허용.
+  - (v1.0.8, F-04) CSRF 토큰은 세션 토큰에서 **단방향으로 유도**한다(세션 토큰을 모르면 만들 수 없고, CSRF 토큰으로 세션 토큰을 되돌릴 수 없음). 폐기 시 `revoked_at`과 함께 **폐기 사유 `revoked_reason`**(로그아웃·비활성화·권한 변경 등)을 남긴다.
+  - (v1.0.8, F-04) **요청마다 사용자(`app_user.status`)와 membership 활성을 다시 확인**한다 — 세션이 살아 있어도 비활성화된 사용자·membership의 요청은 인증 실패로 처리한다(ADR-012 즉시 폐기 원칙).
+- (v1.0.8, F-04) **IAM 세 테이블(`app_user`·`user_session`·`company_membership`)에 `created_at`·`updated_at`**(앱 Clock). §1.1 공통 컬럼을 상속하지 않는 RLS 제외 테이블이라 따로 둔다.
+- (v1.0.8, F-04·F-05) `company_membership`: **사용자당 기본 membership 하나** — 부분 유일 인덱스 `UNIQUE(user_id) WHERE is_default`. `membership_role`의 복합 FK `(company_id, membership_id)` 대상으로 **`UNIQUE(company_id, id)`**(소유자 FK 대상 `UNIQUE(company_id, user_id)`와 별도).
+- **로그인 실패 제한 `login_throttle`** (v1.0.8, F-04·F-04b 검수 판단):
+  - 키 = **정규화 입력 이메일의 HMAC**(`key_hash`). 이메일 원문은 저장하지 않는다. 계정이 **없는 이메일도 같은 기준으로 세고 잠근다** — 응답은 계정 유무와 관계없이 같은 429 + `Retry-After`이고, 없는 계정에도 **더미 Argon2 검증**을 돌려 응답 시간을 맞춘다(계정 존재 비노출).
+  - **잠금 상태의 원천은 이 테이블 하나**다. `app_user`에 실패 횟수·잠금 컬럼을 두지 않는다.
+  - 잠금 기준: **24시간 창 안 연속 20회 실패 → 1분 잠금**(오너 결정 수치, ADR-012). 성공하면 행을 지운다.
+  - 정리: 잠기지 않은 실패 행은 **마지막 실패 후 24시간이 지나면 로그인 처리 중에 정리**한다(잠금 중인 행 제외, 시각은 앱 Clock, 작은 묶음 `LIMIT`) — F-04b.
+  - 기업 이전 단계라 기업 컬럼 없음, **RLS 제외**(규칙 문서 §1). 횟수 기록 실패는 요청 실패다(규칙 문서 §5).
+  - IP당 분당 20회 초과 429는 이 테이블이 아니라 **프로세스 메모리**로 센다(MVP API 인스턴스 1개 전제, 재시작 시 초기화). 다중 인스턴스가 되면 공유 저장소로 옮긴다.
+- **보안 이벤트**: `security_event`(Audit 모듈, 규칙 문서 §5). 로그인 실패 등 기업 컨텍스트가 없을 수 있으므로 `company_id` NULL 허용. 컬럼·기록 규칙은 §3.4 (v1.0.8).
+- **역할·권한** (v1.0.8, F-05 검수 판단):
+  - `role_permission.access_level` `FULL|SUMMARY` — api §3.2 표의 **S**(COMPANY 요약)를 데이터로 표현한다. `/auth/me`의 permissions 항목에 `accessLevel`로 나간다(api §9).
+  - `role_permission.scope` CHECK는 **`OWN`·`COMPANY`만**. TEAM은 P1에서 마이그레이션으로 CHECK에 추가한다.
+  - 런타임 역할(`crm_app`)은 `role`·`role_permission`에 **쓰기 권한이 없다**(MVP 역할 정의는 시드 고정). **`membership_role` 쓰기는 `crm_app`에 유지**한다(역할 배정, `admin.role.manage`).
+  - 소유자 지정·이관·배정에서 **다른 기업 사용자나 없는 사용자를 지정해도 409 `INACTIVE_ASSIGNEE`**로 답한다 — 비활성 사용자와 같은 응답이라 다른 기업·없는 사용자의 존재가 드러나지 않는다(api §6.2).
 - `code_value.requires_note`: 손실 사유 "기타"처럼 메모가 필수인 코드를 화면과 서버가 같은 속성으로 판단한다(Frontend §2.6). 표시명은 설정, 코드와 `requires_note`는 시스템 코드셋에서 변경 불가.
+- `company`: 테넌트 루트. 기업 컬럼 없음, RLS 적용(`id = current_setting('app.company_id')::uuid`), 런타임 역할은 UPDATE만(§2, v1.0.3).
+  - (v1.0.6, F-03 (a9b5147) 수용) 지금은 위 ERD의 **최소 컬럼만** 둔다(`id, name, base_currency, timezone, locale, settings, status`). `status`는 `ACTIVE|INACTIVE`. 공통 감사 컬럼·`version`은 없다 — **기업 설정 변경(PATCH, `If-Match`)을 구현하는 Task에서 `version`과 `updated_at`/`updated_by`를 추가**한다(phase2-foundation-tasks §2 인수 조건). `base_currency → currency` FK는 보류(F-08).
+  - (v1.0.7, F-07 (d65a74b)) `CHECK (id <> '00000000-0000-0000-0000-000000000000')` — nil UUID는 만료 멱등 기록 정리 전용 컨텍스트라 실제 기업 ID가 될 수 없다(규칙 문서 §2·§7).
 - `company.settings` jsonb: `quotation_validity_days`, 기본 세율 등. 키 목록은 코드에서 스키마로 검증. 시간대는 `company.timezone` 컬럼.
 - `number_sequence`: 견적 계보 번호만 결번 없이, 고객·기회 번호는 결번 허용(오너 결정 B-5, 규칙 문서 §8).
 - `team`, `team_member`는 P1 기능용으로 테이블만 둔다(B-4).
@@ -285,6 +320,7 @@ stateDiagram-v2
 - 증빙은 **참조 문자열만**(오너 결정 B-2). 파일 업로드·저장소는 MVP 범위 밖. 보존 1년(DE-1)은 문자열 값 기준.
 - 누락·다른 고객의 담당자·형식이 틀린 참조·시각 경계 위반이면 필드별 422, Accepted·Won·요청 세 가지 모두 생성하지 않음.
 - **수락 트랜잭션** (원자적, `[DE D6, S12]`): 잠금 `opportunity → quotation → quotation_revision` → 업무 멱등 검사(`acceptance_input_hash`) → 개정 ACCEPTED → `quotation.accepted_revision_id` → `sales.public.mark_won(...)`(기회 WON, `won_amount = subtotal`, `won_quotation_revision_id`) → `integration_request` 생성(상업 스냅샷 고정, `event_id` 고정) → Outbox `crm.quotation.accepted` → 상태 이력·Audit. `crm.sales_order.requested`는 Outbox에 넣지 않는다(전달 경로는 integration_request 하나, V-16).
+  - (v1.0.5, F-09 (05398a6)) **`integration_request`·Outbox 기록 경로**: Quotation은 Integration을 import하지 않는다(architecture §4.3). Quotation이 `quotation.public`에 선언한 도메인 이벤트 `QuotationAccepted`(수락 버전 ID, 상업 스냅샷 생성에 필요한 값)를 동기 훅 `QuotationAcceptedHandler`로 호출하고, **Integration의 훅 구현**이 같은 트랜잭션에서 `integration_request`와 Outbox `crm.quotation.accepted`를 삽입한다(rules §4). 이 훅은 필수(미등록 시 앱 시작 실패)이고, 훅이 예외를 내면 수락 트랜잭션 전체가 롤백된다(`[DE D6]` 원자성).
 - 같은 버전에 같은 입력으로 다시 수락 → 첫 결과 200. 다른 입력 → 409 `ALREADY_ACCEPTED`.
 - 연동 실패는 ACCEPTED/WON을 되돌리지 않는다.
 
@@ -302,19 +338,40 @@ erDiagram
   integration_attempt { uuid id PK; uuid request_id FK; int attempt_no; string trigger "AUTO|MANUAL_RESUME"; jsonb resolved_mapping; timestamptz started_at; timestamptz finished_at; string result "ACCEPTED|DUPLICATE|RETRYABLE_ERROR|PERMANENT_ERROR|ACTION_REQUIRED|CLAIM_EXPIRED"; text error; uuid trace_id }
   external_ref { uuid id PK; string system "ERP|MES|WMS"; string target_id; string entity_type "CUSTOMER|PRODUCT|SALES_ORDER"; uuid entity_id; string external_id; string external_code; string external_uom; timestamptz linked_at; uuid linked_by }
   inbox_message { uuid id PK; string source; string message_id; string message_type; jsonb payload; string status "RECEIVED|PROCESSED|FAILED|IGNORED"; text last_error; timestamptz received_at; timestamptz processed_at }
-  idempotency_record { uuid id PK; uuid user_id; string idem_key; string request_hash; string status "IN_PROGRESS|COMPLETED"; int response_status; jsonb response_body; string resource_ref; timestamptz expires_at }
+  idempotency_record { uuid id PK; uuid user_id; string idem_key; string request_hash; string status "IN_PROGRESS|COMPLETED"; int response_status; jsonb response_body; jsonb response_headers "ETag·Location만"; string resource_ref; timestamptz expires_at }
   mock_erp_order { uuid id PK; string idempotency_key; string order_ref; string commercial_snapshot_hash; timestamptz created_at }
   audit_log { uuid id PK; timestamptz occurred_at; uuid actor_user_id; string actor_type "USER|SYSTEM|INTEGRATION"; string action; string entity_type; uuid entity_id; jsonb changes; jsonb context; string trace_id }
-  security_event { uuid id PK; uuid company_id "NULL 허용"; uuid user_id; string email_attempted; string event_type; string ip; jsonb detail; timestamptz occurred_at }
+  security_event { uuid id PK; uuid company_id "NULL 허용"; uuid user_id "계정이 있을 때"; string email_hmac "login_throttle 키와 같음"; string email_masked; string event_type; string outcome; string ip; string trace_id; jsonb detail; timestamptz occurred_at }
 ```
 
 - `outbox_event`: `UNIQUE(company_id, event_type, idempotency_key)` (V-01). 알림성 이벤트 전용(`crm.customer.*`, `crm.quotation.accepted`).
 - `integration_request`: 수주 요청의 **유일한 전달 큐이자 업무 상태** (V-16). `UNIQUE(company_id, request_type, idempotency_key)`, 키 = 수락 버전 ID. **상업 스냅샷**(고객·라인·금액·조건)은 불변이고 해시 대상이다. **매핑(ERP 고객·품목·단위 ID)은 스냅샷에 넣지 않고 전달 시점에 `external_ref`에서 조회**해 `integration_attempt.resolved_mapping`에 남긴다 (V-17, `[DE 인수 기준 D/E]`).
 - `external_ref`: `UNIQUE(company_id, system, target_id, entity_type, external_id)`, `UNIQUE(company_id, system, target_id, entity_type, entity_id)`. 품목은 Item + UOM 조합.
 - `idempotency_record`: `UNIQUE(company_id, user_id, idem_key)`, 24시간 보존 (규칙 문서 §7).
+  - (v1.0.6, F-07 (733627d)) `response_headers jsonb`: 재생 때 복원할 헤더 — **`ETag`·`Location`만** 저장한다(`Set-Cookie` 등 저장 금지). 정리 인덱스 `(company_id, expires_at)`.
+  - (v1.0.6) 일반 기업 테이블 RLS + **`crm_worker` 전용 SELECT·DELETE 정책 `USING (expires_at < now())`**. Worker가 기업 컨텍스트 없이 만료 행만 보고 일 1회 작은 묶음으로 삭제한다. `now()`는 보존 정리 예외(규칙 문서 §6·§7).
 - `mock_erp_order`: `UNIQUE(company_id, idempotency_key)` — Mock도 키당 주문 1건.
 - `audit_log`: append-only, `company_id NOT NULL`. `security_event`는 별도(규칙 문서 §5).
+- `security_event` (v1.0.8, F-06·F-06b 검수 판단):
+  - **추가 전용** — 런타임 역할의 UPDATE·DELETE 권한 회수. `outcome`(결과)·`trace_id`(요청 참조) 컬럼을 둔다.
+  - **이메일 원문 저장 안 함** — v1.0의 `email_attempted`를 대체한다. 계정이 있으면 `user_id`, 입력 이메일은 `email_hmac`(`login_throttle` 키와 같은 정규화·같은 HMAC — 같은 입력이면 값이 같다)과 `email_masked`(로컬부 앞 2자 + `***` + `@도메인`, 예 `ab***@example.com`. 로컬부가 2자 이하면 앞 1자만 — F-06c)만 저장한다. 근거: `docs/project/tasks/F-06b.md`(Architect 2026-12-01 결정).
+  - F-06 구현은 iam 이벤트 필드에 맞춰 `reason`·`session_id`·`actor_user_id`도 둔다(위 ERD는 구조 결정에 필요한 컬럼만).
+  - 기록 위치·기록 실패 처리는 규칙 문서 §5 "`security_event` 기록 규칙".
 - `inbox_message`: Inbound는 MVP 범위 밖, 계약만 정의. `UNIQUE(company_id, source, message_id)`.
+
+#### 큐 테이블 NULL·인덱스 규칙 (v1.0.3, F-02 (a23e9e6) 검수 판단)
+
+| 구분 | 컬럼 | NULL |
+|---|---|---|
+| 업무 필수값 | 공통 컬럼(`company_id`, `created_at` 등), `integration_request`의 `request_type`·`target_system`·`target_id`·`source_revision_id`·`idempotency_key`·`event_id`·`commercial_snapshot`·`commercial_snapshot_hash`·`status`·`auto_attempts`·`is_mock`, `outbox_event`의 `event_type`·`event_version`·`aggregate_type`·`aggregate_id`·`idempotency_key`·`payload`·`status`·`attempts`·`occurred_at` | NOT NULL |
+| 점유 기준 | `next_attempt_at` | **NOT NULL** — 생성 시 생성 시각(Clock)으로 채운다 |
+| 처리 상태값 | `claimed_at`, `claim_expires_at`, `external_order_ref`, `action_code`, `action_detail`, `last_error`, `sent_at` | NULL 허용 |
+
+- `next_attempt_at`을 NOT NULL로 두는 이유: 점유 쿼리가 `next_attempt_at <= :now` 한 조건으로 끝나고 부분 인덱스를 그대로 쓰게 하기 위해서다(`IS NULL OR …` 분기 없음). SUCCEEDED·SENT 등 종결 상태는 부분 인덱스에서 빠지므로 값이 남아도 무방하다. (F-02 a23e9e6의 마이그레이션 0003은 NULL 허용이므로 후속 마이그레이션으로 고친다 — phase2-foundation-tasks §2 F-02.)
+- **Worker 점유 인덱스**: `(status, next_attempt_at)` 부분 인덱스 `WHERE status IN (처리 대상 상태)`. `company_id`가 선두가 아닌 유일한 허용 인덱스이며(규칙 문서 §1·§9), 규약 검사(`schema_conventions`)의 이름 단위 허용 목록에 올린다. 유일 제약은 위대로 `company_id`를 포함하고, 화면·API의 기업 범위 조회 인덱스는 `company_id` 선두다.
+- `integration_request.source_revision_id → quotation_revision` 복합 FK는 PHASE 3 견적 수직 단위에서 건다(보류 FK).
+- **Worker 점유 권한** (v1.0.6, F-03 (a9b5147)): `crm_worker`는 큐 테이블에서 교차 기업 SELECT·UPDATE 정책을 갖고(`USING (true)` — 컨텍스트를 설정해도 큐 테이블은 모든 기업 행이 보임), UPDATE는 **컬럼 권한으로 `id`·`company_id` 제외**다. 큐 테이블에 컬럼을 추가하는 마이그레이션은 `enable_worker_claim()`을 다시 호출해 권한을 맞추고, `rls_check`가 검사한다(규칙 문서 §1).
+- (v1.0.7) `next_attempt_at` NOT NULL은 F-02b (100d208)에서 반영됨 — NOT NULL, 기존 NULL은 `created_at`으로 채움(마이그레이션 0005, phase2-foundation-tasks §2 F-02b 결과).
 
 ## 4. 사용자 정의 필드 (ADR-006)
 
@@ -340,6 +397,7 @@ MVP는 `custom_fields jsonb` 컬럼만 예약한다. 정의 테이블(`custom_fi
 
 ## 6. 미확인·남은 일
 
-- [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치 여부 — 오너가 D-9를 승인했으므로 MVP 정책은 확정, 실무 일치는 정보로만 남김. ISO 4217 자릿수, Python Decimal 기본 정밀도, PostgreSQL RLS·잠금 모드·UUIDv7 동작 → F-01·F-03에서 확인.
+- [미확인] 한국 부가세 실무와 라인 반올림 정책의 일치 여부 — 오너가 D-9를 승인했으므로 MVP 정책은 확정, 실무 일치는 정보로만 남김.
+- (해소, v1.0.2) ISO 4217 자릿수, Python Decimal 기본 정밀도, PostgreSQL RLS·잠금 모드·UUIDv7 동작 → F-01에서 확인됨(tech-facts-verification.md (8362723)). RLS를 런타임 역할로 직접 접속해 검증하는 일은 F-03.
 - (해소) 만료된 DRAFT 처리, 기간 내 수락 집계 기준 시각 — DE 동의.
 - 등록번호 유형별 정규화 규칙 목록(최소 KR/BRN) → DE 최종본(P1-02)에서 확인.

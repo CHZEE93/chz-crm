@@ -1,6 +1,8 @@
 # CHZ CRM — ERP Integration Contract
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect). v1.0 변경: 재시도 3회(B-3)·판매주문 ERP 소유(D-7)·카탈로그 CRM 소유(D-8) 확정 표기, 매핑 정정·재시도 권한은 기본 역할 중 연동 운영자만 보유로 명시, Worker 단일 인스턴스 DB 잠금 강제(T-4).
+- v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2 Outbox 처리 순서(UUIDv7 `id` 순 → `aggregate_version`·`(occurred_at, id)` 순), §3.1 Envelope을 "CloudEvents 1.0을 참고한 자체 형식"으로 낮추고 대응표 추가(D-4), §8 미확인 해소. 근거: tech-facts-verification.md §1 D-4·§3.1·§3.14 (8362723).
+- v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §2 기록 주체(Integration이 Quotation·Customer의 필수 동기 훅 구현으로 같은 트랜잭션에 기록). 근거: F-09 (05398a6).
 - v0.3 주요 변경: 수주 요청 전달 경로를 `integration_request` 하나로(V-16), 상업 스냅샷과 매핑 분리(V-17), PROCESSING 고착 복구(V-18), 자동 재시도 3회(오너 결정 B-3), MVP Worker 단일 인스턴스(V-19), P0 매핑 등록·정정 API(DE Frontend 규칙 7).
 - 근거: [사실] master-prompt §6 — CRM 소유(영업기회·활동·영업용 고객 관계·견적/수락), ERP 소유(공식 Sales Order·구매·생산·재고평가·매출·회계), 이벤트 예시 `CustomerCreated`, `CustomerUpdated`, `QuotationAccepted`, `SalesOrderRequested`, 초기 Mock Adapter 또는 영속 연동 요청 기록, 이벤트 ID·중복 방지·재시도·처리 상태·오류 추적, ERP DB 직접 수정 금지.
 - 관련 ADR: [ADR-011](adr/ADR-011-integration-outbox.md), [ADR-015](adr/ADR-015-catalog-ownership.md), [ADR-016](adr/ADR-016-sales-order-ownership.md)
@@ -21,10 +23,11 @@
 ## 2. 전송 방식 [제안]
 
 - **Transactional Outbox**: 업무 변경과 같은 트랜잭션에서 `outbox_event`에 기록 → 별도 Worker가 폴링해 `ErpPort`로 전달. 업무 커밋과 이벤트 기록이 원자적이므로 "저장은 됐는데 이벤트 유실" 또는 "이벤트는 갔는데 저장 롤백"이 발생하지 않는다.
+- **기록 주체 (v1.0.5, F-09 (05398a6))**: `integration_request`·`outbox_event`는 **Integration이 상류 모듈의 동기 훅 구현으로 같은 트랜잭션에 기록**한다. Quotation(`quotation.public.QuotationAcceptedHandler`)·Customer(`customer.public.CustomerChangedHandler`)가 훅을 선언하고 Integration이 구현해 `chz_crm/composition.py`에서 등록한다. 상류는 Integration을 import하지 않는다(architecture §4.3). 두 훅은 필수(미등록 시 앱 시작 실패)이고, 훅 예외는 업무 트랜잭션 전체를 롤백한다(transaction-and-consistency-rules §4).
 - **At-least-once 전달 + 수신 측 멱등 처리**. Exactly-once는 보장하지 않으며 요구하지도 않는다.
 - 전송 수단은 Port 뒤로 숨긴다. MVP = Mock Adapter(프로세스 내). 향후 ERP가 생기면 동일 Port의 `HttpErpAdapter`(ERP REST 수신 엔드포인트) 또는 브로커 어댑터로 교체. 어느 쪽이 될지는 ERP 설계 시 결정.
 - 전달 경로는 두 개이고 겹치지 않는다: 수주 요청은 `integration_request`(§5.0), 그 밖의 알림성 이벤트는 `outbox_event`(§5.1). `crm.sales_order.requested`는 Outbox에 넣지 않는다(V-16).
-- 순서 보장: **MVP는 Worker 단일 인스턴스**로 `outbox_event`를 발생 순(UUIDv7 `id` 순)으로 처리해 같은 aggregate의 순서를 지킨다. 선행 이벤트가 FAILED/DEAD이면 같은 aggregate의 후속 이벤트는 보류한다. 다중 Worker에서의 aggregate별 순서 보장은 실제 ERP 연결 때 구현한다(V-19, Backend 권장 (b)).
+- 순서 보장: **MVP는 Worker 단일 인스턴스**로 `outbox_event`를 **같은 aggregate 안에서는 `aggregate_version` 순, aggregate 사이는 `(occurred_at, id)` 순**으로 처리해 같은 aggregate의 순서를 지킨다(v1.0.2: UUIDv7 단조성은 같은 프로세스 안에서만 보장되고 이벤트는 API·Worker 여러 프로세스가 만들므로 `id` 순을 처리 순서로 쓰지 않는다 — transaction-and-consistency-rules §9, tech-facts-verification.md §3.1 (8362723)). 선행 이벤트가 FAILED/DEAD이면 같은 aggregate의 후속 이벤트는 보류한다. 다중 Worker에서의 aggregate별 순서 보장은 실제 ERP 연결 때 구현한다(V-19, Backend 권장 (b)).
 
 ## 3. 이벤트 카탈로그 (Outbound: CRM → ERP)
 
@@ -44,7 +47,21 @@
 
 ### 3.1 공통 Envelope
 
-CloudEvents 속성 명칭과 호환되게 잡았다 [미확인: CloudEvents 스펙은 기억 기반, 착수 시 https://cloudevents.io 확인].
+MVP Envelope은 **CloudEvents 1.0을 참고한 자체 형식**이다(v1.0.2에서 "CloudEvents 속성 명칭과 호환"을 고쳤다, D-4 결정). 필드명은 이 API의 JSON 규칙대로 camelCase를 유지한다.
+
+[사실] CloudEvents 1.0 속성 이름은 소문자 영문·숫자만 쓴다("MUST consist of lower-case letters [a-z] or digits [0-9]"). 필수 속성 `id`·`source`·`specversion`·`type`, 선택 `datacontenttype`·`dataschema`·`subject`·`time`. 따라서 아래 camelCase 필드는 CloudEvents 속성 명칭이 아니다(근거: tech-facts-verification.md §1 D-4·§3.14 (8362723), 출처 CloudEvents 1.0 spec https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md).
+
+실 ERP·브로커 연결 시 CloudEvents가 필요하면 **Adapter가 아래 대응표대로 변환**한다(PHASE 3 이후). Outbox 저장 형식과 Port 계약은 바꾸지 않는다.
+
+| MVP Envelope | CloudEvents 1.0 속성 | 비고 |
+|---|---|---|
+| `eventId` | `id` | |
+| `eventType` | `type` | |
+| `source` | `source` | CloudEvents는 URI-reference — 변환 시 형식 확인 |
+| `occurredAt` | `time` | |
+| (없음) | `specversion` = `"1.0"` | Adapter가 채운다 |
+| `companyId`, `eventVersion`, `aggregateType`, `aggregateId`, `aggregateVersion`, `idempotencyKey`, `correlationId`, `causationId`, `actor` | 소문자 확장 속성 (예: `companyid`, `eventversion`, `aggregatetype`, `aggregateid`, `aggregateversion`, `idempotencykey`, `correlationid`, `causationid`) | 확장 속성 이름도 소문자 영문·숫자, 20자 이하 권장(SHOULD). `actor`처럼 구조가 있는 값은 `data`에 넣거나 평탄화 — 변환 시 결정 |
+| `payload` | `data` (+ `datacontenttype` = `application/json`) | |
 
 ```json
 {
@@ -260,4 +277,4 @@ Mock 동작(설정으로 시나리오 전환, 테스트에서 주입). **Mock도
 - 쟁점: 품목 매핑 단위 — DE는 "기업·연동 대상·품목 ID와 대상 Item/UOM 조합". `external_ref`에 `target_id`·`external_uom`을 두어 수용. 한 CRM 품목이 여러 ERP 단위로 매핑되는 경우는 P2.
 - 쟁점: `CustomerUpdated`를 어떤 필드 변경 시 발행할지 — ERP가 필요로 하는 고객 필드 목록은 ERP 설계 전이라 [가정].
 - 쟁점: ERP 고객 마스터 생성 주체 — CRM 고객 생성 시 즉시 ERP 고객 생성(이벤트) vs 첫 수주 요청 시 생성. 제안: 이벤트는 항상 발행하되, ERP가 생성 시점을 정한다(CRM은 관여 안 함).
-- 미확인: CloudEvents 스펙 세부 명칭.
+- (해소, v1.0.2) CloudEvents 스펙 세부 명칭 — F-01에서 확인됨(tech-facts-verification.md §3.14 (8362723)). Envelope은 "CloudEvents 1.0 참고 자체 형식"으로 두고 §3.1 대응표로 변환한다(D-4).

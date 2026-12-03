@@ -1,0 +1,99 @@
+[project]
+name = "chz-crm-backend"
+version = "0.1.0"
+description = "CHZ CRM backend (API + Worker), modular monolith"
+requires-python = ">=3.14,<3.15"
+# 버전 고정 근거: docs/backend/tech-facts-verification.md §2
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn==0.55.0",
+    "sqlalchemy==2.1.9",
+    "psycopg[binary]==3.3.9",
+    "alembic==1.20.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "argon2-cffi==25.1.0",  # Argon2id 비밀번호 해시 (ADR-012, F-04)
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-timeout==2.4.0",
+    "httpx==0.29.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "import-linter==2.17",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.uv.build-backend]
+module-name = "chz_crm"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests", "tools", "migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",   # pycodestyle / pyflakes
+    "I",             # isort
+    "B",             # bugbear
+    "UP",            # pyupgrade
+    "DTZ",           # naive datetime 금지
+    "TID",           # banned-api (업무 시각은 Clock으로만)
+    "S",             # bandit 일부
+    "RUF",
+]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # 한국어 문서 문자열
+]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 120  # 한국어 주석·문서 문자열 여유. 코드는 formatter가 100으로 맞춘다.
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"datetime.datetime.now".msg = "업무 시각은 Clock.now()로 얻는다 (rules §6). chz_crm.shared.clock 참조."
+"datetime.datetime.utcnow".msg = "업무 시각은 Clock.now()로 얻는다 (rules §6)."
+"datetime.datetime.today".msg = "업무 시각은 Clock.now()로 얻는다 (rules §6)."
+"datetime.date.today".msg = "업무 날짜는 Clock.now()에서 기업 시간대로 변환해 얻는다 (rules §6)."
+"time.time".msg = "벽시계 시각은 Clock.now()로 얻는다. 경과 시간 측정은 time.monotonic/perf_counter."
+
+[tool.ruff.lint.per-file-ignores]
+"src/chz_crm/shared/clock.py" = ["TID251"]
+"tests/**" = ["S101", "S608", "S105", "S106", "S108", "S311", "S603", "S607", "TID251", "DTZ"]
+"migrations/**" = ["E501"]
+# 측정 도구(F-03 기준 5): 상수로 만든 스파이크 전용 SQL, 비암호 난수(부하 분포)
+"tools/**" = ["S608", "S311"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["chz_crm"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+timeout = 120
+markers = [
+    "registry_baseline: 테스트 전용 오류 코드를 등록하지 않는다(OpenAPI 스냅샷 비교용)",
+    "slow: 프로세스를 띄우는 테스트",
+]

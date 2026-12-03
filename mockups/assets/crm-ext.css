@@ -1,0 +1,507 @@
+/* CHZ CRM 확장 CSS — Web_Design_Pallet(CHZEE93/CHZ_SKILLS@dfa09e8) pallet.css 위에 얹는다.
+   규칙
+   - 스킬에 없는 것만 `c-` 접두사로 정의한다.
+   - 색은 var(--p-*)와 아래 --c-* 변수만 쓴다. 색 값(hex·rgb)을 이 파일에 직접 쓰지 않는다.
+   - 스킬의 --p-* 값은 다시 정의하지 않는다. 새 글자색이 필요하면 --c-*를 라이트·다크 두 벌로 둔다.
+   근거: docs/ux/design-system-mapping.md §2·§3·§7·§10·§11, docs/ux/screen-spec-draft.md §1 */
+
+/* =========================================================
+   1. 글자색 변수 (design-system-mapping §11.2 C, 오너 확정 2026-11-30)
+   라이트에서 4.5:1을 넘는 스킬 토큰으로 "글자색만" 바꾼다. 다크에서는 스킬 원본 색이 이미 통과한다.
+   ========================================================= */
+:root {
+  --c-text-link: var(--p-focus);            /* 링크 (.p-link 글자색 대체) */
+  --c-text-selected: var(--p-focus);        /* 선택 행 이름, 활성 내비·탭 글자 */
+  --c-text-outline: var(--p-focus);         /* 아웃라인 버튼 글자 (테두리는 스킬 원본) */
+  --c-text-error: var(--p-text);            /* 오류·검증 안내문 (앞에 빨강 ⚠ 아이콘) */
+  --c-text-danger-action: var(--p-text);    /* 위험 행위 글자 (빨강은 테두리·아이콘에만) */
+  --c-text-accent: var(--p-focus);          /* [추가] 강조 금액(합계 박스 accent) — §11.2 표에 없던 경우 */
+  --c-text-tint: var(--p-text);             /* [추가] tint 버튼(.p-btn.tint, 배경 --p-info-bg) 글자 — --p-focus는 4.22라 미달 */
+}
+:root[data-theme="dark"] {
+  --c-text-link: var(--p-link);
+  --c-text-selected: var(--p-primary-strong);
+  --c-text-outline: var(--p-primary-strong);
+  --c-text-error: var(--p-danger);
+  --c-text-danger-action: var(--p-danger);
+  --c-text-accent: var(--p-primary-strong);
+  --c-text-tint: var(--p-primary-strong);
+}
+
+/* =========================================================
+   2. 명도 대비 보정 — <body class="c-aa"> 아래에서만 적용 (§11.2 A·C)
+   스킬 컴포넌트의 "글자색만" 바꾼다. 모양·간격·테두리 색은 스킬 원본 그대로.
+   예외(스킬 원본 유지): Primary 버튼, 상태 글자(.p-st, .p-tag-*), 상태 칩(.p-chip.*), placeholder.
+   ========================================================= */
+/* C: 링크 · 선택 · 아웃라인 */
+.c-aa .p-link { color: var(--c-text-link); }
+.c-aa .p-btn.outline { color: var(--c-text-outline); }
+.c-aa .p-btn.tint { color: var(--c-text-tint); }
+.c-aa .p-row2[aria-selected="true"] .name,
+.c-aa .p-nav a[aria-current="page"],
+.c-aa .p-list-tabs button[aria-selected="true"],
+.c-aa .p-pop .p-pop-tabs button[aria-selected="true"],
+.c-aa .p-summary button.p-sum-item:hover { color: var(--c-text-selected); }
+.c-aa .p-dl .amt.accent { color: var(--c-text-accent); }
+
+/* C: 위험 행위 — 글자는 본문 색, 빨강은 테두리(버튼)·앞 아이콘(링크·메뉴 항목) */
+.c-aa .p-btn.danger { color: var(--c-text-danger-action); }
+.c-aa .p-link.danger,
+.c-aa .p-pop .p-menu-item.danger { color: var(--c-text-danger-action); }
+.c-aa .p-link.danger::before,
+.c-aa .p-pop .p-menu-item.danger::before { content: "⚠" / ""; color: var(--p-danger); margin-right: 6px; }
+
+/* C: 오류·검증 안내문 — 본문 색 + 빨강 ⚠ */
+.c-aa .p-hint.err,
+.c-aa .p-placeholder-err,
+.c-aa .p-err { color: var(--c-text-error); }
+.c-aa .p-hint.err::before,
+.c-aa .p-placeholder-err::before { content: "⚠" / ""; color: var(--p-danger); margin-right: 4px; }
+.c-aa .p-err .c-ico { color: var(--p-danger); }
+
+/* A: 읽어야 하는 보조 글자가 스킬에서 --p-text-3(라이트 2.42:1)로 정의된 곳 → --p-text-2 */
+.c-aa .p-empty span,
+.c-aa .p-empty-row,
+.c-aa .p-card-h .p-count,
+.c-aa .p-order .code { color: var(--p-text-2); }
+
+/* A: 트랙(세그먼트) 위 글자는 --p-text (text-2는 트랙 위 4.28:1) */
+.c-aa .p-seg button { color: var(--p-text); }
+
+/* A: tint(선택 행) 위 보조 글자는 --p-text (text-2는 tint 위 4.4:1 미만) */
+.c-aa .p-row2[aria-selected="true"] .l2,
+.c-aa .p-table tbody tr[aria-selected="true"] .p-hint { color: var(--p-text); }
+
+/* A: 보조 표면(메모 열, 모달 맥락 패널) 위의 라벨·메타는 --p-text */
+.c-on-sub { background: var(--p-surface-sub); }
+.c-aa .c-on-sub .p-hint,
+.c-aa .c-on-sub .p-label,
+.c-aa .c-on-sub time,
+.c-aa .p-modal-ctx .p-hint,
+.c-aa .p-modal-ctx .p-label { color: var(--p-text); }
+
+/* 세그먼트를 라디오 그룹(role=radio + aria-checked)으로 쓸 때 — 스킬은 aria-pressed만 정의 */
+.p-seg button[aria-checked="true"] { background: var(--p-surface); color: var(--p-text); box-shadow: 0 0 0 1px var(--p-line); }
+
+/* =========================================================
+   3. 셸 보강
+   ========================================================= */
+.p-nav a[aria-disabled="true"] { cursor: default; }
+.c-iconbtn { width: var(--p-ctl-h); height: var(--p-ctl-h); display: inline-grid; place-items: center; border: 0; background: transparent; border-radius: var(--p-r-ctl); color: var(--p-text-2); padding: 0; }
+.c-iconbtn:hover { background: var(--p-surface-box); }
+.c-iconbtn svg, .c-rail svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+.c-avatar-btn { border: 0; padding: 0; background: none; border-radius: 50%; }
+.c-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 아바타 메뉴 안 테마 선택 */
+.c-menu-h { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--p-text-2); }
+.c-menu-sep { border: 0; border-top: 1px solid var(--p-line); margin: 4px 0; }
+.c-menu-note { padding: 4px 10px 8px; font-size: 12px; color: var(--p-text-2); max-width: 280px; }
+.c-theme { padding: 2px 8px 8px; }
+.c-theme .p-seg { display: flex; }
+.c-theme .p-seg button { flex: 1; }
+.c-who { padding: 10px; display: grid; gap: 2px; }
+.c-who b { font-weight: 600; }
+
+/* 목업 전용 표시(실제 화면에는 없음) */
+.c-mock { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--p-text-2); }
+.c-mock .p-select { height: 28px; }
+
+
+/* 이력 열의 활동·개정 카드 (스킬 index.html .visit 파생) */
+.c-act { border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); padding: 10px; display: grid; gap: 6px; }
+.c-act .d { font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.c-act .d small { font-weight: 500; color: var(--p-text-2); font-size: 12px; }
+.c-act .chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.c-act p { margin: 0; font-size: 12px; color: var(--p-text-2); }
+.c-act b { font-weight: 600; }
+.c-act[aria-current="true"] { border-color: var(--p-primary); }
+.c-act ol { margin: 0; padding-left: 16px; font-size: 12px; color: var(--p-text-2); display: grid; gap: 2px; }
+
+/* 라벨–값 목록 */
+.c-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; padding: 0 14px 14px; margin: 0; }
+.c-kv dt { font-size: 12px; color: var(--p-text-2); font-weight: 500; padding-top: 1px; }
+.c-kv dd { margin: 0; min-width: 0; }
+.c-kv.narrow { grid-template-columns: 72px minmax(0, 1fr); padding: 0; }
+
+/* 카드 안 목록 행 */
+.c-lines { display: grid; padding: 0 14px 10px; }
+.c-line { display: flex; align-items: center; gap: 8px; min-height: 38px; border-top: 1px solid var(--p-line); }
+.c-line:first-child { border-top: 0; }
+.c-line .p-spacer, .c-spacer { flex: 1; }
+.c-line .sub { font-size: 12px; color: var(--p-text-2); }
+.c-line a.c-row-link { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.c-line a.c-row-link:hover b { text-decoration: underline; }
+.c-check { width: 16px; height: 16px; border: 1.5px solid var(--p-text-2); border-radius: 4px; flex: none; }
+
+/* 참고 열 */
+.c-ref h3 { font-size: 12px; font-weight: 600; color: var(--p-text-2); margin: 4px 0 6px; }
+.c-ref .c-block { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--p-line); }
+.c-ref .c-block:last-child { border-bottom: 0; }
+.c-person { display: grid; gap: 1px; }
+.c-person span { font-size: 12px; color: var(--p-text-2); }
+.c-cat { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 6px; border-radius: var(--p-r-ctl); border: 0; background: none; width: 100%; text-align: left; }
+.c-cat:hover { background: var(--p-surface-box); }
+.c-cat .sub { font-size: 12px; color: var(--p-text-2); }
+
+/* 메모 열 (보조 표면) */
+.c-memo { display: grid; gap: 2px; font-size: 12px; }
+.c-memo .who { display: flex; align-items: center; gap: 6px; }
+.c-memo time { font-size: 11px; }
+.c-memo-form { display: flex; gap: 6px; }
+.c-memo-form .p-input { flex: 1; }
+
+/* 하단 액션 바 보강 */
+.c-here { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.c-here::before { content: ""; width: 10px; height: 14px; border: 1.5px solid var(--p-text-2); border-radius: 2px; }
+.c-dropbtn::after { content: "⌄"; margin-left: 2px; position: relative; top: -3px; }
+.c-err-line { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--p-line); font-size: 12px; color: var(--c-text-error); flex: none; }
+.c-err-line::before { content: "⚠" / ""; color: var(--p-danger); }
+.c-err-line[hidden] { display: none; }
+
+/* 메뉴 보강 */
+.c-menu-label { display: block; padding: 6px 10px 2px; font-size: 11px; font-weight: 600; color: var(--p-text-2); }
+.p-pop .p-menu-item small { color: var(--p-text-2); margin-left: 6px; font-size: 11px; }
+.p-pop .p-menu-item[aria-current="true"] { font-weight: 600; }
+
+/* 버튼 안 진행 표시(스피너) */
+.c-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--p-line); border-top-color: var(--p-primary); animation: c-spin .8s linear infinite; flex: none; }
+@keyframes c-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .c-spin { animation-duration: 2.4s; } }
+
+/* =========================================================
+   5. 견적 품목 편집 표 (design-system-mapping §3.6, screen-spec §7.1)
+   스킬 .p-qty 밑줄형 입력을 유지하되 열 제목 행을 둔다(오너 결정 §8-4).
+   ========================================================= */
+.c-items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.c-items th { font-size: 12px; font-weight: 600; color: var(--p-text-2); height: 32px; padding: 0 4px; border-bottom: 1px solid var(--p-line); white-space: nowrap; text-align: left; }
+.c-items td { height: 38px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-items .num { text-align: right; }
+.c-items tbody tr:hover { background: var(--p-surface-box); }
+.c-items .ic { color: var(--p-text-2); text-align: center; }
+.c-items .code { color: var(--p-text-2); margin-right: 4px; font-size: 12px; }
+.c-items .supply { font-weight: 700; }
+.c-items .stale { opacity: .5; }
+.c-uin { width: 100%; height: 26px; border: 0; border-bottom: 1px solid var(--p-line); background: transparent; text-align: right; padding: 0 2px; }
+.c-uin:focus { outline: none; border-bottom: 2px solid var(--p-focus); }
+.c-uin[aria-invalid="true"] { border-bottom-color: var(--p-danger); }
+.c-items .p-btn.icon { width: 24px; height: 24px; }
+.c-item-tag { display: block; font-size: 11px; line-height: 1.2; }
+.c-total-wrap { display: flex; justify-content: flex-end; padding: 0 14px 14px; }
+.c-total-wrap .p-box { width: 320px; }
+.c-total-wrap .c-total { font-weight: 700; border-top: 1px solid var(--p-line); margin-top: 2px; }
+.c-total-wrap .c-calc { font-size: 11px; color: var(--p-text-2); text-align: right; min-height: 16px; }
+.c-lock { font-size: 12px; color: var(--p-text-2); }
+
+/* =========================================================
+   6. 전체 폭 그리드: 필터 줄 · 페이지네이션 (§3.1–3.2)
+   ========================================================= */
+.c-gridcard { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.c-filters { display: flex; align-items: center; gap: 8px; padding: 0 14px 12px; }
+.c-filters .p-input.under { width: 320px; }
+.c-gridbody { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--p-line); }
+.c-gridbody .p-table th { position: sticky; top: 0; background: var(--p-surface); z-index: 1; }
+.c-gridbody .p-table tbody tr { cursor: pointer; }
+.c-sort { font-size: 11px; color: var(--p-text-2); margin-left: 2px; }
+.c-pager { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-top: 1px solid var(--p-line); font-size: 12px; color: var(--p-text-2); flex: none; }
+.c-pager .c-spacer { flex: 1; }
+.c-pager b { color: var(--p-text); font-weight: 600; }
+
+/* 요약 보기 미리보기(떠 있는 레이어) */
+.c-preview { width: 340px; padding: 12px; display: grid; gap: 10px; }
+.c-preview .h { display: flex; align-items: center; gap: 8px; }
+
+/* =========================================================
+   7. Kanban (스킬에 없음 — .p-group + .p-row2 파생, §3.3)
+   열·카드에 그림자 없음. 드래그 중인 카드만 떠 있는 레이어로 취급한다.
+   ========================================================= */
+.c-boardwrap { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.c-toolbar { background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-card); display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none; }
+.c-toolbar .c-spacer { flex: 1; }
+.c-board { display: flex; gap: 10px; align-items: stretch; overflow-x: auto; min-height: 0; flex: 1; }
+.c-kcol { width: 264px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); overflow: hidden; }
+.c-kcol.c-drop { outline: 2px solid var(--p-primary); outline-offset: -1px; }
+.c-kcol.c-flash { outline: 2px solid var(--p-primary); outline-offset: -1px; transition: outline-color .3s; }
+.c-kcol-h { padding: 8px 10px; background: var(--p-surface); border-bottom: 1px solid var(--p-line); display: grid; gap: 0; flex: none; }
+.c-kcol-h .l1 { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.c-kcol-h .l1 .n { color: var(--p-text-2); font-size: 12px; font-weight: 500; }
+.c-kcol-h .sum { text-align: right; font-size: 12px; color: var(--p-text-2); }
+.c-kcol-b { overflow-y: auto; flex: 1; min-height: 0; }
+.c-kcard { position: relative; display: grid; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--p-line); background: var(--p-surface); cursor: pointer; }
+.c-kcard:hover { background: var(--p-surface-box); }
+.c-kcard[aria-selected="true"] { background: var(--p-tint); }
+.c-kcard[aria-selected="true"] .name { color: var(--c-text-selected); }
+.c-kcard[aria-selected="true"] .name::before { content: "✓ "; }
+.c-kcard[aria-selected="true"] .l2, .c-kcard[aria-selected="true"] .l3 { color: var(--p-text); }
+.c-kcard .l1 { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; padding-right: 22px; }
+.c-kcard .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-kcard .amt { font-weight: 600; white-space: nowrap; }
+.c-kcard .l2, .c-kcard .l3 { font-size: 12px; color: var(--p-text-2); display: flex; align-items: center; gap: 6px; }
+.c-kcard .l3 .p-spacer { flex: 1; }
+.c-kcard .c-more { position: absolute; top: 6px; right: 4px; width: 24px; height: 24px; }
+.c-kcard.c-dragging { box-shadow: var(--p-shadow-float); opacity: .9; }
+.c-kcard.c-flash { animation: p-flash 1.2s ease 2; }
+.c-kcard a.c-cover { position: absolute; inset: 0; z-index: 0; }
+.c-kcard > *:not(.c-cover) { position: relative; z-index: 1; pointer-events: none; }
+.c-kcard > .c-more { pointer-events: auto; }
+.c-kempty { padding: 12px 10px; font-size: 12px; color: var(--p-text-2); }
+
+/* =========================================================
+   8. 상태 예시 화면
+   ========================================================= */
+.c-states { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
+.c-states > .p-card { display: flex; flex-direction: column; min-height: 220px; }
+.c-states .c-cap { font-size: 12px; color: var(--p-text-2); padding: 0 14px 10px; }
+.c-loading-row td { color: var(--p-text-2); }
+.c-loading-box { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 32px 16px; color: var(--p-text-2); }
+.c-empty-ic { width: 32px; height: 32px; stroke: var(--p-text-2); fill: none; stroke-width: 1.5; margin-bottom: 4px; }
+.c-cta-bar { margin-top: auto; border-top: 1px solid var(--p-line); padding: 10px 14px; display: flex; align-items: center; gap: 8px; }
+.c-ref-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.p-toast.c-static { position: static; transform: none; margin: 16px auto; box-shadow: var(--p-shadow-float); }
+
+
+/* 버튼·칩·링크 모양을 <a>에 쓸 때 밑줄 제거 (스킬 클래스는 <button> 기준) */
+a.p-btn, a.p-chip, a.p-link { text-decoration: none; }
+a.p-link:hover, a.p-chip:hover { text-decoration: underline; }
+
+/* 견적 품목: 상태 글자(예외 목록) · 계산 대기 */
+.c-tag-orange { color: var(--p-orange); font-size: 11px; font-weight: 600; }
+.c-stale .amt { opacity: .5; }
+.c-items td.c-del { padding: 0 2px; overflow: visible; }
+.p-banner-err[hidden] { display: none; }
+.c-kcard > .c-more { position: absolute; top: 6px; right: 4px; z-index: 2; }
+.c-err-line:not([hidden]) { display: block; }
+.c-err-line::before { margin-right: 6px; }
+
+/* hidden 속성이 스킬 컴포넌트의 display 지정(.p-field grid 등)에 지지 않게 */
+.c-aa [hidden] { display: none !important; }
+.c-theme { min-width: 300px; }
+.c-theme .p-seg button { white-space: nowrap; padding: 0 10px; }
+/* 좁은 보조 열에서 입력의 고유 폭이 열을 밀어내지 않게 */
+.c-memo-form .p-input { width: 0; }
+
+/* 내비 하단 문구는 어절 단위로 줄바꿈 */
+.p-nav .p-nav-foot { word-break: keep-all; }
+
+/* 대비: 스킬의 행 hover 배경(--p-surface-sub, 보조 글자 4.46)을 --p-surface-box(4.55)로 덮어쓴다.
+   토큰 재정의가 아니라 컴포넌트 규칙 덮어쓰기. 선택 행(tint)은 그대로 둔다. */
+.c-aa .p-row2:not([aria-selected="true"]):hover,
+.c-aa .p-table tbody tr:not([aria-selected="true"]):hover { background: var(--p-surface-box); }
+
+/* 대비(QA D03): 사람을 식별하는 글자는 예외가 아니다.
+   아바타 이니셜: 라이트에서 스킬 글자색(#6A54B8 4.47, #3F6FB0 3.57, #B04870)을 본문 색으로 덮어쓴다(파스텔 배경 위 9.39 이상).
+   다크는 스킬의 :root[data-theme="dark"] .p-avatar 규칙(우선순위가 더 높음)이 그대로 적용되고 7.52 이상으로 통과한다. */
+.c-aa .p-avatar, .c-aa .p-avatar.blue, .c-aa .p-avatar.pink { color: var(--p-text); }
+/* 내비 하단 문구: 스킬 --p-text-3(2.42) → --p-text-2 */
+.c-aa .p-nav .p-nav-foot { color: var(--p-text-2); }
+/* 대비(렌더링 전수 검사): 보조 표면·tint 위의 아이콘 버튼 글자(✕, ⋯)는 본문 색 (--p-text-2는 4.46) */
+.c-aa .c-on-sub .p-btn.ghost,
+.c-aa .c-kcard[aria-selected="true"] .c-more { color: var(--p-text); }
+
+
+/* =========================================================
+   9. 2차 목업 — 통상적인 CRM 구조 (crm-layout-proposal.md)
+   톤은 스킬 그대로: 평면 흰 카드 + 1px 선, 그림자는 떠 있는 레이어(서랍·메뉴·모달·토스트)에만,
+   컨트롤 32, 본문 13, 현재·선택 강조는 tint 배경 + 글자, 채움색은 Primary 버튼에만.
+   색은 var(--p-*)와 --c-*만 쓴다.
+   ========================================================= */
+/* 좁은 화면(≤720)에서 스킬이 상단바 아바타를 숨기면 테마 메뉴를 열 수 없으므로, 아바타 버튼 안 아바타는 남긴다 */
+@media (max-width: 720px) { .p-top .c-avatar-btn .p-avatar { display: inline-grid; } }
+.p-top .c-gsearch { width: 280px; }
+
+/* 페이지: 본문은 내비 바로 옆(.p-body 여백 12)에서 시작하고, 앞에 상시 열이 없다 */
+.c-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+.c-page.c-fill { height: 100%; grid-template-rows: minmax(0, 1fr); }
+.c-page.c-fill2 { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+
+/* 9.1 목록 뷰 머리: 제목·건수·보기 전환·주 버튼 / 필터 줄 */
+.c-listhead { display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 56px; flex-wrap: wrap; }
+.c-listhead h1 { font-size: 18px; font-weight: 700; margin: 0; }
+.c-listhead .c-count { color: var(--p-text-2); font-weight: 600; }
+.c-filters { flex-wrap: wrap; }
+.c-filters .c-search { width: 280px; }
+.c-gridbody .p-table td a.c-rowlink { color: inherit; text-decoration: none; font-weight: 600; }
+.c-gridbody .p-table td a.c-rowlink:hover { text-decoration: underline; }
+.c-gridbody .p-table td.c-more-cell { width: 44px; padding: 0 6px; text-align: right; }
+.c-gridbody .p-table tbody tr.c-flash { animation: p-flash 1.2s ease 2; }
+.c-gridbody .p-table th button.c-sortbtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; gap: 2px; align-items: center; height: 28px; }
+.c-boardcard .c-filters { padding-bottom: 12px; }
+.c-boardpage .c-board { min-height: 0; }
+
+/* 보기 전환(페이지 이동이라 링크): 스킬 세그먼트 모양 그대로 */
+.c-segnav { display: inline-flex; background: var(--p-track); border-radius: 999px; padding: 3px; gap: 2px; }
+.c-segnav a { height: 26px; padding: 0 12px; border-radius: 999px; color: var(--p-text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
+.c-segnav a[aria-current="page"] { background: var(--p-surface); box-shadow: 0 0 0 1px var(--p-line); }
+
+/* 9.2 레코드 헤더: 브레드크럼 + 이전·다음 / 이름·상태·액션(고정) / 핵심 필드 / 단계 진행 바
+   흰 카드 한 장처럼 보이게 행마다 좌우 선을 두고, 이름 줄만 sticky로 스크롤 영역 맨 위에 붙는다 */
+.c-rec { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }
+.c-rh { background: var(--p-surface); border: 1px solid var(--p-line); border-top: 0; border-bottom: 0; padding: 0 16px; min-width: 0; }
+.c-rh.c-first { border-top: 1px solid var(--p-line); border-radius: var(--p-r-card) var(--p-r-card) 0 0; }
+.c-rh.c-last { border-bottom: 1px solid var(--p-line); border-radius: 0 0 var(--p-r-card) var(--p-r-card); padding-bottom: 12px; }
+.c-crumbrow { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-top: 4px; }
+.c-crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--p-text-2); min-width: 0; flex-wrap: wrap; flex: 1; }
+.c-crumb a { color: var(--c-text-link); font-weight: 600; text-decoration: none; }
+.c-crumb a:hover { text-decoration: underline; }
+.c-crumb [aria-current="page"] { color: var(--p-text); font-weight: 600; }
+.c-recnav { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--p-text-2); white-space: nowrap; }
+.c-recnav b { color: var(--p-text); font-weight: 600; }
+.c-recnav .p-btn.icon { width: 28px; height: 28px; }
+.c-rh-title { position: sticky; top: -12px; z-index: 6; display: flex; align-items: center; gap: 8px; min-height: 48px; padding-top: 6px; padding-bottom: 6px; flex-wrap: wrap; }
+.c-rh-title[data-stuck="true"] { border-bottom: 1px solid var(--p-line); }
+.c-rh-title h1 { font-size: 18px; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.c-rh-title .c-code { color: var(--p-text-2); font-size: 12px; font-weight: 600; }
+.c-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.c-actions .p-hint { white-space: nowrap; }
+.c-fields { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 2px 0 10px; }
+.c-fields > div { display: inline-flex; align-items: baseline; gap: 6px; padding: 0 14px; border-left: 1px solid var(--p-line); }
+.c-fields > div:first-child { padding-left: 0; border-left: 0; }
+.c-fields dt { font-size: 12px; color: var(--p-text-2); font-weight: 500; }
+.c-fields dd { margin: 0; font-weight: 600; }
+.c-fields dd a { color: var(--c-text-link); text-decoration: none; }
+.c-fields dd a:hover { text-decoration: underline; }
+.c-rh .c-err-line { border-top: 0; padding: 0 0 10px; }
+.c-banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--p-r-ctl); background: var(--p-tint); color: var(--p-text); margin: 0 0 10px; flex-wrap: wrap; }
+.c-banner .p-link { font-size: 13px; }
+
+/* 9.3 단계 진행 바: 순서대로 나열, 현재 = tint 배경 + 글자 "현재", 완료 = ✓, 성공은 누를 수 없음("견적 수락 시").
+   색만으로 상태를 전달하지 않는다(기호·글자 병기). 화살표 키로 단계 사이 초점 이동. */
+.c-pathrow { display: flex; align-items: center; gap: 12px; padding-top: 2px; }
+.c-path { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex: 1; min-width: 0; }
+.c-path li { flex: 1 1 0; min-width: 0; display: flex; }
+.c-path li + li::before { content: "›"; align-self: center; color: var(--p-text-2); margin-right: 4px; }
+.c-step { flex: 1; min-width: 0; height: var(--p-ctl-h); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); background: var(--p-surface); color: var(--p-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-step:not([aria-disabled="true"]):not([aria-current="step"]):hover { background: var(--p-surface-box); }
+.c-step .c-ic { font-size: 12px; font-weight: 700; }
+.c-step small { font-size: 11px; font-weight: 600; }
+.c-step.is-done { background: var(--p-surface-box); }
+.c-step[aria-current="step"] { background: var(--p-tint); border-color: var(--p-primary); color: var(--c-text-selected); cursor: default; }
+.c-step[aria-current="step"] small { color: var(--p-text); }
+.c-step.is-future { font-weight: 500; }
+.c-step.is-end { border-style: dashed; font-weight: 500; cursor: not-allowed; }
+.c-step.is-end small { color: var(--p-text-2); font-weight: 500; }
+.c-path.is-closed .c-step { cursor: default; }
+.c-step.is-won { background: var(--p-teal-bg); border-color: var(--p-teal); color: var(--p-text); }
+.c-step.is-lost { background: var(--p-danger-bg); border-color: var(--p-danger); color: var(--p-text); }
+
+/* 9.4 레코드 본문: 탭 본문 + 오른쪽 관련 패널 320 */
+.c-rec-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; margin-top: 12px; min-width: 0; }
+.c-rec-main { min-width: 0; }
+.c-tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--p-line); overflow-x: auto; }
+.c-tabs [role="tab"] { border: 0; background: none; height: 42px; padding: 0; color: var(--p-text); font-weight: 600; border-bottom: 2px solid transparent; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.c-tabs [role="tab"][aria-selected="true"] { color: var(--c-text-selected); border-bottom-color: var(--p-primary); }
+.c-tabs [role="tab"]:hover { color: var(--c-text-selected); }
+.c-tabs .c-tabn { font-size: 12px; color: var(--p-text-2); font-weight: 600; }
+.c-tabpanel { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+.c-tabpanel:focus-visible { outline-offset: -2px; }
+.c-kv.c-cols2 { grid-template-columns: 96px minmax(0, 1fr) 96px minmax(0, 1fr); }
+.c-tablewrap { overflow-x: auto; }
+
+/* 활동 타임라인(이력 열 대신 탭 본문의 목록) */
+.c-tl { display: grid; margin: 0; padding: 0 14px 6px; list-style: none; }
+.c-tl li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--p-line); }
+.c-tl li:first-child { border-top: 0; }
+.c-tl time { grid-row: span 2; font-size: 12px; color: var(--p-text-2); font-weight: 600; }
+.c-tl time small { display: block; font-weight: 500; font-size: 12px; }
+.c-tl .c-tl-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.c-tl .c-tl-h b { font-weight: 600; }
+.c-tl p { margin: 0; font-size: 12px; color: var(--p-text-2); grid-column: 2; }
+
+/* 관련 패널 (참고 260·메모 230·레일 48 → 패널 하나) */
+.c-related { display: grid; align-content: start; min-width: 0; }
+.c-rel { padding: 2px 14px 12px; border-top: 1px solid var(--p-line); display: grid; gap: 6px; align-content: start; min-width: 0; }
+.c-rel:first-child { border-top: 0; }
+.c-rel-h { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.c-rel-h h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.c-rel-h .p-count { color: var(--p-text-2); font-weight: 600; }
+.c-rel-h .c-spacer { flex: 1; }
+.c-rel .c-sub { font-size: 12px; color: var(--p-text-2); }
+.c-task { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--p-line); }
+.c-task:first-of-type { border-top: 0; }
+.c-task .c-check { margin-top: 2px; }
+.c-task .c-sub { grid-column: 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* 9.5 서랍(drawer): 오른쪽에서 여는 떠 있는 레이어. 초점 가둠 · Esc · 닫으면 연 요소로 초점 복귀 */
+.c-drawer-ov { position: fixed; inset: 0; z-index: 50; background: var(--p-overlay); display: flex; justify-content: flex-end; }
+.c-drawer-ov[hidden] { display: none; }
+.c-drawer { width: min(480px, 100%); height: 100%; background: var(--p-surface); box-shadow: var(--p-shadow-modal); border-radius: var(--p-r-modal) 0 0 var(--p-r-modal); display: flex; flex-direction: column; min-height: 0; }
+.c-drawer-h { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 20px; border-bottom: 1px solid var(--p-line); }
+.c-drawer-h h2 { font-size: 16px; font-weight: 700; margin: 0; flex: 1; min-width: 0; }
+.c-drawer-b { padding: 12px 20px 16px; overflow-y: auto; display: grid; gap: 12px; align-content: start; flex: 1; min-height: 0; }
+.c-drawer-f { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--p-line); }
+.c-catlist { display: grid; }
+.c-catlist h3 { font-size: 12px; font-weight: 600; color: var(--p-text-2); margin: 10px 0 4px; }
+.c-catlist .c-cat { height: 40px; border-top: 1px solid var(--p-line); border-radius: 0; padding: 0 6px; gap: 8px; }
+.c-catlist .c-cat .c-catname { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.c-catlist .c-cat .code { font-size: 12px; color: var(--p-text-2); }
+
+/* 9.6 견적 문서: 조건 → 품목 표(본문 전체 폭) → 합계 */
+.c-itemswrap { padding: 0 10px 8px; overflow-x: auto; }
+.c-narrow-note { display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; font-size: 12px; color: var(--p-text); }
+.c-narrow-note::before { content: "ⓘ"; color: var(--p-text-2); }
+
+/* 목업 전용 도구(실제 화면에는 없음): 화면 아래 접힌 상자 */
+.c-mocktools { margin-top: 24px; border: 1px dashed var(--p-line); border-radius: var(--p-r-card); background: var(--p-surface); font-size: 12px; color: var(--p-text-2); }
+.c-mocktools summary { cursor: pointer; padding: 8px 12px; font-weight: 600; }
+.c-mocktools .c-mt-b { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 0 12px 12px; }
+.c-mocktools label { display: inline-flex; gap: 6px; align-items: center; }
+.c-mocktools .p-select { height: 28px; }
+
+/* 상태 예시(새 틀 안에서) */
+.c-statesgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
+.c-statesgrid > * { min-width: 0; }
+.c-sech { font-size: 14px; font-weight: 600; margin: 4px 2px 0; }
+.c-cap2 { font-size: 12px; color: var(--p-text-2); padding: 0 14px 10px; }
+.c-mini .c-listhead { min-height: 48px; padding: 10px 14px; }
+.c-mini .c-listhead h1, .c-mini .c-rh-title h1 { font-size: 16px; }
+.c-mini .c-rh-title { position: static; }
+
+/* 9.7 폭 구간 (재구성안 §4)
+   ≥1281 내비 160 · 1100–1280 내비 56(스킬 pallet.css 기존 동작 그대로) — 두 구간 모두 본문 + 관련 패널 320
+   720–1099 관련 패널이 본문 아래로 · <720 한 열(스킬의 상단 가로 메뉴) */
+@media (max-width: 1099px) {
+  .c-rec-cols { grid-template-columns: minmax(0, 1fr); }
+  .c-related { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .c-related .c-rel { border-top: 0; border-left: 1px solid var(--p-line); }
+  .c-related .c-rel:first-child { border-left: 0; }
+  .c-gridbody .p-table td:first-child, .c-gridbody .p-table th:first-child { position: sticky; left: 0; background: var(--p-surface); z-index: 1; }
+  .c-gridbody .p-table th:first-child { z-index: 2; }
+  .c-statesgrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .p-body { padding: 8px; }
+  .p-top .c-gsearch { width: auto; flex: 1; }
+  .c-rh { padding: 0 12px; }
+  .c-rh-title { position: static; }
+  .c-actions { justify-content: flex-start; width: 100%; margin-left: 0; }
+  .c-fields > div { padding: 0 12px 0 0; border-left: 0; }
+  .c-pathrow { flex-wrap: wrap; }
+  .c-path { overflow-x: auto; flex-basis: 100%; padding-bottom: 4px; }
+  .c-path li { flex: none; }
+  .c-step { min-width: 116px; }
+  .c-related { grid-template-columns: minmax(0, 1fr); }
+  .c-related .c-rel { border-left: 0; border-top: 1px solid var(--p-line); }
+  .c-related .c-rel:first-child { border-top: 0; }
+  .c-kv.c-cols2 { grid-template-columns: 96px minmax(0, 1fr); }
+  .c-tl li { grid-template-columns: minmax(0, 1fr); }
+  .c-tl p { grid-column: 1; }
+  .c-filters .c-search { width: 100%; }
+  .c-listhead h1 { font-size: 16px; }
+  .c-hide-sm { display: none !important; }
+  .c-board { flex-direction: column; overflow-x: visible; }
+  .c-board .c-kcol { width: auto; }
+  .c-page.c-fill2 { height: auto; }
+  .c-drawer { border-radius: 0; }
+}
+/* 내비 하단 문구 안 링크(1차 목업)는 내비 항목 모양을 따르지 않는다 */
+.p-nav .p-nav-foot a { display: inline; height: auto; padding: 0; font-weight: 400; text-decoration: underline; }
+/* 표 안 열기 버튼(행 클릭과 같은 동작, 키보드용) */
+.c-rowbtn { border: 0; background: none; padding: 0; font-weight: 600; color: var(--p-text); text-align: left; }
+.c-rowbtn:hover { text-decoration: underline; }
+/* aria-disabled 버튼(이유 툴팁을 보여야 해서 disabled 대신 씀): 스킬 비활성 입력과 같은 흐린 글자(비활성 컨트롤 예외) */
+.p-btn[aria-disabled="true"] { color: var(--p-text-3); cursor: not-allowed; background: var(--p-surface); }
+.c-mini .c-listhead h2 { font-size: 16px; font-weight: 700; margin: 0; }
+@media (max-width: 720px) { .c-tl time { grid-row: auto; } }
+.c-mini .c-rh-title h2 { font-size: 16px; font-weight: 700; margin: 0; }
+@media (max-width: 720px) { .p-nav a { flex: none; white-space: nowrap; } }  /* 스킬의 상단 가로 메뉴에서 항목 이름이 세로로 쪼개지지 않게 */
+.c-itemswrap .c-items { min-width: 760px; }  /* 좁은 화면에서는 품목 표만 가로 스크롤(페이지는 스크롤하지 않음) */

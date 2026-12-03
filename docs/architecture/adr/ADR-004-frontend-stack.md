@@ -1,7 +1,8 @@
 # ADR-004: 프론트엔드 스택 — React + TypeScript + Vite + TanStack Query/Table + React Router
 
 - 상태: **Accepted · 2026-11-30 (오너 결정 반영)** · 제안 2026-11-29 · 오너 결정 D-3 · **Frontend 검토 필요**
-- [미확인] 라이브러리 기능·버전은 기억 기반.
+- v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
+- [미확인] 라이브러리 기능·버전은 기억 기반. (React·TypeScript·Vite·Tailwind 고정 버전은 FE-02에서 확인됨 — v1.0.1 절. TanStack Query·Table·React Router는 아직 [미확인])
 
 ## 맥락
 - [사실] master-prompt §7 후보: React, TypeScript, Vite, Tailwind CSS, TanStack Query, React Router. §4: 모든 UI는 Web_Design_Pallet 스킬 기준(`assets/pallet.css`, `references/tokens.md` 등). Architect는 스킬 내용을 읽지 않았다.
@@ -29,7 +30,7 @@
 - Tailwind 사용 범위: grid·flex·gap·폭·overflow 같은 배치. 버튼·입력·칩·표·모달·토스트는 `.p-*` 클래스를 감싼 React 컴포넌트로만.
 - 스킬에 없는 컴포넌트(Kanban, 페이지네이션, 날짜 선택)는 `c-` 접두사 CSS로 두고 `--p-*`만 참조.
 - 캐스케이드: `pallet.css`를 유틸리티보다 앞선 레이어에 둔다.
-- **검증 조건**: PHASE 2 Foundation 첫 작업으로 버튼·입력·표·모달을 스킬 예제(`index.html`)와 나란히 비교한다. 레이어 순서·Tailwind 기본 리셋 충돌 해소 비용이 크면 **Tailwind 없이 `pallet.css` + CSS Modules**로 물러난다. 어느 쪽이든 토큰 이중 관리는 생기지 않는다. [미확인: Frontend도 빌드로 확인하지 않음]
+- **검증 조건**: PHASE 2 Foundation 첫 작업으로 버튼·입력·표·모달을 스킬 예제(`index.html`)와 나란히 비교한다. 레이어 순서·Tailwind 기본 리셋 충돌 해소 비용이 크면 **Tailwind 없이 `pallet.css` + CSS Modules**로 물러난다. 어느 쪽이든 토큰 이중 관리는 생기지 않는다. [사실: FE-02에서 확인됨 — Tailwind 공존 성공, CSS Modules 후퇴 불필요. v1.0.1 절 참조]
 - 보드는 단계별 목록 API 호출로 구성, 금액 계산은 서버 `calculate` 결과만 표시(화면 쪽 십진 연산 미리보기 철회).
 
 ## v1.0 변경 — 다크 모드 MVP 포함 (오너 결정 U-3, 권장안과 다름)
@@ -57,3 +58,19 @@
 - **FE-05 (신규, Frontend 제안)**: 다크 토큰 보충(차트 팔레트·리소스 색 3종 등 다크 묶음에 없는 것을 `--c-*`로), 3선택지 테마 전환, 대비 검사 스크립트와 예외 목록.
 - 작업량: Frontend 추정 **+3 단위**(FE-05 1, PHASE 4 전 화면 다크 점검 1, 목업 두 벌·단위별 두 테마 확인 1). Frontend 전체 P0 29단위·P1 포함 34단위(실측 속도 없는 추정). Playwright·대비 검사를 두 테마로 돌려 CI 시간이 늘어난다.
 - 다크 테마 검수 기준: 스킬 다크 토큰이 측정값이 아니므로 "스킬 구조 규칙 + 대비 기준"으로 검수(Frontend가 QA·PM에 제안, Architect 동의).
+
+## v1.0.1 — FE-02 빌드 확인으로 확인된 사실 (88759bd)
+
+출처: 브랜치 `task/FE-02-frontend-skeleton` @ `88759bd`의 `frontend/docs/fe-02-build-check.md`(아래 § 번호는 이 문서 기준), 버전은 같은 커밋의 `frontend/package.json`. Architect는 기록을 읽어 옮겼고 빌드를 직접 돌리지 않았다.
+
+1. [사실] **Tailwind 공존 성공 — CSS Modules 후퇴 불필요.** 스킬 조건 대비 계산 스타일 차이 0건, 스킬 예제 `index.html` 대비 라이트·다크 각 170/170 같음, 유틸리티 공존 17/17 통과. v0.3 검증 조건의 [미확인]은 "FE-02에서 확인됨"으로 바꿨다. (§0, §4)
+2. [사실] **레이어 구조 확정**: `@layer theme, base, pallet, components, utilities;`. `pallet.css`는 반드시 `layer(pallet)`로 불러온다 — 레이어 밖에 두면 유틸리티가 진다(`.p-box` + `p-4`에서 `p-4`가 적용되지 않음). (§2)
+3. [사실] **Tailwind Preflight를 쓰지 않는다.** Preflight는 스킬이 지정하지 않아 브라우저 기본값에 맡긴 속성을 바꾼다 — 모달 맥락 `h3` 굵기(700→400), 비활성 select opacity(0.7→1), 수량 입력 padding(1px 2px→0). 결과로 `h*`·`p`·`ul` 기본 여백이 남으므로 컴포넌트에서 직접 처리한다(`m-0` 등 또는 `.p-*` 구조). (§3)
+4. [사실] **클래스 이름 충돌**: 스킬 수식 클래스 `outline`이 Tailwind `.outline` 유틸리티와 충돌 → `@source not inline("outline")`. `pallet.css` 클래스 이름 전체를 테스트로 검사하며(충돌은 `outline` 하나), 새 `pallet.css` 반입 시 충돌 이름을 같은 방식으로 제외한다. (§4)
+5. [사실] **클래스 탐지 범위**: `source(none)` + `@source "../"` + `@source not "./vendor"` — 자동 탐지가 `eslint-rules/`·`scripts/`의 예시 문자열까지 유틸리티로 만들던 문제를 막는다. (§4 #4)
+6. [사실] **테마 전환**: `<html data-theme>` + `color-scheme` 하나. 정적 파일 `public/theme-init.js`를 `<head>`에서 먼저 로드 — 인라인 스크립트 없이 CSP `script-src 'self'`로 동작 확인. `pallet` 레이어와 `utilities` 레이어의 색이 같은 전환으로 함께 바뀜 확인(전환 경로 하나). (§6)
+7. [사실] **강제 장치**: ESLint 규칙(`dark:` 변형·임의 색 값·`style` 속성 색 금지), `@theme inline`으로 기본 팔레트·radius·그림자 끔, 빌드 CSS 검사 스크립트(`scripts/check-built-css.mjs`), `crm-ext.css` 테스트. (§7)
+8. [사실] **CSP 기준안**: 빌드 `index.html`에 meta로 `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`. 확인 페이지에서 CSP 위반 0건(라이트·다크). `img-src data:`는 `pallet.css` 돋보기 아이콘(data URI SVG) 때문이다. **운영 CSP는 HTTP 헤더로 정한다**(meta로는 `frame-ancestors`를 지정할 수 없음) — F-01/배포 작업 항목. (§8)
+9. [사실] **고정 버전(FE-02 시점)**: React 19.3.1, TypeScript 6.0.3, Vite 8.4.0, Tailwind 4.3.5, Node ≥ 24 (`frontend/package.json` @ 88759bd). TanStack Query·Table·React Router는 아직 미설치 — 사용하는 단위에서 도입한다. (§9)
+10. [사실] **원본 고정**: `pallet.css` commit `dfa09e815d7250a78b20f3b7de0d95b740849c73`, SHA-256 `df8665cf…`(`source.json`), 무수정 검증 테스트 존재. (§0)
+11. [사실] **`pallet.css` 고정 색 잔여분** 40개 값/27행 목록은 FE-05로 인계한다. 미덮임 4곳: 입력 포커스 글로우(108행), 밑줄 입력 돋보기 아이콘 data URI(110행, 라이트 비텍스트 대비 2.42), 세그먼트 눌림 그림자(117행), 토스트 글자·링크(250·253행, 대비는 통과). (§5)

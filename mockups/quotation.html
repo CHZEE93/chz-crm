@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>견적 Q-0098 · CHZ CRM 목업 2차</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app" data-nav="quote">
+  <div class="p-main">
+    <main class="p-body" id="main">
+      <div class="c-page">
+        <!-- 문서 편집: 헤더(번호·개정 드롭다운·상태·고객·기회·유효기한·합계·상태별 액션) + 탭(견적서 | 개정·상태 이력).
+             큐 열·개정 이력 열·레일·하단 액션 바 없음. 문서 한 장처럼 위에서 아래로: 조건 → 품목 표(본문 전체 폭) → 합계 -->
+        <article class="c-rec" aria-labelledby="qName">
+          <div class="c-rh c-first c-crumbrow">
+            <nav class="c-crumb" aria-label="위치"><span title="견적 목록은 이 목업 범위 밖">견적</span><span aria-hidden="true">›</span><span aria-current="page">Q-0098</span></nav>
+          </div>
+          <div class="c-rh c-rh-title" id="titleRow">
+            <h1 id="qName">Q-0098</h1>
+            <button class="p-btn c-dropbtn" type="button" id="revBtn" data-pop="revMenu" data-pop-before="buildRevMenu" aria-haspopup="menu" aria-expanded="false" aria-label="개정 선택">개정 2</button>
+            <span id="stateChip"></span>
+            <div class="c-actions" id="actions" data-focus-region></div>
+          </div>
+          <div class="c-rh c-last">
+            <dl class="c-fields" id="fields"></dl>
+            <div class="c-banner" id="oldBanner" hidden role="status"></div>
+            <div class="p-banner-err" id="erpBanner" hidden role="alert" data-state="error" data-state-region="quote-erp"></div>
+          </div>
+
+          <section class="p-card" style="margin-top:12px" aria-label="견적 내용">
+            <div class="c-tabs" role="tablist" aria-label="견적 내용">
+              <button type="button" role="tab" id="t-doc" aria-controls="p-doc" aria-selected="true">견적서</button>
+              <button type="button" role="tab" id="t-hist" aria-controls="p-hist" aria-selected="false" tabindex="-1">개정·상태 이력</button>
+            </div>
+            <div class="c-tabpanel" role="tabpanel" id="p-doc" aria-labelledby="t-doc">
+              <section class="p-card" aria-labelledby="condTitle">
+                <div class="p-card-h"><h2 id="condTitle">견적 조건</h2><span class="p-spacer"></span><button class="p-link" type="button" data-edit-only title="조건 수정 모달은 이 목업 범위 밖">수정</button></div>
+                <dl class="c-kv c-cols2">
+                  <dt>유효기한</dt><dd>2026-12-15 <span class="p-hint">(15일 남음 · Asia/Seoul)</span></dd>
+                  <dt>거래 조건</dt><dd>납품 후 30일 현금</dd>
+                  <dt>고객 담당자</dt><dd>김도윤 부장 · 구매팀</dd>
+                  <dt>통화</dt><dd>KRW (원)</dd>
+                </dl>
+              </section>
+
+              <section class="p-card" aria-labelledby="itemsTitle" id="itemsCard" data-focus-region>
+                <div class="p-card-h"><h2 id="itemsTitle">품목</h2><span class="p-count" id="itemCount"></span><span id="valChip"></span><span class="p-spacer"></span><span class="c-lock" id="lockMsg"></span>
+                  <button class="p-btn outline" type="button" id="catBtn" data-drawer="catDrawer" data-focus-key="catBtn">카탈로그에서 추가</button></div>
+                <div class="c-narrow-note" id="narrowNote" hidden>품목 편집은 더 넓은 화면에서 할 수 있습니다.</div>
+                <div style="padding:0 14px 6px" data-edit-row><input class="p-input under" style="width:100%" placeholder="품목 검색 (코드 또는 이름)" aria-label="품목 검색"></div>
+                <div class="c-itemswrap">
+                  <table class="c-items" id="itemsTable">
+                    <colgroup><col style="width:24px"><col><col style="width:44px"><col style="width:72px"><col style="width:120px"><col style="width:64px"><col style="width:56px"><col style="width:120px"><col style="width:104px"><col style="width:32px" data-edit-col></colgroup>
+                    <thead><tr>
+                      <th><span class="c-sr">종류</span></th><th>품목</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">할인%</th><th class="num">세율%</th><th class="num">공급가액</th><th class="num">세액</th><th data-edit-col><span class="c-sr">삭제</span></th>
+                    </tr></thead>
+                    <tbody id="rows"></tbody>
+                  </table>
+                </div>
+                <div class="c-total-wrap">
+                  <div>
+                    <div class="p-box p-dl" id="totals"></div>
+                    <div class="c-calc" id="calcMsg" data-state-region="quote-totals" role="status" aria-live="polite"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="p-card" id="evidence" hidden aria-labelledby="evTitle">
+                <div class="p-card-h"><h2 id="evTitle">수락 증빙</h2></div>
+                <dl class="c-kv">
+                  <dt>증빙 참조</dt><dd id="evRef">PO-2026-1129-07</dd>
+                  <dt>고객 담당자</dt><dd>김도윤 부장</dd>
+                  <dt>채널</dt><dd>구매주문서</dd>
+                  <dt>수락 시각</dt><dd>2026-11-29 14:20</dd>
+                  <dt>기록자</dt><dd>지은솔 · 2026-11-30 10:05</dd>
+                </dl>
+              </section>
+            </div>
+            <div class="c-tabpanel" role="tabpanel" id="p-hist" aria-labelledby="t-hist" hidden></div>
+          </section>
+        </article>
+
+        <!-- 목업 전용: 상태별 화면을 보는 장치. 실제 화면에는 없다 -->
+        <details class="c-mocktools" id="mockTools">
+          <summary>목업 도구 (실제 화면에는 없음)</summary>
+          <div class="c-mt-b">
+            <label>견적 상태 <select class="p-select" id="mockState"><option value="draft">작성중</option><option value="pending">승인대기</option><option value="approved">승인됨</option><option value="sent">발송됨</option><option value="accepted">수락됨</option></select></label>
+            <label>보는 사람 <select class="p-select" id="mockViewer"><option value="rep">지은솔 (영업 담당자)</option><option value="mgr">한민재 (영업 관리자)</option></select></label>
+            <span>URL로도 열 수 있습니다: <code>?state=draft|pending|approved|sent|accepted</code></span>
+          </div>
+        </details>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="revMenu" hidden role="menu" aria-label="개정 선택"></div>
+
+<!-- 상품 카탈로그 서랍 (상시 열 대신 필요할 때만 연다) -->
+<div class="c-drawer-ov" id="catDrawer" hidden>
+  <aside class="c-drawer" role="dialog" aria-modal="true" aria-labelledby="catTitle">
+    <div class="c-drawer-h"><h2 id="catTitle">카탈로그에서 품목 추가</h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="c-drawer-b">
+      <input class="p-input under" style="width:100%" placeholder="상품 검색 (코드 또는 이름)" aria-label="상품 검색" id="catSearch">
+      <span class="p-hint">활성·선택 가능한 상품만 보입니다. 누르면 견적 품목 행이 추가됩니다.</span>
+      <div class="c-catlist" id="catList"></div>
+    </div>
+    <div class="c-drawer-f"><span class="p-hint" id="catAdded" role="status" aria-live="polite">추가한 품목 없음</span><span class="c-spacer"></span><button class="p-btn" type="button" data-close>닫기</button></div>
+  </aside>
+</div>
+
+<!-- 사유 입력 확인 (철회·반려·거절 기록·개정 작성) -->
+<div class="p-overlay" id="reasonModal" hidden>
+  <div class="p-modal confirm" role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+    <div class="p-modal-h"><h2 id="rsTitle"></h2><button class="p-btn ghost icon" type="button" data-close aria-label="닫기">✕</button></div>
+    <div class="p-modal-b">
+      <div style="color:var(--p-danger);font-size:20px" aria-hidden="true" id="rsIcon">⚠</div>
+      <b id="rsQ"></b>
+      <span class="p-hint" id="rsBody"></span>
+      <div class="p-field"><label class="p-req" for="rsReason">사유</label><input class="p-input" id="rsReason"></div>
+    </div>
+    <div class="p-modal-f"><span class="p-spacer"></span><button class="p-btn ghost" type="button" data-close>취소</button><button class="p-btn strong" type="button" id="rsOk" disabled>확인</button></div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script src="assets/accept.js"></script>
+<script>
+"use strict";
+/* 금액은 서버 계산 API 결과를 표시한다(ADR-008). 이 목업은 그 응답을 흉내 내려고 정수로 계산한다. */
+const STATES = {
+  draft:    { label: "작성중",  chip: '<span class="p-st wait">작성중</span>' },
+  pending:  { label: "승인대기", chip: '<span class="p-st doing">승인대기</span>' },
+  approved: { label: "승인됨",  chip: '<span class="p-st doing">승인됨</span>' },
+  sent:     { label: "발송됨",  chip: '<span class="p-st doing">발송됨</span>' },
+  accepted: { label: "수락됨",  chip: '<span class="p-chip success">수락됨</span>' },
+  withdrawn:{ label: "철회됨",  chip: '<span class="p-chip gray">철회됨</span>' },
+  rejected: { label: "반려됨",  chip: '<span class="p-chip fail">반려됨</span>' },
+  declined: { label: "거절됨",  chip: '<span class="p-chip fail">거절됨</span>' },
+};
+const q = qs();
+let state = STATES[q.get("state")] ? q.get("state") : "draft";
+let viewer = "rep";
+let rev = 2;          // 최신 개정
+let viewRev = 2;      // 보고 있는 개정 (드롭다운)
+let dirty = 0;
+const HIST = [];      // 새로 생긴 상태 이력 (화면에서 한 행위)
+let rows = [
+  { kind: "item", code: "P-1001", name: "모터 A", unit: "EA", qty: "10", price: "5200000", base: 5400000, disc: "5", tax: 10 },
+  { kind: "item", code: "P-1010", name: "감속기 B", unit: "EA", qty: "10", price: "2400000", base: 2400000, disc: "0", tax: 10 },
+  { kind: "svc",  code: "S-2001", name: "설치 서비스", unit: "식", qty: "1", price: "2600000", base: 2800000, disc: "0", tax: 10 },
+];
+const REV1 = [
+  { kind: "item", code: "P-1001", name: "모터 A", unit: "EA", qty: "12", price: "5400000", base: 5400000, disc: "5", tax: 10 },
+  { kind: "item", code: "P-1010", name: "감속기 B", unit: "EA", qty: "12", price: "2400000", base: 2400000, disc: "0", tax: 10 },
+  { kind: "svc",  code: "S-2001", name: "설치 서비스", unit: "식", qty: "1", price: "2800000", base: 2800000, disc: "0", tax: 10 },
+];
+const CATALOG = [
+  ["품목", [["P-1001", "모터 A", "EA", 5400000, "item"], ["P-1002", "모터 C", "EA", 6100000, "item"], ["P-1010", "감속기 B", "EA", 2400000, "item"], ["P-1011", "감속기 D", "EA", 3100000, "item"], ["P-1020", "인버터 E", "EA", 1850000, "item"]]],
+  ["서비스", [["S-2001", "설치 서비스", "식", 2800000, "svc"], ["S-2002", "시운전", "식", 900000, "svc"], ["S-2005", "연간 점검", "식", 1500000, "svc"]]],
+];
+const wide = matchMedia("(min-width: 1100px)");
+const latest = () => viewRev === rev;
+const editable = () => state === "draft" && latest() && wide.matches;
+const curRows = () => (viewRev === 1 ? REV1 : rows);
+const num = (s) => Number(String(s).replace(/,/g, ""));
+function calcRow(r) {
+  const qty = num(r.qty), price = num(r.price), disc = num(r.disc);
+  if (!(qty > 0) || !(price >= 0) || !(disc >= 0 && disc <= 100) || Number.isNaN(qty + price + disc)) return null;
+  const supply = Math.round(qty * price * (100 - disc) / 100);
+  return { supply, tax: Math.round(supply * r.tax / 100) };
+}
+function totals(rs = curRows()) {
+  const calc = rs.map(calcRow);
+  if (!rs.length || calc.some((c) => !c)) return null;
+  const supply = calc.reduce((s, c) => s + c.supply, 0), tax = calc.reduce((s, c) => s + c.tax, 0);
+  return { supply, tax, total: supply + tax };
+}
+const fmt = (n) => (n == null ? "—" : won(n));
+const shownState = () => (latest() ? state : "withdrawn");
+
+function renderHeader() {
+  const t = totals();
+  $("#revBtn").textContent = `개정 ${viewRev}${latest() ? "" : " (이전)"}`;
+  const erp = state === "accepted" && latest() ? ' <span class="p-st wait" title="ERP 수주 요청 상태">ERP 요청 대기</span>' : "";
+  $("#stateChip").innerHTML = STATES[shownState()].chip + erp;
+  $("#fields").innerHTML = `
+    <div><dt>고객사</dt><dd><a href="${themeHref("accounts.html?open=A-0031")}">세림전자</a></dd></div>
+    <div><dt>영업기회</dt><dd><a href="${themeHref("opportunity-detail.html?id=OP-0412")}">OP-0412 라인 증설</a></dd></div>
+    <div><dt>유효기한</dt><dd>2026-12-15</dd></div>
+    <div><dt>합계</dt><dd id="hdrTotal">${t ? won(t.total) + "원" : "—"}</dd></div>
+    <div class="c-hide-sm"><dt>작성</dt><dd>지은솔</dd></div>`;
+  $("#oldBanner").hidden = latest();
+  $("#oldBanner").innerHTML = latest() ? "" : `ⓘ 이전 개정(개정 ${viewRev} · 철회됨)을 읽기 전용으로 보고 있습니다. 최신 개정은 개정 ${rev}입니다. <button class="p-link" type="button" id="openLatest">열기</button>`;
+  $("#actions").innerHTML = latest() ? actionsHTML() : "";
+  bindActions();
+}
+function actionsHTML() {
+  const errs = !totals();
+  const d = dirty ? `<span class="p-hint" id="dirtyMsg">저장되지 않은 변경 ${dirty}건</span>` : '<span class="p-hint" id="dirtyMsg"></span>';
+  switch (state) {
+    case "draft": return `${d}${errs ? '<span class="p-hint">검증 오류를 해결하면 승인을 요청할 수 있습니다.</span>' : ""}
+      <button class="p-btn danger" type="button" data-reason="withdraw" data-focus-key="act-withdraw">철회</button><button class="p-btn" type="button" id="saveBtn" data-focus-key="act-save">임시 저장</button><button class="p-btn primary" type="button" id="reqBtn" data-focus-key="act-primary" ${errs ? "disabled" : ""}>▶ 승인 요청</button>`;
+    case "pending": return viewer === "mgr"
+      ? `<span class="p-hint">제출 지은솔 · 2026-11-26</span><button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn danger" type="button" data-reason="reject">반려</button><button class="p-btn primary" type="button" id="approveBtn" data-focus-key="act-primary">▶ 승인</button>`
+      : `<span class="p-hint">영업 관리자의 승인을 기다리고 있습니다.</span><button class="p-btn danger" type="button" data-reason="withdraw" data-focus-key="act-withdraw">철회</button>`;
+    case "approved": return `<button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn primary" type="button" id="sendBtn" data-focus-key="act-primary">▶ 발송 기록</button>`;
+    case "sent": return `<span class="p-hint">2026-11-27 10:00 발송</span><button class="p-btn" type="button" data-reason="decline">거절 기록</button><button class="p-btn danger" type="button" data-reason="withdraw">철회</button><button class="p-btn" type="button" data-reason="revise" data-focus-key="act-revise">개정 작성</button><button class="p-btn primary" type="button" data-modal="acceptModal" data-focus-key="act-primary">▶ 고객 수락 기록</button>`;
+    case "accepted": return '<span class="p-hint">종결된 견적입니다. 영업기회는 성공 처리되었습니다.</span>';
+    default: return `<button class="p-btn primary" type="button" data-reason="revise" data-focus-key="act-primary">▶ 개정 작성</button>`;
+  }
+}
+function rowHTML(r, i) {
+  const c = calcRow(r);
+  const ic = r.kind === "svc" ? '<span title="서비스" aria-label="서비스">◇</span>' : '<span title="품목" aria-label="품목">▫</span>';
+  const tag = num(r.price) !== r.base ? '<span class="c-item-tag c-tag-orange">단가 수정됨</span>' : "";
+  const name = `<span class="code">${r.code}</span>${esc(r.name)}`;
+  if (!editable()) {
+    return `<tr><td class="ic">${ic}</td><td title="${r.code} ${esc(r.name)}">${name}</td><td>${r.unit}</td><td class="num">${won(num(r.qty))}</td><td class="num">${won(num(r.price))}${tag}</td><td class="num">${r.disc}</td><td class="num">${r.tax}</td><td class="num supply">${fmt(c?.supply)}</td><td class="num">${fmt(c?.tax)}</td></tr>`;
+  }
+  const inv = (ok) => (ok ? "" : ' aria-invalid="true"');
+  return `<tr data-i="${i}"><td class="ic">${ic}</td><td title="${r.code} ${esc(r.name)}">${name}</td><td>${r.unit}</td>
+    <td><input class="c-uin" inputmode="decimal" data-f="qty" value="${esc(r.qty)}" aria-label="${esc(r.name)} 수량"${inv(num(r.qty) > 0)}></td>
+    <td><input class="c-uin" inputmode="decimal" data-f="price" value="${won(num(r.price))}" aria-label="${esc(r.name)} 단가">${tag}</td>
+    <td><input class="c-uin" inputmode="decimal" data-f="disc" value="${esc(r.disc)}" aria-label="${esc(r.name)} 할인율"${inv(num(r.disc) >= 0 && num(r.disc) <= 100)}></td>
+    <td class="num" title="기업 기본 세율을 복사한 값. 행에서 고칠 수 없습니다.">${r.tax}</td>
+    <td class="num supply" data-out="supply">${fmt(c?.supply)}</td><td class="num" data-out="tax">${fmt(c?.tax)}</td>
+    <td class="c-del"><button class="p-btn ghost icon" type="button" data-del="${i}" aria-label="${esc(r.name)} 삭제">✕</button></td></tr>`;
+}
+function renderTotals(pending) {
+  const t = totals();
+  $("#totals").innerHTML = `<div><span>공급가액</span><span class="amt">${t ? won(t.supply) + "원" : "—"}</span></div>
+    <div><span>세액</span><span class="amt">${t ? won(t.tax) + "원" : "—"}</span></div>
+    <div class="c-total"><span>합계</span><span class="amt accent">${t ? won(t.total) + "원" : "—"}</span></div>`;
+  $("#totals").classList.toggle("c-stale", !!pending);
+  const bad = curRows().map(calcRow).some((c) => !c);
+  const m = $("#calcMsg");
+  m.dataset.state = pending ? "loading" : bad ? "error" : "";
+  m.setAttribute("aria-busy", String(!!pending));
+  m.setAttribute("role", bad && !pending ? "alert" : "status");
+  m.innerHTML = pending ? "계산 중…" : bad ? '<span class="p-hint err">잘못된 행이 있어 합계를 계산하지 못했습니다.</span>' : "";
+  if ($("#hdrTotal")) $("#hdrTotal").textContent = t ? won(t.total) + "원" : "—";
+}
+function renderItems() {
+  const rs = curRows();
+  const ed = editable();
+  $("#itemCount").textContent = `${rs.length} / 200`;
+  const errs = (rs.length ? 0 : 1) + rs.filter((r) => !calcRow(r)).length;
+  $("#valChip").innerHTML = errs && latest() ? `<span class="p-chip check">검증 오류 ${errs}</span>` : "";
+  $("#rows").innerHTML = rs.length ? rs.map(rowHTML).join("") : `<tr><td class="ic">▫</td><td colspan="9"><span class="p-placeholder-err" data-state="empty" data-state-region="quote-items">품목을 1개 이상 추가해주세요.</span></td></tr>`;
+  const narrowDraft = state === "draft" && latest() && !wide.matches;
+  $("#narrowNote").hidden = !narrowDraft;
+  $("#lockMsg").textContent = ed || narrowDraft ? "" : latest() ? "작성중 상태에서만 수정할 수 있습니다." : "이전 개정은 수정할 수 없습니다.";
+  $("#catBtn").hidden = !ed;
+  $$("[data-edit-row]").forEach((el) => (el.hidden = !ed));
+  $$("[data-edit-col]").forEach((el) => (el.hidden = !ed));
+  $$("[data-edit-only]").forEach((el) => (el.hidden = !(state === "draft" && latest())));
+  renderTotals(false);
+}
+function renderHist() {
+  const base = [
+    ["개정 2", "2026-11-21 10:40", "작성 (개정 1 내용 복사)", "지은솔"],
+    ...(["pending", "approved", "sent", "accepted"].includes(state) ? [["개정 2", "2026-11-26 09:10", "승인 요청", "지은솔"]] : []),
+    ...(["approved", "sent", "accepted"].includes(state) ? [["개정 2", "2026-11-27 08:30", "승인", "한민재"]] : []),
+    ...(["sent", "accepted"].includes(state) ? [["개정 2", "2026-11-27 10:00", "발송 기록", "지은솔"]] : []),
+    ...(state === "accepted" ? [["개정 2", "2026-11-30 10:05", "고객 수락 기록 — 증빙 PO-2026-1129-07", "지은솔"]] : []),
+    ["개정 1", "2026-11-20 15:12", "철회 — 사유: 수량 변경 요청", "지은솔"],
+    ["개정 1", "2026-11-19 11:00", "승인", "한민재"],
+    ["개정 1", "2026-11-18 16:45", "작성", "지은솔"],
+  ];
+  $("#p-hist").innerHTML = `<section class="p-card" aria-labelledby="h-hist">
+    <div class="p-card-h"><h2 id="h-hist">개정·상태 이력</h2><span class="p-count">${rev}개 개정</span><span class="p-hint">승인·반려·철회 사유 포함. 조회만으로는 이력이 생기지 않습니다.</span></div>
+    <div class="c-tablewrap"><table class="p-table"><thead><tr><th scope="col">개정</th><th scope="col">시각</th><th scope="col">행위</th><th scope="col">사용자</th></tr></thead>
+    <tbody>${[...HIST, ...base].map(([r, t, w, u]) => `<tr><td>${r}</td><td>${t}</td><td style="white-space:normal">${esc(w)}</td><td>${u}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+function render() {
+  renderHeader(); renderItems(); renderHist();
+  $("#evidence").hidden = !(state === "accepted" && latest());
+  $("#mockState").value = ["draft", "pending", "approved", "sent", "accepted"].includes(state) ? state : $("#mockState").value;
+  keepTheme($("#main"));
+}
+function setState(s, msg, act) {
+  state = s;
+  if (act) HIST.unshift([`개정 ${rev}`, "2026-11-30 15:30", act, viewer === "mgr" ? "한민재" : "지은솔"]);
+  render();
+  if (msg) toast(msg);
+}
+function bindActions() {
+  $("#reqBtn")?.addEventListener("click", () => { dirty = 0; setState("pending", "승인을 요청했습니다.", "승인 요청"); });
+  $("#approveBtn")?.addEventListener("click", () => setState("approved", "견적을 승인했습니다.", "승인"));
+  $("#sendBtn")?.addEventListener("click", () => setState("sent", "발송을 기록했습니다.", "발송 기록"));
+  $("#saveBtn")?.addEventListener("click", () => { dirty = 0; render(); $("#saveBtn").focus(); toast("견적을 저장했습니다."); });
+  $("#openLatest")?.addEventListener("click", () => { viewRev = rev; render(); $("#revBtn").focus(); });
+}
+
+/* 개정 드롭다운: 개정 번호·상태·날짜. 이전 개정은 읽기 전용으로 열린다 */
+window.buildRevMenu = (btn, pop) => {
+  const items = [];
+  for (let r = rev; r >= 1; r--) {
+    const st = r === rev ? STATES[state].label : "철회됨";
+    const date = r === 1 ? "2026-11-18" : r === 2 ? "2026-11-21" : "2026-11-30";
+    items.push(`<button class="p-menu-item" type="button" role="menuitemradio" aria-checked="${r === viewRev}" data-rev="${r}">${r === viewRev ? "✓ " : ""}개정 ${r}<small>${st} · ${date}${r === rev ? " · 최신" : ""}</small></button>`);
+  }
+  pop.innerHTML = items.join("");
+  pop.onclick = (e) => {
+    const b = e.target.closest("[data-rev]"); if (!b) return;
+    viewRev = +b.dataset.rev;
+    closePop(true);
+    render();
+  };
+};
+
+/* 사유 확인 다이얼로그 */
+const REASONS = {
+  withdraw: { title: "견적을 철회합니다.", q: () => `Q-0098 개정 ${rev}를 철회하시겠습니까?`, body: "철회한 개정은 다시 사용할 수 없습니다. 이어서 작업하려면 개정을 작성하세요.", to: "withdrawn", msg: "견적을 철회했습니다.", act: "철회" },
+  reject:   { title: "견적을 반려합니다.", q: () => `Q-0098 개정 ${rev}를 반려하시겠습니까?`, body: "반려 사유는 제출자에게 보이고 개정 이력에 남습니다.", to: "rejected", msg: "견적을 반려했습니다.", act: "반려" },
+  decline:  { title: "고객 거절을 기록합니다.", q: () => `고객이 Q-0098 개정 ${rev}를 거절했습니까?`, body: "거절을 기록해도 영업기회는 진행 중으로 남습니다.", to: "declined", msg: "거절을 기록했습니다.", act: "거절 기록", noIcon: true },
+  revise:   { title: "견적을 개정합니다.", q: () => "현재 개정을 철회하고 새 개정을 작성하시겠습니까?", body: "내용을 복사한 새 초안이 만들어지며 다시 승인을 받아야 합니다.", revise: true, noIcon: true },
+};
+let pendingReason = null;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-reason]");
+  if (!b) return;
+  pendingReason = REASONS[b.dataset.reason];
+  $("#rsTitle").textContent = pendingReason.title;
+  $("#rsQ").textContent = pendingReason.q();
+  $("#rsBody").textContent = pendingReason.body;
+  $("#rsIcon").hidden = !!pendingReason.noIcon;
+  $("#rsReason").value = ""; $("#rsOk").disabled = true;
+  openModal("reasonModal", b);
+});
+$("#rsReason").oninput = (e) => ($("#rsOk").disabled = !e.target.value.trim());
+$("#rsOk").onclick = () => {
+  const r = pendingReason, why = $("#rsReason").value.trim();
+  if (r.revise) {   // 다시 그린 뒤 닫는다 → 같은 대상(주 버튼)의 새 요소로 초점 복귀
+    HIST.unshift([`개정 ${rev}`, "2026-11-30 15:30", `개정 작성으로 철회 — 사유: ${why}`, "지은솔"]);
+    rev += 1; viewRev = rev; state = "draft"; render();
+    HIST.unshift([`개정 ${rev}`, "2026-11-30 15:30", `작성 (개정 ${rev - 1} 내용 복사)`, "지은솔"]); renderHist();
+    closeModal($("#reasonModal"));
+    toast(`개정 ${rev}을 작성했습니다.`);
+    return;
+  }
+  state = r.to; HIST.unshift([`개정 ${rev}`, "2026-11-30 15:30", `${r.act} — 사유: ${why}`, viewer === "mgr" ? "한민재" : "지은솔"]); render();
+  closeModal($("#reasonModal"));
+  toast(r.msg);
+};
+
+/* 품목 편집: 입력이 멈추면(약 300ms) 서버 계산을 흉내 낸다 */
+let calcTimer;
+document.addEventListener("input", (e) => {
+  const inp = e.target.closest(".c-uin");
+  if (!inp) return;
+  const tr = inp.closest("tr"); const r = rows[+tr.dataset.i];
+  const max = inp.dataset.f === "disc" ? 2 : 4;   // 소수 자릿수: 수량·단가 4자리, 할인 2자리
+  const m = inp.value.match(/\.(\d+)$/);
+  if (m && m[1].length > max) inp.value = inp.value.slice(0, inp.value.length - (m[1].length - max));
+  r[inp.dataset.f] = inp.value;
+  dirty += 1;
+  tr.querySelectorAll("[data-out]").forEach((td) => td.classList.add("stale"));
+  renderTotals(true);
+  if ($("#dirtyMsg")) $("#dirtyMsg").textContent = `저장되지 않은 변경 ${dirty}건`;
+  clearTimeout(calcTimer);
+  calcTimer = setTimeout(() => {
+    const focused = document.activeElement?.dataset?.f, fi = document.activeElement?.closest?.("tr")?.dataset.i;
+    renderItems(); renderHeader();
+    if (focused) { const el = $(`tr[data-i="${fi}"] [data-f="${focused}"]`); el?.focus(); const v = el?.value.length; el?.setSelectionRange?.(v, v); }
+  }, 300);
+});
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-del]");
+  if (d) {
+    const i = +d.dataset.del; const [r] = rows.splice(i, 1); dirty += 1; render();
+    ($(`[data-del="${Math.min(i, rows.length - 1)}"]`) || $("#catBtn"))?.focus();
+    toast("품목을 삭제했습니다.", () => { rows.splice(i, 0, r); render(); });   // 저장 전 편집이므로 되돌리기 허용
+  }
+});
+
+/* 카탈로그 서랍 */
+let added = 0;
+function renderCatalog() {
+  const f = $("#catSearch").value.trim();
+  $("#catList").innerHTML = CATALOG.map(([g, items]) => {
+    const hit = items.filter(([c, n]) => !f || (c + n).includes(f));
+    return `<h3>${g}</h3>${hit.length ? hit.map(([c, n, u, p, k]) => `<button class="c-cat" type="button" data-add="${c}|${n}|${u}|${p}|${k}"><span class="c-catname"><span aria-hidden="true">${k === "svc" ? "◇" : "▫"}</span><span class="code">${c}</span>${n}</span><span class="sub">${won(p)}원 / ${u}</span></button>`).join("")
+      : '<div class="p-empty" data-state="no-results" data-state-region="catalog" role="status"><b>ⓘ 해당하는 품목이 없습니다.</b><span>품목 코드나 이름으로 검색해보세요.</span></div>'}`;
+  }).join("");
+}
+$("#catSearch").addEventListener("input", renderCatalog);
+$("#catDrawer").addEventListener("layeropen", () => { added = 0; $("#catAdded").textContent = "추가한 품목 없음"; $("#catSearch").value = ""; renderCatalog(); });
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-add]");
+  if (!a || !editable()) return;
+  const [code, name, unit, price, kind] = a.dataset.add.split("|");
+  if (rows.length >= 200) { toast("한 견적에 품목은 200개까지 넣을 수 있습니다."); return; }
+  rows.push({ kind, code, name, unit, qty: "1", price, base: +price, disc: "0", tax: 10 }); dirty += 1; added += 1;
+  render();
+  $("#catAdded").textContent = `이번에 추가한 품목 ${added}개 (마지막: ${name})`;
+  toast(`${name}을(를) 품목에 추가했습니다.`);
+});
+
+/* 목업 전용 조작 */
+$("#mockState").onchange = (e) => { state = e.target.value; dirty = 0; viewRev = rev; render(); };
+$("#mockViewer").onchange = (e) => { viewer = e.target.value; render(); };
+wide.addEventListener("change", render);
+window.onAccepted = () => setState("accepted", "", "고객 수락 기록");
+render();
+watchSticky($("#titleRow"));
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업기회 목록 · CHZ CRM 목업 2차</title>
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/pallet.css">
+<link rel="stylesheet" href="assets/crm-ext.css">
+</head>
+<body class="c-aa">
+<div class="p-app" data-nav="opp">
+  <div class="p-main">
+    <main class="p-body" id="main">
+      <div class="c-page c-fill">
+        <!-- 목록 뷰: 머리(제목·건수·보기 전환·주 버튼) / 필터 줄 / 전체 폭 표 / 페이지네이션 -->
+        <section class="p-card c-gridcard" aria-labelledby="pgTitle">
+          <div class="c-listhead">
+            <h1 id="pgTitle">영업기회</h1><span class="c-count" id="count"></span>
+            <span class="c-spacer"></span>
+            <nav class="c-segnav" aria-label="보기 전환"><a href="opportunities.html" aria-current="page">테이블</a><a href="opportunity-kanban.html" id="toKanban">Kanban</a></nav>
+            <button class="p-btn primary" type="button" title="신규 영업기회 모달은 이 목업 범위 밖">＋ 신규 영업기회</button>
+          </div>
+          <div class="c-filters" role="group" aria-label="목록 조건">
+            <div class="p-seg" role="radiogroup" aria-label="상태" id="fStatus"><button type="button" role="radio" data-value="open">진행중</button><button type="button" role="radio" data-value="won">성공</button><button type="button" role="radio" data-value="lost">실패</button></div>
+            <div class="p-seg" role="radiogroup" aria-label="범위" id="fScope"><button type="button" role="radio" data-value="mine">내 것</button><button type="button" role="radio" data-value="all">전체</button></div>
+            <input class="p-input under c-search" id="fQ" placeholder="기회명, 고객사, 번호로 검색" aria-label="영업기회 검색">
+            <button class="p-btn c-dropbtn" type="button">담당자</button>
+            <button class="p-btn c-dropbtn" type="button">예상 수주일</button>
+            <button class="p-btn" type="button">▼ 필터</button>
+            <span class="c-spacer"></span>
+            <button class="p-btn icon" type="button" aria-label="새로고침">↻</button>
+          </div>
+          <div class="c-gridbody" id="gridbody" data-focus-region>
+            <table class="p-table" aria-labelledby="pgTitle" aria-describedby="pagerText">
+              <thead id="thead"></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="c-pager">
+            <span id="pagerText"></span>
+            <span class="c-spacer"></span>
+            <span class="c-hide-sm">페이지당 50건</span>
+            <button class="p-btn icon" type="button" aria-label="이전 페이지" disabled>‹</button>
+            <span><b>1</b> / 1</span>
+            <button class="p-btn icon" type="button" aria-label="다음 페이지" disabled>›</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="p-pop" id="rowMenu" hidden role="menu" aria-label="영업기회 빠른 행위"></div>
+
+<script src="assets/app.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/flows.js"></script>
+<script>
+"use strict";
+let P = listParams();
+const COLS = {
+  open: [["name", "기회명"], ["acct", "고객사"], ["stage", "단계"], ["amt", "예상 공급가액", "num"], ["due", "예상 수주일", "", "c-hide-sm"], ["owner", "담당자", "", "c-hide-sm"], ["lastAct", "최근 활동일", "", "c-hide-sm"]],
+  won: [["name", "기회명"], ["acct", "고객사"], ["wonAmt", "수락 공급가액", "num"], ["closedAt", "종료일"], ["owner", "담당자", "", "c-hide-sm"]],
+  lost: [["name", "기회명"], ["acct", "고객사"], ["closedAt", "종료일"], ["reason", "종료 사유"], ["owner", "담당자", "", "c-hide-sm"]],
+};
+const SORTABLE = ["name", "amt", "due", "lastAct", "wonAmt", "closedAt"];
+const detailHref = (o) => `opportunity-detail.html?id=${o.id}${listQuery(P) ? "&" + listQuery(P) : ""}`;
+
+function syncControls() {
+  [["#fStatus", P.status], ["#fScope", P.scope]].forEach(([s, v]) => $$("[role=radio]", $(s)).forEach((b) => { b.setAttribute("aria-checked", String(b.dataset.value === v)); b.tabIndex = b.dataset.value === v ? 0 : -1; }));
+  $("#fQ").value = P.q;
+  $("#toKanban").href = themeHref("opportunity-kanban.html" + (P.scope !== "all" ? "?scope=" + P.scope : ""));
+}
+function cell(o, k) {
+  switch (k) {
+    case "name": return `<a class="c-rowlink" href="${themeHref(detailHref(o))}">${esc(o.name)}</a> <span class="p-hint">${o.id}</span>`;
+    case "stage": return stageChip(o);
+    case "amt": case "wonAmt": return won(o[k]);
+    case "due": return `${o.due}${o.status === "open" && o.due < TODAY ? ' <span class="p-st wait">지남</span>' : ""}`;
+    case "owner": return `<span style="display:inline-flex;gap:6px;align-items:center">${avatar(o.owner)}${esc(o.owner)}</span>`;
+    default: return esc(o[k] ?? "");
+  }
+}
+function render() {
+  const rows = listOpps(P);
+  const cols = COLS[P.status];
+  $("#count").textContent = `${rows.length}건`;
+  $("#pagerText").innerHTML = `<b>${rows.length}</b>건 중 ${rows.length ? 1 : 0}–${rows.length}`;
+  $("#thead").innerHTML = "<tr>" + cols.map(([k, label, cls = "", hide = ""]) => {
+    const on = P.sort === k;
+    const sort = on ? (P.dir === "asc" ? "ascending" : "descending") : "none";
+    const inner = SORTABLE.includes(k) ? `<button class="c-sortbtn" type="button" data-sort="${k}">${label} <span class="c-sort" aria-hidden="true">${on ? (P.dir === "asc" ? "↑" : "↓") : "↕"}</span></button>` : label;
+    return `<th scope="col" class="${cls} ${hide}"${SORTABLE.includes(k) ? ` aria-sort="${sort}"` : ""}>${inner}</th>`;
+  }).join("") + (P.status === "open" ? '<th scope="col" class="c-more-cell"><span class="c-sr">빠른 행위</span></th>' : "") + "</tr>";
+  $("#rows").innerHTML = rows.length ? rows.map((o) => `<tr data-oid="${o.id}" data-focus-key="row-${o.id}">${cols.map(([k, , cls = "", hide = ""]) => `<td class="${cls} ${hide}">${cell(o, k)}</td>`).join("")}${P.status === "open" ? `<td class="c-more-cell"><button class="c-iconbtn" type="button" data-more="${o.id}" data-focus-key="more-${o.id}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(o.name)} 빠른 행위">⋯</button></td>` : ""}</tr>`).join("")
+    : `<tr><td colspan="${cols.length + 1}"><div class="p-empty" data-state="no-results" data-state-region="opportunity-list" role="status"><b>ⓘ 조건에 맞는 영업기회가 없습니다.</b><span>검색어나 필터를 바꿔보세요.</span><button class="p-link" type="button" id="resetF">필터 초기화</button></div></td></tr>`;
+  $("#resetF")?.addEventListener("click", () => { P = { ...LIST_DEFAULT }; update(); });
+}
+function update() {
+  const q = listQuery(P);
+  try { history.replaceState(null, "", location.pathname + (q || qs().get("theme") ? "?" + [q, qs().get("theme") ? "theme=" + qs().get("theme") : ""].filter(Boolean).join("&") : "")); } catch (e) { /* file:// 등 */ }
+  syncControls(); render();
+}
+$("#fStatus").addEventListener("segchange", (e) => { P.status = e.detail; P.sort = e.detail === "open" ? "lastAct" : "closedAt"; P.dir = "desc"; update(); });
+$("#fScope").addEventListener("segchange", (e) => { P.scope = e.detail; update(); });
+$("#fQ").addEventListener("input", (e) => { P.q = e.target.value; update(); });
+document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-sort]");
+  if (s) { const k = s.dataset.sort; P.dir = P.sort === k && P.dir === "desc" ? "asc" : P.sort === k ? "desc" : (k === "name" ? "asc" : "desc"); P.sort = k; update(); $(`[data-sort="${k}"]`).focus(); return; }
+  const more = e.target.closest("[data-more]");
+  if (more) {
+    e.stopPropagation();
+    const o = oppById(more.dataset.more);
+    ChzFlows.openMoveMenu($("#rowMenu"), more, o, {
+      moved: (o, to) => { render(); flash(o.id); toast(`'${o.name}' 기회를 '${STAGES[to]}' 단계로 이동했습니다.`); },
+      failed: (o, q) => { render(); toast(`'${o.name}' 기회를 실패 처리했습니다.${q ? ` ${q}를 철회했습니다.` : ""}`); },
+    });
+    return;
+  }
+  const tr = e.target.closest("#rows tr[data-oid]");
+  if (tr && !e.target.closest("a, button")) { remember(tr.dataset.oid); location.href = themeHref(detailHref(oppById(tr.dataset.oid))); }
+  const a = e.target.closest("#rows a.c-rowlink");
+  if (a) remember(a.closest("tr").dataset.oid);
+});
+function flash(id) { const tr = $(`#rows tr[data-oid="${id}"]`); tr?.classList.add("c-flash"); setTimeout(() => tr?.classList.remove("c-flash"), 2600); }
+// 상세로 갔다가 브레드크럼으로 돌아오면 필터·정렬(URL)과 스크롤 위치·행 초점을 복원한다
+function remember(id) { try { sessionStorage.setItem("chz-crm-v2-list", JSON.stringify({ q: listQuery(P), scroll: $("#gridbody").scrollTop, id })); } catch (e) { /* 무시 */ } }
+const back = location.hash.match(/r=([\w-]+)/);
+update();
+if (back) {
+  let st = {}; try { st = JSON.parse(sessionStorage.getItem("chz-crm-v2-list") || "{}"); } catch (e) { /* 무시 */ }
+  if (st.q === listQuery(P)) $("#gridbody").scrollTop = st.scroll || 0;
+  const link = $(`#rows tr[data-oid="${back[1]}"] a.c-rowlink`);
+  link?.focus({ preventScroll: st.q === listQuery(P) }); flash(back[1]);
+}
+</script>
+</body>
+</html>
