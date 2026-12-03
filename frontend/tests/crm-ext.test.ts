@@ -30,8 +30,9 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect(body).not.toMatch(/(^|[\s;{])--p-[\w-]+\s*:/);
   });
 
-  it('색 값(hex·rgb 등)을 직접 쓰지 않는다', () => {
-    expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/i);
+  it('색 값(hex·rgb 등)은 --c-* 변수 정의 줄에만 쓴다(FE-05) — 사용하는 규칙은 var()만', () => {
+    const withoutDefs = body.replace(/--c-[\w-]+\s*:[^;}]*;/g, '');
+    expect(withoutDefs).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/i);
   });
 
   it('§11.2 글자색 변수 7개를 라이트(:root)·다크 두 벌로 정의하고, 값은 var(--p-*)만 가리킨다', () => {
@@ -86,7 +87,7 @@ describe('crm-ext.css — c- 확장 구조', () => {
     expect(body).toMatch(/\.p-app \.p-nav \.p-nav-foot\s*\{\s*color:\s*var\(--p-text-2\)/);
     expect(body).toMatch(/\.p-app \.p-empty span\s*\{\s*color:\s*var\(--p-text-2\)/);
     expect(body).toMatch(/\.p-app \.p-seg button\s*\{\s*color:\s*var\(--p-text\)/);
-    expect(body).toMatch(/:root\[data-theme="light"\] \.p-app \.p-avatar\s*\{\s*color:\s*var\(--p-text\)/);
+    expect(body).toMatch(/:root\[data-theme="light"\] \.p-app \.p-avatar\s*\{\s*color:\s*var\(--c-avatar-ink\)/);
   });
 
   it('내비 폭은 스킬 기본(≤1280 접힘)만 — 1281–1439 접힘 확장은 없다(FE-03a2, 2차 목업)', () => {

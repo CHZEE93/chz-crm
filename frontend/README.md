@@ -71,6 +71,9 @@ npm run detail-check             # devtools 모드로 따로 빌드해 /dev/list
 npm run list-check               # devtools 모드로 따로 빌드해 /dev/list 목록 뷰를 폭·테마별로 확인(대비 전수·초점·키보드·복원·목업 대조) (docs/list-check, docs/screenshots/list-*)
 npm run login-check              # devtools 모드로 따로 빌드해 로그인 화면·실패 안내·세션 만료 모달을 폭·테마별로 확인(대비 전수·키보드만 로그인·입력 유지·초점 복귀) (docs/login-check, docs/screenshots/login-*)
 npm run form-check               # devtools 모드로 따로 빌드해 /dev/forms 폼·모달을 폭·테마별로 확인(대비 전수·키보드 흐름·초점 복귀·목업 대조) (docs/form-check, docs/screenshots/form-*)
+npm run check:contrast           # FE-05: 토큰 조합 × 두 테마 대비 계산(브라우저 불필요, CI 프론트 단계) — scripts/contrast-pairs.json·contrast-exceptions.json (docs/contrast-exceptions.md)
+npm run theme-check              # FE-05: 다크 보충·3선택지·720 이하 진입점·인쇄 라이트·입력 유지 확인 (docs/theme-check, docs/fe-05-theme.md)
+npm run contrast-all             # FE-05: 그려진 값 기준 대비 전수 검사 — 빌드 후 shell/list/detail/form/theme-check를 두 테마로 차례로(로컬 전용: Chromium 필요)
 ```
 
 ## 구조

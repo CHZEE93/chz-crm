@@ -2,11 +2,13 @@
  * 로그인 화면 `/login` (FE-04) — 이메일·비밀번호, 실패·잠금·429 안내, 로그인 뒤 원래 가려던 경로로 복귀.
  * 셸(.p-app 내비·상단바) 밖의 화면이다. 루트에 `.p-app c-login-app`을 달아 .p-app 범위의 대비 보정(링크·오류 글자색 등)을 그대로 받는다
  * (`c-login-app`이 .p-app의 내비+본문 그리드 배치만 풀어 준다 — crm-ext.css).
- * 테마 선택(시스템·라이트·다크)과 저장은 FE-05 소관이라 이 화면에는 두지 않는다(첫 그리기 테마는 public/theme-init.js가 정한다).
+ * 화면 테마 3선택지(FE-05, design-system-mapping §10.3 ③): 카드 아래쪽에 ThemeSetting을 둔다 — 로그인 전에도 바꿀 수 있다. 저장·OS 변경 감지는 main.tsx의 startThemeSync.
+ * 세션 만료 로그인 모달(SessionExpiredModal)에는 두지 않는다.
  */
 import { useEffect, useId, useRef } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { describeError } from '../api';
+import { ThemeSetting } from '../theme/ThemeChoice';
 import { LoadingBox } from '../ui/states';
 import { useAuth } from './AuthProvider';
 import { LoginFields, LoginNoticeBanner, useLoginForm } from './loginForm';
@@ -105,6 +107,9 @@ export function LoginPage() {
               </div>
             </fieldset>
           </form>
+          <div className="c-login-theme" data-slot="login-theme">
+            <ThemeSetting />
+          </div>
         </section>
       </main>
     </div>

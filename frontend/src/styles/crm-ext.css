@@ -11,7 +11,10 @@
  *  - 테마 분기는 data-theme 속성으로만 한다(변수 두 벌은 :root / :root[data-theme="dark"]). prefers-color-scheme 미디어 쿼리를 쓰지 않는다.
  *    예외적으로 "라이트에서만 덮는" 규칙은 :root[data-theme="light"] 로 쓴다(다크는 스킬 원본 유지 — 아바타 이니셜).
  *
- * FE-05가 이어서 채울 것: 차트 팔레트, 리소스 색 3종, FE-02 고정 색 잔여분(frontend/docs/fe-02-build-check.md §5).
+ *  - 색 값(hex·rgba)을 직접 쓸 수 있는 곳은 `--c-*` 변수 정의 줄뿐이다(스킬에 같은 색 토큰이 없을 때만 — 차트 팔레트·리소스 색·알파 값).
+ *    사용하는 쪽 규칙은 늘 var(--c-*)다. check-built-css.mjs·tests/crm-ext.test.ts 가 이 범위를 지킨다.
+ *
+ * FE-05: 차트 팔레트·리소스 색 3종·FE-02 고정 색 잔여분(frontend/docs/fe-02-build-check.md §5)을 아래 "다크 보충"에서 두 벌로 둔다.
  */
 
 /* ---------- 글자색 보정 변수 (design-system-mapping §11.2, 오너 결정 2026-11-30) ---------- */
@@ -36,6 +39,101 @@
   --c-text-tint: var(--p-primary-strong);
 }
 
+/* ---------- 다크 보충 (FE-05) — 스킬 pallet.css의 라이트 정의에 고정 색으로 적혀 다크 묶음이 덮지 않는 곳, 다크 묶음에 없는 색 ----------
+ * 근거: frontend/docs/fe-02-build-check.md §5(미덮임 4곳), design-system-mapping §10.2. --p-* 는 재정의하지 않는다.
+ * 보정 규칙은 앱 셸(.p-app) 안에서만 적용한다 — 셸 밖 /dev/check 는 스킬 원본 그대로 두어 npm run compare 차이 0건을 지킨다.
+ * 대비 계산: scripts/contrast-tokens.mjs (조합표 scripts/contrast-pairs.json, 예외 scripts/contrast-exceptions.json).
+ */
+:root {
+  /* §5 #108 입력·셀렉트 포커스 글로우 — 라이트는 스킬 원본 값(rgba(90,157,252,.25)) 그대로 */
+  /* 입력·셀렉트 포커스 테두리 색 — 스킬 --p-primary는 라이트 표면 대비 2.74(비텍스트 3:1 미달). Architect 결정(FE-05): --p-focus 5.19 */
+  --c-focus-ring: var(--p-focus);
+  --c-focus-glow: rgba(90, 157, 252, .25);
+  /* §5 #110 밑줄형 입력 돋보기 — 스킬 SVG의 색(#A0A7B4)과 같은 토큰 */
+  --c-search-icon: var(--p-text-3);
+  /* §5 #117 세그먼트 눌림 그림자 — 스킬 원본 rgba(30,40,70,.12) */
+  --c-seg-shadow: rgba(30, 40, 70, .12);
+  /* §5 #250·#253 토스트 글자·링크 — 스킬 원본 #fff, #9CC4FF */
+  --c-toast-text: var(--p-surface);
+  --c-toast-action: #9CC4FF;
+  /* 아바타 이니셜 글자(라이트 보정, FE-03a → FE-05에서 변수 경유) */
+  --c-avatar-ink: var(--p-text);
+
+  /* 차트 팔레트 7색 + 이중 축 보조 선 — 스킬 tokens.md 값. 선·막대는 비텍스트 3:1을 못 채우는 색(시안·노랑 등)이 있어 값 라벨을 항상 붙인다 */
+  --c-chart-1: #357EFB;
+  --c-chart-2: #5355FD;
+  --c-chart-3: #6E61E5;
+  --c-chart-4: #4BD4E3;
+  --c-chart-5: #E8896D;
+  --c-chart-6: #35BE6C;
+  --c-chart-7: #F5C142;
+  --c-chart-alt: #F0A040;
+
+  /* 리소스(스케줄) 색 3종 — green·violet·amber. blue·red는 스킬 --p-slot-*. fill=옅은 채움, chip=칩 배경, ink=글자·테두리 */
+  --c-res-green-fill: #F2FAF5;
+  --c-res-green-chip: #DDF2E4;
+  --c-res-green-ink: #3E9A62;
+  --c-res-violet-fill: #F6F4FD;
+  --c-res-violet-chip: #E7E2FA;
+  --c-res-violet-ink: #7A62CC;
+  --c-res-amber-fill: #FDF8EE;
+  --c-res-amber-chip: #FBEDCC;
+  --c-res-amber-ink: #B9831E;
+}
+
+:root[data-theme="dark"] {
+  --c-focus-ring: var(--p-primary);               /* 다크 스킬 원본이 이미 3:1 이상 */
+  --c-focus-glow: rgba(141, 190, 255, .3);       /* 다크 primary(--p-primary #8DBEFF) 기준 */
+  --c-search-icon: var(--p-text-3);
+  --c-seg-shadow: var(--p-line);                  /* 어두운 배경에서 그림자가 안 보이므로 1px 테두리로 */
+  --c-toast-text: var(--p-text);
+  --c-toast-action: var(--p-link);
+  --c-avatar-ink: var(--p-text);                  /* 다크 아바타는 스킬 값 유지 — 이 변수는 라이트 규칙에서만 쓴다 */
+
+  --c-chart-1: #6BA4FF;
+  --c-chart-2: #8F91FF;
+  --c-chart-3: #A99CFF;
+  --c-chart-4: #4BD4E3;
+  --c-chart-5: #F0A18A;
+  --c-chart-6: #4CCB80;
+  --c-chart-7: #F5C142;
+  --c-chart-alt: #F3B286;
+
+  --c-res-green-fill: #20352B;
+  --c-res-green-chip: #2A4A3A;
+  --c-res-green-ink: #94D9AD;
+  --c-res-violet-fill: #2A2842;
+  --c-res-violet-chip: #38345C;
+  --c-res-violet-ink: #C8B2FF;
+  --c-res-amber-fill: #382F20;
+  --c-res-amber-chip: #4A3E24;
+  --c-res-amber-ink: #F1BD72;
+}
+
+.p-app .p-input:focus, .p-app .p-select:focus { border-color: var(--c-focus-ring); box-shadow: 0 0 0 2px var(--c-focus-glow); }
+.p-app .p-qty:focus { border-bottom-color: var(--c-focus-ring); }
+.p-app .p-seg button[aria-pressed="true"] { box-shadow: 0 1px 2px var(--c-seg-shadow); }
+:root[data-theme="dark"] .p-app .p-seg button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--c-seg-shadow); }
+.p-app .p-toast { color: var(--c-toast-text); }
+.p-app .p-toast button { color: var(--c-toast-action); }
+/* 돋보기: data URI SVG 안의 색은 변수로 못 바꾸므로 mask-image + 배경색으로 그린다. 입력은 .c-search-under 래퍼 안에서 ::before 로 (SearchInput, src/list/ListParts.tsx) */
+.p-app .p-input.under.c-search { background-image: none; }
+.c-search-under { position: relative; display: inline-block; width: 230px; }
+.p-app .c-search-under > .c-search { width: 100%; }
+.c-search-under::before { content: ""; position: absolute; left: 4px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); pointer-events: none; background-color: var(--c-search-icon);
+  -webkit-mask: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  mask: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
+.c-filters .c-search-under { width: 320px; }
+
+/* 개인 환경설정(/settings) */
+.c-settings { padding: 14px; max-width: 560px; display: grid; gap: 8px; }
+.c-settings-h { margin: 0; font-size: 14px; font-weight: 600; }
+.c-settings-note { margin: 0; color: var(--p-text-2); }
+.c-settings-label { font-size: 12px; font-weight: 600; color: var(--p-text-2); }
+.c-settings .c-theme { padding: 0; }
+.c-settings .c-theme .p-seg { display: inline-flex; }
+.c-settings .c-theme .p-seg button { flex: none; }
+
 /* ---------- 글자색 보정 적용 — 셸에서 쓰는 것만 (FE-03a) ----------
  * 앱 셸(.p-app) 안에서만 적용한다. 셸 밖의 /dev/check 확인 페이지는 스킬 원본 그대로 비교한다(npm run compare).
  * 나머지 컴포넌트(선택 행 이름, 탭, 오류 안내문, 위험 행위, tint 버튼, 강조 금액)의 적용은 FE-03c~e.
@@ -52,7 +150,7 @@
 .p-app .p-seg button { color: var(--p-text); }                 /* 트랙(--p-track) 위 스킬 --p-text-2는 4.28 — 아바타 메뉴 화면 테마 세그먼트 */
 /* 아바타 이니셜: 스킬 고정 색(#6A54B8 on #E3DDF8 4.47, blue·pink 변형도 미달)을 라이트에서만 본문 글자색으로.
    배경은 스킬 원본 유지. 다크는 스킬 다크 값이 통과(8 이상)하므로 그대로. */
-:root[data-theme="light"] .p-app .p-avatar { color: var(--p-text); }
+:root[data-theme="light"] .p-app .p-avatar { color: var(--c-avatar-ink); }
 
 /* ---------- 앱 셸 (FE-03a) — 스킬 .p-app/.p-nav/.p-top/.p-main/.p-body를 그대로 쓰고, 스킬에 없는 것만 보탠다 ---------- */
 
@@ -97,6 +195,7 @@
   .c-nav-btn { width: auto; white-space: nowrap; }
   .p-app .p-nav a { white-space: nowrap; }
   .c-avatar-btn { display: none; }
+  .p-top .c-iconbtn.c-settings-link { display: inline-grid; }
   .c-nav-collapse { display: none; }  /* 가로 메뉴에서는 접을 내비 열이 없다(누르면 아무 변화 없는 버튼이었다 — FE-03a2) */
 }
 
@@ -104,11 +203,12 @@
 .c-iconbtn { width: var(--p-ctl-h); height: var(--p-ctl-h); display: inline-grid; place-items: center; border: 0; background: transparent; border-radius: var(--p-r-ctl); color: var(--p-text-2); padding: 0; flex: none; }
 .c-iconbtn:hover { background: var(--p-surface-box); }
 .c-iconbtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+.c-iconbtn.c-settings-link { display: none; }   /* ≤720에서만 보인다(아래 @media) — 아바타 메뉴가 숨겨지는 폭의 테마 진입점(FE-05) */
 .c-avatar-btn { border: 0; padding: 0; background: none; border-radius: 50%; flex: none; }
 .c-search { width: 230px; }
 .c-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* 아바타 메뉴 (FE-01 목업과 같음). 테마 3선택지의 저장·OS 변경 감지는 FE-05. */
+/* 아바타 메뉴 (FE-01 목업과 같음). 테마 3선택지는 src/theme/ThemeChoice.tsx(FE-05). */
 .c-user-menu { min-width: 300px; }
 .c-menu-h { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--p-text-2); }
 .c-menu-sep { border: 0; border-top: 1px solid var(--p-line); margin: 4px 0; }
@@ -459,6 +559,9 @@ a.p-btn { text-decoration: none; }
 .c-login-title { font-size: 20px; font-weight: 700; margin: 0 0 16px; }
 .c-login-form .c-fieldset { display: flex; flex-direction: column; gap: 12px; }
 .c-login-form .p-field { margin: 0; }
+.c-login-theme { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--p-line); }
+.c-login-theme .c-menu-h { padding-left: 0; }
+.c-login-theme .c-theme { padding: 2px 0 0; }
 .c-login-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .c-login-actions .c-f-hint { flex: 1; min-width: 0; }
 .c-login-retry { margin: 0; }

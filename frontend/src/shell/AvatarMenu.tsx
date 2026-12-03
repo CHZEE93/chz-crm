@@ -1,58 +1,17 @@
 /**
  * 상단바 아바타 메뉴 (ui-sitemap §2.1, FE-01 목업 userMenu): 사용자 → 화면 테마 → 개인 환경설정 → 로그아웃.
  *
- * 화면 테마: FE-02의 최소 전환 장치를 옮긴 것이다. 지금은 src/theme/theme.ts의 applyTheme 한 경로로만 바꾸고
- * 저장(localStorage)·OS 설정 변경 감지·로그인 화면/환경설정의 같은 세그먼트는 FE-05가 이 컴포넌트의
- * ThemeChoice와 theme.ts·public/theme-init.js를 함께 고쳐 완성한다(design-system-mapping §10.3).
+ * 화면 테마: src/theme/ThemeChoice.tsx의 ThemeSetting(저장·OS 변경 감지는 src/theme/theme.ts, FE-05).
  *
  * 개발 전용: 가짜 사용자 전환(역할 4종). 운영 빌드에는 들어가지 않는다.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuthOptional } from '../auth/AuthProvider';
 import { useUserContext } from '../auth/UserContext';
 import { FAKE_USERS } from '../auth/fakeUsers';
 import { ROLE_LABEL, roleLabel, type RoleKey } from '../auth/user';
-import { applyTheme, resolveTheme, type ThemePreference } from '../theme/theme';
-
-const THEME_CHOICES: readonly (readonly [ThemePreference, string])[] = [
-  ['system', '시스템 설정 따름'],
-  ['light', '라이트'],
-  ['dark', '다크'],
-];
-
-/** 3선택지 라디오 그룹. 화살표 키로 바꾼다(§10.3 접근성). */
-export function ThemeChoice({ value, onChange, labelId }: { value: ThemePreference; onChange: (p: ThemePreference) => void; labelId: string }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!delta) return;
-    e.preventDefault();
-    const i = THEME_CHOICES.findIndex(([v]) => v === value);
-    const next = (i + delta + THEME_CHOICES.length) % THEME_CHOICES.length;
-    onChange(THEME_CHOICES[next]![0]);
-    refs.current[next]?.focus();
-  };
-  return (
-    <div className="p-seg" role="radiogroup" aria-labelledby={labelId} onKeyDown={onKeyDown} data-testid="theme-choice">
-      {THEME_CHOICES.map(([v, label], i) => (
-        <button
-          key={v}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          tabIndex={value === v ? 0 : -1}
-          onClick={() => onChange(v)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { ThemeSetting } from '../theme/ThemeChoice';
 
 const SHOW_DEV_TOOLS = import.meta.env.DEV || import.meta.env.MODE === 'devtools';
 
@@ -82,11 +41,9 @@ export function AvatarMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
-  const [theme, setTheme] = useState<ThemePreference>('system');
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const popId = useId();
-  const themeLabelId = useId();
   const { pathname } = useLocation();
 
   const close = (returnFocus: boolean) => {
@@ -133,11 +90,6 @@ export function AvatarMenu() {
     };
   }, [open]);
 
-  const chooseTheme = (p: ThemePreference) => {
-    setTheme(p);
-    applyTheme(resolveTheme(p));
-  };
-
   const roles = user.roles.map(roleLabel).join(', ');
   return (
     <>
@@ -169,12 +121,7 @@ export function AvatarMenu() {
           </span>
         </div>
         <hr className="c-menu-sep" />
-        <div className="c-menu-h" id={themeLabelId}>
-          화면 테마
-        </div>
-        <div className="c-theme">
-          <ThemeChoice value={theme} onChange={chooseTheme} labelId={themeLabelId} />
-        </div>
+        <ThemeSetting />
         <hr className="c-menu-sep" />
         <Link className="p-menu-item" to="/settings" onClick={() => close(true)}>
           개인 환경설정

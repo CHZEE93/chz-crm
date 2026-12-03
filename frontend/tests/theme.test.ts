@@ -69,7 +69,7 @@ describe('public/theme-init.js — 첫 그리기 전 초기화(정적 파일)', 
     expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
-  it('URL 등 다른 입력은 보지 않는다(FE-02 최소판: 시스템 설정만)', () => {
+  it('URL 등 다른 입력은 보지 않는다(저장값·시스템 설정만 — FE-05)', () => {
     runInit({ dark: false, search: '?theme=dark' });
     expect(document.documentElement.dataset.theme).toBe('light');
   });

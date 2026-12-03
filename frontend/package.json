@@ -22,7 +22,10 @@
     "form-check": "node scripts/form-check.mjs",
     "login-check": "node scripts/login-check.mjs",
     "detail-check": "node scripts/detail-check.mjs",
-    "check:css": "node scripts/check-built-css.mjs"
+    "check:css": "node scripts/check-built-css.mjs",
+    "check:contrast": "node scripts/contrast-tokens.mjs",
+    "contrast-all": "node scripts/contrast-all.mjs",
+    "theme-check": "node scripts/theme-check.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

@@ -91,6 +91,20 @@ async function main() {
           await noHScroll(page, `${label} 로그인`);
           await scan(page, theme, `로그인 ${width}`);
           await shot(page, 'page', width, theme);
+          // FE-05: 로그인 전에도 화면 테마 3선택지(ThemeSetting) — 바꾸면 저장되고, 바꾼 테마에서 다시 대비를 잰다
+          {
+            const grp = page.getByRole('radiogroup', { name: '화면 테마' });
+            const names = await grp.locator('[role=radio]').allInnerTexts();
+            if (JSON.stringify(names) !== JSON.stringify(['시스템 설정 따름', '라이트', '다크'])) fail(`${label} 로그인 화면 테마 선택지: ${names}`);
+            const other = theme === 'dark' ? '라이트' : '다크';
+            await grp.getByRole('radio', { name: other, exact: true }).click();
+            const got = await page.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem('chz-crm-theme')]);
+            if (got[0] !== (theme === 'dark' ? 'light' : 'dark') || got[1] !== (theme === 'dark' ? 'light' : 'dark')) fail(`${label} 로그인 화면 테마 전환/저장: ${got}`);
+            await noHScroll(page, `${label} 로그인(테마 전환 뒤)`);
+            await scan(page, got[0], `로그인 ${width} (화면에서 ${other}로 전환)`);
+            await grp.getByRole('radio', { name: '시스템 설정 따름', exact: true }).click();
+            await page.getByLabel('이메일').focus();
+          }
           const a0 = await active(page);
           if (!(a0.tag === 'input' && a0.type === 'email')) fail(`${label} 로그인 화면 첫 초점이 이메일 칸이 아님: ${JSON.stringify(a0)}`);
           const btn = page.getByRole('button', { name: '로그인', exact: true });
@@ -163,6 +177,7 @@ async function main() {
           const vw = await page.evaluate(() => window.innerWidth);
           if (!box || box.x < -0.5 || box.x + box.width > vw + 0.5) fail(`${label} 만료 모달이 화면을 벗어남: ${JSON.stringify(box)}`);
           await noHScroll(page, `${label} 만료 모달`);
+          if ((await dialog.getByRole('radiogroup', { name: '화면 테마' }).count()) !== 0) fail(`${label} 세션 만료 모달에 테마 선택이 있음`);
           await scan(page, theme, `세션 만료 모달 ${width}`);
           await shot(page, 'expired', width, theme);
           // Esc로 닫히지 않는다

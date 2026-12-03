@@ -168,17 +168,20 @@ export function SearchInput({
     return () => clearTimeout(t);
   }, [text, value, delay]);
   return (
-    <input
-      className="p-input under c-search"
-      value={text}
-      placeholder={placeholder}
-      aria-label={label}
-      data-filter="q"
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onCommit(text);
-      }}
-    />
+    // 돋보기는 래퍼의 ::before(mask-image + --c-search-icon, FE-05) — 스킬의 data URI 배경은 테마 색을 따르지 못한다
+    <span className="c-search-under">
+      <input
+        className="p-input under c-search"
+        value={text}
+        placeholder={placeholder}
+        aria-label={label}
+        data-filter="q"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onCommit(text);
+        }}
+      />
+    </span>
   );
 }
 
