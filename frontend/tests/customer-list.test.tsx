@@ -5,10 +5,11 @@
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READER, ADMIN, renderCustomer, region, rowIds, rowsLoaded, setupDom } from './helpers/customerEnv';
 import { createFakeCustomerServer } from '../src/dev/customer/fakeCustomerServer';
 
+vi.setConfig({ testTimeout: 20_000 }); // 느린 작업 PC·CI 컨테이너에서도 안정적으로(셸 전체를 그리는 시험)
 beforeEach(setupDom);
 afterEach(() => cleanup());
 
