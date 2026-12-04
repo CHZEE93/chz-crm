@@ -84,6 +84,8 @@ class Endpoint:
     ends_session: bool = False
     #: 범위 안 성공 확인(`test_in_scope_commands_succeed`)에 쓰는 새 레코드의 상태(예: 재활성화는 보관 레코드)
     record_status: str = "ACTIVE"
+    #: 경로 자리표시자가 레코드가 아니라 고정 값(예: 코드셋 코드)이면 그 값. 레코드 대상 검사에서 빠진다
+    path_fill: str | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -91,7 +93,7 @@ class Endpoint:
 
     @property
     def targets_record(self) -> bool:
-        return "{" in self.path
+        return "{" in self.path and self.path_fill is None
 
 
 # ---------------------------------------------------------------- 공통 (F-01·F-04)
@@ -315,6 +317,23 @@ CUSTOMER_ENDPOINTS: list[Endpoint] = [
         CONTACT,
         build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
     ),
+    Endpoint(
+        "POST",
+        f"{CONTACTS}/{{contact_id}}/actions/deactivate",
+        "contact.deactivate",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"reason": "이직으로 거래 종료"}, headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{CONTACTS}/{{contact_id}}/actions/reactivate",
+        "contact.reactivate",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"reason": "복직"}, headers=_if_match(r)),
+        record_status="INACTIVE",
+    ),
 ]
 
 ENDPOINTS.extend(CUSTOMER_ENDPOINTS)
@@ -394,3 +413,22 @@ CATALOG_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(CATALOG_ENDPOINTS)
+
+# --- V1-BE-b 입력 폼 조회 (전 역할 읽기, 기업 공용 참조 값)
+
+LOOKUPS = "/api/v1/lookups"
+
+LOOKUP_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"{LOOKUPS}/assignable-members", "lookup.read", Kind.OTHER),
+    Endpoint(
+        "GET",
+        f"{LOOKUPS}/code-sets/{{code_set}}/values",
+        "lookup.read",
+        Kind.OTHER,
+        path_fill="ACCOUNT_CLASS",
+    ),
+    Endpoint("GET", f"{LOOKUPS}/units-of-measure", "lookup.read", Kind.OTHER),
+    Endpoint("GET", f"{LOOKUPS}/tax-rates", "lookup.read", Kind.OTHER),
+]
+
+ENDPOINTS.extend(LOOKUP_ENDPOINTS)
