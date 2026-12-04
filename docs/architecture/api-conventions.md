@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §4(관련 패널용 표준 필터 표, 브레드크럼 이전/다음은 API 없음), §5(관련 레코드 패널은 단건 API 호출, `relatedCounts`, `primaryContact`, 견적 `latestSubtotal`·`latestGrandTotal`), §6·§6.1·§9(429 분리: 계정 잠금 `ACCOUNT_LOCKED` 신규 / IP 과다 `RATE_LIMITED` 유지, `nextAction` `RETRY_LATER` — PM 결정, Architect 동의). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(오류 코드·`nextAction` OpenAPI 열거값, `Idempotency-Key` 엔드포인트별 선언, live-contract CI 필수, 운영 문서 경로 비활성·계약 원천 스냅샷), §3(`calculate` 금액 형식), §3.2(`access_level`), §4(eq 필터 정식 형태), §6(`nextAction` `LOGIN`·`HTTP_ERROR`·428 `RELOAD`, `traceId` 필수 문자열, `INACTIVE_ASSIGNEE` 확장), §8(게이트웨이 502~504 같은 키 재전송), §9(로그인 실패 제한·CSRF·Origin 확인·요청마다 활성 재확인·`accessLevel`). 근거: FE-03b, F-04, F-05.
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1 필터 선언 방식, §2 헬스 엔드포인트, §6 오류 본문 필드 항상 포함·RFC 9457 확인·`traceId` 형식, §6.1 상태 코드 5개 추가, §6.2 422 `errors[].code` 임시 규칙, §7 `W/` 수용을 RFC 9110 이탈로 명시(D-3), §9 `X-Trace-Id`. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac의 설계 이탈 8건 중 해당 항목.
@@ -142,6 +143,17 @@
 - Task 목록: 서버가 계산한 `isOverdue`, `dueBucket`(`OVERDUE|TODAY|THIS_WEEK|LATER`)을 넣고 `?dueBucket=` 필터를 제공한다(Frontend §4-2). 화면은 기업 시간대 경계를 직접 계산하지 않는다.
 - Kanban: 단계별로 목록 API를 따로 부르는 방식(`?stageId=`)으로 충분하다(MVP 진행 단계 3개). Frontend §2.5-2 질문에 대한 답.
 - 통합 검색 API는 두지 않는다(리소스별 `q` 병렬 호출).
+- **관련 패널용 표준 필터** (v1.0.9, P3-0a): 레코드 상세의 탭·관련 패널은 아래 필터로 해당 리소스 목록 API를 부른다. 각 리소스의 `ListSpec` 화이트리스트에 반드시 포함한다(정식 형태 `field=값`, 위 eq 규칙). 조회자 범위·접근 수준은 일반 목록과 같다(§3.2, §5). 패널 건수(`relatedCounts`, §5)는 같은 조건 목록의 `total`과 같아야 한다.
+
+| 목록 | 관련 패널 필터 | 쓰는 화면 |
+|---|---|---|
+| `GET /contacts` | `accountId` | 고객 상세 담당자 탭 |
+| `GET /opportunities` | `accountId`, `status`(`OPEN` 등) | 고객 상세 기회 탭(열린 기회) |
+| `GET /tasks` | `accountId` \| `opportunityId` \| `leadId`, `status`(`OPEN` 등) | 고객·기회·Lead 상세 Task 탭(열린 Task) |
+| `GET /activities` | `accountId` \| `opportunityId` \| `leadId` \| `contactId` | 고객·기회·Lead·담당자 상세 타임라인 |
+| `GET /quotations` | `accountId` \| `opportunityId` | 고객·기회 상세 견적 탭 |
+
+- **브레드크럼 이전/다음(`‹ n / m ›`)** (v1.0.9, P3-0a): 전용 API를 두지 않는다. 프론트가 직전 목록 상태(검색 파라미터·현재 페이지의 항목 순서와 `total`)로 계산하고, 페이지 경계에서는 같은 조건으로 다음(이전) 페이지를 조회한다.
 
 ## 5. 데이터 표현
 
@@ -153,6 +165,23 @@
 - **응답 형태는 접근 수준에 따라 다르다** (D-11 A-1안, 오너 확정): 같은 기업의 다른 담당자 고객·연락처는 요약 형태(`AccountSummary`: 고객 코드·표시명·활성 / `ContactSummary`: 이름·업무 이메일·업무 전화)로만 나간다. 목록·상세·검색·참조 요약 모두 같은 규칙. 응답에 `accessLevel: "FULL" | "SUMMARY"`.
 - 견적·기회 응답에 **연동 요청 요약** `integration: { status, actionCode, externalOrderRef, isMock }`(Frontend §4-1).
 - 보관 차단(409 `ACCOUNT_HAS_OPEN_WORK`) 응답의 `related[]`에 정리할 거래 목록(권한 범위 안)을 넣는다.
+- **관련 레코드 패널은 해당 리소스 단건 API를 호출한다** (v1.0.9, P3-0a): 다른 리소스의 정보를 상세 응답에 펼쳐 넣는 전용 API를 만들지 않는다. 예: 기회 상세의 고객사 정보(분류·소유자·대표 전화)는 화면이 `GET /accounts/{id}`를 따로 부르고, `accessLevel`이 `SUMMARY`면 요약 필드만 표시한다(위 접근 수준 규칙). 상세 응답 안의 참조는 참조 요약(`{ id, name, … }`)까지만.
+- **`relatedCounts` — 탭 건수** (v1.0.9, P3-0a): 레코드 단건 응답(Account·Contact·Lead·Opportunity)에 넣는다. **목록 항목에는 넣지 않는다.**
+
+| 리소스 | `relatedCounts` 키 |
+|---|---|
+| Account | `contacts`, `openOpportunities`, `quotations`, `activities`, `openTasks` |
+| Opportunity | `activities`, `openTasks`, `quotations` |
+| Lead | `activities`, `openTasks` |
+| Contact | `activities` (`openTasks`는 보류 — 아래) |
+
+  - **조회자 데이터 범위를 적용한 건수**다. 범위 밖 레코드는 세지 않는다(존재 노출 방지, §6 404 원칙과 같은 취지). 각 값은 §4 관련 패널용 표준 필터로 같은 조회자가 목록을 불렀을 때의 `total`과 같다(예: Account `openOpportunities` = `/opportunities?accountId={id}&status=OPEN`의 `total`).
+  - 조회자에게 해당 리소스 읽기 권한이 없으면 그 키는 `null`(0이 아님 — 0은 "권한 안에서 없음"). 예: 운영 관리자가 보는 Account의 `openOpportunities`·`quotations`·`activities`·`openTasks`.
+  - 응답이 요약 형태(`accessLevel: "SUMMARY"`)면 `relatedCounts`는 `null`이다 — 요약 필드 목록(D-11) 밖이다.
+  - 조회 시점에 계산하며 부모 행에 저장하지 않는다(파생 값 갱신 금지 — transaction-and-consistency-rules T-1).
+  - Contact `openTasks`: `task`에 Contact 연결 컬럼이 없어(dm §3.2) 정의할 수 없다. Contact 연결 Task가 필요하면 데이터 모델 변경과 함께 추가한다.
+- **고객 주요 담당자 `primaryContact`** (v1.0.9, P3-0a): Account 응답(FULL)에 `primaryContact: { id, name } | null`. 같은 고객 소속 Contact만 지정할 수 있다(dm §3.2). 변경은 `PATCH /accounts/{id}`의 `primaryContactId`(권한 `account.update`) — 다른 고객의 담당자면 409 `CONTACT_NOT_IN_ACCOUNT`. 요약 형태(SUMMARY)에는 넣지 않는다(`null`).
+- **견적 요약 금액** (v1.0.9, P3-0a): 견적(계보) 단건·목록 항목에 최신 개정의 `latestSubtotal`·`latestGrandTotal`(Decimal 문자열, 위 자릿수 규칙)과 `currency`를 넣는다. 원천은 `quotation.latest_subtotal`·`latest_grand_total`(dm §3.3 목록용 파생 값).
 
 ## 6. 오류 형식 — RFC 9457 Problem Details
 
@@ -186,6 +215,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 |---|---|---|
 | `LOGIN` | 401 `UNAUTHENTICATED`·`SESSION_EXPIRED` | 재로그인 안내 |
 | `RELOAD` | 412 `VERSION_CONFLICT`, **428 `PRECONDITION_REQUIRED`**, §6.2의 `RELOAD` 항목 | 최신 데이터를 다시 불러온다 |
+| `RETRY_LATER` | **429 `ACCOUNT_LOCKED`·`RATE_LIMITED`**(v1.0.9, P3-0a), §6.2의 `RETRY_LATER` 항목 | `Retry-After`가 있으면 그 시간 뒤 다시 시도하도록 안내 |
 | `HTTP_ERROR` | **표에 없는 상태의 대체 코드** — 프록시·게이트웨이가 만든 비 Problem 응답 등 서버가 `nextAction`을 정하지 않은 경우의 클라이언트 쪽 대체 값. 정상 경로의 API 응답에서는 나오지 않는다 | 일반 오류 안내 + `traceId`(있으면) |
 
 ### 6.1 상태 코드
@@ -204,7 +234,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 `Content-Type` (v1.0.2) |
 | 422 | `VALIDATION_ERROR` + `errors[].code`, `IDEMPOTENCY_KEY_REUSED` | 입력을 고치면 해결 — **필드 검증**(JSON으로는 해석된 본문의 값 오류). 깨진 JSON은 400 |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` 없음 |
-| 429 | `RATE_LIMITED` | 로그인 시도 제한. `Retry-After` 포함. 계정 유무와 관계없이 같은 본문(v1.0.8, F-04 — §9) |
+| 429 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 로그인 시도 제한, 둘 다 `Retry-After` 포함, `nextAction` `RETRY_LATER`(v1.0.9, P3-0a — PM 결정, Architect 동의). **`ACCOUNT_LOCKED`** = 계정 잠금(24시간 창 안 연속 20회 실패 → 1분 잠금). 없는 계정도 같은 기준으로 잠기고 **같은 `ACCOUNT_LOCKED` 본문**(계정 존재 비노출, F-04 결정). **`RATE_LIMITED`** = IP 과다 시도(IP당 분당 20회 초과). (v1.0.8까지는 둘 다 `RATE_LIMITED`, §9) |
 | 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만 |
 | 503 | `SERVICE_UNAVAILABLE` | 헬스 검사에서 DB 연결 불가 등 일시적 서비스 불가 (v1.0.2) |
 
@@ -318,6 +348,7 @@ F-07 공통 모듈(`shared/error_codes.py`·`decimals.py`·`listing.py`·`concur
 - **v1.0.8 (F-04·F-05 검수 판단)**:
   - CSRF 토큰은 **세션 토큰에서 단방향으로 유도**한다(dm §3.1). `POST /auth/login`은 세션이 없으므로 **CSRF 검사에서 제외**하고, 대신 **`Origin`(없으면 `Referer`)이 자기 출처인지 확인**한다(권고, F-04 구현 반영).
   - 로그인 실패 제한: **정규화 입력 이메일 기준**(`login_throttle`, dm §3.1)으로 **24시간 창 안 연속 20회 실패 → 1분 잠금**. 없는 계정도 같은 기준으로 잠기고 같은 429 + `Retry-After`, 없는 계정에도 더미 Argon2 검증으로 응답 시간을 맞춘다. **IP당 분당 20회 초과 429는 프로세스 메모리**로 센다(MVP 인스턴스 1개 전제, 재시작 시 초기화, 다중 인스턴스가 되면 공유 저장소로 이전).
+  - (v1.0.9, P3-0a — PM 결정, Architect 동의) 두 429의 코드를 나눈다: 계정 잠금 = **`ACCOUNT_LOCKED`**(없는 계정도 같은 코드·본문), IP 과다 = **`RATE_LIMITED`**. 둘 다 `Retry-After`, `nextAction` `RETRY_LATER`(§6.1).
   - **요청마다 사용자·membership 활성을 다시 확인**한다(ADR-012 즉시 폐기 원칙). 비활성이면 세션이 살아 있어도 인증 실패다.
   - `/auth/me` 권한 항목은 행위·범위와 함께 **`accessLevel`(`FULL|SUMMARY`)**을 준다(§3.2, dm §3.1).
 

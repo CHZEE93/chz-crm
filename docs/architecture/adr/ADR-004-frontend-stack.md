@@ -1,6 +1,7 @@
 # ADR-004: 프론트엔드 스택 — React + TypeScript + Vite + TanStack Query/Table + React Router
 
 - 상태: **Accepted · 2026-11-30 (오너 결정 반영)** · 제안 2026-11-29 · 오너 결정 D-3 · **Frontend 검토 필요**
+- v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — 결정 (6)의 대비 예외 목록을 `frontend/docs/contrast-exceptions.md` 9건과 일치시킴, 입력 포커스 테두리는 예외 아님 명시, 결정 (8) 직접 색 값 허용 위치 규칙 신설. 근거: P3-0a.
 - v1.0.1 · 2026-11-30 · FE-02 빌드 확인 반영
 - [미확인] 라이브러리 기능·버전은 기억 기반. (React·TypeScript·Vite·Tailwind 고정 버전은 FE-02에서 확인됨 — v1.0.1 절. TanStack Query·Table·React Router는 아직 [미확인])
 
@@ -49,7 +50,24 @@
    - 본문·라벨은 **사용 규칙**으로 해결: 보조 글자색은 흰 표면·박스 위에서만, 보조 표면·트랙 위에서는 본문 글자색.
    - 색 글자를 바꿔야 하면 `--c-*` 변수를 새로 두고 통과하는 기존 토큰을 가리킨다(예: `--c-text-link` → `--p-focus` 5.19).
    - **라이트 색 글자 (오너 결정 2026-11-30)**: 읽어야 하는 글자 — 오류 안내, 링크, 선택 행 이름, 아웃라인 버튼 글자 — 는 4.5:1을 통과하는 기존 스킬 토큰을 가리키는 `--c-*` 변수로 **글자색만** 바꾼다(배경·테두리는 원본 유지). 상태 글자·상태 칩·placeholder는 스킬 원본을 유지하고 예외 목록에 기록한다. Primary 버튼은 기존 승인 예외. 예외 목록은 FE-05가 관리하고 대비 검사 스크립트가 목록 밖 미달을 실패로 처리한다.
+   - **승인된 대비 예외 9건 (v1.0.9, P3-0a)** — 원본은 [`frontend/docs/contrast-exceptions.md`](../../../frontend/docs/contrast-exceptions.md)(= `frontend/scripts/contrast-exceptions.json`)이고 이 목록과 같아야 한다. 모두 **비텍스트이거나 승인된 상태 표시**이고 값은 **스킬 원본 색**이다(`--p-*` 재정의 없음). 수치는 토큰 조합 계산(라이트 / 다크, `—` = 통과).
+
+     | 키 | 대상 | 테마 | 근거 | 측정값 |
+     |---|---|---|---|---|
+     | `primary-button` | Primary 버튼 글자(`.p-btn.primary`·`.strong`) | 라이트 | 오너 결정 2026-11-30 | 2.74 · 3.98 / — |
+     | `status-text` | 상태 글자(대기·성공·보라·초록·주황·빨강) | 라이트 | 오너 결정 2026-11-30 | 대기 2.15 · 초록 3.33 · 보라 4.38 · 주황 2.92 · 빨강 3.91 / — |
+     | `status-chip` | 상태 칩(정보·성공·지연) | 라이트 | 오너 결정 2026-11-30 | 정보 4.15 · 성공 2.81 · 지연 3.25 / — |
+     | `placeholder` | 입력 placeholder(`--p-text-3`) | 라이트 | 오너 결정 2026-11-30 | 2.42 / — |
+     | `disabled-control` | 비활성 컨트롤 글자(WCAG 1.4.3 대비 요구 제외 대상) | 라이트 | Frontend 결정(design-system-mapping §11.2) | 2.14 · 2.42 / — |
+     | `decorative-icon` | 장식 아이콘(밑줄 입력 돋보기 `--c-search-icon`) — 비텍스트 3:1 | 라이트 | Frontend 결정(design-system-mapping §10.2) | 2.42 / — |
+     | `input-border` | 입력·컨트롤 테두리 `--p-line`(1px 옅은 선) — 비텍스트 3:1 | 라이트·다크 | Frontend 결정(design-system-mapping §11.2) | 1.23 / 1.79 |
+     | `chart-light` | 차트 팔레트 시안·코랄·그린·노랑·보조 선 — 비텍스트 3:1 | 라이트 | Frontend 결정(design-system-mapping §10.2) | 시안 1.78 · 코랄 2.55 · 그린 2.40 · 노랑 1.67 · 보조 선 2.14 / — |
+     | `resource-light` | 리소스 색 페어 글자·테두리(blue·red·green·violet·amber) | 라이트 | Frontend 결정(스킬 리소스 색 원본) | blue 3.64 · red 3.17 · green 3.29/2.98 · violet 4.34/3.75 · amber 3.13/2.86 / — |
+
+   - **입력 포커스 테두리는 예외가 아니다** (v1.0.9, P3-0a — FE-05 Architect 결정): 라이트 포커스 테두리는 `--c-focus-ring`(→ `--p-focus`, 5.19)으로 3:1 이상이고, 다크는 `--p-primary`(8.09)를 유지한다. 위 `input-border` 예외는 **포커스가 아닌 평상시 1px 테두리**에만 해당한다 — 입력 칸의 식별은 배경·높이·라벨과 포커스 테두리로 하고, 포커스 표시를 `--p-line` 수준으로 낮추면 예외가 아니라 결함이다.
+   - 예외를 늘리려면 근거를 적고 Architect 검수를 받으며, `contrast-exceptions.md`·JSON과 이 표를 함께 고친다.
 7. **백엔드 영향 없음.** API·데이터 모델 변경 없음. `/auth/me`에 테마 값을 넣지 않는다.
+8. **직접 색 값의 허용 위치 (v1.0.9, P3-0a)**: 직접 색 값(hex·`rgb()`·`hsl()`·`oklch()` 등)은 **`crm-ext.css`의 `--c-*` 정의 줄에서만** 허용한다(스킬 토큰에 없는 차트 팔레트·리소스 색·알파 값 — `fe-05-theme.md` §4). 그 밖의 CSS(`app.css`·`crm-base.css` 등)·컴포넌트(TS/TSX, `style` 속성, 차트 옵션 포함)·Tailwind는 `var(--p-*)`·`var(--c-*)`만 쓴다(Tailwind는 이 변수를 가리키는 테마 이름으로 — 임의 값 `bg-[…]` 금지, 위 v0.3). 수정 없이 들여온 스킬 원본 `pallet.css`(`@layer pallet`)는 이 규칙의 대상이 아니다. 강제 장치: `crm-ext.css` 테스트(정의 줄 밖 색 값 금지), 빌드 CSS 검사(`scripts/check-built-css.mjs`, `@layer pallet` 밖 색 값 금지), ESLint `chz/no-theme-escape`(Tailwind 임의 색·`style` 속성 색).
 
 **작업·인수 조건 영향** (phase2-foundation-tasks.md)
 - FE-01 정적 목업: 3~4화면을 라이트·다크 두 벌로 확인.

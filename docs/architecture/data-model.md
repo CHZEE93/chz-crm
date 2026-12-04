@@ -1,6 +1,7 @@
 # CHZ CRM — Data Model / ERD
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §3.2(`account.primary_contact_id`, 같은 고객 소속 복합 FK), §3.3(`quotation.latest_subtotal`·`latest_grand_total` 목록용 파생 값, 파생 값 갱신 규칙). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1.1(기업 컬럼 예외에 `login_throttle`), §3.1(`login_throttle` 신규, IAM 세 테이블 `created_at`·`updated_at`, `user_session.revoked_reason`, 기본 membership 부분 유일 인덱스, `company_membership` `UNIQUE(company_id, id)`, `role_permission.access_level`·scope CHECK, 역할 테이블 런타임 쓰기 범위, 다른 기업·없는 사용자 소유자 지정), §3.4(`security_event` 컬럼: `email_attempted` → `email_hmac`·`email_masked`, `outcome`·`trace_id`, 추가 전용). 근거: F-04, F-04b, F-05, F-06, F-06b.
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1.1(`company` 기업 컬럼 예외·`company_id → company` 단순 FK·인덱스 선두 예외·보류 FK), §2(`set_config(…, true)`, 기업 생성 경로, 로그인 순서), §3.1(`company` RLS), §3.4(큐 테이블 NULL 규칙·`next_attempt_at` NOT NULL·점유 인덱스). 근거: F-02 (a23e9e6).
@@ -180,7 +181,7 @@ erDiagram
   lead ||--o{ task : about
   account ||--o{ task : about
 
-  account { uuid id PK; string account_number; string name; string name_normalized; string jurisdiction; string registration_type; string registration_no; string registration_no_normalized; uuid classification_code; string phone; string phone_e164; string website_domain; string status "ACTIVE|ARCHIVED"; timestamptz archived_at; uuid owner_user_id; uuid owner_team_id; jsonb custom_fields; int version }
+  account { uuid id PK; string account_number; string name; string name_normalized; string jurisdiction; string registration_type; string registration_no; string registration_no_normalized; uuid classification_code; string phone; string phone_e164; string website_domain; uuid primary_contact_id "NULL 허용, 같은 고객 소속"; string status "ACTIVE|ARCHIVED"; timestamptz archived_at; uuid owner_user_id; uuid owner_team_id; jsonb custom_fields; int version }
   contact { uuid id PK; uuid account_id FK "생성 후 변경 불가"; string name; string business_email; string email_normalized; string business_phone; string phone_e164; string job_title; string status "ACTIVE|INACTIVE"; uuid owner_user_id; uuid owner_team_id; jsonb custom_fields; int version }
   account_address { uuid id PK; uuid account_id FK; string type "BILLING|SHIPPING|OTHER"; string line1; string city; string postal_code; string country; boolean is_default }
   lead { uuid id PK; string company_name; string contact_name; string email; string phone; uuid source_code; string status "NEW|CONTACTING|QUALIFIED|CONVERTED|DISQUALIFIED"; uuid disqualify_reason_code; string disqualify_note; string conversion_input_hash; jsonb conversion_result; uuid converted_account_id; uuid converted_contact_id; uuid converted_opportunity_id; timestamptz converted_at; uuid owner_user_id; uuid owner_team_id; jsonb custom_fields; int version }
@@ -198,6 +199,9 @@ erDiagram
 - **보관** `[DE A1, 인수 기준 A]`: 열린 기회 또는 유효한 최신 견적(DRAFT/PENDING_APPROVAL/APPROVED/SENT이면서 만료 전)이 있으면 409 `ACCOUNT_HAS_OPEN_WORK` + 정리할 거래 목록(권한 범위 안). 보관 후에는 조회·이력·검색(보관 필터)만 허용하고, 신규 담당자·기회·활동 연결, 고객·기존 연락처 편집, 물리 삭제는 차단. 처리 중인 ERP 요청은 기존 참조로 계속 처리. 재활성화는 운영 관리자.
 - 보관과 연결 작업의 경합은 `account` 행 잠금으로 막는다(규칙 문서 §3.2). 차단 조건 확인은 `AccountArchiveGuard` 동기 훅(Sales·Quotation 구현).
 - **Contact**: 하나의 Account에 속하고 생성 후 소속을 바꿀 수 없다(V-20). **Contact도 자체 소유권(`owner_user_id`)으로 편집 권한을 검사**한다 `[DE A-1]`. 활동·전환·수락 증빙에서 Contact는 같은 Account 소속만 허용 → 복합 FK `(company_id, account_id, contact_id)` 또는 서비스 검증.
+- **주요 담당자 `account.primary_contact_id`** (v1.0.9, P3-0a): `uuid NULL` 허용. **같은 고객 소속 Contact만** 지정한다 — 복합 FK `account (company_id, id, primary_contact_id) → contact (company_id, account_id, id)`를 권장한다(contact에 `UNIQUE(company_id, account_id, id)` 필요, 서비스 검증만으로 대신할 수 있으나 DB 제약 우선). `primary_contact_id`가 NULL이면 FK 검사 밖(MATCH SIMPLE). Contact는 Account가 있어야 생기므로 지정은 생성 뒤 `PATCH`(권한 `account.update`)로 하고 지연 제약은 필요 없다. 다른 고객의 담당자면 409 `CONTACT_NOT_IN_ACCOUNT`(api §6.2).
+  - 지정된 담당자가 비활성(`INACTIVE`)이 될 때 **NULL로 되돌릴지, 비활성 담당자 지정을 거부할지는 고객 수직 단위(V1, C-01)에서 결정**한다. 되돌리는 방식이면 Contact 상태 변경 트랜잭션이 `account` 행을 갱신하므로 `account`를 `FOR UPDATE`로 잠근다(규칙 문서 T-1).
+  - API 응답은 요약 `primaryContact: { id, name }`(api §5).
 - **중복 고객** `[DE A2·A3, 인수 기준 A]`
   - 확정 키: `(jurisdiction, registration_type, registration_no_normalized)`. 유형별로 허용된 구분자만 제거하고 선행 0은 유지한다. 허용되지 않은 문자(예: 점)는 422. 예: 하이픈·공백을 허용하는 유형이면 `001-234`와 `001 234`는 `001234`로 충돌하고 `1234`와는 다르다.
     `UNIQUE(company_id, jurisdiction, registration_type, registration_no_normalized) WHERE registration_no_normalized IS NOT NULL` — 보관 고객 포함. 확정 키 중복은 권한과 관계없이 생성을 막는다.
@@ -266,7 +270,7 @@ erDiagram
   product ||--o{ quotation_line : referenced_by
 
   product { uuid id PK; string code; string name; string type "GOODS|SERVICE"; uuid uom_id FK; numeric base_price; uuid default_tax_rate_id FK; boolean is_active; boolean is_sellable; string master_source "CRM|ERP"; jsonb custom_fields; int version }
-  quotation { uuid id PK; string quote_number; uuid opportunity_id FK "UK, 변경 불가"; uuid account_id FK "변경 불가"; uuid contact_id; int latest_revision_no; uuid accepted_revision_id; string latest_status; timestamptz latest_expires_at; uuid owner_user_id; uuid owner_team_id; int version }
+  quotation { uuid id PK; string quote_number; uuid opportunity_id FK "UK, 변경 불가"; uuid account_id FK "변경 불가"; uuid contact_id; int latest_revision_no; uuid accepted_revision_id; string latest_status; timestamptz latest_expires_at; numeric latest_subtotal; numeric latest_grand_total; uuid owner_user_id; uuid owner_team_id; int version }
   quotation_revision { uuid id PK; uuid quotation_id FK; int revision_no; uuid copied_from_revision_id; string status; string currency; date valid_until; timestamptz expires_at; numeric subtotal; numeric tax_total; numeric grand_total; string rounding_mode; string tax_calc_mode; text terms; uuid created_by; uuid submitted_by; timestamptz submitted_at; uuid decided_by; timestamptz decided_at; string decision_reason; timestamptz sent_at; string sent_channel; uuid sent_recorded_by; uuid accepted_contact_id; string acceptance_channel; string acceptance_channel_note; string acceptance_evidence_ref; timestamptz customer_accepted_at; timestamptz accepted_recorded_at; uuid accepted_recorded_by; string acceptance_input_hash; timestamptz expired_effective_at; timestamptz expired_recorded_at; string close_reason; int version }
   quotation_line { uuid id PK; uuid revision_id FK; int line_no; uuid product_id FK; string product_code; string product_name; string description; string uom_code; numeric quantity; numeric unit_price; numeric discount_rate; numeric line_net; numeric tax_rate; numeric line_tax }
   quotation_status_history { uuid id PK; uuid revision_id FK; string from_status; string to_status; string reason; uuid actor_user_id; timestamptz effective_at; timestamptz recorded_at }
@@ -278,6 +282,7 @@ erDiagram
 - 저장 상태 기준 부분 유일 인덱스: `UNIQUE(company_id, quotation_id) WHERE status IN ('DRAFT','PENDING_APPROVAL','APPROVED','SENT','ACCEPTED')`. 새 개정을 만들 때는 같은 트랜잭션에서 기존 버전을 먼저 종결(WITHDRAWN/EXPIRED 기록)하고 flush한 뒤 삽입한다 (V-24).
 - `UNIQUE(company_id, quotation_id, revision_no)`.
 - DRAFT만 내용 수정. **라인 저장은 개정 단위 일괄 교체**(`PUT .../revisions/{n}/lines`, 개정 `version` 1 증가)다 (V-05, Frontend §4-3).
+- **목록용 파생 값** (v1.0.9, P3-0a): `quotation`의 `latest_revision_no`·`latest_status`·`latest_expires_at`·`latest_subtotal`·`latest_grand_total`은 최신 개정의 사본이다. `latest_subtotal`·`latest_grand_total`은 `numeric(19,4)`(§1.2 문서 금액, 통화 자릿수로 반올림된 값)이고, **`latest_status`와 같은 트랜잭션에서 함께 갱신**한다 — 새 개정 생성·라인 일괄 교체(합계가 바뀌는 저장)·상태 전이. 통화는 최신 개정의 `currency`(= 기업 기준 통화, §1.2)를 쓴다. 원본은 `quotation_revision`이고 파생 값은 목록·패널 표시용이다. 파생 값을 갱신하는 명령은 잠금 순서(규칙 문서 §3.1, `… → quotation → quotation_revision`)대로 `quotation`을 `FOR UPDATE`로 잡는다 — 발송처럼 규칙 문서 표에 `quotation_revision`만 적힌 명령도 `latest_status`를 바꾸므로 같다(`FOR SHARE`로 잡고 갱신 금지, T-1). API 필드는 `latestSubtotal`·`latestGrandTotal`(api §5).
 
 #### 상태 전이 — `[DE D2·D3, 인수 기준 D]` 기준 단일본 (V-09, PM 조정 6)
 
