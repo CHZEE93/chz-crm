@@ -171,3 +171,79 @@ SAMPLE_ENDPOINTS: list[Endpoint] = [
 
 #: 스위트 등록부. PHASE 3 모듈은 여기에 자기 엔드포인트를 더한다.
 ENDPOINTS: list[Endpoint] = [*CORE, *SAMPLE_ENDPOINTS]
+
+# --- V5 카탈로그 (상품은 기업 공용: 전 역할 조회, 운영 관리자 관리)
+
+PRODUCTS = "/api/v1/products"
+
+PRODUCT = Resource(
+    name="catalog_product",
+    read_permission="catalog.read",
+    list_path=PRODUCTS,
+    summary_fields=frozenset(),  # 요약 수준 없음: 읽을 수 있으면 전체
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _new_product_body(world: World, member: Member, record: Record | None) -> Call:
+    from sqlalchemy import select
+
+    from chz_crm.modules.iam.infrastructure.reference_models import UnitOfMeasure
+    from chz_crm.shared.model import new_id
+
+    uom_id = world.run_as(
+        member.tenant, lambda s: next(iter(s.scalars(select(UnitOfMeasure).limit(1)))).id
+    )
+    return Call(
+        json={
+            "code": f"N-{new_id().hex[-12:]}",
+            "name": "새 가상 상품",
+            "type": "SERVICE",
+            "uomId": str(uom_id),
+            "basePrice": "1500",
+        }
+    )
+
+
+CATALOG_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", PRODUCTS, "catalog.read", Kind.LIST, PRODUCT),
+    Endpoint(
+        "GET",
+        PRODUCTS,
+        "catalog.read",
+        Kind.SEARCH,
+        PRODUCT,
+        build=lambda w, m, r: Call(params={"q": "가상", "pageSize": "200"}),
+    ),
+    Endpoint("GET", f"{PRODUCTS}/{{product_id}}", "catalog.read", Kind.DETAIL, PRODUCT),
+    Endpoint(
+        "POST", PRODUCTS, "catalog.manage", Kind.CREATE, PRODUCT, build=_new_product_body, ok=201
+    ),
+    Endpoint(
+        "PATCH",
+        f"{PRODUCTS}/{{product_id}}",
+        "catalog.manage",
+        Kind.COMMAND,
+        PRODUCT,
+        build=lambda w, m, r: Call(json={"name": "바꾼 상품명"}, headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{PRODUCTS}/{{product_id}}/actions/deactivate",
+        "catalog.manage",
+        Kind.COMMAND,
+        PRODUCT,
+        build=lambda w, m, r: Call(headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{PRODUCTS}/{{product_id}}/actions/activate",
+        "catalog.manage",
+        Kind.COMMAND,
+        PRODUCT,
+        build=lambda w, m, r: Call(headers=_if_match(r)),
+    ),
+]
+
+ENDPOINTS.extend(CATALOG_ENDPOINTS)

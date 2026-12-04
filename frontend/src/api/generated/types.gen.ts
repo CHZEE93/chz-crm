@@ -126,6 +126,28 @@ export type MeUserOut = {
 };
 
 /**
+ * Page[ProductOut]
+ */
+export type PageProductOut = {
+    /**
+     * Items
+     */
+    items: Array<ProductOut>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * PermissionOut
  */
 export type PermissionOut = {
@@ -183,6 +205,145 @@ export type Problem = {
      */
     type: string;
 };
+
+/**
+ * ProductCreateIn
+ */
+export type ProductCreateIn = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId?: string | null;
+    /**
+     * Issellable
+     */
+    isSellable?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    type: ProductType;
+    /**
+     * Uomid
+     */
+    uomId: string;
+};
+
+/**
+ * ProductOut
+ */
+export type ProductOut = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Defaulttaxrate
+     */
+    defaultTaxRate: string | null;
+    /**
+     * Defaulttaxratecode
+     */
+    defaultTaxRateCode: string | null;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isactive
+     */
+    isActive: boolean;
+    /**
+     * Issellable
+     */
+    isSellable: boolean;
+    /**
+     * Mastersource
+     */
+    masterSource: 'CRM' | 'ERP';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: 'GOODS' | 'SERVICE';
+    /**
+     * Uomcode
+     */
+    uomCode: string;
+    /**
+     * Uomid
+     */
+    uomId: string;
+    /**
+     * Uomname
+     */
+    uomName: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ProductPatchIn
+ *
+ * 보낸 필드만 바꾼다. `isActive`는 받지 않는다(선언 밖 필드 422) — 행위 엔드포인트를 쓴다.
+ */
+export type ProductPatchIn = {
+    /**
+     * Baseprice
+     */
+    basePrice?: string | null;
+    /**
+     * Code
+     */
+    code?: string | null;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId?: string | null;
+    /**
+     * Issellable
+     */
+    isSellable?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    type?: ProductType | null;
+    /**
+     * Uomid
+     */
+    uomId?: string | null;
+};
+
+/**
+ * ProductType
+ */
+export type ProductType = 'GOODS' | 'SERVICE';
 
 /**
  * RelatedRef
@@ -363,3 +524,380 @@ export type HealthApiV1HealthGetResponses = {
 };
 
 export type HealthApiV1HealthGetResponse = HealthApiV1HealthGetResponses[keyof HealthApiV1HealthGetResponses];
+
+export type ListProductsApiV1ProductsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 페이지 번호(1부터).
+         */
+        page?: number;
+        /**
+         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
+         */
+        pageSize?: number;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: basePrice, code, createdAt, name. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * code 일치. 같은 키를 반복하면 IN.
+         */
+        code?: Array<string>;
+        /**
+         * code ne.
+         */
+        'code[ne]'?: string;
+        /**
+         * code IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'code[in]'?: string;
+        /**
+         * code에 포함(대소문자 무시).
+         */
+        'code[contains]'?: string;
+        /**
+         * name 일치. 같은 키를 반복하면 IN.
+         */
+        name?: Array<string>;
+        /**
+         * name ne.
+         */
+        'name[ne]'?: string;
+        /**
+         * name IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'name[in]'?: string;
+        /**
+         * name에 포함(대소문자 무시).
+         */
+        'name[contains]'?: string;
+        /**
+         * type 일치. 같은 키를 반복하면 IN.
+         */
+        type?: Array<'GOODS' | 'SERVICE'>;
+        /**
+         * type ne.
+         */
+        'type[ne]'?: 'GOODS' | 'SERVICE';
+        /**
+         * type IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'type[in]'?: string;
+        /**
+         * uomId 일치. 같은 키를 반복하면 IN.
+         */
+        uomId?: Array<string>;
+        /**
+         * uomId ne.
+         */
+        'uomId[ne]'?: string;
+        /**
+         * uomId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'uomId[in]'?: string;
+        /**
+         * isActive 일치. 같은 키를 반복하면 IN.
+         */
+        isActive?: Array<boolean>;
+        /**
+         * isSellable 일치. 같은 키를 반복하면 IN.
+         */
+        isSellable?: Array<boolean>;
+        /**
+         * masterSource 일치. 같은 키를 반복하면 IN.
+         */
+        masterSource?: Array<'CRM' | 'ERP'>;
+        /**
+         * masterSource ne.
+         */
+        'masterSource[ne]'?: 'CRM' | 'ERP';
+        /**
+         * masterSource IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'masterSource[in]'?: string;
+    };
+    url: '/api/v1/products';
+};
+
+export type ListProductsApiV1ProductsGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListProductsApiV1ProductsGetError = ListProductsApiV1ProductsGetErrors[keyof ListProductsApiV1ProductsGetErrors];
+
+export type ListProductsApiV1ProductsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageProductOut;
+};
+
+export type ListProductsApiV1ProductsGetResponse = ListProductsApiV1ProductsGetResponses[keyof ListProductsApiV1ProductsGetResponses];
+
+export type CreateProductApiV1ProductsPostData = {
+    body: ProductCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/products';
+};
+
+export type CreateProductApiV1ProductsPostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateProductApiV1ProductsPostError = CreateProductApiV1ProductsPostErrors[keyof CreateProductApiV1ProductsPostErrors];
+
+export type CreateProductApiV1ProductsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ProductOut;
+};
+
+export type CreateProductApiV1ProductsPostResponse = CreateProductApiV1ProductsPostResponses[keyof CreateProductApiV1ProductsPostResponses];
+
+export type GetProductApiV1ProductsProductIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type GetProductApiV1ProductsProductIdGetErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetProductApiV1ProductsProductIdGetError = GetProductApiV1ProductsProductIdGetErrors[keyof GetProductApiV1ProductsProductIdGetErrors];
+
+export type GetProductApiV1ProductsProductIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type GetProductApiV1ProductsProductIdGetResponse = GetProductApiV1ProductsProductIdGetResponses[keyof GetProductApiV1ProductsProductIdGetResponses];
+
+export type UpdateProductApiV1ProductsProductIdPatchData = {
+    body: ProductPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchError = UpdateProductApiV1ProductsProductIdPatchErrors[keyof UpdateProductApiV1ProductsProductIdPatchErrors];
+
+export type UpdateProductApiV1ProductsProductIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchResponse = UpdateProductApiV1ProductsProductIdPatchResponses[keyof UpdateProductApiV1ProductsProductIdPatchResponses];
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/actions/activate';
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostError = ActivateProductApiV1ProductsProductIdActionsActivatePostErrors[keyof ActivateProductApiV1ProductsProductIdActionsActivatePostErrors];
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostResponse = ActivateProductApiV1ProductsProductIdActionsActivatePostResponses[keyof ActivateProductApiV1ProductsProductIdActionsActivatePostResponses];
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/actions/deactivate';
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostError = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors];
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses];
