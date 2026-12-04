@@ -14,14 +14,16 @@
   membership 활성 재확인(비활성이면 그 자리에서 세션 무효화) → 마지막 활동·유휴 만료 갱신. 업무 트랜잭션 전.
 - **로그아웃**: 주 풀에서 세션 무효화 → 보조 풀에서 보안 이벤트.
 - 실패 응답: 없는 계정·틀린 비밀번호·비활성 사용자·비활성 membership·시스템 사용자는 **모두 같은 401**.
-  잠금 중(맞는 비밀번호 포함, 없는 계정도 같음)은 429 `RATE_LIMITED` + `Retry-After`(api §6.1 "로그인 시도 제한").
+  잠금 중(맞는 비밀번호 포함, 없는 계정도 같음)은 429 `ACCOUNT_LOCKED` + `Retry-After`(api §6.1 "로그인 시도 제한").
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -48,7 +50,12 @@ from chz_crm.modules.iam.infrastructure.models import (
     CompanyMembership,
     UserSession,
 )
-from chz_crm.modules.iam.public import Principal, RevokeReason
+from chz_crm.modules.iam.public import (
+    PasswordResetRefused,
+    PasswordResetResult,
+    Principal,
+    RevokeReason,
+)
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
 from chz_crm.shared.hooks import HookRegistry
@@ -532,6 +539,74 @@ def unlock_account(
         ),
     )
     return True
+
+
+def reset_password_by_email(
+    session: Session,
+    hooks: HookRegistry,
+    *,
+    email: str,
+    new_password: str,
+    now: datetime,
+    actor_user_id: UUID,
+    settings: Settings,
+    trace_id: str | None = None,
+    actor_detail: Mapping[str, Any] | None = None,
+) -> PasswordResetResult | None:
+    """관리자 비밀번호 재설정(P3-0b, 운영 명령). 그 이메일의 사용자가 없으면 None.
+
+    성공·실패(대상 없음·시스템 사용자) 모두 보안 이벤트를 남긴다(`PASSWORD_RESET`·`PASSWORD_RESET_FAILED`).
+    시스템 사용자는
+    이벤트를 남긴 뒤 `PasswordResetRefused`를 던진다(호출하는 쪽이 예외 전에 커밋해야 이벤트가 남는다).
+
+    한 트랜잭션에서: 새 Argon2id 해시 저장 → 그 사용자의 **모든 세션 무효화**(`PASSWORD_RESET`) → 이메일 키의
+    실패 횟수·잠금 삭제 → 보안 이벤트 `PASSWORD_RESET`(대상 사용자·행위자, 비밀번호·이메일 원문 없음).
+    호출하는 쪽이 커밋한다. 비밀번호는 로그·예외·반환값에 담지 않는다.
+    """
+    normalized = normalize_email(email)
+    key = tokens.login_key(policy_from_settings(settings).throttle_secret, normalized)
+
+    def record(event_type: EventType, reason: Reason, target: UUID | None, **kw: object) -> None:
+        _record(
+            hooks,
+            session,
+            contracts.SecurityEvent(
+                event_type=event_type,
+                occurred_at=now,
+                user_id=target,
+                reason=reason,
+                actor_user_id=actor_user_id,
+                trace_id=trace_id,
+                detail=actor_detail,
+                **kw,  # type: ignore[arg-type]
+            ),
+        )
+
+    user = repo.find_user_by_email(session, normalized)
+    if user is None:
+        record(
+            EventType.PASSWORD_RESET_FAILED,
+            Reason.UNKNOWN_ACCOUNT,
+            None,
+            email_hmac=key,
+            email_masked=mask_email(normalized),
+        )
+        return None
+    if user.is_system:
+        record(EventType.PASSWORD_RESET_FAILED, Reason.SYSTEM_USER, user.id)
+        raise PasswordResetRefused("시스템 사용자는 비밀번호를 재설정할 수 없다")
+    user = repo.get_user(session, user.id, for_update=True) or user
+    user.password_hash = passwords.hash_password(new_password)
+    user.updated_at = now
+    session.flush()
+    revoked = repo.revoke_sessions(
+        session, user_id=user.id, now=now, reason=RevokeReason.PASSWORD_RESET.value
+    )
+    throttle = repo.lock_throttle(session, key, now)
+    cleared = throttle.failed_count > 0 or throttle.locked_until is not None
+    session.delete(throttle)
+    record(EventType.PASSWORD_RESET, Reason.MANUAL, user.id)
+    return PasswordResetResult(user_id=user.id, revoked_sessions=revoked, lock_cleared=cleared)
 
 
 # ---------------------------------------------------------------- 현재 사용자 (/auth/me)

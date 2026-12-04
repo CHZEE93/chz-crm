@@ -59,7 +59,7 @@ Node 24 이상(이 골격은 Node 24.12.0, npm 11.6.2에서 확인).
 npm ci
 npm run dev          # 개발 서버
 npm run build        # tsc -b → vite build → 빌드 CSS 검사(check-built-css)
-npm run lint         # ESLint (chz/no-theme-escape 포함)
+npm run lint         # ESLint (chz/no-theme-escape, chz/no-color-literal 포함)
 npm run typecheck    # tsc -b
 npm test             # Vitest
 npm run gen:api      # ../backend/openapi/openapi.json → src/api/generated/ (생성물은 커밋)
@@ -97,8 +97,8 @@ npm run contrast-all             # FE-05: 그려진 값 기준 대비 전수 검
 | `src/pages/states.tsx` | 자리 표시·없는 경로·권한 없음·렌더링 오류 화면(문구 screen-spec §10, 틀은 FE-03c `StateRegion`) |
 | `src/check/CheckPage.tsx` | FE-02 확인 페이지 — **개발 전용 경로 `/dev/check`** (개발 서버·devtools 모드 빌드에만, 운영 빌드에는 없음) |
 | `src/styles/crm-base.css` | base 레이어: 브라우저 기본 바깥 여백(margin)만 0 (`docs/fe-03a-shell.md` §3) |
-| `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지 규칙 |
-| `scripts/` | 해시 검증, 빌드 CSS 검사, 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰·레코드 상세·폼·로그인 브라우저 확인(`shell-check`·`list-check`·`detail-check`·`form-check`·`login-check`, 대비 검사 함수 `contrast-in-page.mjs`, 백엔드 없는 확인용 `/auth/me` 대역 `mock-auth.mjs`) |
+| `eslint-rules/tailwind-guard.js` | `dark:` 변형·임의 색 값·style 색 값 금지(`no-theme-escape`), TS/TSX 문자열의 색 리터럴 금지(`no-color-literal`, FE-FU) 규칙 |
+| `scripts/` | 해시 검증, 빌드 CSS 검사(색 값은 pallet 안, `--c-*` 색 정의는 crm-ext.css 출처만), 개발 전용 코드 검사, 고정 색 목록, 비교 하네스, 셸·목록 뷰·레코드 상세·폼·로그인 브라우저 확인(`shell-check`·`list-check`·`detail-check`·`form-check`·`login-check`, 대비 검사 함수 `contrast-in-page.mjs`, 백엔드 없는 확인용 `/auth/me` 대역 `mock-auth.mjs`) |
 | `tests/` | Vitest |
 
 ## 스타일 규칙 (ADR-004 v0.3·v1.0)

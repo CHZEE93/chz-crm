@@ -5,7 +5,7 @@
  *  - 401(없는 계정·틀린 비밀번호·비활성 …은 서버가 모두 같은 401) → 이유를 구분하지 않는 한 문장
  *  - 429 계정 잠금 → `로그인 시도가 많아 잠시 잠겼습니다. …` + 서버가 준 남은 시간(`Retry-After`). 수치(20회·1분)는 문구에 넣지 않는다
  *  - 429 같은 IP의 과도한 시도 → `요청이 많습니다. 잠시 후 다시 시도하세요.` (+ 남은 시간)
- * 서버는 두 429를 같은 코드(`RATE_LIMITED`)로 보내서 본문 문구(`detail`)로 가른다 — 백엔드 문서에 구분 코드가 없다(보고).
+ * 두 429는 코드로 가른다: 계정 잠금 `ACCOUNT_LOCKED`(없는 계정도 같은 코드·본문 — 문구가 계정 존재를 말하지 않는다), IP 과다 `RATE_LIMITED`.
  * 비밀번호는 입력 칸·요청 본문에만 있다. 오류 객체·로그·요청 정보에는 들어가지 않는다(ApiError.request는 메서드·URL뿐).
  */
 import { useEffect, useRef, useState } from 'react';
@@ -26,8 +26,6 @@ export const LOGIN_TEXT = {
   retryReady: '지금 다시 시도할 수 있습니다.',
 } as const;
 
-/** 서버가 계정 잠금 429에 쓰는 본문 문구의 앞부분(백엔드 routes.py `AccountLocked`) — IP 제한 문구와 가르는 유일한 단서 */
-const LOCK_DETAIL_MARK = '로그인 실패';
 
 export type LoginNoticeKind = 'badCredentials' | 'locked' | 'tooManyRequests' | 'other';
 
@@ -43,7 +41,7 @@ export function loginNotice(error: unknown): LoginNotice {
     const p = error.problem;
     if (p.kind === 'unauthenticated') return { kind: 'badCredentials', message: LOGIN_TEXT.badCredentials, retryAfterSeconds: null };
     if (p.kind === 'rateLimited') {
-      const locked = (p.detail ?? '').includes(LOCK_DETAIL_MARK);
+      const locked = p.code === 'ACCOUNT_LOCKED';
       return { kind: locked ? 'locked' : 'tooManyRequests', message: locked ? LOGIN_TEXT.locked : LOGIN_TEXT.tooManyRequests, retryAfterSeconds: p.retryAfterSeconds };
     }
   }

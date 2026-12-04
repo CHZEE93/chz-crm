@@ -1,7 +1,7 @@
 """인증 API: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` (api-conventions §9, ADR-012).
 
 - 세션 쿠키: `HttpOnly; Secure; SameSite=Lax; Path=/`, `Max-Age` = 절대 만료(12시간).
-- 로그인 실패는 이유와 관계없이 같은 401(`UNAUTHENTICATED`, 같은 문구). 잠긴 계정은 429 `RATE_LIMITED`
+- 로그인 실패는 이유와 관계없이 같은 401(`UNAUTHENTICATED`, 같은 문구). 잠긴 계정은 429 `ACCOUNT_LOCKED`
   + `Retry-After`, 같은 IP 분당 시도 초과도 429 `RATE_LIMITED` + `Retry-After`.
 - 로그인은 세션이 없어 세션 CSRF 토큰 대신 `Origin`(없으면 `Referer`) 자기 출처 확인을 한다. 로그아웃은 인증 → CSRF.
 - `/auth/me`: 사용자, 현재 기업, 역할·권한(행위·범위, F-05 제공자), 기업 설정 요약
@@ -169,10 +169,10 @@ def check_login_origin(request: Request, settings: Settings) -> None:
         )
 
 
-def _rate_limited(retry_after: int, detail: str) -> ApiError:
+def _too_many(code: str, retry_after: int, detail: str) -> ApiError:
     return ApiError(
         429,
-        "RATE_LIMITED",
+        code,
         "Too Many Requests",
         detail=detail,
         next_action="RETRY_LATER",
@@ -204,7 +204,9 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
     limiter: LoginRateLimiter = request.app.state.login_rate_limiter
     retry_after = limiter.hit(ip or "unknown", now)
     if retry_after is not None:
-        raise _rate_limited(retry_after, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+        raise _too_many(
+            "RATE_LIMITED", retry_after, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
+        )
 
     database = request.app.state.database
     hooks = request.app.state.hooks
@@ -221,7 +223,8 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
     except auth_service.LoginFailed:
         raise ApiError(401, "UNAUTHENTICATED", "Unauthorized", detail=LOGIN_FAILED_DETAIL) from None
     except auth_service.AccountLocked as exc:
-        raise _rate_limited(
+        raise _too_many(
+            "ACCOUNT_LOCKED",
             exc.retry_after_seconds,
             "로그인 실패가 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.",
         ) from None

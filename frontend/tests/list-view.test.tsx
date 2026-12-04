@@ -11,7 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRoutes } from '../src/app/routes';
 import { UserProvider } from '../src/auth/UserContext';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
@@ -61,8 +61,18 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+/** 첫 렌더·역할 조회의 일회성 비용을 첫 테스트가 떠안지 않게 훅에서 한 번 치른다(훅 제한은 테스트 제한과 따로). 검사는 그대로 */
+beforeAll(async () => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
+  renderDev('/dev/list/opportunities');
+  await rowsLoaded();
+  screen.getByRole('group', { name: '목록 조건' });
+  cleanup();
+}, 30_000);
+
+
 describe('목록 머리·필터 줄·표 (2차 목업 마크업)', () => {
-  it('영업기회: 제목·건수·보기 전환 자리·주 버튼, 필터 줄, 목업 열 구성, 행 끝 ⋯', async () => {
+  it('영업기회: 제목·건수·보기 전환 자리·주 버튼', async () => {
     renderDev('/dev/list/opportunities');
     await rowsLoaded();
     const head = document.querySelector('.c-listhead')!;
@@ -71,11 +81,22 @@ describe('목록 머리·필터 줄·표 (2차 목업 마크업)', () => {
     const views = within(head as HTMLElement).getByRole('navigation', { name: '보기 전환' });
     expect(views.querySelector('[aria-current="page"]')!.textContent).toBe('테이블');
     expect(within(head as HTMLElement).getByRole('button', { name: '＋ 신규 영업기회' }).className).toBe('p-btn primary');
+  });
+
+  it('영업기회: 필터 줄(상태·범위·검색·새로고침)', async () => {
+    renderDev('/dev/list/opportunities');
+    await rowsLoaded();
     const filters = screen.getByRole('group', { name: '목록 조건' });
     expect(within(filters).getByRole('radiogroup', { name: '상태' })).toBeTruthy();
     expect(within(filters).getByRole('radiogroup', { name: '범위' })).toBeTruthy();
     expect(within(filters).getByRole('textbox', { name: '영업기회 검색' })).toBeTruthy();
     expect(within(filters).getByRole('button', { name: '새로고침' })).toBeTruthy();
+  });
+
+  // 원래 한 테스트(무부하 3.2초 = 첫 렌더 1.4 + 머리·필터 역할 조회 0.7 + 행 50개 역할 조회 1.3)였다. 부하 때 5초 제한을 넘겨 셋으로 나눴다
+  it('영업기회: 목업 열 구성, 숫자 열 정렬, 금액 서식, 행 끝 ⋯', async () => {
+    renderDev('/dev/list/opportunities');
+    await rowsLoaded();
     const headers = [...document.querySelectorAll('.c-gridbody thead th')].map((th) => th.textContent!.replace(/[↑↓↕]/g, '').trim());
     expect(headers).toEqual(['기회명', '고객사', '단계', '예상 공급가액', '예상 수주일', '담당자', '최근 활동일', '빠른 행위']);
     // 숫자·금액 열 오른쪽 정렬(.num), 720 미만 숨김 열(c-hide-sm)
@@ -85,7 +106,10 @@ describe('목록 머리·필터 줄·표 (2차 목업 마크업)', () => {
     const op = document.querySelector('tr[data-row-id] td:nth-child(4)')!.textContent!;
     expect(op).toMatch(/^\d{1,3}(,\d{3})*$/);
     // ⋯ 항상 보임(버튼), 이름은 행 대상 이름 포함
-    expect(screen.getAllByRole('button', { name: /빠른 행위$/ }).length).toBe(rowIds().length);
+    // 행 50개 전체에 역할 조회(getAllByRole)를 쓰면 접근 이름 계산만 1.3초 — 행마다 버튼 하나, 이름(aria-label)이 '… 빠른 행위'로 끝나는지 직접 본다
+    const rows = [...document.querySelectorAll('tr[data-row-id]')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const tr of rows) expect(tr.querySelectorAll('button[aria-label$="빠른 행위"]').length).toBe(1);
   });
 
   it('행은 링크 하나만 탭 순서에 있다(행 자체에 역할·tabindex 없음) — 보조 기술에 한 번만 읽힌다', async () => {
@@ -211,7 +235,8 @@ describe('검색(입력 지연 후 조회)', () => {
   });
 });
 
-describe('페이지네이션 (QA D05 — 1,248건, 50건씩)', () => {
+// 사용자 이벤트를 여러 단계 거치는 흐름이라 무부하 실측이 2~4초(페이지네이션 2.2·2.2, 맥락 2.4~3.7, ⋯ 메뉴 2.6~4.1)다. 원인(역할 조회·큰 목록)은 줄였고 남은 시간은 이벤트 수 자체라 이 묶음만 10초(전역 제한은 그대로)
+describe('페이지네이션 (QA D05 — 1,248건, 50건씩)', { timeout: 10_000 }, () => {
   it('첫 → 다음 → 마지막 → 이전: 범위·행 ID·순서·버튼 비활성, 요청 page/pageSize', async () => {
     const user = userEvent.setup();
     const { router, server } = renderDev('/dev/list/accounts');
@@ -422,7 +447,8 @@ describe('재조회 중 이전 결과 유지 → 전환 알림 (QA D04)', () => 
   });
 });
 
-describe('목록 ↔ 상세 맥락 (QA D05·N01 목록 부분)', () => {
+// 사용자 이벤트를 여러 단계 거치는 흐름이라 무부하 실측이 2~4초(페이지네이션 2.2·2.2, 맥락 2.4~3.7, ⋯ 메뉴 2.6~4.1)다. 원인(역할 조회·큰 목록)은 줄였고 남은 시간은 이벤트 수 자체라 이 묶음만 10초(전역 제한은 그대로)
+describe('목록 ↔ 상세 맥락 (QA D05·N01 목록 부분)', { timeout: 10_000 }, () => {
   it('행 열기 → 상세(브레드크럼 `<번호> <이름>`, n / 전체) → 브레드크럼으로 복귀: 조건·페이지·행 초점·선택 복원', async () => {
     const user = userEvent.setup();
     const { router, server } = renderDev('/dev/list/accounts?category=제조&sort=-lastActivityAt&page=2');
@@ -520,7 +546,8 @@ describe('목록 ↔ 상세 맥락 (QA D05·N01 목록 부분)', () => {
   });
 });
 
-describe('행 끝 ⋯ 메뉴 — 초점 복귀, 목록 version(If-Match), 성공 토스트', () => {
+// 사용자 이벤트를 여러 단계 거치는 흐름이라 무부하 실측이 2~4초(페이지네이션 2.2·2.2, 맥락 2.4~3.7, ⋯ 메뉴 2.6~4.1)다. 원인(역할 조회·큰 목록)은 줄였고 남은 시간은 이벤트 수 자체라 이 묶음만 10초(전역 제한은 그대로)
+describe('행 끝 ⋯ 메뉴 — 초점 복귀, 목록 version(If-Match), 성공 토스트', { timeout: 10_000 }, () => {
   it('Esc로 닫으면 ⋯ 버튼으로, 항목을 고르면 ⋯ 버튼으로 초점이 돌아온다', async () => {
     const user = userEvent.setup();
     renderDev('/dev/list/opportunities');

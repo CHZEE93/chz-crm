@@ -44,7 +44,7 @@ class SecurityEventRecord(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     #: 업무 시각(Clock) — 요청 시작 시 얻은 값
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    #: iam `SecurityEventType` 값 (LOGIN_SUCCEEDED, LOGIN_FAILED, ACCOUNT_LOCKED, ACCOUNT_UNLOCKED, LOGOUT)
+    #: iam `SecurityEventType` 값 (LOGIN_SUCCEEDED, LOGIN_FAILED, ACCOUNT_LOCKED, ACCOUNT_UNLOCKED, LOGOUT 등)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     #: SUCCEEDED, FAILED, BLOCKED (이벤트 유형에서 정한다, 결과 필터용)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)

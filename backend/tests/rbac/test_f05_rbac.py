@@ -26,9 +26,6 @@ from tests.rbac import sample
 from tests.rbac.conftest import login_client, new_client
 from tests.rbac.world import World, unique_email
 
-#: F-05 샘플 리소스 레코드만 본다(세계에는 V1 고객·담당자 레코드도 있다)
-SAMPLE_RESOURCE = "f05_sample_account"
-
 ME = "/api/v1/auth/me"
 SALES_RECORDS = ("lead.", "opportunity.", "activity.", "task.", "quotation.", "report.")
 
@@ -326,7 +323,7 @@ def test_list_detail_search_aggregate_and_commands_use_the_same_scope_function(
     rep = world.member("A", "rep")
     own = next(
         r
-        for r in world.records_of(SAMPLE_RESOURCE)
+        for r in world.records_of("f05_sample_account")
         if r.owner_user_id == rep.user_id and r.status == "ACTIVE"
     )
     calls = [
@@ -357,7 +354,7 @@ def test_summary_rows_for_rep_and_integration_operator(world: World) -> None:
     """영업 담당자: 자기 레코드 FULL + 다른 담당자의 활성 레코드 SUMMARY, 보관 레코드는 안 보인다.
     연동 운영자: 활성 레코드 SUMMARY만. 운영 관리자·영업 관리자: 기업 전체 FULL."""
     company = world.companies["A"]
-    base = {r.id: r for r in world.records_of(SAMPLE_RESOURCE) if r.company_id == company}
+    base = {r.id: r for r in world.records_of("f05_sample_account") if r.company_id == company}
 
     def levels(key: str) -> dict[UUID, str]:
         items = (
@@ -384,7 +381,7 @@ def test_summary_rows_for_rep_and_integration_operator(world: World) -> None:
 def test_permission_check_precedes_scope_403_even_for_other_company_records(world: World) -> None:
     operator = world.member("A", "integration")
     other = next(
-        r for r in world.records_of(SAMPLE_RESOURCE) if r.company_id == world.companies["B"]
+        r for r in world.records_of("f05_sample_account") if r.company_id == world.companies["B"]
     )
     res = operator.client.patch(
         f"{sample.PREFIX}/{other.id}",
@@ -481,7 +478,7 @@ def test_visibility_check_catches_a_scope_that_ignores_ownership(
     rep = world.member("A", "rep")
     want = {
         r.id: expected_level(rep, "account.read", r, summary_eligible=SAMPLE.summary_eligible).value
-        for r in world.records_of(SAMPLE_RESOURCE)
+        for r in world.records_of("f05_sample_account")
     }
     want = {k: v for k, v in want.items() if v != "NONE"}
 
@@ -491,7 +488,7 @@ def test_visibility_check_catches_a_scope_that_ignores_ownership(
             UUID(i["id"]): i["accessLevel"]
             for i in items
             if UUID(i["id"]) in want
-            or any(UUID(i["id"]) == r.id for r in world.records_of(SAMPLE_RESOURCE))
+            or any(UUID(i["id"]) == r.id for r in world.records_of("f05_sample_account"))
         }
 
     assert got() == want
@@ -499,7 +496,11 @@ def test_visibility_check_catches_a_scope_that_ignores_ownership(
     leaked = got()
     assert leaked != want
     # 기업 경계는 여전히 RLS·자동 기업 필터가 지킨다(다른 기업 레코드는 없다)
-    assert all(r.company_id == rep.company_id for r in world.records if r.id in leaked)
+    assert all(
+        r.company_id == rep.company_id
+        for r in world.records_of("f05_sample_account")
+        if r.id in leaked
+    )
 
 
 def test_runtime_role_can_write_membership_role_but_not_role_tables(

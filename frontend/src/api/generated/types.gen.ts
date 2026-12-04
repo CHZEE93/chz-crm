@@ -5,448 +5,6 @@ export type ClientOptions = {
 };
 
 /**
- * AccountCreateIn
- */
-export type AccountCreateIn = {
-    /**
-     * Addresses
-     */
-    addresses?: Array<AddressIn>;
-    /**
-     * Classificationcode
-     */
-    classificationCode?: string | null;
-    /**
-     * Duplicateoverridereason
-     */
-    duplicateOverrideReason?: string | null;
-    /**
-     * Jurisdiction
-     */
-    jurisdiction?: 'KR' | null;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Owneruserid
-     */
-    ownerUserId?: string | null;
-    /**
-     * Phone
-     */
-    phone?: string | null;
-    /**
-     * Registrationno
-     */
-    registrationNo?: string | null;
-    /**
-     * Registrationtype
-     */
-    registrationType?: 'BRN' | null;
-    /**
-     * Websitedomain
-     */
-    websiteDomain?: string | null;
-};
-
-/**
- * AccountDetail
- *
- * 단건(FULL). 응답 헤더 `ETag`.
- */
-export type AccountDetail = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'FULL';
-    /**
-     * Accountnumber
-     */
-    accountNumber: string;
-    /**
-     * Addresses
-     */
-    addresses: Array<AddressOut>;
-    /**
-     * Archivedat
-     */
-    archivedAt: string | null;
-    /**
-     * Availableactions
-     */
-    availableActions: Array<AvailableAction>;
-    classification: CodeRef | null;
-    /**
-     * Createdat
-     */
-    createdAt: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Jurisdiction
-     */
-    jurisdiction: 'KR' | null;
-    /**
-     * Name
-     */
-    name: string;
-    owner: UserRef;
-    /**
-     * Phone
-     */
-    phone: string | null;
-    primaryContact: ContactRef | null;
-    /**
-     * Registrationno
-     */
-    registrationNo: string | null;
-    /**
-     * Registrationnonormalized
-     */
-    registrationNoNormalized: string | null;
-    /**
-     * Registrationtype
-     */
-    registrationType: 'BRN' | null;
-    relatedCounts: AccountRelatedCounts;
-    /**
-     * Status
-     */
-    status: 'ACTIVE' | 'ARCHIVED';
-    /**
-     * Updatedat
-     */
-    updatedAt: string;
-    /**
-     * Version
-     */
-    version: number;
-    /**
-     * Websitedomain
-     */
-    websiteDomain: string | null;
-};
-
-/**
- * AccountDuplicateCheckOut
- *
- * `GET /accounts/duplicate-candidates`. 접근 제한 후보는 행·건수·식별 정보 없이 `restrictedMatch`와 안내 문구만.
- */
-export type AccountDuplicateCheckOut = {
-    /**
-     * Candidates
-     */
-    candidates: Array<DuplicateCandidate>;
-    /**
-     * Firmkeyconflict
-     */
-    firmKeyConflict: boolean;
-    /**
-     * Overridereasonrequired
-     */
-    overrideReasonRequired: boolean;
-    /**
-     * Registrationnonormalized
-     */
-    registrationNoNormalized: string | null;
-    /**
-     * Restrictedmatch
-     */
-    restrictedMatch: boolean;
-    /**
-     * Restrictedmessage
-     */
-    restrictedMessage: string | null;
-};
-
-/**
- * AccountItem
- *
- * 목록 항목(FULL).
- */
-export type AccountItem = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'FULL';
-    /**
-     * Accountnumber
-     */
-    accountNumber: string;
-    /**
-     * Archivedat
-     */
-    archivedAt: string | null;
-    classification: CodeRef | null;
-    /**
-     * Createdat
-     */
-    createdAt: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-    owner: UserRef;
-    /**
-     * Phone
-     */
-    phone: string | null;
-    /**
-     * Status
-     */
-    status: 'ACTIVE' | 'ARCHIVED';
-    /**
-     * Updatedat
-     */
-    updatedAt: string;
-    /**
-     * Version
-     */
-    version: number;
-    /**
-     * Websitedomain
-     */
-    websiteDomain: string | null;
-};
-
-/**
- * AccountPatchIn
- *
- * 보낸 필드만 바꾼다. `null`은 값 지우기(`name`은 지울 수 없다). `addresses`는 목록 전체 교체.
- */
-export type AccountPatchIn = {
-    /**
-     * Addresses
-     */
-    addresses?: Array<AddressIn> | null;
-    /**
-     * Classificationcode
-     */
-    classificationCode?: string | null;
-    /**
-     * Jurisdiction
-     */
-    jurisdiction?: 'KR' | null;
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Phone
-     */
-    phone?: string | null;
-    /**
-     * Primarycontactid
-     */
-    primaryContactId?: string | null;
-    /**
-     * Registrationno
-     */
-    registrationNo?: string | null;
-    /**
-     * Registrationtype
-     */
-    registrationType?: 'BRN' | null;
-    /**
-     * Websitedomain
-     */
-    websiteDomain?: string | null;
-};
-
-/**
- * AccountRefOut
- *
- * 참조 요약 `account: { id, name, accountNumber }` (api §5).
- */
-export type AccountRefOut = {
-    /**
-     * Accountnumber
-     */
-    accountNumber: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
- * AccountRelatedCounts
- *
- * 탭 건수(조회자 범위 적용, api §5). 그 리소스 읽기 권한이 없거나 아직 없는 모듈이면 `null`.
- */
-export type AccountRelatedCounts = {
-    /**
-     * Activities
-     */
-    activities: number | null;
-    /**
-     * Contacts
-     */
-    contacts: number | null;
-    /**
-     * Openopportunities
-     */
-    openOpportunities: number | null;
-    /**
-     * Opentasks
-     */
-    openTasks: number | null;
-    /**
-     * Quotations
-     */
-    quotations: number | null;
-};
-
-/**
- * AccountSummary
- *
- * 다른 담당자의 활성 고객 요약(고객 코드·표시명·활성). 편집·이력·거래는 없다.
- */
-export type AccountSummary = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'SUMMARY';
-    /**
-     * Accountnumber
-     */
-    accountNumber: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Status
-     */
-    status: 'ACTIVE' | 'ARCHIVED';
-};
-
-/**
- * AddressIn
- */
-export type AddressIn = {
-    /**
-     * City
-     */
-    city?: string | null;
-    /**
-     * Country
-     */
-    country: string;
-    /**
-     * Isdefault
-     */
-    isDefault?: boolean;
-    /**
-     * Line1
-     */
-    line1: string;
-    /**
-     * Line2
-     */
-    line2?: string | null;
-    /**
-     * Postalcode
-     */
-    postalCode?: string | null;
-    /**
-     * Type
-     */
-    type: 'BILLING' | 'SHIPPING' | 'OTHER';
-};
-
-/**
- * AddressOut
- */
-export type AddressOut = {
-    /**
-     * City
-     */
-    city: string | null;
-    /**
-     * Country
-     */
-    country: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Isdefault
-     */
-    isDefault: boolean;
-    /**
-     * Line1
-     */
-    line1: string;
-    /**
-     * Line2
-     */
-    line2: string | null;
-    /**
-     * Postalcode
-     */
-    postalCode: string | null;
-    /**
-     * Type
-     */
-    type: 'BILLING' | 'SHIPPING' | 'OTHER';
-};
-
-/**
- * AvailableAction
- *
- * api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드.
- */
-export type AvailableAction = {
-    /**
-     * Action
-     */
-    action: string;
-    /**
-     * Enabled
-     */
-    enabled: boolean;
-    /**
-     * Reasoncode
-     */
-    reasonCode: string | null;
-};
-
-/**
- * CodeRef
- */
-export type CodeRef = {
-    /**
-     * Code
-     */
-    code: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Label
-     */
-    label: string;
-};
-
-/**
  * CompanySettingsOut
  */
 export type CompanySettingsOut = {
@@ -466,280 +24,6 @@ export type CompanySettingsOut = {
      * Timezone
      */
     timezone: string;
-};
-
-/**
- * ContactCreateIn
- */
-export type ContactCreateIn = {
-    /**
-     * Accountid
-     */
-    accountId: string;
-    /**
-     * Businessemail
-     */
-    businessEmail?: string | null;
-    /**
-     * Businessphone
-     */
-    businessPhone?: string | null;
-    /**
-     * Jobtitle
-     */
-    jobTitle?: string | null;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Owneruserid
-     */
-    ownerUserId?: string | null;
-};
-
-/**
- * ContactDetail
- */
-export type ContactDetail = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'FULL';
-    account: AccountRefOut;
-    /**
-     * Availableactions
-     */
-    availableActions: Array<AvailableAction>;
-    /**
-     * Businessemail
-     */
-    businessEmail: string | null;
-    /**
-     * Businessphone
-     */
-    businessPhone: string | null;
-    /**
-     * Createdat
-     */
-    createdAt: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Jobtitle
-     */
-    jobTitle: string | null;
-    /**
-     * Name
-     */
-    name: string;
-    owner: UserRef;
-    relatedCounts: ContactRelatedCounts;
-    /**
-     * Status
-     */
-    status: 'ACTIVE' | 'INACTIVE';
-    /**
-     * Updatedat
-     */
-    updatedAt: string;
-    /**
-     * Version
-     */
-    version: number;
-};
-
-/**
- * ContactDuplicateCandidate
- *
- * 같은 고객 안의 같은 업무 이메일(등록은 허용, A3). 요약 필드만.
- */
-export type ContactDuplicateCandidate = {
-    /**
-     * Businessemail
-     */
-    businessEmail: string | null;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
- * ContactDuplicateCheckOut
- */
-export type ContactDuplicateCheckOut = {
-    /**
-     * Candidates
-     */
-    candidates: Array<ContactDuplicateCandidate>;
-};
-
-/**
- * ContactItem
- */
-export type ContactItem = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'FULL';
-    account: AccountRefOut;
-    /**
-     * Businessemail
-     */
-    businessEmail: string | null;
-    /**
-     * Businessphone
-     */
-    businessPhone: string | null;
-    /**
-     * Createdat
-     */
-    createdAt: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Jobtitle
-     */
-    jobTitle: string | null;
-    /**
-     * Name
-     */
-    name: string;
-    owner: UserRef;
-    /**
-     * Status
-     */
-    status: 'ACTIVE' | 'INACTIVE';
-    /**
-     * Updatedat
-     */
-    updatedAt: string;
-    /**
-     * Version
-     */
-    version: number;
-};
-
-/**
- * ContactPatchIn
- *
- * 보낸 필드만 바꾼다(`name`은 지울 수 없다). 소속 고객(`accountId`)은 바꿀 수 없다(V-20).
- */
-export type ContactPatchIn = {
-    /**
-     * Businessemail
-     */
-    businessEmail?: string | null;
-    /**
-     * Businessphone
-     */
-    businessPhone?: string | null;
-    /**
-     * Jobtitle
-     */
-    jobTitle?: string | null;
-    /**
-     * Name
-     */
-    name?: string | null;
-};
-
-/**
- * ContactRef
- */
-export type ContactRef = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
- * ContactRelatedCounts
- *
- * Contact 탭 건수(api §5). 활동 모듈 전에는 `null`.
- */
-export type ContactRelatedCounts = {
-    /**
-     * Activities
-     */
-    activities: number | null;
-};
-
-/**
- * ContactSummary
- *
- * 다른 담당자의 활성 담당자 요약(이름·업무 이메일·업무 전화).
- */
-export type ContactSummary = {
-    /**
-     * Accesslevel
-     */
-    accessLevel: 'SUMMARY';
-    /**
-     * Businessemail
-     */
-    businessEmail: string | null;
-    /**
-     * Businessphone
-     */
-    businessPhone: string | null;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-export type DuplicateAccountProblem = Problem & {
-    /**
-     * DUPLICATE_ACCOUNT일 때만 있다
-     */
-    candidates?: Array<DuplicateCandidate>;
-};
-
-/**
- * DuplicateCandidate
- *
- * 접근 가능한 후보: 표시명·고객 코드·활성 여부·일치 신호 유형(+ 열기용 id)만 (dm §3.2, PM 조정 1).
- */
-export type DuplicateCandidate = {
-    /**
-     * Accountnumber
-     */
-    accountNumber: string;
-    /**
-     * Active
-     */
-    active: boolean;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Signals
-     */
-    signals: Array<'REGISTRATION_NO' | 'NAME' | 'WEBSITE_DOMAIN' | 'PHONE'>;
 };
 
 /**
@@ -842,35 +126,13 @@ export type MeUserOut = {
 };
 
 /**
- * Page[Union[AccountItem, AccountSummary]]
+ * Page[ProductOut]
  */
-export type PageUnionAccountItemAccountSummary = {
+export type PageProductOut = {
     /**
      * Items
      */
-    items: Array<AccountItem | AccountSummary>;
-    /**
-     * Page
-     */
-    page: number;
-    /**
-     * Pagesize
-     */
-    pageSize: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
- * Page[Union[ContactItem, ContactSummary]]
- */
-export type PageUnionContactItemContactSummary = {
-    /**
-     * Items
-     */
-    items: Array<ContactItem | ContactSummary>;
+    items: Array<ProductOut>;
     /**
      * Page
      */
@@ -912,7 +174,7 @@ export type Problem = {
     /**
      * Code
      */
-    code: 'ACCOUNT_ARCHIVED' | 'ACCOUNT_HAS_OPEN_WORK' | 'ALREADY_ACCEPTED' | 'ALREADY_CONVERTED' | 'BAD_REQUEST' | 'CONTACT_NOT_IN_ACCOUNT' | 'CSRF_FAILED' | 'DUPLICATE_ACCOUNT' | 'DUPLICATE_REQUIRES_ADMIN' | 'FORBIDDEN' | 'HTTP_ERROR' | 'IDEMPOTENCY_IN_PROGRESS' | 'IDEMPOTENCY_KEY_REQUIRED' | 'IDEMPOTENCY_KEY_REUSED' | 'INACTIVE_ASSIGNEE' | 'INTEGRATION_NOT_RETRYABLE' | 'INTERNAL_ERROR' | 'INVALID_FILTER' | 'INVALID_SORT' | 'INVALID_STATE_TRANSITION' | 'LEAD_STEP_SKIPPED' | 'METHOD_NOT_ALLOWED' | 'NOT_ACCEPTABLE' | 'NOT_FOUND' | 'NOT_LATEST_REVISION' | 'OPEN_QUOTATION_EXISTS' | 'PAGE_SIZE_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'PRECONDITION_REQUIRED' | 'QUOTATION_EXPIRED' | 'QUOTATION_NOT_EDITABLE' | 'RATE_LIMITED' | 'SECOND_QUOTATION_LINEAGE' | 'SELF_DECISION_FORBIDDEN' | 'SERVICE_UNAVAILABLE' | 'SESSION_EXPIRED' | 'STAGE_NOT_ALLOWED' | 'TASK_CLOSED' | 'UNAUTHENTICATED' | 'UNSUPPORTED_MEDIA_TYPE' | 'VALIDATION_ERROR' | 'VERSION_CONFLICT';
+    code: 'ACCOUNT_ARCHIVED' | 'ACCOUNT_HAS_OPEN_WORK' | 'ACCOUNT_LOCKED' | 'ALREADY_ACCEPTED' | 'ALREADY_CONVERTED' | 'BAD_REQUEST' | 'CONTACT_NOT_IN_ACCOUNT' | 'CSRF_FAILED' | 'DUPLICATE_ACCOUNT' | 'DUPLICATE_REQUIRES_ADMIN' | 'FORBIDDEN' | 'HTTP_ERROR' | 'IDEMPOTENCY_IN_PROGRESS' | 'IDEMPOTENCY_KEY_REQUIRED' | 'IDEMPOTENCY_KEY_REUSED' | 'INACTIVE_ASSIGNEE' | 'INTEGRATION_NOT_RETRYABLE' | 'INTERNAL_ERROR' | 'INVALID_FILTER' | 'INVALID_SORT' | 'INVALID_STATE_TRANSITION' | 'LEAD_STEP_SKIPPED' | 'METHOD_NOT_ALLOWED' | 'NOT_ACCEPTABLE' | 'NOT_FOUND' | 'NOT_LATEST_REVISION' | 'OPEN_QUOTATION_EXISTS' | 'PAGE_SIZE_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'PRECONDITION_REQUIRED' | 'QUOTATION_EXPIRED' | 'QUOTATION_NOT_EDITABLE' | 'RATE_LIMITED' | 'SECOND_QUOTATION_LINEAGE' | 'SELF_DECISION_FORBIDDEN' | 'SERVICE_UNAVAILABLE' | 'SESSION_EXPIRED' | 'STAGE_NOT_ALLOWED' | 'TASK_CLOSED' | 'UNAUTHENTICATED' | 'UNSUPPORTED_MEDIA_TYPE' | 'VALIDATION_ERROR' | 'VERSION_CONFLICT';
     /**
      * Detail
      */
@@ -943,6 +205,145 @@ export type Problem = {
      */
     type: string;
 };
+
+/**
+ * ProductCreateIn
+ */
+export type ProductCreateIn = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId?: string | null;
+    /**
+     * Issellable
+     */
+    isSellable?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    type: ProductType;
+    /**
+     * Uomid
+     */
+    uomId: string;
+};
+
+/**
+ * ProductOut
+ */
+export type ProductOut = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Defaulttaxrate
+     */
+    defaultTaxRate: string | null;
+    /**
+     * Defaulttaxratecode
+     */
+    defaultTaxRateCode: string | null;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isactive
+     */
+    isActive: boolean;
+    /**
+     * Issellable
+     */
+    isSellable: boolean;
+    /**
+     * Mastersource
+     */
+    masterSource: 'CRM' | 'ERP';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: 'GOODS' | 'SERVICE';
+    /**
+     * Uomcode
+     */
+    uomCode: string;
+    /**
+     * Uomid
+     */
+    uomId: string;
+    /**
+     * Uomname
+     */
+    uomName: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ProductPatchIn
+ *
+ * 보낸 필드만 바꾼다. `isActive`는 받지 않는다(선언 밖 필드 422) — 행위 엔드포인트를 쓴다.
+ */
+export type ProductPatchIn = {
+    /**
+     * Baseprice
+     */
+    basePrice?: string | null;
+    /**
+     * Code
+     */
+    code?: string | null;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId?: string | null;
+    /**
+     * Issellable
+     */
+    isSellable?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    type?: ProductType | null;
+    /**
+     * Uomid
+     */
+    uomId?: string | null;
+};
+
+/**
+ * ProductType
+ */
+export type ProductType = 'GOODS' | 'SERVICE';
 
 /**
  * RelatedRef
@@ -990,30 +391,6 @@ export type StageOut = {
     stageKey: string;
 };
 
-/**
- * TransferIn
- */
-export type TransferIn = {
-    /**
-     * Owneruserid
-     */
-    ownerUserId: string;
-};
-
-/**
- * UserRef
- */
-export type UserRef = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string | null;
-};
-
 export type VersionConflictProblem = Problem & {
     currentVersion: number | null;
 };
@@ -1031,615 +408,6 @@ export type LoginInWritable = {
      */
     password: string;
 };
-
-export type ListAccountsApiV1AccountsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * 페이지 번호(1부터).
-         */
-        page?: number;
-        /**
-         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
-         */
-        pageSize?: number;
-        /**
-         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: accountNumber, createdAt, name, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
-         */
-        sort?: string;
-        /**
-         * 검색어.
-         */
-        q?: string;
-        /**
-         * status 일치. 같은 키를 반복하면 IN.
-         */
-        status?: Array<'ACTIVE' | 'ARCHIVED'>;
-        /**
-         * status ne.
-         */
-        'status[ne]'?: 'ACTIVE' | 'ARCHIVED';
-        /**
-         * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'status[in]'?: string;
-        /**
-         * ownerUserId 일치. 같은 키를 반복하면 IN.
-         */
-        ownerUserId?: Array<string>;
-        /**
-         * ownerUserId ne.
-         */
-        'ownerUserId[ne]'?: string;
-        /**
-         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'ownerUserId[in]'?: string;
-        /**
-         * classificationCode 일치. 같은 키를 반복하면 IN.
-         */
-        classificationCode?: Array<string>;
-        /**
-         * classificationCode ne.
-         */
-        'classificationCode[ne]'?: string;
-        /**
-         * classificationCode IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'classificationCode[in]'?: string;
-        /**
-         * classificationCode이 null인지.
-         */
-        'classificationCode[isNull]'?: boolean;
-        /**
-         * accountNumber 일치. 같은 키를 반복하면 IN.
-         */
-        accountNumber?: Array<string>;
-        /**
-         * accountNumber ne.
-         */
-        'accountNumber[ne]'?: string;
-        /**
-         * accountNumber IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'accountNumber[in]'?: string;
-        /**
-         * accountNumber에 포함(대소문자 무시).
-         */
-        'accountNumber[contains]'?: string;
-        /**
-         * createdAt 일치. 같은 키를 반복하면 IN.
-         */
-        createdAt?: Array<string>;
-        /**
-         * createdAt ne.
-         */
-        'createdAt[ne]'?: string;
-        /**
-         * createdAt gt.
-         */
-        'createdAt[gt]'?: string;
-        /**
-         * createdAt gte.
-         */
-        'createdAt[gte]'?: string;
-        /**
-         * createdAt lt.
-         */
-        'createdAt[lt]'?: string;
-        /**
-         * createdAt lte.
-         */
-        'createdAt[lte]'?: string;
-        /**
-         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'createdAt[in]'?: string;
-        /**
-         * updatedAt 일치. 같은 키를 반복하면 IN.
-         */
-        updatedAt?: Array<string>;
-        /**
-         * updatedAt ne.
-         */
-        'updatedAt[ne]'?: string;
-        /**
-         * updatedAt gt.
-         */
-        'updatedAt[gt]'?: string;
-        /**
-         * updatedAt gte.
-         */
-        'updatedAt[gte]'?: string;
-        /**
-         * updatedAt lt.
-         */
-        'updatedAt[lt]'?: string;
-        /**
-         * updatedAt lte.
-         */
-        'updatedAt[lte]'?: string;
-        /**
-         * updatedAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'updatedAt[in]'?: string;
-    };
-    url: '/api/v1/accounts';
-};
-
-export type ListAccountsApiV1AccountsGetErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-};
-
-export type ListAccountsApiV1AccountsGetError = ListAccountsApiV1AccountsGetErrors[keyof ListAccountsApiV1AccountsGetErrors];
-
-export type ListAccountsApiV1AccountsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PageUnionAccountItemAccountSummary;
-};
-
-export type ListAccountsApiV1AccountsGetResponse = ListAccountsApiV1AccountsGetResponses[keyof ListAccountsApiV1AccountsGetResponses];
-
-export type CreateAccountApiV1AccountsPostData = {
-    body: AccountCreateIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/accounts';
-};
-
-export type CreateAccountApiV1AccountsPostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부: DUPLICATE_ACCOUNT(candidates 포함), DUPLICATE_REQUIRES_ADMIN(식별 정보 없음), INACTIVE_ASSIGNEE, IDEMPOTENCY_IN_PROGRESS, …
-     */
-    409: DuplicateAccountProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type CreateAccountApiV1AccountsPostError = CreateAccountApiV1AccountsPostErrors[keyof CreateAccountApiV1AccountsPostErrors];
-
-export type CreateAccountApiV1AccountsPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: AccountDetail;
-};
-
-export type CreateAccountApiV1AccountsPostResponse = CreateAccountApiV1AccountsPostResponses[keyof CreateAccountApiV1AccountsPostResponses];
-
-export type AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Name
-         */
-        name?: string | null;
-        /**
-         * Jurisdiction
-         */
-        jurisdiction?: 'KR' | null;
-        /**
-         * Registrationtype
-         */
-        registrationType?: 'BRN' | null;
-        /**
-         * Registrationno
-         */
-        registrationNo?: string | null;
-        /**
-         * Websitedomain
-         */
-        websiteDomain?: string | null;
-        /**
-         * Phone
-         */
-        phone?: string | null;
-        /**
-         * Excludeaccountid
-         */
-        excludeAccountId?: string | null;
-    };
-    url: '/api/v1/accounts/duplicate-candidates';
-};
-
-export type AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetErrors = {
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetError = AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetErrors[keyof AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetErrors];
-
-export type AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountDuplicateCheckOut;
-};
-
-export type AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetResponse = AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetResponses[keyof AccountDuplicateCandidatesApiV1AccountsDuplicateCandidatesGetResponses];
-
-export type GetAccountApiV1AccountsAccountIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Account Id
-         */
-        account_id: string;
-    };
-    query?: never;
-    url: '/api/v1/accounts/{account_id}';
-};
-
-export type GetAccountApiV1AccountsAccountIdGetErrors = {
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type GetAccountApiV1AccountsAccountIdGetError = GetAccountApiV1AccountsAccountIdGetErrors[keyof GetAccountApiV1AccountsAccountIdGetErrors];
-
-export type GetAccountApiV1AccountsAccountIdGetResponses = {
-    /**
-     * Response Get Account Api V1 Accounts  Account Id  Get
-     *
-     * Successful Response
-     */
-    200: AccountDetail | AccountSummary;
-};
-
-export type GetAccountApiV1AccountsAccountIdGetResponse = GetAccountApiV1AccountsAccountIdGetResponses[keyof GetAccountApiV1AccountsAccountIdGetResponses];
-
-export type UpdateAccountApiV1AccountsAccountIdPatchData = {
-    body: AccountPatchIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Account Id
-         */
-        account_id: string;
-    };
-    query?: never;
-    url: '/api/v1/accounts/{account_id}';
-};
-
-export type UpdateAccountApiV1AccountsAccountIdPatchErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부: DUPLICATE_ACCOUNT(candidates 포함), DUPLICATE_REQUIRES_ADMIN(식별 정보 없음), INACTIVE_ASSIGNEE, IDEMPOTENCY_IN_PROGRESS, …
-     */
-    409: DuplicateAccountProblem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type UpdateAccountApiV1AccountsAccountIdPatchError = UpdateAccountApiV1AccountsAccountIdPatchErrors[keyof UpdateAccountApiV1AccountsAccountIdPatchErrors];
-
-export type UpdateAccountApiV1AccountsAccountIdPatchResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountDetail;
-};
-
-export type UpdateAccountApiV1AccountsAccountIdPatchResponse = UpdateAccountApiV1AccountsAccountIdPatchResponses[keyof UpdateAccountApiV1AccountsAccountIdPatchResponses];
-
-export type ArchiveAccountApiV1AccountsAccountIdActionsArchivePostData = {
-    body?: never;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Account Id
-         */
-        account_id: string;
-    };
-    query?: never;
-    url: '/api/v1/accounts/{account_id}/actions/archive';
-};
-
-export type ArchiveAccountApiV1AccountsAccountIdActionsArchivePostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type ArchiveAccountApiV1AccountsAccountIdActionsArchivePostError = ArchiveAccountApiV1AccountsAccountIdActionsArchivePostErrors[keyof ArchiveAccountApiV1AccountsAccountIdActionsArchivePostErrors];
-
-export type ArchiveAccountApiV1AccountsAccountIdActionsArchivePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountDetail;
-};
-
-export type ArchiveAccountApiV1AccountsAccountIdActionsArchivePostResponse = ArchiveAccountApiV1AccountsAccountIdActionsArchivePostResponses[keyof ArchiveAccountApiV1AccountsAccountIdActionsArchivePostResponses];
-
-export type ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostData = {
-    body?: never;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Account Id
-         */
-        account_id: string;
-    };
-    query?: never;
-    url: '/api/v1/accounts/{account_id}/actions/reactivate';
-};
-
-export type ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostError = ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostErrors[keyof ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostErrors];
-
-export type ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountDetail;
-};
-
-export type ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostResponse = ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostResponses[keyof ReactivateAccountApiV1AccountsAccountIdActionsReactivatePostResponses];
-
-export type TransferAccountApiV1AccountsAccountIdActionsTransferPostData = {
-    body: TransferIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Account Id
-         */
-        account_id: string;
-    };
-    query?: never;
-    url: '/api/v1/accounts/{account_id}/actions/transfer';
-};
-
-export type TransferAccountApiV1AccountsAccountIdActionsTransferPostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type TransferAccountApiV1AccountsAccountIdActionsTransferPostError = TransferAccountApiV1AccountsAccountIdActionsTransferPostErrors[keyof TransferAccountApiV1AccountsAccountIdActionsTransferPostErrors];
-
-export type TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountDetail;
-};
-
-export type TransferAccountApiV1AccountsAccountIdActionsTransferPostResponse = TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses[keyof TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses];
 
 export type LoginApiV1AuthLoginPostData = {
     body: LoginInWritable;
@@ -1662,7 +430,7 @@ export type LoginApiV1AuthLoginPostErrors = {
      */
     422: Problem;
     /**
-     * 로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)
+     * 로그인 시도 제한 (RATE_LIMITED: IP 과다 시도, ACCOUNT_LOCKED: 계정 잠금, Retry-After 헤더)
      */
     429: Problem;
 };
@@ -1732,411 +500,6 @@ export type MeApiV1AuthMeGetResponses = {
 
 export type MeApiV1AuthMeGetResponse = MeApiV1AuthMeGetResponses[keyof MeApiV1AuthMeGetResponses];
 
-export type ListContactsApiV1ContactsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * 페이지 번호(1부터).
-         */
-        page?: number;
-        /**
-         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
-         */
-        pageSize?: number;
-        /**
-         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, name, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
-         */
-        sort?: string;
-        /**
-         * 검색어.
-         */
-        q?: string;
-        /**
-         * accountId 일치. 같은 키를 반복하면 IN.
-         */
-        accountId?: Array<string>;
-        /**
-         * accountId ne.
-         */
-        'accountId[ne]'?: string;
-        /**
-         * accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'accountId[in]'?: string;
-        /**
-         * status 일치. 같은 키를 반복하면 IN.
-         */
-        status?: Array<'ACTIVE' | 'INACTIVE'>;
-        /**
-         * status ne.
-         */
-        'status[ne]'?: 'ACTIVE' | 'INACTIVE';
-        /**
-         * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'status[in]'?: string;
-        /**
-         * ownerUserId 일치. 같은 키를 반복하면 IN.
-         */
-        ownerUserId?: Array<string>;
-        /**
-         * ownerUserId ne.
-         */
-        'ownerUserId[ne]'?: string;
-        /**
-         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'ownerUserId[in]'?: string;
-        /**
-         * createdAt 일치. 같은 키를 반복하면 IN.
-         */
-        createdAt?: Array<string>;
-        /**
-         * createdAt ne.
-         */
-        'createdAt[ne]'?: string;
-        /**
-         * createdAt gt.
-         */
-        'createdAt[gt]'?: string;
-        /**
-         * createdAt gte.
-         */
-        'createdAt[gte]'?: string;
-        /**
-         * createdAt lt.
-         */
-        'createdAt[lt]'?: string;
-        /**
-         * createdAt lte.
-         */
-        'createdAt[lte]'?: string;
-        /**
-         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
-         */
-        'createdAt[in]'?: string;
-    };
-    url: '/api/v1/contacts';
-};
-
-export type ListContactsApiV1ContactsGetErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-};
-
-export type ListContactsApiV1ContactsGetError = ListContactsApiV1ContactsGetErrors[keyof ListContactsApiV1ContactsGetErrors];
-
-export type ListContactsApiV1ContactsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PageUnionContactItemContactSummary;
-};
-
-export type ListContactsApiV1ContactsGetResponse = ListContactsApiV1ContactsGetResponses[keyof ListContactsApiV1ContactsGetResponses];
-
-export type CreateContactApiV1ContactsPostData = {
-    body: ContactCreateIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/contacts';
-};
-
-export type CreateContactApiV1ContactsPostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type CreateContactApiV1ContactsPostError = CreateContactApiV1ContactsPostErrors[keyof CreateContactApiV1ContactsPostErrors];
-
-export type CreateContactApiV1ContactsPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: ContactDetail;
-};
-
-export type CreateContactApiV1ContactsPostResponse = CreateContactApiV1ContactsPostResponses[keyof CreateContactApiV1ContactsPostResponses];
-
-export type ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * Accountid
-         */
-        accountId: string;
-        /**
-         * Businessemail
-         */
-        businessEmail: string;
-        /**
-         * Excludecontactid
-         */
-        excludeContactId?: string | null;
-    };
-    url: '/api/v1/contacts/duplicate-candidates';
-};
-
-export type ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetErrors = {
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetError = ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetErrors[keyof ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetErrors];
-
-export type ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ContactDuplicateCheckOut;
-};
-
-export type ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetResponse = ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetResponses[keyof ContactDuplicateCandidatesApiV1ContactsDuplicateCandidatesGetResponses];
-
-export type GetContactApiV1ContactsContactIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Contact Id
-         */
-        contact_id: string;
-    };
-    query?: never;
-    url: '/api/v1/contacts/{contact_id}';
-};
-
-export type GetContactApiV1ContactsContactIdGetErrors = {
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-};
-
-export type GetContactApiV1ContactsContactIdGetError = GetContactApiV1ContactsContactIdGetErrors[keyof GetContactApiV1ContactsContactIdGetErrors];
-
-export type GetContactApiV1ContactsContactIdGetResponses = {
-    /**
-     * Response Get Contact Api V1 Contacts  Contact Id  Get
-     *
-     * Successful Response
-     */
-    200: ContactDetail | ContactSummary;
-};
-
-export type GetContactApiV1ContactsContactIdGetResponse = GetContactApiV1ContactsContactIdGetResponses[keyof GetContactApiV1ContactsContactIdGetResponses];
-
-export type UpdateContactApiV1ContactsContactIdPatchData = {
-    body: ContactPatchIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Contact Id
-         */
-        contact_id: string;
-    };
-    query?: never;
-    url: '/api/v1/contacts/{contact_id}';
-};
-
-export type UpdateContactApiV1ContactsContactIdPatchErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type UpdateContactApiV1ContactsContactIdPatchError = UpdateContactApiV1ContactsContactIdPatchErrors[keyof UpdateContactApiV1ContactsContactIdPatchErrors];
-
-export type UpdateContactApiV1ContactsContactIdPatchResponses = {
-    /**
-     * Successful Response
-     */
-    200: ContactDetail;
-};
-
-export type UpdateContactApiV1ContactsContactIdPatchResponse = UpdateContactApiV1ContactsContactIdPatchResponses[keyof UpdateContactApiV1ContactsContactIdPatchResponses];
-
-export type TransferContactApiV1ContactsContactIdActionsTransferPostData = {
-    body: TransferIn;
-    headers?: {
-        /**
-         * Idempotency-Key
-         *
-         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
-         */
-        'Idempotency-Key'?: string | null;
-        /**
-         * If-Match
-         *
-         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
-         */
-        'If-Match'?: string | null;
-    };
-    path: {
-        /**
-         * Contact Id
-         */
-        contact_id: string;
-    };
-    query?: never;
-    url: '/api/v1/contacts/{contact_id}/actions/transfer';
-};
-
-export type TransferContactApiV1ContactsContactIdActionsTransferPostErrors = {
-    /**
-     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
-     */
-    400: Problem;
-    /**
-     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
-     */
-    401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
-    /**
-     * 없음 또는 범위 밖
-     */
-    404: Problem;
-    /**
-     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
-     */
-    409: Problem;
-    /**
-     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
-     */
-    412: VersionConflictProblem;
-    /**
-     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
-     */
-    422: Problem;
-    /**
-     * If-Match 없음 (PRECONDITION_REQUIRED)
-     */
-    428: Problem;
-};
-
-export type TransferContactApiV1ContactsContactIdActionsTransferPostError = TransferContactApiV1ContactsContactIdActionsTransferPostErrors[keyof TransferContactApiV1ContactsContactIdActionsTransferPostErrors];
-
-export type TransferContactApiV1ContactsContactIdActionsTransferPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: ContactDetail;
-};
-
-export type TransferContactApiV1ContactsContactIdActionsTransferPostResponse = TransferContactApiV1ContactsContactIdActionsTransferPostResponses[keyof TransferContactApiV1ContactsContactIdActionsTransferPostResponses];
-
 export type HealthApiV1HealthGetData = {
     body?: never;
     path?: never;
@@ -2161,3 +524,380 @@ export type HealthApiV1HealthGetResponses = {
 };
 
 export type HealthApiV1HealthGetResponse = HealthApiV1HealthGetResponses[keyof HealthApiV1HealthGetResponses];
+
+export type ListProductsApiV1ProductsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 페이지 번호(1부터).
+         */
+        page?: number;
+        /**
+         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
+         */
+        pageSize?: number;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: basePrice, code, createdAt, name. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * code 일치. 같은 키를 반복하면 IN.
+         */
+        code?: Array<string>;
+        /**
+         * code ne.
+         */
+        'code[ne]'?: string;
+        /**
+         * code IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'code[in]'?: string;
+        /**
+         * code에 포함(대소문자 무시).
+         */
+        'code[contains]'?: string;
+        /**
+         * name 일치. 같은 키를 반복하면 IN.
+         */
+        name?: Array<string>;
+        /**
+         * name ne.
+         */
+        'name[ne]'?: string;
+        /**
+         * name IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'name[in]'?: string;
+        /**
+         * name에 포함(대소문자 무시).
+         */
+        'name[contains]'?: string;
+        /**
+         * type 일치. 같은 키를 반복하면 IN.
+         */
+        type?: Array<'GOODS' | 'SERVICE'>;
+        /**
+         * type ne.
+         */
+        'type[ne]'?: 'GOODS' | 'SERVICE';
+        /**
+         * type IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'type[in]'?: string;
+        /**
+         * uomId 일치. 같은 키를 반복하면 IN.
+         */
+        uomId?: Array<string>;
+        /**
+         * uomId ne.
+         */
+        'uomId[ne]'?: string;
+        /**
+         * uomId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'uomId[in]'?: string;
+        /**
+         * isActive 일치. 같은 키를 반복하면 IN.
+         */
+        isActive?: Array<boolean>;
+        /**
+         * isSellable 일치. 같은 키를 반복하면 IN.
+         */
+        isSellable?: Array<boolean>;
+        /**
+         * masterSource 일치. 같은 키를 반복하면 IN.
+         */
+        masterSource?: Array<'CRM' | 'ERP'>;
+        /**
+         * masterSource ne.
+         */
+        'masterSource[ne]'?: 'CRM' | 'ERP';
+        /**
+         * masterSource IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'masterSource[in]'?: string;
+    };
+    url: '/api/v1/products';
+};
+
+export type ListProductsApiV1ProductsGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListProductsApiV1ProductsGetError = ListProductsApiV1ProductsGetErrors[keyof ListProductsApiV1ProductsGetErrors];
+
+export type ListProductsApiV1ProductsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageProductOut;
+};
+
+export type ListProductsApiV1ProductsGetResponse = ListProductsApiV1ProductsGetResponses[keyof ListProductsApiV1ProductsGetResponses];
+
+export type CreateProductApiV1ProductsPostData = {
+    body: ProductCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/products';
+};
+
+export type CreateProductApiV1ProductsPostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateProductApiV1ProductsPostError = CreateProductApiV1ProductsPostErrors[keyof CreateProductApiV1ProductsPostErrors];
+
+export type CreateProductApiV1ProductsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ProductOut;
+};
+
+export type CreateProductApiV1ProductsPostResponse = CreateProductApiV1ProductsPostResponses[keyof CreateProductApiV1ProductsPostResponses];
+
+export type GetProductApiV1ProductsProductIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type GetProductApiV1ProductsProductIdGetErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetProductApiV1ProductsProductIdGetError = GetProductApiV1ProductsProductIdGetErrors[keyof GetProductApiV1ProductsProductIdGetErrors];
+
+export type GetProductApiV1ProductsProductIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type GetProductApiV1ProductsProductIdGetResponse = GetProductApiV1ProductsProductIdGetResponses[keyof GetProductApiV1ProductsProductIdGetResponses];
+
+export type UpdateProductApiV1ProductsProductIdPatchData = {
+    body: ProductPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchError = UpdateProductApiV1ProductsProductIdPatchErrors[keyof UpdateProductApiV1ProductsProductIdPatchErrors];
+
+export type UpdateProductApiV1ProductsProductIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type UpdateProductApiV1ProductsProductIdPatchResponse = UpdateProductApiV1ProductsProductIdPatchResponses[keyof UpdateProductApiV1ProductsProductIdPatchResponses];
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/actions/activate';
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostError = ActivateProductApiV1ProductsProductIdActionsActivatePostErrors[keyof ActivateProductApiV1ProductsProductIdActionsActivatePostErrors];
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type ActivateProductApiV1ProductsProductIdActionsActivatePostResponse = ActivateProductApiV1ProductsProductIdActionsActivatePostResponses[keyof ActivateProductApiV1ProductsProductIdActionsActivatePostResponses];
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/actions/deactivate';
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors = {
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostError = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostErrors];
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductOut;
+};
+
+export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses];

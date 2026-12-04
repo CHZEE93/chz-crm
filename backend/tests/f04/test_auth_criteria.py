@@ -325,7 +325,7 @@ def test_c6_twenty_failures_lock_for_one_minute(
     assert E.ACCOUNT_LOCKED in auth.recorder.types()
 
     locked = login(auth.client, account)  # 맞는 비밀번호도 거부
-    assert locked.status_code == 429 and locked.json()["code"] == "RATE_LIMITED"
+    assert locked.status_code == 429 and locked.json()["code"] == "ACCOUNT_LOCKED"
     assert locked.headers["retry-after"] == "60"
     assert "set-cookie" not in locked.headers
     auth.clock.advance(timedelta(seconds=59))

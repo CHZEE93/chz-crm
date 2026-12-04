@@ -174,6 +174,11 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     AuditAction("contact.create", "contact", "담당자 생성", owner_module="customer"),
     AuditAction("contact.update", "contact", "담당자 수정", owner_module="customer"),
     AuditAction("contact.transfer", "contact", "담당자 소유자 이관", owner_module="customer"),
+    # V5 카탈로그 (E1)
+    AuditAction("product.create", "product", "상품 생성", owner_module="catalog"),
+    AuditAction("product.update", "product", "상품 수정", owner_module="catalog"),
+    AuditAction("product.activate", "product", "상품 활성", owner_module="catalog"),
+    AuditAction("product.deactivate", "product", "상품 비활성", owner_module="catalog"),
 )
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)

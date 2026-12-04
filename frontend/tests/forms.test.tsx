@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, problemFromBody } from '../src/api';
 import { StageMoveDialogs, MOVE_TEXT } from '../src/detail/StageMoveDialogs';
 import { DevFormsApp } from '../src/dev/forms/DevFormsApp';
@@ -50,6 +50,16 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 afterEach(() => cleanup());
+
+/** 모달 첫 렌더·사용자 이벤트 경로의 일회성 비용을 첫 테스트가 떠안지 않게 훅에서 한 번 치른다(훅 제한은 테스트 제한과 따로). 검사는 그대로 */
+beforeAll(async () => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
+  const { env } = makeEnv();
+  const { user, dlg } = await openActivity(env);
+  await user.type(within(dlg).getByLabelText('제목'), '준비');
+  cleanup();
+}, 30_000);
+
 
 // ---------------------------------------------------------------- 도구
 

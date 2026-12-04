@@ -59,7 +59,7 @@ def test_unknown_and_existing_accounts_get_identical_responses_at_every_step(
     known = _attempt(auth.client, account.email, PASSWORD)  # 맞는 비밀번호도 잠금
     unknown = _attempt(auth.client, UNKNOWN, PASSWORD)
     assert _shape(known) == _shape(unknown)
-    assert known.status_code == 429 and known.json()["code"] == "RATE_LIMITED"
+    assert known.status_code == 429 and known.json()["code"] == "ACCOUNT_LOCKED"
     assert known.headers["retry-after"] == unknown.headers["retry-after"] == "60"
 
     auth.clock.advance(timedelta(minutes=1))  # 해제

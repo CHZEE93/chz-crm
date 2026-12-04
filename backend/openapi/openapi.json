@@ -1,945 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AccountCreateIn": {
-        "additionalProperties": false,
-        "properties": {
-          "addresses": {
-            "items": {
-              "$ref": "#/components/schemas/AddressIn"
-            },
-            "maxItems": 20,
-            "title": "Addresses",
-            "type": "array"
-          },
-          "classificationCode": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Classificationcode"
-          },
-          "duplicateOverrideReason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duplicateoverridereason"
-          },
-          "jurisdiction": {
-            "anyOf": [
-              {
-                "const": "KR",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jurisdiction"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "ownerUserId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owneruserid"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "registrationNo": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationno"
-          },
-          "registrationType": {
-            "anyOf": [
-              {
-                "const": "BRN",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationtype"
-          },
-          "websiteDomain": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Websitedomain"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "AccountCreateIn",
-        "type": "object"
-      },
-      "AccountDetail": {
-        "description": "단건(FULL). 응답 헤더 `ETag`.",
-        "properties": {
-          "accessLevel": {
-            "const": "FULL",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "accountNumber": {
-            "title": "Accountnumber",
-            "type": "string"
-          },
-          "addresses": {
-            "items": {
-              "$ref": "#/components/schemas/AddressOut"
-            },
-            "title": "Addresses",
-            "type": "array"
-          },
-          "archivedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archivedat"
-          },
-          "availableActions": {
-            "items": {
-              "$ref": "#/components/schemas/AvailableAction"
-            },
-            "title": "Availableactions",
-            "type": "array"
-          },
-          "classification": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CodeRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "jurisdiction": {
-            "anyOf": [
-              {
-                "const": "KR",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jurisdiction"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRef"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "primaryContact": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ContactRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "registrationNo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationno"
-          },
-          "registrationNoNormalized": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationnonormalized"
-          },
-          "registrationType": {
-            "anyOf": [
-              {
-                "const": "BRN",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationtype"
-          },
-          "relatedCounts": {
-            "$ref": "#/components/schemas/AccountRelatedCounts"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "ARCHIVED"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "title": "Updatedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "websiteDomain": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Websitedomain"
-          }
-        },
-        "required": [
-          "version",
-          "accessLevel",
-          "id",
-          "accountNumber",
-          "name",
-          "status",
-          "classification",
-          "owner",
-          "websiteDomain",
-          "phone",
-          "archivedAt",
-          "createdAt",
-          "updatedAt",
-          "jurisdiction",
-          "registrationType",
-          "registrationNo",
-          "registrationNoNormalized",
-          "primaryContact",
-          "addresses",
-          "relatedCounts",
-          "availableActions"
-        ],
-        "title": "AccountDetail",
-        "type": "object"
-      },
-      "AccountDuplicateCheckOut": {
-        "description": "`GET /accounts/duplicate-candidates`. 접근 제한 후보는 행·건수·식별 정보 없이 `restrictedMatch`와 안내 문구만.",
-        "properties": {
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicateCandidate"
-            },
-            "title": "Candidates",
-            "type": "array"
-          },
-          "firmKeyConflict": {
-            "title": "Firmkeyconflict",
-            "type": "boolean"
-          },
-          "overrideReasonRequired": {
-            "title": "Overridereasonrequired",
-            "type": "boolean"
-          },
-          "registrationNoNormalized": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationnonormalized"
-          },
-          "restrictedMatch": {
-            "title": "Restrictedmatch",
-            "type": "boolean"
-          },
-          "restrictedMessage": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Restrictedmessage"
-          }
-        },
-        "required": [
-          "registrationNoNormalized",
-          "firmKeyConflict",
-          "overrideReasonRequired",
-          "candidates",
-          "restrictedMatch",
-          "restrictedMessage"
-        ],
-        "title": "AccountDuplicateCheckOut",
-        "type": "object"
-      },
-      "AccountItem": {
-        "description": "목록 항목(FULL).",
-        "properties": {
-          "accessLevel": {
-            "const": "FULL",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "accountNumber": {
-            "title": "Accountnumber",
-            "type": "string"
-          },
-          "archivedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archivedat"
-          },
-          "classification": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CodeRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRef"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "ARCHIVED"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "title": "Updatedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "websiteDomain": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Websitedomain"
-          }
-        },
-        "required": [
-          "version",
-          "accessLevel",
-          "id",
-          "accountNumber",
-          "name",
-          "status",
-          "classification",
-          "owner",
-          "websiteDomain",
-          "phone",
-          "archivedAt",
-          "createdAt",
-          "updatedAt"
-        ],
-        "title": "AccountItem",
-        "type": "object"
-      },
-      "AccountPatchIn": {
-        "additionalProperties": false,
-        "description": "보낸 필드만 바꾼다. `null`은 값 지우기(`name`은 지울 수 없다). `addresses`는 목록 전체 교체.",
-        "properties": {
-          "addresses": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/AddressIn"
-                },
-                "maxItems": 20,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Addresses"
-          },
-          "classificationCode": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Classificationcode"
-          },
-          "jurisdiction": {
-            "anyOf": [
-              {
-                "const": "KR",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jurisdiction"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "primaryContactId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Primarycontactid"
-          },
-          "registrationNo": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationno"
-          },
-          "registrationType": {
-            "anyOf": [
-              {
-                "const": "BRN",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Registrationtype"
-          },
-          "websiteDomain": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Websitedomain"
-          }
-        },
-        "title": "AccountPatchIn",
-        "type": "object"
-      },
-      "AccountRefOut": {
-        "description": "참조 요약 `account: { id, name, accountNumber }` (api §5).",
-        "properties": {
-          "accountNumber": {
-            "title": "Accountnumber",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "accountNumber"
-        ],
-        "title": "AccountRefOut",
-        "type": "object"
-      },
-      "AccountRelatedCounts": {
-        "description": "탭 건수(조회자 범위 적용, api §5). 그 리소스 읽기 권한이 없거나 아직 없는 모듈이면 `null`.",
-        "properties": {
-          "activities": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activities"
-          },
-          "contacts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contacts"
-          },
-          "openOpportunities": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openopportunities"
-          },
-          "openTasks": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opentasks"
-          },
-          "quotations": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quotations"
-          }
-        },
-        "required": [
-          "contacts",
-          "openOpportunities",
-          "quotations",
-          "activities",
-          "openTasks"
-        ],
-        "title": "AccountRelatedCounts",
-        "type": "object"
-      },
-      "AccountSummary": {
-        "description": "다른 담당자의 활성 고객 요약(고객 코드·표시명·활성). 편집·이력·거래는 없다.",
-        "properties": {
-          "accessLevel": {
-            "const": "SUMMARY",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "accountNumber": {
-            "title": "Accountnumber",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "ARCHIVED"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "accessLevel",
-          "id",
-          "accountNumber",
-          "name",
-          "status"
-        ],
-        "title": "AccountSummary",
-        "type": "object"
-      },
-      "AddressIn": {
-        "additionalProperties": false,
-        "properties": {
-          "city": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "City"
-          },
-          "country": {
-            "pattern": "^[A-Z]{2}$",
-            "title": "Country",
-            "type": "string"
-          },
-          "isDefault": {
-            "default": false,
-            "title": "Isdefault",
-            "type": "boolean"
-          },
-          "line1": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Line1",
-            "type": "string"
-          },
-          "line2": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line2"
-          },
-          "postalCode": {
-            "anyOf": [
-              {
-                "maxLength": 20,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Postalcode"
-          },
-          "type": {
-            "enum": [
-              "BILLING",
-              "SHIPPING",
-              "OTHER"
-            ],
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "line1",
-          "country"
-        ],
-        "title": "AddressIn",
-        "type": "object"
-      },
-      "AddressOut": {
-        "properties": {
-          "city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "City"
-          },
-          "country": {
-            "title": "Country",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "isDefault": {
-            "title": "Isdefault",
-            "type": "boolean"
-          },
-          "line1": {
-            "title": "Line1",
-            "type": "string"
-          },
-          "line2": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line2"
-          },
-          "postalCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Postalcode"
-          },
-          "type": {
-            "enum": [
-              "BILLING",
-              "SHIPPING",
-              "OTHER"
-            ],
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "type",
-          "line1",
-          "line2",
-          "city",
-          "postalCode",
-          "country",
-          "isDefault"
-        ],
-        "title": "AddressOut",
-        "type": "object"
-      },
-      "AvailableAction": {
-        "description": "api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드.",
-        "properties": {
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "reasonCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reasoncode"
-          }
-        },
-        "required": [
-          "action",
-          "enabled",
-          "reasonCode"
-        ],
-        "title": "AvailableAction",
-        "type": "object"
-      },
-      "CodeRef": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "label"
-        ],
-        "title": "CodeRef",
-        "type": "object"
-      },
       "CompanySettingsOut": {
         "properties": {
           "baseCurrency": {
@@ -973,542 +34,6 @@
           "locale"
         ],
         "title": "CompanySettingsOut",
-        "type": "object"
-      },
-      "ContactCreateIn": {
-        "additionalProperties": false,
-        "properties": {
-          "accountId": {
-            "format": "uuid",
-            "title": "Accountid",
-            "type": "string"
-          },
-          "businessEmail": {
-            "anyOf": [
-              {
-                "maxLength": 254,
-                "minLength": 3,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "businessPhone": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessphone"
-          },
-          "jobTitle": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jobtitle"
-          },
-          "name": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "ownerUserId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owneruserid"
-          }
-        },
-        "required": [
-          "accountId",
-          "name"
-        ],
-        "title": "ContactCreateIn",
-        "type": "object"
-      },
-      "ContactDetail": {
-        "properties": {
-          "accessLevel": {
-            "const": "FULL",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "account": {
-            "$ref": "#/components/schemas/AccountRefOut"
-          },
-          "availableActions": {
-            "items": {
-              "$ref": "#/components/schemas/AvailableAction"
-            },
-            "title": "Availableactions",
-            "type": "array"
-          },
-          "businessEmail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "businessPhone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessphone"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "jobTitle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jobtitle"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRef"
-          },
-          "relatedCounts": {
-            "$ref": "#/components/schemas/ContactRelatedCounts"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "title": "Updatedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "accessLevel",
-          "id",
-          "account",
-          "name",
-          "businessEmail",
-          "businessPhone",
-          "jobTitle",
-          "status",
-          "owner",
-          "createdAt",
-          "updatedAt",
-          "relatedCounts",
-          "availableActions"
-        ],
-        "title": "ContactDetail",
-        "type": "object"
-      },
-      "ContactDuplicateCandidate": {
-        "description": "같은 고객 안의 같은 업무 이메일(등록은 허용, A3). 요약 필드만.",
-        "properties": {
-          "businessEmail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "businessEmail"
-        ],
-        "title": "ContactDuplicateCandidate",
-        "type": "object"
-      },
-      "ContactDuplicateCheckOut": {
-        "properties": {
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/ContactDuplicateCandidate"
-            },
-            "title": "Candidates",
-            "type": "array"
-          }
-        },
-        "required": [
-          "candidates"
-        ],
-        "title": "ContactDuplicateCheckOut",
-        "type": "object"
-      },
-      "ContactItem": {
-        "properties": {
-          "accessLevel": {
-            "const": "FULL",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "account": {
-            "$ref": "#/components/schemas/AccountRefOut"
-          },
-          "businessEmail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "businessPhone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessphone"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "jobTitle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jobtitle"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRef"
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "INACTIVE"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "title": "Updatedat",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "accessLevel",
-          "id",
-          "account",
-          "name",
-          "businessEmail",
-          "businessPhone",
-          "jobTitle",
-          "status",
-          "owner",
-          "createdAt",
-          "updatedAt"
-        ],
-        "title": "ContactItem",
-        "type": "object"
-      },
-      "ContactPatchIn": {
-        "additionalProperties": false,
-        "description": "보낸 필드만 바꾼다(`name`은 지울 수 없다). 소속 고객(`accountId`)은 바꿀 수 없다(V-20).",
-        "properties": {
-          "businessEmail": {
-            "anyOf": [
-              {
-                "maxLength": 254,
-                "minLength": 3,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "businessPhone": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessphone"
-          },
-          "jobTitle": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Jobtitle"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          }
-        },
-        "title": "ContactPatchIn",
-        "type": "object"
-      },
-      "ContactRef": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "ContactRef",
-        "type": "object"
-      },
-      "ContactRelatedCounts": {
-        "description": "Contact 탭 건수(api §5). 활동 모듈 전에는 `null`.",
-        "properties": {
-          "activities": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activities"
-          }
-        },
-        "required": [
-          "activities"
-        ],
-        "title": "ContactRelatedCounts",
-        "type": "object"
-      },
-      "ContactSummary": {
-        "description": "다른 담당자의 활성 담당자 요약(이름·업무 이메일·업무 전화).",
-        "properties": {
-          "accessLevel": {
-            "const": "SUMMARY",
-            "title": "Accesslevel",
-            "type": "string"
-          },
-          "businessEmail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessemail"
-          },
-          "businessPhone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Businessphone"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "accessLevel",
-          "id",
-          "name",
-          "businessEmail",
-          "businessPhone"
-        ],
-        "title": "ContactSummary",
-        "type": "object"
-      },
-      "DuplicateAccountProblem": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Problem"
-          },
-          {
-            "properties": {
-              "candidates": {
-                "description": "DUPLICATE_ACCOUNT일 때만 있다",
-                "items": {
-                  "$ref": "#/components/schemas/DuplicateCandidate"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
-          }
-        ]
-      },
-      "DuplicateCandidate": {
-        "description": "접근 가능한 후보: 표시명·고객 코드·활성 여부·일치 신호 유형(+ 열기용 id)만 (dm §3.2, PM 조정 1).",
-        "properties": {
-          "accountNumber": {
-            "title": "Accountnumber",
-            "type": "string"
-          },
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "signals": {
-            "items": {
-              "enum": [
-                "REGISTRATION_NO",
-                "NAME",
-                "WEBSITE_DOMAIN",
-                "PHONE"
-              ],
-              "type": "string"
-            },
-            "title": "Signals",
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "accountNumber",
-          "name",
-          "active",
-          "signals"
-        ],
-        "title": "DuplicateCandidate",
         "type": "object"
       },
       "FieldError": {
@@ -1705,18 +230,11 @@
         "title": "MeUserOut",
         "type": "object"
       },
-      "Page_Union_AccountItem__AccountSummary__": {
+      "Page_ProductOut_": {
         "properties": {
           "items": {
             "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/AccountItem"
-                },
-                {
-                  "$ref": "#/components/schemas/AccountSummary"
-                }
-              ]
+              "$ref": "#/components/schemas/ProductOut"
             },
             "title": "Items",
             "type": "array"
@@ -1740,45 +258,7 @@
           "pageSize",
           "total"
         ],
-        "title": "Page[Union[AccountItem, AccountSummary]]",
-        "type": "object"
-      },
-      "Page_Union_ContactItem__ContactSummary__": {
-        "properties": {
-          "items": {
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ContactItem"
-                },
-                {
-                  "$ref": "#/components/schemas/ContactSummary"
-                }
-              ]
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "pageSize": {
-            "title": "Pagesize",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "page",
-          "pageSize",
-          "total"
-        ],
-        "title": "Page[Union[ContactItem, ContactSummary]]",
+        "title": "Page[ProductOut]",
         "type": "object"
       },
       "PermissionOut": {
@@ -1819,6 +299,7 @@
             "enum": [
               "ACCOUNT_ARCHIVED",
               "ACCOUNT_HAS_OPEN_WORK",
+              "ACCOUNT_LOCKED",
               "ALREADY_ACCEPTED",
               "ALREADY_CONVERTED",
               "BAD_REQUEST",
@@ -1949,6 +430,298 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProductCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "basePrice": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1000.0000"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Baseprice",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^\\S(.*\\S)?$",
+            "title": "Code",
+            "type": "string"
+          },
+          "defaultTaxRateId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrateid"
+          },
+          "isSellable": {
+            "default": true,
+            "title": "Issellable",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^\\S(.*\\S)?$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ProductType"
+          },
+          "uomId": {
+            "format": "uuid",
+            "title": "Uomid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "type",
+          "uomId",
+          "basePrice"
+        ],
+        "title": "ProductCreateIn",
+        "type": "object"
+      },
+      "ProductOut": {
+        "properties": {
+          "basePrice": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1000.0000"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Baseprice",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "defaultTaxRate": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+                "examples": [
+                  "10.00"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrate"
+          },
+          "defaultTaxRateCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxratecode"
+          },
+          "defaultTaxRateId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrateid"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isActive": {
+            "title": "Isactive",
+            "type": "boolean"
+          },
+          "isSellable": {
+            "title": "Issellable",
+            "type": "boolean"
+          },
+          "masterSource": {
+            "enum": [
+              "CRM",
+              "ERP"
+            ],
+            "title": "Mastersource",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "GOODS",
+              "SERVICE"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "uomCode": {
+            "title": "Uomcode",
+            "type": "string"
+          },
+          "uomId": {
+            "format": "uuid",
+            "title": "Uomid",
+            "type": "string"
+          },
+          "uomName": {
+            "title": "Uomname",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "code",
+          "name",
+          "type",
+          "uomId",
+          "uomCode",
+          "uomName",
+          "basePrice",
+          "defaultTaxRateId",
+          "defaultTaxRateCode",
+          "defaultTaxRate",
+          "isActive",
+          "isSellable",
+          "masterSource"
+        ],
+        "title": "ProductOut",
+        "type": "object"
+      },
+      "ProductPatchIn": {
+        "additionalProperties": false,
+        "description": "보낸 필드만 바꾼다. `isActive`는 받지 않는다(선언 밖 필드 422) — 행위 엔드포인트를 쓴다.",
+        "properties": {
+          "basePrice": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+                "examples": [
+                  "1000.0000"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseprice"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^\\S(.*\\S)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "defaultTaxRateId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrateid"
+          },
+          "isSellable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issellable"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^\\S(.*\\S)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uomId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uomid"
+          }
+        },
+        "title": "ProductPatchIn",
+        "type": "object"
+      },
+      "ProductType": {
+        "enum": [
+          "GOODS",
+          "SERVICE"
+        ],
+        "title": "ProductType",
+        "type": "string"
+      },
       "RelatedRef": {
         "description": "`related[]` 고정 형식 (api §6). 권한 범위 밖 리소스는 넣지 않는다.",
         "properties": {
@@ -2006,47 +779,6 @@
         "title": "StageOut",
         "type": "object"
       },
-      "TransferIn": {
-        "additionalProperties": false,
-        "properties": {
-          "ownerUserId": {
-            "format": "uuid",
-            "title": "Owneruserid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ownerUserId"
-        ],
-        "title": "TransferIn",
-        "type": "object"
-      },
-      "UserRef": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "UserRef",
-        "type": "object"
-      },
       "VersionConflictProblem": {
         "allOf": [
           {
@@ -2076,1392 +808,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/accounts": {
-      "get": {
-        "description": "고객 목록·검색(`q`: 고객 코드·표시명·도메인). 다른 담당자의 활성 고객은 요약(SUMMARY).",
-        "operationId": "list_accounts_api_v1_accounts_get",
-        "parameters": [
-          {
-            "description": "페이지 번호(1부터).",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).",
-            "in": "query",
-            "name": "pageSize",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: accountNumber, createdAt, name, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "name",
-              "type": "string"
-            }
-          },
-          {
-            "description": "검색어.",
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "status 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "items": {
-                "enum": [
-                  "ACTIVE",
-                  "ARCHIVED"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "status ne.",
-            "in": "query",
-            "name": "status[ne]",
-            "required": false,
-            "schema": {
-              "enum": [
-                "ACTIVE",
-                "ARCHIVED"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "status IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "status[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "ownerUserId 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "ownerUserId",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "ownerUserId ne.",
-            "in": "query",
-            "name": "ownerUserId[ne]",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "ownerUserId[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "classificationCode 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "classificationCode",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "classificationCode ne.",
-            "in": "query",
-            "name": "classificationCode[ne]",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "classificationCode IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "classificationCode[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "classificationCode이 null인지.",
-            "in": "query",
-            "name": "classificationCode[isNull]",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "accountNumber 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "accountNumber",
-            "required": false,
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "accountNumber ne.",
-            "in": "query",
-            "name": "accountNumber[ne]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "accountNumber IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "accountNumber[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "accountNumber에 포함(대소문자 무시).",
-            "in": "query",
-            "name": "accountNumber[contains]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "createdAt",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "createdAt ne.",
-            "in": "query",
-            "name": "createdAt[ne]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt gt.",
-            "in": "query",
-            "name": "createdAt[gt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt gte.",
-            "in": "query",
-            "name": "createdAt[gte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt lt.",
-            "in": "query",
-            "name": "createdAt[lt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt lte.",
-            "in": "query",
-            "name": "createdAt[lte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "createdAt[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "updatedAt",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "updatedAt ne.",
-            "in": "query",
-            "name": "updatedAt[ne]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt gt.",
-            "in": "query",
-            "name": "updatedAt[gt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt gte.",
-            "in": "query",
-            "name": "updatedAt[gte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt lt.",
-            "in": "query",
-            "name": "updatedAt[lt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt lte.",
-            "in": "query",
-            "name": "updatedAt[lte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "updatedAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "updatedAt[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_Union_AccountItem__AccountSummary__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          }
-        },
-        "summary": "List Accounts",
-        "tags": [
-          "customer"
-        ],
-        "x-list-mode": "offset"
-      },
-      "post": {
-        "description": "고객 생성(201 + `Location` + `ETag`).\n\n확정 키 중복은 409, 약한 후보가 있으면 사유(`duplicateOverrideReason`) 필수(422).",
-        "operationId": "create_account_api_v1_accounts_post",
-        "parameters": [
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AccountCreateIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DuplicateAccountProblem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부: DUPLICATE_ACCOUNT(candidates 포함), DUPLICATE_REQUIRES_ADMIN(식별 정보 없음), INACTIVE_ASSIGNEE, IDEMPOTENCY_IN_PROGRESS, …"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Create Account",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/accounts/duplicate-candidates": {
-      "get": {
-        "description": "등록 전 중복 후보 확인(저장 없음). 접근 제한 후보는 `restrictedMatch`와 안내 문구만.",
-        "operationId": "account_duplicate_candidates_api_v1_accounts_duplicate_candidates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "name",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Name"
-            }
-          },
-          {
-            "in": "query",
-            "name": "jurisdiction",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "const": "KR",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Jurisdiction"
-            }
-          },
-          {
-            "in": "query",
-            "name": "registrationType",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "const": "BRN",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Registrationtype"
-            }
-          },
-          {
-            "in": "query",
-            "name": "registrationNo",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 50,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Registrationno"
-            }
-          },
-          {
-            "in": "query",
-            "name": "websiteDomain",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 2048,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Websitedomain"
-            }
-          },
-          {
-            "in": "query",
-            "name": "phone",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 50,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Phone"
-            }
-          },
-          {
-            "in": "query",
-            "name": "excludeAccountId",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Excludeaccountid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDuplicateCheckOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Account Duplicate Candidates",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/accounts/{account_id}": {
-      "get": {
-        "description": "고객 단건. FULL이면 `ETag`, 다른 담당자의 활성 고객은 요약(SUMMARY, `ETag` 없음).",
-        "operationId": "get_account_api_v1_accounts__account_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Account Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AccountDetail"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AccountSummary"
-                    }
-                  ],
-                  "title": "Response Get Account Api V1 Accounts  Account Id  Get"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Get Account",
-        "tags": [
-          "customer"
-        ]
-      },
-      "patch": {
-        "description": "고객 수정(보낸 필드만, `null`은 지우기).\n\n`addresses`는 목록 전체 교체이고 Account `version`을 올린다. `primaryContactId`는 같은 고객의\n활성 담당자만(409 `CONTACT_NOT_IN_ACCOUNT`). 보관 고객은 409 `ACCOUNT_ARCHIVED`.",
-        "operationId": "update_account_api_v1_accounts__account_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Account Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AccountPatchIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DuplicateAccountProblem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부: DUPLICATE_ACCOUNT(candidates 포함), DUPLICATE_REQUIRES_ADMIN(식별 정보 없음), INACTIVE_ASSIGNEE, IDEMPOTENCY_IN_PROGRESS, …"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Update Account",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/accounts/{account_id}/actions/archive": {
-      "post": {
-        "description": "보관(ACTIVE → ARCHIVED). 열린 기회·유효 미결 견적이 있으면 409 `ACCOUNT_HAS_OPEN_WORK` + `related[]`.",
-        "operationId": "archive_account_api_v1_accounts__account_id__actions_archive_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Account Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Archive Account",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/accounts/{account_id}/actions/reactivate": {
-      "post": {
-        "description": "보관 고객 재활성화(ARCHIVED → ACTIVE, 운영 관리자).",
-        "operationId": "reactivate_account_api_v1_accounts__account_id__actions_reactivate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Account Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Reactivate Account",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/accounts/{account_id}/actions/transfer": {
-      "post": {
-        "description": "소유자 이관(영업 관리자). 새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`).",
-        "operationId": "transfer_account_api_v1_accounts__account_id__actions_transfer_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Account Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TransferIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Transfer Account",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
@@ -3524,7 +870,7 @@
                 }
               }
             },
-            "description": "로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)"
+            "description": "로그인 시도 제한 (RATE_LIMITED: IP 과다 시도, ACCOUNT_LOCKED: 계정 잠금, Retry-After 헤더)"
           }
         },
         "summary": "Login",
@@ -3598,896 +944,6 @@
         ]
       }
     },
-    "/api/v1/contacts": {
-      "get": {
-        "description": "담당자 목록·검색(`q`: 이름·업무 이메일). 고객 상세 담당자 탭은 `accountId` 필터.",
-        "operationId": "list_contacts_api_v1_contacts_get",
-        "parameters": [
-          {
-            "description": "페이지 번호(1부터).",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).",
-            "in": "query",
-            "name": "pageSize",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, name, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "name",
-              "type": "string"
-            }
-          },
-          {
-            "description": "검색어.",
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "accountId 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "accountId",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "accountId ne.",
-            "in": "query",
-            "name": "accountId[ne]",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "accountId[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "status 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "items": {
-                "enum": [
-                  "ACTIVE",
-                  "INACTIVE"
-                ],
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "status ne.",
-            "in": "query",
-            "name": "status[ne]",
-            "required": false,
-            "schema": {
-              "enum": [
-                "ACTIVE",
-                "INACTIVE"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "status IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "status[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "ownerUserId 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "ownerUserId",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "ownerUserId ne.",
-            "in": "query",
-            "name": "ownerUserId[ne]",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "ownerUserId[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt 일치. 같은 키를 반복하면 IN.",
-            "explode": true,
-            "in": "query",
-            "name": "createdAt",
-            "required": false,
-            "schema": {
-              "items": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "style": "form"
-          },
-          {
-            "description": "createdAt ne.",
-            "in": "query",
-            "name": "createdAt[ne]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt gt.",
-            "in": "query",
-            "name": "createdAt[gt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt gte.",
-            "in": "query",
-            "name": "createdAt[gte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt lt.",
-            "in": "query",
-            "name": "createdAt[lt]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt lte.",
-            "in": "query",
-            "name": "createdAt[lte]",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "description": "createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
-            "in": "query",
-            "name": "createdAt[in]",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_Union_ContactItem__ContactSummary__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          }
-        },
-        "summary": "List Contacts",
-        "tags": [
-          "customer"
-        ],
-        "x-list-mode": "offset"
-      },
-      "post": {
-        "description": "담당자 생성(201). 소속 고객은 조회 범위 안의 활성 고객(보관이면 409 `ACCOUNT_ARCHIVED`).",
-        "operationId": "create_contact_api_v1_contacts_post",
-        "parameters": [
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContactCreateIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContactDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Create Contact",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/contacts/duplicate-candidates": {
-      "get": {
-        "description": "같은 고객 안의 같은 업무 이메일 담당자(후보 표시용, 등록은 허용).",
-        "operationId": "contact_duplicate_candidates_api_v1_contacts_duplicate_candidates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "accountId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Accountid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "businessEmail",
-            "required": true,
-            "schema": {
-              "maxLength": 254,
-              "minLength": 3,
-              "title": "Businessemail",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "excludeContactId",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Excludecontactid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContactDuplicateCheckOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Contact Duplicate Candidates",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/contacts/{contact_id}": {
-      "get": {
-        "operationId": "get_contact_api_v1_contacts__contact_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "contact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Contact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ContactDetail"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ContactSummary"
-                    }
-                  ],
-                  "title": "Response Get Contact Api V1 Contacts  Contact Id  Get"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          }
-        },
-        "summary": "Get Contact",
-        "tags": [
-          "customer"
-        ]
-      },
-      "patch": {
-        "description": "담당자 수정(자체 소유권). 소속 고객은 바꿀 수 없다. 보관 고객의 담당자는 409 `ACCOUNT_ARCHIVED`.",
-        "operationId": "update_contact_api_v1_contacts__contact_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "contact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Contact Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContactPatchIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContactDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Update Contact",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
-    "/api/v1/contacts/{contact_id}/actions/transfer": {
-      "post": {
-        "description": "담당자 소유자 이관(영업 관리자).",
-        "operationId": "transfer_contact_api_v1_contacts__contact_id__actions_transfer_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "contact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Contact Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-            "in": "header",
-            "name": "If-Match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TransferIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContactDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "없음 또는 범위 밖"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VersionConflictProblem"
-                }
-              }
-            },
-            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
-          },
-          "428": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
-          }
-        },
-        "summary": "Transfer Contact",
-        "tags": [
-          "customer"
-        ]
-      }
-    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
@@ -4516,6 +972,813 @@
         "summary": "Health",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "list_products_api_v1_products_get",
+        "parameters": [
+          {
+            "description": "페이지 번호(1부터).",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).",
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: basePrice, code, createdAt, name. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "검색어.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "code 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "code ne.",
+            "in": "query",
+            "name": "code[ne]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "code IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "code[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "code에 포함(대소문자 무시).",
+            "in": "query",
+            "name": "code[contains]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "name ne.",
+            "in": "query",
+            "name": "name[ne]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "name[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name에 포함(대소문자 무시).",
+            "in": "query",
+            "name": "name[contains]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "type 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "GOODS",
+                  "SERVICE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "type ne.",
+            "in": "query",
+            "name": "type[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "GOODS",
+                "SERVICE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "type IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "type[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "uomId 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "uomId",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "uomId ne.",
+            "in": "query",
+            "name": "uomId[ne]",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "uomId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "uomId[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "isActive 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "isActive",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "boolean"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "isSellable 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "isSellable",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "boolean"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "masterSource 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "masterSource",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "CRM",
+                  "ERP"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "masterSource ne.",
+            "in": "query",
+            "name": "masterSource[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CRM",
+                "ERP"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "masterSource IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "masterSource[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProductOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          }
+        },
+        "summary": "List Products",
+        "tags": [
+          "catalog"
+        ],
+        "x-list-mode": "offset"
+      },
+      "post": {
+        "operationId": "create_product_api_v1_products_post",
+        "parameters": [
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Create Product",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}": {
+      "get": {
+        "operationId": "get_product_api_v1_products__product_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Get Product",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "patch": {
+        "operationId": "update_product_api_v1_products__product_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Update Product",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/actions/activate": {
+      "post": {
+        "operationId": "activate_product_api_v1_products__product_id__actions_activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Activate Product",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/actions/deactivate": {
+      "post": {
+        "operationId": "deactivate_product_api_v1_products__product_id__actions_deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Deactivate Product",
+        "tags": [
+          "catalog"
         ]
       }
     }
