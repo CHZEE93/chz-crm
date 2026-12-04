@@ -156,7 +156,25 @@ class AuditCatalog:
 #: ADR-010 범위: 주요 수정·전이·승인·수락·권한 변경·연동 재시도. 보안 이벤트는 `security_event`.
 #: 항목마다 소유 모듈을 적는다. 예:
 #:   AuditAction("quotation.submit", "quotation", "견적 제출", owner_module="quotation"),
-AUDIT_ACTIONS: tuple[AuditAction, ...] = ()
+AUDIT_ACTIONS: tuple[AuditAction, ...] = (
+    # V1 고객·담당자 (C-01·C-02)
+    AuditAction("account.create", "account", "고객 생성", owner_module="customer"),
+    AuditAction(
+        "account.update", "account", "고객 수정(주소·주요 담당자 포함)", owner_module="customer"
+    ),
+    AuditAction("account.archive", "account", "고객 보관", owner_module="customer"),
+    AuditAction("account.reactivate", "account", "보관 고객 재활성화", owner_module="customer"),
+    AuditAction("account.transfer", "account", "고객 소유자 이관", owner_module="customer"),
+    AuditAction(
+        "account.duplicate_override",
+        "account",
+        "중복 후보가 있는데 사유를 입력하고 신규 생성",
+        owner_module="customer",
+    ),
+    AuditAction("contact.create", "contact", "담당자 생성", owner_module="customer"),
+    AuditAction("contact.update", "contact", "담당자 수정", owner_module="customer"),
+    AuditAction("contact.transfer", "contact", "담당자 소유자 이관", owner_module="customer"),
+)
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)
 

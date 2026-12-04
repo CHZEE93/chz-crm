@@ -41,6 +41,42 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     return {s: {"description": _DESCRIPTIONS.get(s, "오류"), "model": Problem} for s in statuses}
 
 
+#: 라우트 `responses`에 붙이는 표시: 이 응답 본문은 Problem + 확장 멤버(예: 409 `candidates`)
+PROBLEM_EXTENSION_KEY = "x-crm-problem-extension"
+
+
+def problem_extension(
+    status: int,
+    name: str,
+    *,
+    description: str,
+    properties: dict[str, Any],
+    required: list[str] | None = None,
+) -> dict[int | str, dict[str, Any]]:
+    """`responses=`용: Problem에 확장 멤버를 더한 본문 스키마(`allOf`)를 컴포넌트 `name`으로 선언한다.
+
+    예: 409 `DUPLICATE_ACCOUNT`의 `candidates`. 같은 상태의 다른 코드(확장 없음)도 같은 스키마로 받으므로
+    확장 멤버는 보통 선택(`required` 없음)이다.
+    """
+    return {
+        status: {
+            "description": description,
+            PROBLEM_EXTENSION_KEY: {
+                "name": name,
+                "properties": properties,
+                "required": list(required or []),
+            },
+        }
+    }
+
+
+def _extension_schema(ext: dict[str, Any]) -> dict[str, Any]:
+    extra: dict[str, Any] = {"type": "object", "properties": ext["properties"]}
+    if ext["required"]:
+        extra["required"] = ext["required"]
+    return {"allOf": [{"$ref": _PROBLEM_REF}, extra]}
+
+
 def _problem_content(status: int) -> dict[str, Any]:
     ref = _VERSION_CONFLICT_REF if status == 412 else _PROBLEM_REF
     return {PROBLEM_JSON: {"schema": {"$ref": ref}}}
@@ -74,6 +110,12 @@ def customize_openapi(schema: dict[str, Any]) -> dict[str, Any]:
                 if not status_text.isdigit() or int(status_text) < 400:
                     continue
                 status = int(status_text)
+                ext = response.pop(PROBLEM_EXTENSION_KEY, None)
+                if ext is not None:
+                    components[ext["name"]] = _extension_schema(ext)
+                    ref = f"#/components/schemas/{ext['name']}"
+                    response["content"] = {PROBLEM_JSON: {"schema": {"$ref": ref}}}
+                    continue
                 response["content"] = _problem_content(status)
                 if response.get("description") in (None, "Validation Error"):
                     response["description"] = _DESCRIPTIONS.get(status, "오류")

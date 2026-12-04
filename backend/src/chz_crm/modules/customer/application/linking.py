@@ -1,0 +1,36 @@
+"""고객에 새 연결(담당자·기회·활동·Lead 전환)을 붙일 때의 잠금 (rules §3.2 "보관 고객에는 새 연결 금지")."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from chz_crm.modules.customer.application import errors as err
+from chz_crm.modules.customer.infrastructure.models import ACTIVE, Account
+from chz_crm.modules.customer.public import AccountRef
+from chz_crm.modules.iam import public as iam
+from chz_crm.shared.locking import LockMode, lock_row
+
+
+def lock_account_shared(session: Session, account_id: UUID) -> Account:
+    """`account FOR SHARE`로 잠그고(잠근 뒤 다시 읽은 값) 활성인지 확인한다. 없음 404, 보관 409 `ACCOUNT_ARCHIVED`.
+
+    보관(`FOR UPDATE`)이 먼저 잡았으면 그 커밋을 기다린 뒤 최신 상태(보관)를 읽어 거부한다.
+    """
+    account = lock_row(session, Account, account_id, LockMode.SHARE)
+    if account is None:
+        raise iam.not_found()
+    if account.status != ACTIVE:
+        raise err.account_archived()
+    return account
+
+
+def lock_linkable_account(session: Session, account_id: UUID) -> AccountRef:
+    account = lock_account_shared(session, account_id)
+    return AccountRef(
+        id=account.id,
+        name=account.name,
+        account_number=account.account_number,
+        status=account.status,
+    )

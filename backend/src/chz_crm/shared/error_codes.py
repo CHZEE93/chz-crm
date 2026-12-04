@@ -102,20 +102,21 @@ USED_PROBLEM_CODES: set[str] = {
     "CSRF_FAILED",
     # 소유자·담당자 지정 (F-05 `iam.lock_assignable_member`)
     "INACTIVE_ASSIGNEE",
+    # V1 고객·담당자 (C-01·C-02)
+    "INVALID_STATE_TRANSITION",
+    "DUPLICATE_ACCOUNT",
+    "DUPLICATE_REQUIRES_ADMIN",
+    "ACCOUNT_HAS_OPEN_WORK",
+    "ACCOUNT_ARCHIVED",
+    "CONTACT_NOT_IN_ACCOUNT",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
 #: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
 UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
     {
-        "INVALID_STATE_TRANSITION",
-        "DUPLICATE_ACCOUNT",
-        "DUPLICATE_REQUIRES_ADMIN",
         "ALREADY_CONVERTED",
         "ALREADY_ACCEPTED",
-        "ACCOUNT_HAS_OPEN_WORK",
-        "ACCOUNT_ARCHIVED",
-        "CONTACT_NOT_IN_ACCOUNT",
         "OPEN_QUOTATION_EXISTS",
         "SECOND_QUOTATION_LINEAGE",
         "QUOTATION_NOT_EDITABLE",
@@ -133,17 +134,24 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
 PROBLEM_CODES: set[str] = set(USED_PROBLEM_CODES) | set(UNUSED_DOCUMENTED_PROBLEM_CODES)
 
 #: 지금 쓰는 `nextAction`. (`LOGIN`은 구현에 있으나 api-conventions §6에는 아직 없다.)
-USED_NEXT_ACTIONS: set[str] = {"FIX_FIELDS", "RELOAD", "RETRY_LATER", "LOGIN", "CHOOSE_ASSIGNEE"}
+USED_NEXT_ACTIONS: set[str] = {
+    "FIX_FIELDS",
+    "RELOAD",
+    "RETRY_LATER",
+    "LOGIN",
+    "CHOOSE_ASSIGNEE",
+    # V1 고객·담당자
+    "SELECT_EXISTING",
+    "CONTACT_ADMIN",
+    "RESOLVE_OPEN_WORK",
+    "CHOOSE_ACTIVE_ACCOUNT",
+    "CHOOSE_CONTACT",
+}
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
 UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
     {
-        "SELECT_EXISTING",
-        "CONTACT_ADMIN",
         "OPEN_RESULT",
-        "RESOLVE_OPEN_WORK",
-        "CHOOSE_ACTIVE_ACCOUNT",
-        "CHOOSE_CONTACT",
         "WITHDRAW_QUOTATION",
         "OPEN_EXISTING",
         "REVISE",

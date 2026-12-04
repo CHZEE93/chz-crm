@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
+from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.sales import public as sales
 from chz_crm.shared.config import Settings
@@ -30,6 +31,7 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     iam.COMPANY_REFERENCE_PROVIDER,
     iam.CODE_USAGE_GUARD,
     iam.BASE_CURRENCY_CHANGE_GUARD,
+    customer.ACCOUNT_ARCHIVE_GUARD,
 )
 
 
@@ -54,6 +56,8 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
         else SecurityEventWriter()
     )
     registry.register(iam.SECURITY_EVENT_RECORDER, writer, provider="audit")
+    # V1: 고객 분류(ACCOUNT_CLASS)가 Account에 쓰이면 코드값 삭제 거부(F-08 선택 훅)
+    registry.register(iam.CODE_USAGE_GUARD, customer.code_usage_guard(), provider="customer")
 
 
 def build_hook_registry(settings: Settings | None = None) -> HookRegistry:
