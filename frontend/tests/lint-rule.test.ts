@@ -77,6 +77,8 @@ describe('저장소 ESLint 설정에서 실제로 잡히는지 (위반 예제 �
   beforeAll(async () => {
     eslint = new ESLint({ cwd });
     await eslint.lintText('export const Warm = 1;', { filePath: 'src/__lint_warmup__.tsx' });
+    // 아래 위반 예제와 같은 구문 경로(함수 컴포넌트·JSX·템플릿 리터럴)도 훅에서 한 번 지나간다 — 부하 실측: 준비 뒤에도 첫 테스트 본문이 5~7초
+    await eslint.lintText(violating, { filePath: 'src/__lint_warmup2__.tsx' });
   }, 30_000);
   const violating = [
     'export function Bad({ on }: { on: boolean }) {',
