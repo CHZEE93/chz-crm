@@ -31,7 +31,7 @@ F-04가 여는 자리 — 세 자리 모두 필수 `HookPoint`이고, 기본 구
 from __future__ import annotations
 
 import enum
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
@@ -97,6 +97,8 @@ class SecurityEventType(enum.StrEnum):
     LOGOUT = "LOGOUT"
     #: 관리자 비밀번호 재설정(P3-0b). 비밀번호는 기록하지 않는다
     PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - 이벤트 유형(비밀값 아님)
+    #: 대상 없음·시스템 사용자 등으로 거부된 재설정 시도
+    PASSWORD_RESET_FAILED = "PASSWORD_RESET_FAILED"  # noqa: S105 - 이벤트 유형(비밀값 아님)
 
 
 class SecurityEventReason(enum.StrEnum):
@@ -134,6 +136,10 @@ class SecurityEvent:
     reason: SecurityEventReason | None = None
     #: 수동 해제 등 행위자가 따로 있을 때
     actor_user_id: UUID | None = None
+    #: 요청 밖(CLI)에서 기록할 때 명령 실행 1회마다 새로 만든 추적 ID. 없으면 요청 컨텍스트의 값
+    trace_id: str | None = None
+    #: 행위자 맥락 등 부가 정보(비밀값 금지). 예: CLI 실행 주체 `{actorType, osUser, host}`
+    detail: Mapping[str, Any] | None = None
 
 
 @runtime_checkable
@@ -397,6 +403,8 @@ def reset_password_by_email(
     now: datetime,
     actor_user_id: UUID,
     settings: Settings,
+    trace_id: str | None = None,
+    actor_detail: Mapping[str, Any] | None = None,
 ) -> PasswordResetResult | None:
     """관리자 비밀번호 재설정(운영 명령). 사용자가 없으면 None. 모든 세션 무효화·잠금 해제·보안 이벤트 포함."""
     from chz_crm.modules.iam.application import auth_service
@@ -409,6 +417,8 @@ def reset_password_by_email(
         now=now,
         actor_user_id=actor_user_id,
         settings=settings,
+        trace_id=trace_id,
+        actor_detail=actor_detail,
     )
 
 

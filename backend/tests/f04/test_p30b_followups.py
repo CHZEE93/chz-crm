@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from os import environ
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import Engine, text
 from chz_crm import reset_password
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.application import seed_dev_users as seed_module
+from chz_crm.modules.iam.public import mask_email
 from chz_crm.shared.error_codes import PROBLEM_CODES
 from chz_crm.shared.model import new_id
 from tests.conftest import T0, create_companies
@@ -235,7 +237,7 @@ def test_reset_password_replaces_password_revokes_sessions_and_unlocks(
     with admin_engine.connect() as conn:
         events = conn.execute(
             text(
-                "SELECT outcome, reason, actor_user_id, detail::text AS detail "
+                "SELECT outcome, reason, actor_user_id, trace_id, detail, detail::text AS detail_text "
                 "FROM security_event WHERE user_id = :u AND event_type = 'PASSWORD_RESET'"
             ),
             {"u": account.user_id},
@@ -245,30 +247,69 @@ def test_reset_password_replaces_password_revokes_sessions_and_unlocks(
     assert (event.outcome, event.reason) == ("SUCCEEDED", "MANUAL")
     assert event.actor_user_id is not None and event.actor_user_id != account.user_id
     assert new_password not in str(tuple(event))
+    assert event.detail["actorType"] == "CLI"
+    assert event.detail["osUser"] and event.detail["host"]
+    assert re.fullmatch(r"[0-9a-f]{32}", event.trace_id)
+    first_trace = event.trace_id
+
+    # 실행마다 새 trace_id
+    assert reset_password.main(["--email", account.email], auth.clock) == 0
+    traces = {e.trace_id for e in _events(admin_engine, "PASSWORD_RESET", account.user_id)}
+    assert len(traces) == 2 and first_trace in traces
 
 
 def test_reset_password_unknown_user_changes_nothing(
     auth: AuthApp,
     owner_engine: Engine,
+    admin_engine: Engine,
     test_db_url: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     account = create_account(owner_engine)
     _env(monkeypatch, test_db_url, CRM_RESET_PASSWORD="whatever-password-1")
-    assert reset_password.main(["--email", f"nobody-{new_id()}@f04.test"], auth.clock) == 1
+    missing = f"nobody-{new_id()}@f04.test"
+    assert reset_password.main(["--email", missing], auth.clock) == 1
+    with admin_engine.connect() as conn:  # 실패 시도도 남는다(원문 이메일 없이 마스킹·HMAC)
+        failed = conn.execute(
+            text(
+                "SELECT outcome, reason, user_id, email_masked, email_hmac, trace_id, detail "
+                "FROM security_event WHERE event_type = 'PASSWORD_RESET_FAILED' AND email_masked = :m"
+            ),
+            {"m": mask_email(missing)},
+        ).one()
+    assert (failed.outcome, failed.reason, failed.user_id) == ("FAILED", "UNKNOWN_ACCOUNT", None)
+    assert failed.email_hmac and missing not in str(tuple(failed))
+    assert failed.detail["actorType"] == "CLI" and failed.trace_id
     assert login(auth.new_client(), account).status_code == 200  # 기존 계정 그대로
 
 
 def test_reset_password_refuses_system_user_and_bad_password(
     auth: AuthApp,
     owner_engine: Engine,
+    admin_engine: Engine,
     test_db_url: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     system = create_account(owner_engine, is_system=True, password=None)
     _env(monkeypatch, test_db_url, CRM_RESET_PASSWORD="long-enough-password")
     assert reset_password.main(["--email", system.email], auth.clock) == 1
+    (event,) = _events(admin_engine, "PASSWORD_RESET_FAILED", system.user_id)
+    assert (event.outcome, event.reason) == ("FAILED", "SYSTEM_USER")
+    assert event.detail["actorType"] == "CLI" and event.trace_id
     _env(monkeypatch, test_db_url, CRM_RESET_PASSWORD="short")
     assert reset_password.main(["--email", system.email], auth.clock) == 2
     monkeypatch.delenv("CRM_RESET_PASSWORD")
     assert reset_password.main(["--email", system.email], auth.clock) == 2
+
+
+def _events(admin_engine: Engine, event_type: str, user_id: Any) -> list[Any]:
+    with admin_engine.connect() as conn:
+        return list(
+            conn.execute(
+                text(
+                    "SELECT outcome, reason, trace_id, detail FROM security_event "
+                    "WHERE user_id = :u AND event_type = :t ORDER BY occurred_at, id"
+                ),
+                {"u": user_id, "t": event_type},
+            ).all()
+        )
