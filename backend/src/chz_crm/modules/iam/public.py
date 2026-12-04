@@ -512,6 +512,25 @@ def preallocate_number(
     return numbering.preallocate_number(database, tenant=tenant, doc_type=doc_type, now=now)
 
 
+from chz_crm.modules.iam.application.lookups import CodeValueRef  # noqa: E402
+
+
+def member_display_names(
+    session: Session, *, company_id: UUID, user_ids: Sequence[UUID]
+) -> dict[UUID, str]:
+    """그 기업 membership이 있는 사용자의 표시명(소유자 참조 요약, PHASE 3). 다른 기업 사용자는 빠진다."""
+    from chz_crm.modules.iam.application import lookups
+
+    return lookups.member_display_names(session, company_id=company_id, user_ids=user_ids)
+
+
+def code_values(session: Session, ids: Sequence[UUID]) -> dict[UUID, CodeValueRef]:
+    """공통 코드값 id → 참조 요약(코드셋 코드·코드·표시명·활성). 없는 id·다른 기업 id는 빠진다."""
+    from chz_crm.modules.iam.application import lookups
+
+    return lookups.code_values(session, ids)
+
+
 def update_code_value(session: Session, **kwargs: Any) -> Any:
     """코드값 변경(시스템 코드값은 표시명·정렬·활성만). 위반은 `ReferenceDataError`."""
     from chz_crm.modules.iam.application import reference_admin
@@ -588,6 +607,7 @@ __all__ = [
     "AuthorizationSummary",
     "BaseCurrencyChangeGuard",
     "CodeUsageGuard",
+    "CodeValueRef",
     "CompanyReferenceProvider",
     "DocType",
     "EmptyAuthorizationProvider",
@@ -620,6 +640,7 @@ __all__ = [
     "assign_roles",
     "business_year",
     "check_route_access",
+    "code_values",
     "company_reference_provider",
     "deactivate_membership",
     "delete_code_value",
@@ -632,6 +653,7 @@ __all__ = [
     "load_currency_minor_units",
     "lock_assignable_member",
     "mask_email",
+    "member_display_names",
     "normalize_email",
     "not_found",
     "owner_scope",

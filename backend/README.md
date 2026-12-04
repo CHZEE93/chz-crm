@@ -250,6 +250,26 @@ iam.lock_assignable_member(session, company_id=…, user_id=new_owner)   # 소�
 - **실서버 대조**(ci.sh `live`, 필수 단계): 빈 볼륨 db + migrate + 시드(최초 관리자·provisioning) + api를 별도 Compose 프로젝트로
   띄우고 프론트 `tests/live-backend.test.ts`를 돌린다. PHASE 3 수직 단위는 이 단계 통과가 병합 조건이다.
 
+## 고객·담당자 (V1, C-01·C-02)
+
+- API: `/api/v1/accounts`(목록·`duplicate-candidates`·단건·생성·PATCH·`archive`·`reactivate`·`transfer`),
+  `/api/v1/contacts`(목록·`duplicate-candidates`·단건·생성·PATCH·`transfer`). 응답은 접근 수준별(FULL/SUMMARY).
+  주소는 `PATCH /accounts/{id}`의 `addresses`(목록 전체 교체, Account `version` 증가).
+- 중복: 확정 키 `uq_account_registration_key`(보관 포함), 유형별 정규화 레지스트리
+  `customer/domain/normalization.py`(`REGISTRATION_TYPES`, MVP KR/BRN). 접근 가능한 충돌 409 `DUPLICATE_ACCOUNT`
+  (+`candidates`), 접근 제한 409 `DUPLICATE_REQUIRES_ADMIN`(식별 정보 없음), 약한 후보는 `duplicateOverrideReason`.
+- 다른 모듈이 쓰는 진입점(`chz_crm.modules.customer.public`):
+
+```python
+# 새 연결(기회·활동·Lead 전환): account FOR SHARE, 보관 409 ACCOUNT_ARCHIVED, 없음 404
+customer.lock_linkable_account(session, account_id)
+# 보관 차단 훅(Sales·Quotation이 구현해 composition에 등록)
+customer.ACCOUNT_ARCHIVE_GUARD
+```
+
+- `ACCOUNT_ARCHIVE_GUARD`는 지금 **선택 훅**이다(구현 모듈이 아직 없음). 기회·견적 Task가 구현을 등록하면서
+  rules §4대로 필수(+ 필수 구현 모듈 목록)로 바꾼다. 고객 분류 코드 사용 여부는 iam `CODE_USAGE_GUARD`에 customer가 등록했다.
+
 ## 실행 (저장소 루트에서)
 
 ```sh

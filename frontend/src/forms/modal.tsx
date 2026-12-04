@@ -104,7 +104,7 @@ function problemActions<V extends FieldValues>(p: FormProblem, form: AppForm<V>)
   }
   if (d.action?.label) {
     const a: ErrorAction = d.action;
-    out.push({ key: `next-${a.nextAction}`, label: a.label ?? '', onClick: () => form.nextAction(a) });
+    out.push({ key: `next-${a.nextAction}`, label: form.nextActionLabels?.[a.nextAction] ?? a.label ?? '', onClick: () => form.nextAction(a) });
   }
   if (p.canResend && !out.some((o) => o.key === 'next-RETRY_LATER')) {
     out.push({ key: 'retry', label: message('action.retry'), onClick: () => form.retry() });
