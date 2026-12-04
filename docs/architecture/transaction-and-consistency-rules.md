@@ -1,6 +1,7 @@
 # CHZ CRM — 트랜잭션·정합성·격리 공통 규칙
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, v0.3 2026-11-29 신규)
+- v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §3.2(견적 계보 파생 값을 바꾸는 명령은 `quotation FOR UPDATE`, dm §3.3). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(RLS 제외·기업 컬럼 예외에 `login_throttle`, `enable_worker_claim()`은 마이그레이션 트랜잭션 안에서만), §4(F-06·F-08 훅 기록), §5(방식 A 행 단위 좁힘 훅, `security_event` 추가 전용·기록 위치·기록 실패 처리, 감사 행위 등록 목록). 근거: F-02c, F-04, F-04b, F-06, F-06b, F-08.
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §2(D-1 RLS 정책 식 형태·미설정 오류 코드, D-2 쓰기 격리 판정, `SET LOCAL` 위치, 슈퍼유저 우회), §3.2 잠금 모드, §7 T-3(`lock_timeout` 뒤 트랜잭션 중단), §9(Outbox 처리 순서, T-4 리더 잠금 상실 쿨다운), §11 flush 순서. 근거: tech-facts-verification.md (8362723), F-01 구현 be72aac.
 - v1.0.3 · 2026-11-30 · F-02 검수 판단 반영 — §1(`company` 테이블: 기업 컬럼 예외·RLS 적용·권한·로그인 순서, 인덱스 선두 규칙의 큐 점유 예외), §2(역할 표 `crm_owner` RLS 적용·부트스트랩 관리자, `set_config(…, true)`), §3.3(잠금 규칙 위반 검출), §9(큐 점유 조건·인덱스), §11(ORM 자동 필터 한계와 정적 검사 조건). 근거: F-02 (a23e9e6).
@@ -119,6 +120,7 @@ company_membership → lead → account → opportunity → quotation → quotat
 | 보관 고객에는 새 연결 금지 | (위와 같음) | 활동·담당자 연결: `account FOR SHARE` |
 | 비활성 membership에 배정 금지 `[DE C2]` | 비활성화: `company_membership FOR UPDATE` | 소유자 지정·이관·Task 배정: `company_membership FOR SHARE` |
 | Lead 전환은 한 번 `[DE B2]` | 전환: `lead FOR UPDATE` → (기존 고객이면) `account FOR SHARE` | — |
+| 견적 계보 파생 값(`latest_status`·`latest_revision_no`·`latest_expires_at`·`latest_subtotal`·`latest_grand_total`)은 최신 개정과 같다 (v1.0.9, P3-0a, dm §3.3) | 파생 값을 바꾸는 명령(제출·승인·반려·발송·수락·거절·철회·개정·라인 저장): `quotation FOR UPDATE` → `quotation_revision FOR UPDATE`(잠금 순서 §3.1) | 같은 계보의 다른 변경 명령: `quotation FOR UPDATE` |
 
 - `FOR SHARE` 끼리는 서로 막지 않으므로 같은 고객 아래 기회를 동시에 여러 개 만드는 일반 작업은 경합하지 않는다. F-01에서 확인됨 [사실]: `FOR SHARE` 보유 중 다른 트랜잭션의 `FOR SHARE`·`FOR KEY SHARE`는 즉시 성공하고 `FOR UPDATE`·`FOR NO KEY UPDATE`·UPDATE는 막힌다(근거: tech-facts-verification.md §3.5 (8362723), PG-5, PostgreSQL 18 Table 13.3).
 - **T-1: 한 트랜잭션에서 `FOR SHARE`로 잠근 행은 그 트랜잭션에서 갱신하지 않는다.** 두 트랜잭션이 같은 행을 공유 잠금한 뒤 둘 다 갱신하려 하면 교착이 난다. 갱신이 필요한 행은 처음부터 `FOR UPDATE`로 잠근다. 예: 기회 생성 시 `account`는 공유 잠금만 하고, `account`의 파생 값(예: 열린 기회 수)을 갱신하는 설계는 하지 않는다. 리뷰 체크리스트 항목으로 둔다. [사실] 같은 행을 `FOR SHARE`로 잡은 두 트랜잭션이 둘 다 UPDATE하면 하나가 `40P01 deadlock detected`로 실패함을 재현했다(근거: tech-facts-verification.md §3.5 (8362723), PG-5b).
