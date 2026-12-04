@@ -143,9 +143,58 @@ const noThemeEscape = {
   },
 };
 
+/**
+ * chz/no-color-literal (FE-FU) — TS/TSX 어디서든(인라인 style, 차트 옵션, 상수 …) 문자열·템플릿 리터럴의 색 리터럴 금지.
+ * 허용: var(--p-*)·var(--c-*) 참조(색 리터럴이 아니므로 자연히 통과). 테스트·검사 스크립트는 eslint.config.js에서 대상 제외.
+ *
+ * 16진 오탐 처리 기준 — #rgb·#rgba·#rrggbb·#rrggbbaa(3·4·6·8자리 16진)만 후보로 본다:
+ *   - 앞 글자가 단어 문자·& 이면 제외 (URL 해시 'page#abc', HTML 엔티티 '&#123;')
+ *   - 뒤에 단어 문자·- 가 이어지면 제외 ('#root', '#fadeout', '#abc-def' 같은 id 선택자)
+ *   - 숫자로만 된 것 제외 ('#123', '#1234' 이슈 번호)
+ *   - 길이 5·7·9자리 이상은 색이 아니다 ('#r=' 해시 라우트도 16진 아님)
+ *   남는 오탐: 영문 a–f만으로 된 3·4·6·8자 문자열 단독 id('#fade', '#bead')는 색과 구분할 수 없어 걸린다 — id 이름을 바꾸거나
+ *   그 줄에 근거 주석과 함께 eslint-disable-next-line chz/no-color-literal 을 단다.
+ * 함수형: rgb( rgba( hsl( hsla( (앞 글자가 단어 문자·- 가 아닐 때).
+ */
+const HEX_COLOR = /(?<![\w&])#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi;
+const FUNC_COLOR = /(?<![\w-])(?:rgba?|hsla?)\(/i;
+
+export function findColorLiteral(str) {
+  for (const m of str.matchAll(HEX_COLOR)) {
+    if (!/^\d+$/.test(m[1])) return m[0];
+  }
+  const f = FUNC_COLOR.exec(str);
+  return f ? f[0] : null;
+}
+
+const noColorLiteral = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'TS/TSX 문자열·템플릿 리터럴의 색 리터럴(hex·rgb·rgba·hsl·hsla)을 금지한다 — var(--p-*)/var(--c-*)를 쓴다.' },
+    schema: [],
+    messages: {
+      colorLiteral: '색 리터럴 "{{value}}" 금지입니다. var(--p-*) 또는 var(--c-*) 참조를 쓰세요 (ADR-004 v1.0 테마 구조 2·3).',
+    },
+  },
+  create(context) {
+    function check(node, str) {
+      const hit = findColorLiteral(str);
+      if (hit) context.report({ node, messageId: 'colorLiteral', data: { value: hit } });
+    }
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
 const plugin = {
-  meta: { name: 'chz', version: '0.1.0' },
-  rules: { 'no-theme-escape': noThemeEscape },
+  meta: { name: 'chz', version: '0.2.0' },
+  rules: { 'no-theme-escape': noThemeEscape, 'no-color-literal': noColorLiteral },
 };
 
 export default plugin;
