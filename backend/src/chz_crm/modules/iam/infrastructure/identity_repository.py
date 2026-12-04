@@ -185,3 +185,17 @@ def purge_expired_locks(
         )
     )
     return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+def member_display_names(
+    session: Session, *, company_id: UUID, user_ids: list[UUID]
+) -> dict[UUID, str]:
+    """그 기업 membership이 있는 사용자의 표시명(소유자 참조 요약용). 다른 기업 사용자는 빠진다."""
+    if not user_ids:
+        return {}
+    rows = session.execute(
+        select(AppUser.id, AppUser.display_name)
+        .join(CompanyMembership, CompanyMembership.user_id == AppUser.id)
+        .where(AppUser.id.in_(user_ids), CompanyMembership.company_id == company_id)
+    ).all()
+    return {uid: name for uid, name in rows}

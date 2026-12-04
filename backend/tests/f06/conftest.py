@@ -17,9 +17,10 @@ from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.db import Database
 from chz_crm.shared.db_roles import OWNER_ROLE
 from chz_crm.shared.migration_ops import enable_tenant_rls
+from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import UnitOfWork
-from tests.conftest import create_companies, create_users
+from tests.conftest import T0, create_companies, create_users
 from tests.f04.conftest import make_auth_app  # noqa: F401 - F-04 로그인 앱 픽스처 재사용(F-06 통합 테스트)
 from tests.f06.sample_models import F06_TABLES, F06Base
 
@@ -44,15 +45,32 @@ def f06_tables(test_db_url: URL) -> Iterator[None]:
 class Companies:
     a: TenantContext
     b: TenantContext
+    #: 기업 A의 다른 활성 구성원(이관 시나리오의 새 소유자, V1)
+    a_peer: UUID | None = None
+
+
+def add_memberships(owner_engine: Engine, pairs: list[tuple[UUID, UUID]]) -> None:
+    """(기업, 사용자) 활성 membership. 고객 소유자 FK·`lock_assignable_member`가 요구한다(V1 감사 시나리오)."""
+    with owner_engine.begin() as conn:
+        for company_id, user_id in pairs:
+            conn.execute(
+                text(
+                    "INSERT INTO company_membership (id, company_id, user_id, status, is_default, "
+                    "created_at, updated_at) VALUES (:id, :c, :u, 'ACTIVE', false, :t, :t)"
+                ),
+                {"id": new_id(), "c": company_id, "u": user_id, "t": T0},
+            )
 
 
 @pytest.fixture
 def companies(owner_engine: Engine) -> Companies:
     a, b = create_companies(owner_engine, "감사 샘플 A", "감사 샘플 B")
-    ua, ub = create_users(owner_engine, 2)
+    ua, ub, peer = create_users(owner_engine, 3)
+    add_memberships(owner_engine, [(a, ua), (b, ub), (a, peer)])
     return Companies(
         a=TenantContext(company_id=a, user_id=ua),
         b=TenantContext(company_id=b, user_id=ub),
+        a_peer=peer,
     )
 
 
