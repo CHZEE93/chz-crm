@@ -2,7 +2,7 @@ import { ESLint, RuleTester } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import tseslint from 'typescript-eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import chz, { checkClassToken } from '../eslint-rules/tailwind-guard.js';
+import chz, { checkClassToken, findColorLiteral } from '../eslint-rules/tailwind-guard.js';
 
 (RuleTester as unknown as { afterAll: typeof afterAll }).afterAll = afterAll;
 RuleTester.describe = describe;
@@ -103,5 +103,69 @@ describe('저장소 ESLint 설정에서 실제로 잡히는지 (위반 예제 �
     const ok = 'export const Ok = () => <div className="grid gap-2 bg-surface text-text-2 p-btn primary" />;';
     const [result] = await eslint.lintText(ok, { filePath: 'src/__lint_fixture_ok__.tsx' });
     expect(result!.messages.filter((m) => m.ruleId === 'chz/no-theme-escape')).toEqual([]);
+  });
+});
+
+describe('chz/no-color-literal (FE-FU)', () => {
+  const noColor = chz.rules['no-color-literal'];
+  const ts = new RuleTester({ languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } });
+  ts.run('chz/no-color-literal', noColor as never, {
+    valid: [
+      'const c = "var(--p-text)";',
+      '<div style={{ color: "var(--c-chart-1)", boxShadow: "0 0 0 2px var(--c-focus-glow)" }} />',
+      'const h = "#r=/list/opportunities";',
+      'const sel = "#root";',
+      'const n = "이슈 #123 참고, #1234";',
+      'const u = "https://x.test/page#abc";',
+      'const e = "&#123;";',
+      'const f = "#abc-def #fadeout";',
+      'const five = "#12345 #1234567";',
+      'const fn = "my-rgb(1)";',
+    ],
+    invalid: [
+      { code: 'const a = "#fff";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "#FFFF";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "#2B2F36";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "#2b2f3680";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "1px solid #ddd";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "rgb(0,0,0)";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "rgba(0,0,0,.2)";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "hsl(10 20% 30%)";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = "hsla(10,20%,30%,.5)";', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const a = `${x} #00ff00`;', errors: [{ messageId: 'colorLiteral' }] },
+      { code: 'const opt = { series: [{ color: "#357EFB" }] };', errors: [{ messageId: 'colorLiteral' }] },
+      { code: '<div style={{ color: "#fff" }} />', errors: [{ messageId: 'colorLiteral' }] },
+    ],
+  });
+  it('findColorLiteral 경계', () => {
+    expect(findColorLiteral('#abcde')).toBeNull();
+    expect(findColorLiteral('#abcdef')).toBe('#abcdef');
+    expect(findColorLiteral('#1234')).toBeNull();
+    expect(findColorLiteral('#12a4')).toBe('#12a4');
+  });
+});
+
+describe('저장소 설정의 chz/no-color-literal 적용 범위 (FE-FU)', () => {
+  const cwd = fileURLToPath(new URL('..', import.meta.url));
+  let eslint: ESLint;
+  beforeAll(async () => {
+    eslint = new ESLint({ cwd });
+    await eslint.lintText('export const Warm = 1;', { filePath: 'src/__lint_warmup2__.tsx' });
+  }, 30_000);
+  const run = async (code: string, filePath: string) => {
+    const [r] = await eslint.lintText(code, { filePath });
+    return r!.messages.filter((m) => m.ruleId === 'chz/no-color-literal');
+  };
+  it('src/ ts·tsx의 색 리터럴(상수·차트 옵션·style)을 잡는다', async () => {
+    expect(await run('export const C = { color: "#357EFB" };', 'src/__fx__.ts')).toHaveLength(1);
+    expect(await run('export const C = () => <i style={{ background: "rgba(0,0,0,.4)" }} />;', 'src/__fx__.tsx')).toHaveLength(1);
+  });
+  it('var(--p-*)·var(--c-*) 참조와 색이 아닌 # 문자열은 통과한다', async () => {
+    expect(await run('export const C = { a: "var(--p-text)", b: "var(--c-chart-1)", h: "#r=/x", s: "#root" };', 'src/__fx__.ts')).toEqual([]);
+  });
+  it('tests/·scripts/·eslint-rules/ 안의 색 문자열은 허용한다', async () => {
+    for (const p of ['tests/__fx__.ts', 'scripts/__fx__.ts', 'eslint-rules/__fx__.ts']) {
+      expect(await run('export const C = "#fff";', p)).toEqual([]);
+    }
   });
 });
