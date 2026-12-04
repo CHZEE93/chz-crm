@@ -49,7 +49,7 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
     }
     if (p.endsWith('/auth/login')) {
       if (state.loginMode === 'bad') return route.fulfill(json(401, problem(401, 'UNAUTHENTICATED', '이메일 또는 비밀번호가 올바르지 않습니다.')));
-      if (state.loginMode === 'lock') return route.fulfill(json(429, problem(429, 'RATE_LIMITED', '로그인 실패가 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.'), { 'Retry-After': String(state.retryAfter) }));
+      if (state.loginMode === 'lock') return route.fulfill(json(429, problem(429, 'ACCOUNT_LOCKED', '로그인 시도가 많아 잠시 잠겼습니다.'), { 'Retry-After': String(state.retryAfter) }));
       if (state.loginMode === 'ip') return route.fulfill(json(429, problem(429, 'RATE_LIMITED', '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.'), { 'Retry-After': String(state.retryAfter) }));
       state.authenticated = true;
       return route.fulfill(json(200, meFor(state.role, 'check-csrf-2')));

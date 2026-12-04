@@ -33,6 +33,7 @@
 #   CRM_CI_LIVE_API_URL  프론트 대조 테스트가 부를 api 주소 (기본 http://api:8000 — Compose 네트워크 안).
 #                        실패 확인용으로 바꿀 수 있다(예: http://api:9 → 대조 단계 실패, 종료 코드 1)
 #   CRM_CI_LIVE_TIMEOUT  migrate 종료·api 헬스 대기 상한 초 (기본 120)
+#   CRM_CI_TEST_WORKERS  프론트 test 단계 Vitest 작업자 수 상한 (기본 3 — frontend/docs/test-load-stability.md)
 #   CRM_CI_NODE_IMAGE    프론트엔드 검사 이미지 (기본 node:24.12.0-slim, frontend/README의 확인 버전)
 #   CRM_ENV_FILE         접속 정보 파일 (기본 .env, 없으면 .env.example)
 #   CRM_KEEP=1           끝나도 컨테이너·볼륨을 남긴다(디버깅)
@@ -138,7 +139,10 @@ if [ "$run_frontend" -eq 1 ]; then
       echo
       echo "=================================================================== [frontend:$step] npm run $step"
       set +e
-      docker run --rm "$FRONTEND_IMAGE" npm run "$step"
+      # test 단계만 Vitest 작업자 수에 상한을 둔다(컨테이너는 호스트 코어를 전부 보고 파일마다 작업자를 띄워, 다른 compose 프로젝트가 같이 돌면 CPU가 모자라 5초 제한 근처 테스트가 번갈아 시간 초과였다). 근거·측정표: frontend/docs/test-load-stability.md
+      step_args=()
+      if [ "$step" = "test" ]; then step_args=(-- "--maxWorkers=${CRM_CI_TEST_WORKERS:-3}"); fi
+      docker run --rm "$FRONTEND_IMAGE" npm run "$step" "${step_args[@]}"
       rc=$?
       set -e
       if [ "$rc" -eq 0 ]; then SUMMARY+=("PASS  frontend:$step"); else SUMMARY+=("FAIL  frontend:$step (exit $rc)"); failed=1; fi
@@ -198,7 +202,7 @@ live_stage() {
     return 1
   fi
 
-  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등)"
+  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등) → 역할별 개발 사용자 3종"
   local admin_password
   admin_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"  # 실행마다 새 값, 출력하지 않는다
   CRM_SEED_ADMIN_PASSWORD="$admin_password" live_cmd run --rm -T \
@@ -206,6 +210,14 @@ live_stage() {
     -e CRM_SEED_COMPANY_NAME="CI 가상기업" \
     migrate python -m chz_crm.modules.iam.application.seed_admin || return 1
   live_cmd run --rm -T migrate python -m chz_crm.provisioning || return 1
+  # 개발·CI 전용 역할별 사용자 3종(SALES_REP·SALES_MANAGER·INTEGRATION_OPERATOR). 두 번 돌려 재실행 무중복도 확인한다.
+  local dev_password
+  dev_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+  for _ in 1 2; do
+    CRM_SEED_DEV_PASSWORD="$dev_password" live_cmd run --rm -T \
+      -e CRM_SEED_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_SEED_DEV_PASSWORD \
+      migrate python -m chz_crm.modules.iam.application.seed_dev_users || return 1
+  done
 
   echo "[live] 3. api 기동·헬스 대기"
   live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }

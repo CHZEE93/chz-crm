@@ -60,6 +60,10 @@
 
 **색 값 규칙 변경(설계 이탈 경미)**: 스킬에 같은 색 토큰이 없는 값(차트·리소스·알파)은 기존 `--p-*`를 가리킬 수 없다. 그래서 *`--c-*` 변수 정의 줄에서만* hex·rgba를 허용하도록 `tests/crm-ext.test.ts`와 `scripts/check-built-css.mjs`의 "색 값 직접 금지" 범위를 좁혔다. 값을 쓰는 규칙은 전부 `var(--c-*)`다.
 
+**예외 범위 좁힘(FE-FU)**: 색 값이 든 `--c-*` 정의는 **`src/styles/crm-ext.css`에서 온 것만** 허용한다. 빌드 산출물은 합쳐지고 압축돼 출처 파일이 남지 않으므로 `check-built-css.mjs`가 두 단계로 막는다 — (a) 원본: `src/**/*.css`(vendor 제외) 중 `crm-ext.css`가 아닌 파일의 `--c-*` 색 정의는 실패, (b) 산출물: 색 값이 든 `--c-*` 정의의 이름이 `crm-ext.css`에서 색으로 정의한 이름이 아니면 실패(값 문자열 비교는 압축기의 hex 길이·소수 표기 변환 때문에 이름으로 비교). `@layer pallet`(스킬 원본)의 색 값은 그대로 허용. 위반·정상 예: `tests/check-built-css.test.ts`.
+
+**TS/TSX 색 리터럴 금지(FE-FU)**: ESLint `chz/no-color-literal`이 모든 `.ts`/`.tsx`(`tests/`·`scripts/`·`eslint-rules/` 제외)의 문자열·템플릿 리터럴에서 `#rgb`·`#rgba`·`#rrggbb`·`#rrggbbaa`·`rgb(`·`rgba(`·`hsl(`·`hsla(`를 막는다(인라인 `style`·차트 옵션·상수 포함). `var(--p-*)`·`var(--c-*)`는 통과. 16진 오탐 기준: 앞이 단어 문자·`&`(URL 해시·HTML 엔티티), 뒤가 단어 문자·`-`(`#root`·`#abc-def`), 숫자만(`#123` 이슈 번호), 5·7자리·`#r=`은 색이 아니라 통과. 남는 오탐은 영문 a–f만의 3·4·6·8자 id(`#fade`) — id를 바꾸거나 근거 주석과 함께 줄 단위 disable. 예: `tests/lint-rule.test.ts`.
+
 ## 5. 대비 검사
 
 - **(a) `npm run check:contrast`** (CI 프론트 단계, 브라우저 불필요): `pallet.css`·`crm-ext.css`에서 토큰을 읽어 `contrast-pairs.json`의 조합 60개 × 라이트·다크를 계산한다. 4.5(글자)·3(그래픽·컨트롤 경계) 미달인데 `contrast-exceptions.json`의 해당 테마 예외가 없으면 실패. 예외는 조합별 측정 하한(`min`)을 가지며, **통과하는데 남은 낡은 예외**·**하한보다 나빠진 값**·**조합표가 안 쓰는 예외**·**없는 토큰/예외 키**도 실패다. 조합표에 없는 조합은 화면에서 쓰지 않는다(새 조합을 쓰려면 표에 먼저 추가).

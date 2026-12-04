@@ -19,6 +19,13 @@ export default defineConfig([
     rules: { 'chz/no-theme-escape': 'error' },
   },
   {
+    // 색 리터럴 금지(FE-FU): 모든 TS/TSX. 테스트·검사 스크립트·규칙 자신은 색 문자열을 다뤄야 하므로 제외
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['tests/**', 'scripts/**', 'eslint-rules/**'],
+    plugins: { chz },
+    rules: { 'chz/no-color-literal': 'error' },
+  },
+  {
     files: ['**/*.{js,mjs}'],
     extends: [js.configs.recommended],
   },

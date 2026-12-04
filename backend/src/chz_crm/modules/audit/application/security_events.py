@@ -56,6 +56,8 @@ OUTCOME_BY_TYPE: dict[str, str] = {
     SecurityEventType.LOGIN_SUCCEEDED.value: SUCCEEDED,
     SecurityEventType.LOGOUT.value: SUCCEEDED,
     SecurityEventType.ACCOUNT_UNLOCKED.value: SUCCEEDED,
+    SecurityEventType.PASSWORD_RESET.value: SUCCEEDED,
+    SecurityEventType.PASSWORD_RESET_FAILED.value: FAILED,
     SecurityEventType.LOGIN_FAILED.value: FAILED,
     SecurityEventType.ACCOUNT_LOCKED.value: BLOCKED,
 }
@@ -94,6 +96,8 @@ class SecurityEventWriter:
             email_hmac=event.email_hmac,
             email_masked=event.email_masked,
             ip=event.client_ip,
+            trace_id=event.trace_id,
+            detail=event.detail,
         )
 
     # -------------------------------------------------- 일반 기록 (넘겨받은 세션)
