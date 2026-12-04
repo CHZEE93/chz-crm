@@ -195,7 +195,9 @@ def test_in_scope_commands_succeed(world: World, endpoint: Endpoint, label: str)
     assert resource is not None
     record = None
     if endpoint.targets_record:
-        record = world.make(resource.name, member.company_id, member.user_id, "ACTIVE")
+        record = world.make(
+            resource.name, member.company_id, member.user_id, endpoint.record_status
+        )
         assert (
             expected_level(
                 member, endpoint.access, record, summary_eligible=resource.summary_eligible

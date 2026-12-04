@@ -18,7 +18,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from tests.rbac import sample
+from chz_crm.shared.model import new_id
+from tests.rbac import customer_records, sample
 from tests.rbac.world import Member, Record, World
 
 PUBLIC = "PUBLIC"
@@ -81,6 +82,8 @@ class Endpoint:
     ok: int = 200
     #: 호출하면 세션이 끝난다(로그아웃) — 스위트가 일회용 로그인으로 부른다
     ends_session: bool = False
+    #: 범위 안 성공 확인(`test_in_scope_commands_succeed`)에 쓰는 새 레코드의 상태(예: 재활성화는 보관 레코드)
+    record_status: str = "ACTIVE"
 
     @property
     def key(self) -> tuple[str, str]:
@@ -171,3 +174,147 @@ SAMPLE_ENDPOINTS: list[Endpoint] = [
 
 #: 스위트 등록부. PHASE 3 모듈은 여기에 자기 엔드포인트를 더한다.
 ENDPOINTS: list[Endpoint] = [*CORE, *SAMPLE_ENDPOINTS]
+
+# ---------------------------------------------------------------- V1 고객·담당자 (C-01·C-02)
+
+ACCOUNTS = "/api/v1/accounts"
+CONTACTS = "/api/v1/contacts"
+
+ACCOUNT = Resource(
+    name=customer_records.ACCOUNT,
+    read_permission="account.read",
+    list_path=ACCOUNTS,
+    # D-11 A-1: 고객 코드·표시명·활성
+    summary_fields=frozenset({"id", "accountNumber", "name", "status", "accessLevel"}),
+    summary_eligible=lambda r: r.status == "ACTIVE",
+)
+CONTACT = Resource(
+    name=customer_records.CONTACT,
+    read_permission="contact.read",
+    list_path=CONTACTS,
+    # D-11 A-1: 이름·업무 이메일·업무 전화
+    summary_fields=frozenset({"id", "name", "businessEmail", "businessPhone", "accessLevel"}),
+    summary_eligible=lambda r: r.status == "ACTIVE",
+)
+
+
+def _rep2(world: World, member: Member) -> str:
+    return str(world.member(member.company_key, "rep2").user_id)
+
+
+def _active_account_for(world: World, member: Member) -> str:
+    """담당자를 만들 활성 고객: 자기 소유가 있으면 그것, 아니면 같은 기업의 아무 활성 고객(COMPANY 범위)."""
+    active = [
+        r
+        for r in world.records_of(customer_records.ACCOUNT)
+        if r.company_id == member.company_id and r.status == "ACTIVE"
+    ]
+    own = [r for r in active if r.owner_user_id == member.user_id]
+    return str((own or active)[0].id)
+
+
+def _new_account(world: World, member: Member, record: Record | None) -> Call:
+    return Call(json={"name": f"RBAC 신규 고객 {new_id().hex}"})
+
+
+def _new_contact(world: World, member: Member, record: Record | None) -> Call:
+    return Call(json={"accountId": _active_account_for(world, member), "name": "RBAC 신규 담당자"})
+
+
+CUSTOMER_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", ACCOUNTS, "account.read", Kind.LIST, ACCOUNT),
+    Endpoint(
+        "GET",
+        ACCOUNTS,
+        "account.read",
+        Kind.SEARCH,
+        ACCOUNT,
+        build=lambda w, m, r: Call(
+            params={"q": customer_records.ACCOUNT_SEARCH, "pageSize": "200"}
+        ),
+    ),
+    Endpoint(
+        "GET",
+        f"{ACCOUNTS}/duplicate-candidates",
+        "account.read",
+        Kind.OTHER,
+        ACCOUNT,
+        build=lambda w, m, r: Call(params={"name": "중복 확인 가상 고객"}),
+    ),
+    Endpoint("GET", f"{ACCOUNTS}/{{account_id}}", "account.read", Kind.DETAIL, ACCOUNT),
+    Endpoint("POST", ACCOUNTS, "account.create", Kind.CREATE, ACCOUNT, build=_new_account, ok=201),
+    Endpoint(
+        "PATCH",
+        f"{ACCOUNTS}/{{account_id}}",
+        "account.update",
+        Kind.COMMAND,
+        ACCOUNT,
+        build=lambda w, m, r: Call(json={"name": "바꾼 고객 이름"}, headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{ACCOUNTS}/{{account_id}}/actions/archive",
+        "account.archive",
+        Kind.COMMAND,
+        ACCOUNT,
+        build=lambda w, m, r: Call(headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{ACCOUNTS}/{{account_id}}/actions/reactivate",
+        "account.reactivate",
+        Kind.COMMAND,
+        ACCOUNT,
+        build=lambda w, m, r: Call(headers=_if_match(r)),
+        record_status="ARCHIVED",
+    ),
+    Endpoint(
+        "POST",
+        f"{ACCOUNTS}/{{account_id}}/actions/transfer",
+        "account.transfer",
+        Kind.COMMAND,
+        ACCOUNT,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
+    ),
+    Endpoint("GET", CONTACTS, "contact.read", Kind.LIST, CONTACT),
+    Endpoint(
+        "GET",
+        CONTACTS,
+        "contact.read",
+        Kind.SEARCH,
+        CONTACT,
+        build=lambda w, m, r: Call(
+            params={"q": customer_records.CONTACT_SEARCH, "pageSize": "200"}
+        ),
+    ),
+    Endpoint(
+        "GET",
+        f"{CONTACTS}/duplicate-candidates",
+        "contact.read",
+        Kind.OTHER,
+        CONTACT,
+        build=lambda w, m, r: Call(
+            params={"accountId": _active_account_for(w, m), "businessEmail": "dup@rbac.test"}
+        ),
+    ),
+    Endpoint("GET", f"{CONTACTS}/{{contact_id}}", "contact.read", Kind.DETAIL, CONTACT),
+    Endpoint("POST", CONTACTS, "contact.create", Kind.CREATE, CONTACT, build=_new_contact, ok=201),
+    Endpoint(
+        "PATCH",
+        f"{CONTACTS}/{{contact_id}}",
+        "contact.update",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"jobTitle": "바꾼 직책"}, headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{CONTACTS}/{{contact_id}}/actions/transfer",
+        "contact.transfer",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
+    ),
+]
+
+ENDPOINTS.extend(CUSTOMER_ENDPOINTS)
