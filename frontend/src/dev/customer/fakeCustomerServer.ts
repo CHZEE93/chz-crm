@@ -404,7 +404,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       if (errors.length) return validation(errors);
       const input = { name: String(b.name), registrationNo: (b.registrationNo as string) ?? null, websiteDomain: (b.websiteDomain as string) ?? null, phone: (b.phone as string) ?? null };
       const r = assess(input);
-      if (r.firm.length) return problem(409, 'DUPLICATE_ACCOUNT', { candidates: [...r.firm, ...r.weak].map((a) => candidateOf(a, input)), nextAction: 'OPEN_EXISTING' });
+      if (r.firm.length) return problem(409, 'DUPLICATE_ACCOUNT', { candidates: r.firm.map((a) => candidateOf(a, input)), nextAction: 'SELECT_EXISTING' });
       if (r.firmRestricted || r.weakRestricted) return problem(409, 'DUPLICATE_REQUIRES_ADMIN', { nextAction: 'CONTACT_ADMIN' });
       if (r.weak.length && !String(b.duplicateOverrideReason ?? '').trim()) return validation([{ field: 'duplicateOverrideReason', code: 'REASON_REQUIRED' }]);
       const n = ++seq;
@@ -436,7 +436,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       if (!a || !accountVisible(a)) return notFound();
       if (method === 'GET') return full(a.owner) ? json(200, accountDetail(a), etag(a.version)) : json(200, accountSummary(a));
       if (method === 'PATCH') {
-        if (!full(a.owner)) return problem(403, 'FORBIDDEN');
+        if (!full(a.owner)) return notFound();
         const pre = ifMatch(headers, a.version);
         if (pre) return pre;
         const b = body as Record<string, unknown>;
@@ -452,7 +452,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
         }
         if (b.registrationNo) {
           const r = assess({ registrationNo: b.registrationNo as string, excludeId: a.id });
-          if (r.firm.length) return problem(409, 'DUPLICATE_ACCOUNT', { candidates: r.firm.map((x) => candidateOf(x, { registrationNo: b.registrationNo as string })), nextAction: 'OPEN_EXISTING' });
+          if (r.firm.length) return problem(409, 'DUPLICATE_ACCOUNT', { candidates: r.firm.map((x) => candidateOf(x, { registrationNo: b.registrationNo as string })), nextAction: 'SELECT_EXISTING' });
           if (r.firmRestricted) return problem(409, 'DUPLICATE_REQUIRES_ADMIN', { nextAction: 'CONTACT_ADMIN' });
         }
         for (const k of ['name', 'jurisdiction', 'registrationType', 'registrationNo', 'websiteDomain', 'phone'] as const) if (k in b) (a as unknown as Record<string, unknown>)[k] = b[k] ?? null;
@@ -539,7 +539,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       if (!c || !contactVisible(c)) return notFound();
       if (method === 'GET') return full(c.owner) ? json(200, contactDetail(c), etag(c.version)) : json(200, contactSummary(c));
       if (method === 'PATCH') {
-        if (!full(c.owner)) return problem(403, 'FORBIDDEN');
+        if (!full(c.owner)) return notFound();
         const pre = ifMatch(headers, c.version);
         if (pre) return pre;
         const b = body as Record<string, unknown>;

@@ -3,7 +3,7 @@
 - 작성 2026-12-05 · Frontend (V1-FE) · 브랜치 `task/V1-FE-customer` (기준: `task/V1-BE-customer`의 계약 커밋 `070e76d`)
 - 기준: `docs/ux/screen-spec-draft.md` §1·§6·§10·§11·§14.2 · `docs/ux/crm-layout-principles.md` · `docs/architecture/api-conventions.md` §3.1·§4·§5·§6.2 · `docs/requirements/functional-requirements.md` A1~A4 · 계약 `backend/openapi/openapi.json`·`frontend/src/api/generated`(070e76d)
 - 공통 컴포넌트 사용법: [`fe-03c-list-view.md`](fe-03c-list-view.md) · [`fe-03d-record-detail.md`](fe-03d-record-detail.md) · [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) · [`fe-03b-api-client.md`](fe-03b-api-client.md) · [`fe-04-auth.md`](fe-04-auth.md)
-- **응답은 모두 계약 기준 가짜 응답 계층이다. 실제 서버 대조는 미실행**(070e76d 시점에 백엔드 핸들러가 구현 전). §7.
+- 화면·시험은 계약 기준 가짜 응답 계층 위에서 만들었고, **실서버 대조는 Backend 구현(task/V1-BE-customer @ 171efad)을 병합한 뒤 수행했다** — §7a. 못 한 것: `ACCOUNT_HAS_OPEN_WORK`(영업기회 모듈 전), 소유자 이관 실호출.
 
 ## 1. 만든 것
 
@@ -30,16 +30,16 @@
 
 | 문서의 요구 | 계약의 상황 | 화면 처리 |
 |---|---|---|
-| `소유자 이관`(⋯), 등록 폼 `소유자*` 선택 | 사용자(소유자 후보) 목록 API가 없다. `/auth/me`는 본인뿐. | **이관 UI를 그리지 않았다.** API 함수(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`)는 구현. 등록 폼의 소유자는 본인으로 고정 표시(`ownerUserId` 생략 → 서버가 요청자로) — 선택 불가. 소유자 후보 API가 생기면 `ComboboxField`로 폼·이관 창을 붙인다 |
-| 분류 선택(폼), `분류 ⌄` 필터 | 분류는 `classificationCode`지만 코드 목록을 주는 API가 없다(공통 코드 조회 없음). | 폼·필터에 두지 않았다. 목록 열·상세 칩에는 응답의 `classification.label`을 표시 |
-| 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전). 정렬 허용값은 `accountNumber·createdAt·name·updatedAt`. | `수정일`(`updatedAt`)로 대체 |
+| `소유자 이관`(⋯), 등록 폼 `소유자*` 선택 | 사용자(소유자 후보) 목록 API가 없다. `/auth/me`는 본인뿐. | **이관 UI를 그리지 않았다.** API 함수(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`)는 구현. 등록 폼의 소유자는 본인으로 고정 표시(`ownerUserId` 생략 → 서버가 요청자로) — 선택 불가. 소유자 후보 API가 생기면 `ComboboxField`로 폼·이관 창을 붙인다 — **PM 결정(2026-12-05): Backend가 구성원 조회 API를 추가한 뒤 후속 단위에서 연결** |
+| 분류 선택(폼), `분류 ⌄` 필터 | 분류는 `classificationCode`지만 코드 목록을 주는 API가 없다(공통 코드 조회 없음). | 폼·필터에 두지 않았다. 목록 열·상세 칩에는 응답의 `classification.label`을 표시 — **PM 결정: Backend가 공통 코드 조회 API를 추가한 뒤 후속에서 연결** |
+| 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전). 정렬 허용값은 `accountNumber·createdAt·name·updatedAt`. | `수정일`(`updatedAt`)로 대체 — **PM 결정: 최근 활동일은 V4(활동 단위)에서** |
 | 관련 패널 `진행 중 영업기회 요약`, 탭 `영업기회·견적·활동·변경 이력` | `relatedCounts`의 해당 값이 `null`(모듈 전). | 해당 단위에서 추가(빈 탭을 미리 두지 않음) |
 | 요약 보기 안내의 소유자 이름(`편집은 소유자(지은솔)만…`) | `AccountSummary`에 소유자 이름이 없다. | `편집은 소유자만 할 수 있습니다.`(과업 문구) |
 
 ### 2.2 문서와 계약의 차이
 
 1. screen-spec §6 목록 열 `분류 ▼ 소유자 ▼ 활성 최근 활동일 ↕`의 `▼` 정렬 표기 — 계약상 `classification`·`owner`·`status`는 정렬 키가 아니다. 정렬은 `고객 코드·표시명·수정일`만.
-2. screen-spec은 담당자 목록 필터를 말하지 않는다. 계약에 `status`(ACTIVE|INACTIVE) 필터가 있어 `활성 | 비활성`을 뒀다(담당자 `INACTIVE`는 소속 고객이 활성이 아닐 때 서버가 정함).
+2. screen-spec은 담당자 목록 필터를 말하지 않는다. 계약에 `status`(ACTIVE|INACTIVE) 필터가 있어 `활성 | 비활성`을 뒀다. **실서버 확인: 소속 고객을 보관해도 담당자는 `ACTIVE`로 남는다**(수정은 `availableActions`가 `ACCOUNT_ARCHIVED`로 막음) — `INACTIVE`가 되는 조건은 확인하지 못했다(Backend에 문의).
 3. screen-spec §6에 **주요 담당자를 지정하는 방법**이 없다. 계약에 `PATCH /accounts/{id}`의 `primaryContactId`(같은 고객의 활성 담당자만, 아니면 409 `CONTACT_NOT_IN_ACCOUNT`)가 있어 담당자 탭 행에 `주요 담당자로 지정`을 뒀다.
 4. `SUMMARY` 단건 응답에는 `ETag`·`version`이 없다 — 화면은 요약 보기에서 어떤 변경도 시도하지 않는다.
 5. 목록 파라미터에 `scope`가 없다(`ListAccounts`·`ListContacts`) — 사용하지 않는다.
@@ -56,7 +56,7 @@
 
 ### 3.2 상세
 
-- 헤더 액션은 `availableActions`로만: 목록에 없으면 그리지 않음(예: 영업 담당자에게 `재활성화`), `enabled:false`는 비활성 + 사유(`reasonCode` → 문서 문구, 보관 고객은 `보관된 고객입니다.`), `enabled:true`만 동작. **상태에 맞지 않는 행위는 목록에 있어도 그리지 않는다**(활성 고객에 `재활성화`, 보관 고객에 `보관`) — 서버가 `INVALID_STATE_TRANSITION` 사유로 내려 주는 것이 사용자에게 의미 없는 문구라서.
+- 헤더 액션은 `availableActions`로만: 목록에 없으면 그리지 않음(예: 영업 담당자에게 `재활성화`), `enabled:false`는 비활성 + 사유(`reasonCode` → 문서 문구, 보관 고객은 `보관된 고객입니다.`), `enabled:true`만 동작. **상태에 맞지 않는 행위는 목록에 있어도 그리지 않는다**(활성 고객에 `재활성화`, 보관 고객에 `보관`) — 서버가 `INVALID_STATE_TRANSITION` 사유로 내려 주는 것이 사용자에게 의미 없는 문구라서. **PM 결정(2026-12-05): 이 규칙 유지**(계약 해석은 Architect·Backend에서 확인 중 — 실서버도 활성 고객에 `reactivate(enabled:false)`를 내려 준다).
 - 액션 정의: `update` → `수정`(보조), `add-contact` → `＋ 담당자 추가`, `archive` → `보관`(위험 표기), `reactivate` → `재활성화`(⋯). 주 버튼 없음.
 - 보관된 고객: 회색 `보관` 칩, 수정·담당자 추가 비활성(사유), 조회 가능. 요약 보기: 회색 `요약 보기` 칩 + 안내, 편집 액션 없음, 담당자는 이름·업무 이메일·업무 전화만.
 - 개요 = 기본 정보(등록번호·서버가 정규화한 번호) + 주소 표. 담당자 탭 = `GET /contacts?accountId=` 한 번(50건), 넘으면 `n건 중 50건만 표시` + 담당자 목록 링크.
@@ -132,7 +132,7 @@ screen-spec §1·§14.2 #15가 "구현 단위에서 Frontend가 정함"으로 �
 | QA 이관 D01(폭 구간) | 실행(고객사·담당자 화면 × 1440·1100·1024·390 × 두 테마) | `customer-check` — 페이지 가로 스크롤 0 |
 | D04(상태 전환·역할) | 실행(고객사 목록: 로딩·빈·결과 없음·오류→다시 시도) | `customer-list` |
 | D05(목록 맥락) | FE-03c 공통 컴포넌트가 처리 — 이 화면에서 새로 시험한 것: 행 클릭 → 상세 | `customer-list` |
-| S02 고객 중복·S11 보관 차단·S13 | 실행(가짜 응답 계층). **실서버 미실행** | `customer-forms` |
+| S02 고객 중복·S11 보관 차단·S13 | 실행(가짜 응답 계층 + **실서버**, §7a). `ACCOUNT_HAS_OPEN_WORK`만 실서버 미실행 | `customer-forms`·`live-backend` |
 | Q01 상태 식별자 | 실행 — §4 이름·역할·`aria-busy` | `customer-list`·`customer-detail` |
 | 요약 보기(공유 고객, 오너 결정 D-11) | 실행 — 목록 칩·상세·담당자 요약 | `customer-list`·`customer-detail` |
 
@@ -140,9 +140,10 @@ screen-spec §1·§14.2 #15가 "구현 단위에서 Frontend가 정함"으로 �
 
 - `src/dev/customer/fakeCustomerServer.ts` — 계약(070e76d)의 12개 엔드포인트를 흉내 낸다: 접근 수준(영업 담당자 = 내 것 FULL·남의 활성 SUMMARY·남의 보관 안 보임 / 영업 관리자·운영 관리자 = 전체 FULL), `availableActions`(서버 `present.py`와 같은 규칙), 강한 ETag·If-Match(412), 멱등 키(같은 키·같은 본문 = 같은 응답, 다른 본문 = 422), 422 필드 오류, 중복 판정(확정 키·약한 후보·접근 제한), `ACCOUNT_HAS_OPEN_WORK`(+`related[]`), `CONTACT_NOT_IN_ACCOUNT`, `ACCOUNT_ARCHIVED`, 목록 필터·정렬·페이지. 가상 데이터만(세림전자 A-0031 = 내 고객·열린 거래 있음, 대성기계 A-0102 = 남의 고객, 우진어패럴 A-0077, 한빛정밀 A-0200 = 내 보관 고객, 비공개상사 A-0300 = 남의 보관 고객 + 샘플고객 120건).
 - Vitest는 이 서버를 `ApiProvider`로 넣고, 브라우저 확인은 Playwright `route`로 끼운다(Node용으로 묶어 호출 — 앱 번들에는 아무것도 들어가지 않음).
-- **실서버 대조는 미실행**이다. Backend 구현 뒤 확인할 것: ① 응답 필드·접근 수준 분기(`accessLevel`) ② `availableActions`의 `action` 이름(`update`·`archive`·`reactivate`·`transfer`·`add-contact` — `present.py` 기준으로 맞춤) ③ `related[].type` 값(`OPPORTUNITY`·`QUOTATION`으로 가정 — 링크 경로 결정) ④ 중복 확인 응답의 확정 키 후보 구성(`signals`에 `REGISTRATION_NO` 포함 여부) ⑤ 보관 고객이 접근 제한일 때의 응답 ⑥ PATCH 응답 `ETag` ⑦ 412 `currentVersion`. 대조에 쓸 live 테스트 초안은 만들지 않았다(`tests/live-backend.test.ts` 변경 없음).
+- 실서버 대조 결과는 §7a. 가짜 응답 계층은 실제 응답에 맞춰 2곳을 고쳤다.
 - 계약이 바뀌면(코디네이터 통지) `npm run gen:api` → 이 서버의 응답 모양·`customer/api.ts`를 맞춘다. `npm run check:api`가 생성 타입 일치를 확인한다.
 
+## 7a. 실서버 대조 (task/V1-BE-customer @ 171efad 병합 후)
 ## 8. 확인 결과 (직접 실행한 것)
 
 작업 PC가 다른 작업과 겹쳐 느렸다(Vitest 워커 시작 시간 초과가 한 번 났고, 같은 파일을 `--maxWorkers`를 줄여 다시 돌려 통과를 확인).
@@ -183,8 +184,8 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 
 ## 9. 다음 작업에 넘길 것
 
-- **Backend 구현이 끝나면**: §7의 대조 항목 7개 + `tests/live-backend.test.ts`에 고객·담당자 대조 추가(등록 → 조회 → 수정 → 보관, 접근 수준 분기).
-- **소유자 후보·분류 코드 목록 API가 생기면**: 등록 폼 소유자 선택·분류 칸·`분류 ⌄` 필터, `소유자 이관` 창(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`는 이미 있음).
+- **영업기회가 생기면**: `ACCOUNT_HAS_OPEN_WORK` + `related[]` 실서버 대조(`live-backend`에 추가).
+- **Backend가 구성원 조회·공통 코드 조회 API를 추가하면(PM 결정, 후속)**: 등록 폼 소유자 선택·분류 칸·`분류 ⌄` 필터, `소유자 이관` 창(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`는 이미 있음).
 - **영업기회·견적·활동 단위**: 고객사 상세에 탭(`영업기회`·`견적`·`활동`·`변경 이력`)과 관련 패널 `진행 중 영업기회 요약` 추가. `ACCOUNT_HAS_OPEN_WORK`의 `related[].type` → 경로 매핑(`relatedPath`)을 서버 값에 맞춘다.
 - **상단 `목록 맥락`**: 고객사 목록에서 연 상세는 FE-03c 규칙대로 이전·다음이 동작한다. 담당자 탭에서 연 담당자 상세는 목록 맥락 없이(이전·다음 비활성) 열린다.
 - QA: §4의 `data-state-region` 이름을 test-plan의 상태 식별 표에 반영(Architect/QA 몫).

@@ -17,6 +17,7 @@ import { CheckboxField, ModalForm, SelectField, TextField, useAppForm, type Opti
 import type { FocusTarget } from '../ui/focus';
 import { useToast } from '../ui/toast';
 import {
+  accountPath,
   prepareCreateAccount,
   prepareUpdateAccount,
   useApi,
@@ -159,6 +160,11 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
       await qc.invalidateQueries({ queryKey: ['accounts'] });
       toast(editing ? `${res.data.name}${eulReul(res.data.name)} 수정했습니다.` : `${res.data.name}${eulReul(res.data.name)} 등록했습니다.`);
       onSaved?.(res.data, { addContact: after.current === 'addContact' });
+    },
+    // 409 DUPLICATE_ACCOUNT의 다음 조치(서버 nextAction `SELECT_EXISTING`): 같은 등록번호의 기존 고객을 새 탭으로 연다(입력 중인 모달을 잃지 않게)
+    onNextAction: (a, err) => {
+      const id = dupFromError(err)?.firmActive?.id;
+      if (a.nextAction === 'SELECT_EXISTING' && id) window.open(accountPath(id), '_blank', 'noopener');
     },
     // 412: 입력은 그대로 두고 최신 상세를 불러와 다음 제출부터 새 버전으로 보낸다. 바뀐 값은 나란히 알린다
     onReload: async () => {
