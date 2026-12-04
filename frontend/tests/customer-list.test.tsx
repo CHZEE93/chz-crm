@@ -29,7 +29,7 @@ describe('고객사 목록 — 조건 ↔ URL', () => {
   });
 
   it('`보관`을 고르면 URL ?status=archived, 요청 status=ARCHIVED, 뒤로가기로 활성 복귀', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { server, router } = renderCustomer('/accounts');
     await rowsLoaded();
     await user.click(screen.getByRole('radio', { name: '보관' }));
@@ -44,7 +44,7 @@ describe('고객사 목록 — 조건 ↔ URL', () => {
   });
 
   it('검색 Enter → q, 정렬 헤더 → sort(표시명 다시 누르면 내림차순)·페이지는 1로', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { server, router } = renderCustomer('/accounts?page=2');
     await rowsLoaded();
     await user.type(screen.getByRole('textbox', { name: '고객사 검색' }), '세림{Enter}');
@@ -96,7 +96,7 @@ describe('고객사 목록 — SUMMARY 행·권한', () => {
   });
 
   it('행 클릭 = 상세 페이지', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { router } = renderCustomer('/accounts?q=세림');
     await rowsLoaded();
     await user.click(document.querySelector('tr[data-row-id="a-0031"] td:nth-child(3)')!);
@@ -106,7 +106,7 @@ describe('고객사 목록 — SUMMARY 행·권한', () => {
 
 describe('고객사 목록 — 상태 5종', () => {
   it('검색 결과 없음: 문구 + 필터 초기화 + 신규 고객사 등록(CTA), 초기화하면 행 복구', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts');
     await rowsLoaded();
     await user.type(screen.getByRole('textbox', { name: '고객사 검색' }), 'zzz{Enter}');
@@ -119,7 +119,7 @@ describe('고객사 목록 — 상태 5종', () => {
   });
 
   it('오류 500: 영역 role=alert, 원인·요청 참조 + 다시 시도 → 행 복구', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const server = createFakeCustomerServer();
     server.failNext({ match: /GET \/accounts\?/, status: 500, times: 1 });
     renderCustomer('/accounts', { server });
@@ -153,7 +153,7 @@ describe('고객사 목록 — 상태 5종', () => {
 
 describe('담당자 목록', () => {
   it('열 구성·요약 행·주 버튼 권한(contact.create), 조건 ↔ 요청', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { server } = renderCustomer('/contacts');
     await rowsLoaded();
     const heads = [...document.querySelectorAll('.c-gridbody thead th')].map((th) => th.textContent!.replace(/[↑↓↕]/g, '').trim());

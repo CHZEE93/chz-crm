@@ -24,6 +24,7 @@ import {
   type ContactDetail,
   type ContactPatchIn,
 } from './api';
+import { DUP_TIMING } from './duplicates';
 import { eulReul } from './text';
 
 export interface ContactValues {
@@ -74,7 +75,6 @@ export interface ContactFormModalProps {
   onSaved?: (contact: ContactDetail) => void;
 }
 
-const DEBOUNCE_MS = 500;
 
 export function ContactFormModal({ contact, account, onClose, returnFocus, onSaved }: ContactFormModalProps) {
   const api = useApi();
@@ -184,7 +184,7 @@ export function ContactFormModal({ contact, account, onClose, returnFocus, onSav
 function useDebouncedPair(accountId: string, email: string) {
   const [v, setV] = useState({ accountId, email });
   useEffect(() => {
-    const timer = setTimeout(() => setV({ accountId, email }), DEBOUNCE_MS);
+    const timer = setTimeout(() => setV({ accountId, email }), DUP_TIMING.debounceMs);
     return () => clearTimeout(timer);
   }, [accountId, email]);
   return v;

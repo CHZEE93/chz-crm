@@ -114,7 +114,8 @@ export interface DupInput {
   phone?: string;
 }
 
-export const DUP_DEBOUNCE_MS = 500;
+/** 입력이 멈춘 뒤 조회까지의 지연(ms). 시험이 짧게 바꾼다(실제 화면은 500) */
+export const DUP_TIMING = { debounceMs: 500 };
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -156,7 +157,7 @@ export interface DupCheck {
 
 export function useAccountDuplicateCheck(input: DupInput, excludeAccountId?: string): DupCheck {
   const api = useApi();
-  const q = useDebounced(dupQuery(input, excludeAccountId), DUP_DEBOUNCE_MS);
+  const q = useDebounced(dupQuery(input, excludeAccountId), DUP_TIMING.debounceMs);
   const res = useQuery({
     queryKey: ['accounts', 'duplicates', q],
     enabled: q !== null,

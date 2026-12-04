@@ -22,7 +22,7 @@
 | 공통 컴포넌트 수정(작게) | `src/detail/actions.tsx`, `src/auth/user.ts`, `src/auth/fakeUsers.ts`, `src/styles/crm-ext.css` | `⋯` 메뉴에 `danger`(보관) 전달 / `PERM.contactCreate`(문서 §3.2에 있던 권한, PERM에 없었음) + 가짜 사용자 / `c-` 접두사 스타일(중복 안내·주소 행·정의 목록 등, 색은 토큰만) |
 | 가짜 응답 계층 | `src/dev/customer/fakeCustomerServer.ts` | 계약 기준 `fetch` 대역(개발 전용 — 앱 번들에 들어가지 않는다). §7 |
 | 확인 도구 | `scripts/customer-check.mjs` (`npm run customer-check`), `scripts/mock-auth.mjs`(`contact.create` 추가) | 브라우저 확인(폭·테마·대비 전수·키보드 흐름·초점 복귀) |
-| 테스트 | `tests/customer-list.test.tsx`(15) · `customer-detail.test.tsx`(25) · `customer-forms.test.tsx`(34) · `helpers/customerEnv.tsx` | §8 |
+| 테스트 | `tests/customer-list.test.tsx`(15) · `customer-detail.test.tsx`(25) · `customer-forms.test.tsx`(36) · `helpers/customerEnv.tsx` | §8 |
 
 ## 2. 계약 대조 — 계약에 없어 뺀 것 · 문서와 계약의 차이
 
@@ -176,7 +176,7 @@ screen-spec §1·§14.2 #15가 "구현 단위에서 Frontend가 정함"으로 �
 | 백엔드 ruff·ruff format·mypy·import-linter·업무 시각·raw-sql·float·openapi·migrations | 통과 | — |
 | 백엔드 pytest | **15건 실패** — `tests/f06/test_audit_coverage.py`(account·contact 감사 시나리오 10), `tests/rbac/test_cross_suite.py`·`test_docs_toggle.py`(새 라우트가 RBAC 스위트에 미등록 3), `tests/test_error_code_registry.py`(문서 §6 코드 목록 1), `tests/test_harness.py`(마이그레이션 헤드 `0012` ≠ `0011` 1) | **기준 문제** — 070e76d는 계약만 확정하고 핸들러·시나리오는 Backend 구현 중. 이 작업은 `backend/`를 건드리지 않았다 |
 | 프론트 lint·typecheck·check:api·check:contrast·build | 통과 | — |
-| 프론트 test | 5건 실패(573 중 559 통과·9 건너뜀): ① `error-catalog` `ACCOUNT_LOCKED`(기준 — P3-0b 전) ② `api-boundary`·`list-view`의 **기존** 시험 4건이 5초 시간 제한 초과(`Test timed out in 5000ms`) | ①은 **기준 문제**. ②는 **부하 문제** — 기준 커밋 070e76d를 같은 컨테이너 명령(`ci.sh frontend`)으로 돌려도 같은 종류가 난다(기준: 503 중 3 실패 = `ACCOUNT_LOCKED` + `api-boundary` 1 + `list-view` 1, 실행마다 건수가 달라짐). 이 작업의 새 시험 74개는 컨테이너에서도 통과(첫 실행에서 느린 목록 시험 1건이 시간 제한을 넘겨 20초로 올림 → 재실행 통과) |
+| 프론트 test | 5건 실패(573 중 559 통과·9 건너뜀): ① `error-catalog` `ACCOUNT_LOCKED`(기준 — P3-0b 전) ② `api-boundary`·`list-view`의 **기존** 시험 4건이 5초 시간 제한 초과(`Test timed out in 5000ms`) | ①은 **기준 문제**. ②는 **부하 문제** — 기준 커밋 070e76d를 같은 컨테이너 명령(`ci.sh frontend`)으로 돌려도 같은 종류가 난다(기준: 503 중 3 실패 = `ACCOUNT_LOCKED` + `api-boundary` 1 + `list-view` 1, 실행마다 건수가 달라짐). 이 작업의 새 시험은 컨테이너에서도 통과(시험 제한 시간은 올리지 않는다 — PM 결정: 부하 시간 초과는 시험을 가볍게 만들어 푼다. 새 시험은 모달 직접 렌더·붙여넣기 입력·지연 조회 지연 단축(`DUP_TIMING`)으로 가볍게 했다) |
 | 실서버 대조(live) | **통과 8 · 실패 0 · 건너뜀 0**(최소 8) — FE-04 로그인·`/auth/me`·로그아웃 대조 | 이 작업의 화면은 대조 대상이 아님 |
 
 P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문제 시험은 작업 PC에서 다른 작업이 빌드를 돌리지 않을 때 통과한다(로컬 `npm test` 전체 실행에서 통과 확인 — §8 첫 줄).

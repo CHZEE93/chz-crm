@@ -55,7 +55,7 @@ describe('고객사 상세 — 전체 보기(내 고객)', () => {
   });
 
   it('담당자 탭: 이 고객의 담당자 목록(주요 칩)·`＋ 담당자 추가`, URL ?tab=contacts', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { router, server } = renderCustomer('/accounts/a-0031');
     await loaded('세림전자');
     await user.click(screen.getByRole('tab', { name: /담당자/ }));
@@ -91,7 +91,7 @@ describe('고객사 상세 — 전체 보기(내 고객)', () => {
 
 describe('고객사 상세 — availableActions 세 경우', () => {
   it('① 목록에 없는 행위는 그리지 않는다: 영업 담당자에게 `재활성화`·이관은 없다(권한 없음)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts/a-0031');
     await loaded('세림전자');
     const menu = await openMore(user);
@@ -103,7 +103,7 @@ describe('고객사 상세 — availableActions 세 경우', () => {
   });
 
   it('② enabled:false 는 비활성 + 사유: 보관 고객의 `수정`·`＋ 담당자 추가`는 `보관된 고객입니다.`', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts/a-0200');
     await loaded('한빛정밀(보관)');
     const edit = within(header()).getByRole('button', { name: '수정' });
@@ -116,7 +116,7 @@ describe('고객사 상세 — availableActions 세 경우', () => {
   });
 
   it('③ enabled:true 는 누를 수 있다: `수정`이 수정 모달을 연다', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts/a-0031');
     await loaded('세림전자');
     await user.click(within(header()).getByRole('button', { name: '수정' }));
@@ -124,7 +124,7 @@ describe('고객사 상세 — availableActions 세 경우', () => {
   });
 
   it('활성 고객에는 `재활성화`가, 보관 고객에는 `보관`이 없다(상태에 맞지 않는 행위는 그리지 않는다)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts/a-0200', { user: ADMIN, role: 'admin' });
     await loaded('한빛정밀(보관)');
     const menu = await openMore(user);
@@ -136,7 +136,7 @@ describe('고객사 상세 — availableActions 세 경우', () => {
 
 describe('고객사 상세 — 보관된 고객', () => {
   it('회색 `보관` 칩, 조회는 가능(주소·담당자), 담당자 추가는 비활성 + 사유, 운영 관리자에게만 `재활성화`', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const rep = renderCustomer('/accounts/a-0200');
     await loaded('한빛정밀(보관)');
     expect(within(header()).getByText('보관').className).toContain('gray');
@@ -146,12 +146,12 @@ describe('고객사 상세 — 보관된 고객', () => {
     rep.unmount();
     renderCustomer('/accounts/a-0200', { user: ADMIN, role: 'admin' });
     await loaded('한빛정밀(보관)');
-    const menu2 = await openMore(userEvent.setup());
+    const menu2 = await openMore(userEvent.setup({ delay: null }));
     expect(within(menu2).getByRole('menuitem', { name: '재활성화' })).toBeTruthy();
   });
 
   it('담당자 탭의 `＋ 담당자 추가`는 aria-disabled + 사유 글자', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderCustomer('/accounts/a-0200?tab=contacts');
     await loaded('한빛정밀(보관)');
     await waitFor(() => expect(within(region('account-contacts')!).getByText('정하늘')).toBeTruthy());
@@ -225,7 +225,7 @@ describe('상태 영역 — 불러오는 중·없음·오류', () => {
   });
 
   it('오류 500: 원인 + 요청 참조 + 다시 시도 → 복구', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const server = createFakeCustomerServer();
     server.failNext({ match: /GET \/accounts\/a-0031/, status: 500 });
     renderCustomer('/accounts/a-0031', { server });
