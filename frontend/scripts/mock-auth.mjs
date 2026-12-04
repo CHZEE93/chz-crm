@@ -4,11 +4,11 @@
 // 권한 묶음은 api-conventions §3.2·ui-sitemap §2.3의 메뉴 노출에 필요한 것만(역할 4종).
 
 const COMPANY = { id: '0192a8f0-0000-7000-8000-000000000001', name: '데모 기업(가상)' };
-const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'opportunity.read', 'account.read', 'account.create', 'contact.read', 'activity.read', 'quotation.read', 'quotation.create', 'catalog.read'];
+const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'opportunity.read', 'account.read', 'account.create', 'contact.read', 'contact.create', 'activity.read', 'quotation.read', 'quotation.create', 'catalog.read'];
 const FULL = {
   SALES_REP: SALES_COMMON,
   SALES_MANAGER: [...SALES_COMMON, 'quotation.approve'],
-  ADMIN: ['account.read', 'account.create', 'contact.read', 'catalog.read', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
+  ADMIN: ['account.read', 'account.create', 'contact.read', 'contact.create', 'catalog.read', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
   INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
 };
 const NAME = { SALES_REP: '지은솔', SALES_MANAGER: '한도윤', ADMIN: '서하린', INTEGRATION_OPERATOR: '문재희' };
@@ -35,6 +35,11 @@ const json = (status, body, headers = {}) => ({ status, contentType: status >= 4
 export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
   /** loginMode: ok | bad(401) | lock(429, 잠금) | ip(429, IP 제한) */
   const state = { role, authenticated: true, loginMode: 'ok', retryAfter: 45, calls: [] };
+  // 고객사·담당자 목록(V1-FE)은 실제 화면이라 `/accounts`·`/contacts`를 열면 목록을 조회한다. 정적 서버(vite preview)에는 백엔드가 없어
+  // 셸·로그인·테마 확인에는 빈 목록 응답을 준다(목록 화면 자체의 확인은 scripts/customer-check.mjs — 거기서 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/(accounts|contacts)(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], page: 1, pageSize: 50, total: 0 }) }),
+  );
   await ctx.route('**/api/v1/auth/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;

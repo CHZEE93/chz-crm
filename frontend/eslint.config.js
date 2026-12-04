@@ -28,7 +28,7 @@ export default defineConfig([
   },
   {
     // page.evaluate()로 브라우저에서 실행되는 함수가 들어 있다
-    files: ['scripts/compare.mjs', 'scripts/shell-check.mjs', 'scripts/contrast-in-page.mjs', 'scripts/list-check.mjs', 'scripts/detail-check.mjs', 'scripts/form-check.mjs', 'scripts/login-check.mjs', 'scripts/theme-check.mjs'],
+    files: ['scripts/compare.mjs', 'scripts/shell-check.mjs', 'scripts/contrast-in-page.mjs', 'scripts/list-check.mjs', 'scripts/detail-check.mjs', 'scripts/form-check.mjs', 'scripts/login-check.mjs', 'scripts/theme-check.mjs', 'scripts/customer-check.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

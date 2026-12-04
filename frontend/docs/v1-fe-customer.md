@@ -1,0 +1,180 @@
+# V1-FE 고객사·담당자 화면 기록
+
+- 작성 2026-12-05 · Frontend (V1-FE) · 브랜치 `task/V1-FE-customer` (기준: `task/V1-BE-customer`의 계약 커밋 `070e76d`)
+- 기준: `docs/ux/screen-spec-draft.md` §1·§6·§10·§11·§14.2 · `docs/ux/crm-layout-principles.md` · `docs/architecture/api-conventions.md` §3.1·§4·§5·§6.2 · `docs/requirements/functional-requirements.md` A1~A4 · 계약 `backend/openapi/openapi.json`·`frontend/src/api/generated`(070e76d)
+- 공통 컴포넌트 사용법: [`fe-03c-list-view.md`](fe-03c-list-view.md) · [`fe-03d-record-detail.md`](fe-03d-record-detail.md) · [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) · [`fe-03b-api-client.md`](fe-03b-api-client.md) · [`fe-04-auth.md`](fe-04-auth.md)
+- **응답은 모두 계약 기준 가짜 응답 계층이다. 실제 서버 대조는 미실행**(070e76d 시점에 백엔드 핸들러가 구현 전). §7.
+
+## 1. 만든 것
+
+| 영역 | 파일 | 내용 |
+|---|---|---|
+| 도메인 API 함수 | `src/customer/api.ts` | 계약의 12개 엔드포인트를 FE-03b 클라이언트로 감쌈. 변경은 버전(If-Match) + `Submission`(멱등 키), 오류는 `ApiError`. `ApiProvider`/`useApi`(시험·예시가 가짜 응답 계층을 넣는 자리, 없으면 전역 클라이언트) |
+| 목록 정의·열 | `src/customer/lists.tsx` | `accountList`·`contactList`(조건 ↔ URL ↔ API 파라미터), 열, `요약 보기` 칩, `dayIn`(기업 시간대 날짜) |
+| 목록 화면 | `src/customer/ListPages.tsx` | `/accounts`·`/contacts` — FE-03c 목록 뷰 조립. 주 버튼은 권한(`account.create`·`contact.create`)이 있을 때만 |
+| 고객사 상세 | `src/customer/AccountDetailPage.tsx` | FE-03d 틀. 전체 보기 / 요약 보기 / 보관. 탭 `개요`·`담당자`, 관련 패널 `주요 담당자` |
+| 담당자 상세 | `src/customer/ContactDetailPage.tsx` | 같은 틀(탭 없음 — 활동 탭은 활동 단위). 전체 / 요약 |
+| 공통 조각 | `src/customer/detailParts.tsx`, `text.ts` | 불러오는 중·오류·없음 프레임, 요약 안내, 정의 목록, 조사(`을/를`) |
+| 폼 | `src/customer/AccountForm.tsx`, `ContactForm.tsx` | 등록·수정 모달(FE-03e `useAppForm`·`ModalForm`). 주소 목록 행 편집, 등록 후 담당자 추가(모달 교체) |
+| 중복 확인 | `src/customer/duplicates.tsx` | `duplicate-candidates` 지연 조회 + 저장 시 409를 **같은 모델**(`assessDuplicates`)로 처리, 필드 아래 안내 |
+| 보관·재활성화 | `src/customer/ActionDialogs.tsx` | 확인 다이얼로그, `ACCOUNT_HAS_OPEN_WORK` 거래 링크 목록, 412 배너 |
+| 경로 연결 | `src/customer/index.ts`, `src/app/routes.tsx` | FE-03a 자리 표시 화면을 `accounts`·`accounts/:id`·`contacts`·`contacts/:id`에서 실제 화면으로 교체(권한 가드·메뉴는 그대로) |
+| 공통 컴포넌트 수정(작게) | `src/detail/actions.tsx`, `src/auth/user.ts`, `src/auth/fakeUsers.ts`, `src/styles/crm-ext.css` | `⋯` 메뉴에 `danger`(보관) 전달 / `PERM.contactCreate`(문서 §3.2에 있던 권한, PERM에 없었음) + 가짜 사용자 / `c-` 접두사 스타일(중복 안내·주소 행·정의 목록 등, 색은 토큰만) |
+| 가짜 응답 계층 | `src/dev/customer/fakeCustomerServer.ts` | 계약 기준 `fetch` 대역(개발 전용 — 앱 번들에 들어가지 않는다). §7 |
+| 확인 도구 | `scripts/customer-check.mjs` (`npm run customer-check`), `scripts/mock-auth.mjs`(`contact.create` 추가) | 브라우저 확인(폭·테마·대비 전수·키보드 흐름·초점 복귀) |
+| 테스트 | `tests/customer-list.test.tsx`(15) · `customer-detail.test.tsx`(25) · `customer-forms.test.tsx`(34) · `helpers/customerEnv.tsx` | §8 |
+
+## 2. 계약 대조 — 계약에 없어 뺀 것 · 문서와 계약의 차이
+
+### 2.1 계약에 없어 화면에서 뺀 것 (임의로 지어내지 않음)
+
+| 문서의 요구 | 계약의 상황 | 화면 처리 |
+|---|---|---|
+| `소유자 이관`(⋯), 등록 폼 `소유자*` 선택 | 사용자(소유자 후보) 목록 API가 없다. `/auth/me`는 본인뿐. | **이관 UI를 그리지 않았다.** API 함수(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`)는 구현. 등록 폼의 소유자는 본인으로 고정 표시(`ownerUserId` 생략 → 서버가 요청자로) — 선택 불가. 소유자 후보 API가 생기면 `ComboboxField`로 폼·이관 창을 붙인다 |
+| 분류 선택(폼), `분류 ⌄` 필터 | 분류는 `classificationCode`지만 코드 목록을 주는 API가 없다(공통 코드 조회 없음). | 폼·필터에 두지 않았다. 목록 열·상세 칩에는 응답의 `classification.label`을 표시 |
+| 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전). 정렬 허용값은 `accountNumber·createdAt·name·updatedAt`. | `수정일`(`updatedAt`)로 대체 |
+| 관련 패널 `진행 중 영업기회 요약`, 탭 `영업기회·견적·활동·변경 이력` | `relatedCounts`의 해당 값이 `null`(모듈 전). | 해당 단위에서 추가(빈 탭을 미리 두지 않음) |
+| 요약 보기 안내의 소유자 이름(`편집은 소유자(지은솔)만…`) | `AccountSummary`에 소유자 이름이 없다. | `편집은 소유자만 할 수 있습니다.`(과업 문구) |
+
+### 2.2 문서와 계약의 차이
+
+1. screen-spec §6 목록 열 `분류 ▼ 소유자 ▼ 활성 최근 활동일 ↕`의 `▼` 정렬 표기 — 계약상 `classification`·`owner`·`status`는 정렬 키가 아니다. 정렬은 `고객 코드·표시명·수정일`만.
+2. screen-spec은 담당자 목록 필터를 말하지 않는다. 계약에 `status`(ACTIVE|INACTIVE) 필터가 있어 `활성 | 비활성`을 뒀다(담당자 `INACTIVE`는 소속 고객이 활성이 아닐 때 서버가 정함).
+3. screen-spec §6에 **주요 담당자를 지정하는 방법**이 없다. 계약에 `PATCH /accounts/{id}`의 `primaryContactId`(같은 고객의 활성 담당자만, 아니면 409 `CONTACT_NOT_IN_ACCOUNT`)가 있어 담당자 탭 행에 `주요 담당자로 지정`을 뒀다.
+4. `SUMMARY` 단건 응답에는 `ETag`·`version`이 없다 — 화면은 요약 보기에서 어떤 변경도 시도하지 않는다.
+5. 목록 파라미터에 `scope`가 없다(`ListAccounts`·`ListContacts`) — 사용하지 않는다.
+6. 확정 키 충돌의 응답 구분: 보관 고객과의 충돌은 `DUPLICATE_ACCOUNT` + `candidates[].active=false`, 접근 제한은 `DUPLICATE_REQUIRES_ADMIN`(행·건수 없음) — 통지 그대로 처리(§3.4).
+
+## 3. 동작 규칙 (정한 것)
+
+### 3.1 목록
+
+- 고객사: `고객 코드 · 표시명(+요약 보기 칩) · 분류 · 소유자 · 활성 · 수정일`. 필터 `활성 | 보관`(URL `?status=archived`, 기본값은 URL에 쓰지 않음), 검색 = `q`(서버: 고객 코드·표시명·도메인), 기본 정렬 `name`. SUMMARY 행은 분류·소유자·수정일이 `—`.
+- 담당자: `이름 · 고객사 · 직책 · 연락처 · 업무 이메일`, 필터 `활성 | 비활성`, 검색 `q`(이름·업무 이메일).
+- 행 클릭 = 상세 페이지(FE-03c 목록 맥락: 브레드크럼 복귀·이전/다음·스크롤·초점 복원 그대로).
+- 신규 등록 성공 뒤 상세로 가지 않고 토스트 + 목록 재조회(screen-spec §6 성공 행). `새 행 강조`는 하지 않았다(정렬 위치가 조건마다 달라 보장할 수 없음).
+
+### 3.2 상세
+
+- 헤더 액션은 `availableActions`로만: 목록에 없으면 그리지 않음(예: 영업 담당자에게 `재활성화`), `enabled:false`는 비활성 + 사유(`reasonCode` → 문서 문구, 보관 고객은 `보관된 고객입니다.`), `enabled:true`만 동작. **상태에 맞지 않는 행위는 목록에 있어도 그리지 않는다**(활성 고객에 `재활성화`, 보관 고객에 `보관`) — 서버가 `INVALID_STATE_TRANSITION` 사유로 내려 주는 것이 사용자에게 의미 없는 문구라서.
+- 액션 정의: `update` → `수정`(보조), `add-contact` → `＋ 담당자 추가`, `archive` → `보관`(위험 표기), `reactivate` → `재활성화`(⋯). 주 버튼 없음.
+- 보관된 고객: 회색 `보관` 칩, 수정·담당자 추가 비활성(사유), 조회 가능. 요약 보기: 회색 `요약 보기` 칩 + 안내, 편집 액션 없음, 담당자는 이름·업무 이메일·업무 전화만.
+- 개요 = 기본 정보(등록번호·서버가 정규화한 번호) + 주소 표. 담당자 탭 = `GET /contacts?accountId=` 한 번(50건), 넘으면 `n건 중 50건만 표시` + 담당자 목록 링크.
+
+### 3.3 폼
+
+- 등록: 필수 표시명*(+소유자 고정). 값이 있는 칸만 본문에 담는다. 등록번호는 번호가 있을 때만 관할·유형과 함께 보낸다(관할 `KR`·유형 `BRN`이 미리 골라져 있음 — 계약의 유일한 값). 주소 행: 유형*·주소*·국가*(두 글자 대문자)·우편번호·상세 주소·도시·기본 주소.
+- 수정: `PATCH` — 바뀐 필드만(지운 칸은 `null`), 등록번호 3칸은 하나라도 바뀌면 함께, 주소는 바뀌었을 때 **목록 전체**. 변경이 없으면 저장 비활성 + `변경한 내용이 없습니다.`
+- PATCH는 `Submission`(멱등 키 없음, `prepareUpdate`)으로 보낸다 — FE-03e `useAppForm`이 `Submission`을 요구하고, PATCH는 멱등 키를 받지 않는다(받으면 400).
+- 422: 필드 경로 → 해당 칸 아래(`addresses[0].country` → 그 행의 국가 칸). 서버 문구가 표준(등록번호 문자 오류 `이 유형에서 쓸 수 없는 문자가 있습니다.`는 서버 문구).
+- **412**: 입력은 그대로 두고 `최신 내용 불러오기` → 최신 상세를 다시 조회, 바뀐 값을 안내(`다른 사용자가 바꾼 최신 값: 표시명 「…」`). **기준값은 처음 값을 유지한다** — 다시 저장하면 *내가 바꾼 필드만* 새 버전(If-Match)으로 보내므로 다른 사용자가 바꾼 값을 되돌리지 않는다(자동 덮어쓰기 없음, screen-spec §10).
+- 담당자: 고객*(활성 고객 콤보박스 — 보관 고객은 나오지 않음, 다른 담당자 소유 활성 고객도 후보), 이름*, 직책, 업무 이메일, 업무 전화. 수정에서는 소속 고객 변경 불가(읽기 전용 + 안내). 같은 고객의 같은 업무 이메일 후보는 알리되 등록 허용(DE A3).
+- `등록 후 담당자 추가`: 등록 성공 → 담당자 모달로 교체(방금 등록한 고객이 미리 골라짐), 마지막 모달을 닫으면 처음 연 `＋ 신규 고객사` 버튼으로 초점.
+
+### 3.4 중복 확인 (screen-spec §6 처리 표)
+
+입력이 멈춘 뒤 500ms에 `duplicate-candidates` 조회(값이 하나도 없으면 호출하지 않음, 앞 요청은 취소). 응답·저장 시 409를 같은 모델로:
+
+| 경우 | 응답 | 화면 | 진행 |
+|---|---|---|---|
+| ① 확정 키 중복(활성) | `firmKeyConflict`, 후보 `active=true` + `REGISTRATION_NO` | 등록번호 아래 빨강 `같은 등록번호의 고객이 있습니다. 세림전자 A-0031 열기`(링크, 새 탭) | 저장 불가(푸터 사유) |
+| ② 확정 키 중복(보관) | 후보 `active=false` | `보관된 고객과 등록번호가 같습니다. 운영 관리자에게 재활성화를 요청하세요.` + 요청 참조 | 저장 불가 |
+| ③ 약한 후보(접근 가능) | `overrideReasonRequired`, 후보 | 해당 필드(표시명·도메인·전화) 아래 후보 행(표시명·코드·활성/보관·일치 신호) + `이 고객 열기` + **`신규 생성 사유*`** 칸이 나타남 | 사유 입력 후 등록(수정에는 사유 칸 없음) |
+| ④ 접근 제한 | `restrictedMatch` | 행·건수 없이 일반 안내(`확인이 필요한 유사 고객이 있을 수 있습니다…`) + 요청 참조 | 저장 불가(서버가 409 `DUPLICATE_REQUIRES_ADMIN`으로 막음) |
+| ⑤ 허용 안 된 문자 | 저장 시 422 `REGISTRATION_NO_INVALID_CHAR` | 등록번호 칸 아래 서버 문구 | 저장 불가 |
+
+저장 시 409 `DUPLICATE_ACCOUNT`(`candidates` 포함)·`DUPLICATE_REQUIRES_ADMIN`은 조회가 실패했거나 그 사이 바뀐 경우에도 ①②④와 같은 화면 처리로 이어진다. 확인 조회 자체가 실패하면 저장은 막지 않는다(서버가 저장 때 다시 판정).
+
+### 3.5 보관·재활성화·409/412
+
+- `⋯` → `보관` → 확인 다이얼로그(`'세림전자' 고객을 보관합니다.`, 되돌리기 없음) → 행위 호출(If-Match = 보고 있는 상세 version, 새 멱등 키) → 토스트 `세림전자를 보관했습니다.`.
+- `ACCOUNT_HAS_OPEN_WORK`: 창이 `보관할 수 없습니다.`로 바뀌고 `related[]`의 거래를 링크로(`OPPORTUNITY` → `/opportunities/:id`, `QUOTATION` → `/quotes/:id`, 모르는 종류는 글자만 — 서버가 권한 밖은 넣지 않는다). `다시 시도`(정리 뒤)·`닫기`.
+- 412: 창 안 배너 + `최신 내용 불러오기`(상세 재조회) → 다시 누르면 새 버전으로. 그 밖의 409/500: 창 안 배너(원인 + 요청 참조).
+- 주요 담당자 지정의 409 `CONTACT_NOT_IN_ACCOUNT`·그 밖의 오류: 헤더 아래 한 줄(`선택한 고객의 담당자가 아닙니다.` + 요청 참조).
+- 재활성화: 확인 → 행위(`reactivate` 권한자만).
+
+## 4. 상태 영역 이름 (`data-state-region`) — QA에 알림 대상
+
+screen-spec §1·§14.2 #15가 "구현 단위에서 Frontend가 정함"으로 남긴 이름.
+
+| 영역 | 이름 | 상태 값 |
+|---|---|---|
+| 고객사 목록(그리드) | `account-list` | loading · empty · no-results · error (행이 있으면 속성 없음, 재조회 중 loading) |
+| 담당자 목록 | `contact-list` | 같음 |
+| 고객사 상세(불러오는 중·없음·오류) | `account-detail` | loading · error(404 포함) |
+| 고객사 상세 담당자 탭 | `account-contacts` | loading · empty · error |
+| 고객사 상세 주소 | `account-addresses` | empty |
+| 담당자 상세 | `contact-detail` | loading · error(404 포함) |
+| 성공 토스트 | `toast`(셸 공통) | success |
+
+상태별 문구: 목록 — 로딩 `고객사를 불러오는 중입니다.`, 빈 화면 `등록된 고객사가 없습니다.` / `상단의 신규 고객사 버튼으로 등록해보세요.`(등록 권한이 있을 때만 보조 줄), 결과 없음 `조건에 맞는 고객사가 없습니다.` + `필터 초기화` + `＋ 신규 고객사 등록`, 오류 `목록을 불러오지 못했습니다.` + 원인 + 요청 참조 + `다시 시도`(FE-03c 공통). 상세 — 없는 대상 `고객사를 찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.` + 요청 참조 + `목록으로`.
+
+## 5. 설계 이탈 · 문서에 답이 없어 정한 것
+
+**설계 이탈: 없음**(구조는 문서·승인 틀 범위 안). 정한 것:
+
+1. PATCH를 `Submission`으로(§3.3).
+2. 412 뒤 기준값 유지(§3.3) — 최신 값 위에 내 입력을 덮어쓰지 않는다.
+3. 접근 제한 중복은 저장을 막는다(screen-spec 표 "운영 관리자 확인 후" + 서버 409와 일치).
+4. 중복 후보 링크는 새 탭(입력 중인 모달을 잃지 않게).
+5. 주소 `기본 주소` 중복 지정은 서버 422(`addresses[i].isDefault`)에 맡긴다(클라이언트에서 막지 않음).
+6. 보관 확인 창 문구·본문, 차단 창 `보관할 수 없습니다.` + `다시 시도`/`닫기` — 문서에 없어 정함.
+7. 목록의 `수정일` 열(§2.1).
+8. 담당자 상세에 탭을 두지 않음(데이터 있는 탭만 — 활동 탭은 활동 단위).
+9. 담당자 목록에서 담당자 수정은 상세에서만(행 `⋯` 없음 — 목록 항목은 `availableActions`가 없다, api §3.1).
+10. `PERM.contactCreate`·`⋯` 메뉴 `danger` 전달 등 공통 파일 3곳 작은 수정(§1).
+
+## 6. 인수·QA 이관 항목 대응
+
+| 항목 | 확인 | 근거 |
+|---|---|---|
+| A1 고객 등록·수정·보관 / A2 등록번호 정규화·확정 키 / A3 약한 후보 사유 / A4 담당자 소속 | 실행(가짜 응답 계층) | `customer-forms` 중복 5경우·보관·담당자 |
+| QA 이관 D01(폭 구간) | 실행(고객사·담당자 화면 × 1440·1100·1024·390 × 두 테마) | `customer-check` — 페이지 가로 스크롤 0 |
+| D04(상태 전환·역할) | 실행(고객사 목록: 로딩·빈·결과 없음·오류→다시 시도) | `customer-list` |
+| D05(목록 맥락) | FE-03c 공통 컴포넌트가 처리 — 이 화면에서 새로 시험한 것: 행 클릭 → 상세 | `customer-list` |
+| S02 고객 중복·S11 보관 차단·S13 | 실행(가짜 응답 계층). **실서버 미실행** | `customer-forms` |
+| Q01 상태 식별자 | 실행 — §4 이름·역할·`aria-busy` | `customer-list`·`customer-detail` |
+| 요약 보기(공유 고객, 오너 결정 D-11) | 실행 — 목록 칩·상세·담당자 요약 | `customer-list`·`customer-detail` |
+
+## 7. 가짜 응답 계층과 실서버 대조
+
+- `src/dev/customer/fakeCustomerServer.ts` — 계약(070e76d)의 12개 엔드포인트를 흉내 낸다: 접근 수준(영업 담당자 = 내 것 FULL·남의 활성 SUMMARY·남의 보관 안 보임 / 영업 관리자·운영 관리자 = 전체 FULL), `availableActions`(서버 `present.py`와 같은 규칙), 강한 ETag·If-Match(412), 멱등 키(같은 키·같은 본문 = 같은 응답, 다른 본문 = 422), 422 필드 오류, 중복 판정(확정 키·약한 후보·접근 제한), `ACCOUNT_HAS_OPEN_WORK`(+`related[]`), `CONTACT_NOT_IN_ACCOUNT`, `ACCOUNT_ARCHIVED`, 목록 필터·정렬·페이지. 가상 데이터만(세림전자 A-0031 = 내 고객·열린 거래 있음, 대성기계 A-0102 = 남의 고객, 우진어패럴 A-0077, 한빛정밀 A-0200 = 내 보관 고객, 비공개상사 A-0300 = 남의 보관 고객 + 샘플고객 120건).
+- Vitest는 이 서버를 `ApiProvider`로 넣고, 브라우저 확인은 Playwright `route`로 끼운다(Node용으로 묶어 호출 — 앱 번들에는 아무것도 들어가지 않음).
+- **실서버 대조는 미실행**이다. Backend 구현 뒤 확인할 것: ① 응답 필드·접근 수준 분기(`accessLevel`) ② `availableActions`의 `action` 이름(`update`·`archive`·`reactivate`·`transfer`·`add-contact` — `present.py` 기준으로 맞춤) ③ `related[].type` 값(`OPPORTUNITY`·`QUOTATION`으로 가정 — 링크 경로 결정) ④ 중복 확인 응답의 확정 키 후보 구성(`signals`에 `REGISTRATION_NO` 포함 여부) ⑤ 보관 고객이 접근 제한일 때의 응답 ⑥ PATCH 응답 `ETag` ⑦ 412 `currentVersion`. 대조에 쓸 live 테스트 초안은 만들지 않았다(`tests/live-backend.test.ts` 변경 없음).
+- 계약이 바뀌면(코디네이터 통지) `npm run gen:api` → 이 서버의 응답 모양·`customer/api.ts`를 맞춘다. `npm run check:api`가 생성 타입 일치를 확인한다.
+
+## 8. 확인 결과 (직접 실행한 것)
+
+작업 PC가 다른 작업과 겹쳐 느렸다(Vitest 워커 시작 시간 초과가 한 번 났고, 같은 파일을 `--maxWorkers`를 줄여 다시 돌려 통과를 확인).
+
+| 확인 | 명령 | 결과 |
+|---|---|---|
+| 단위·화면 테스트 | `npm test` | **26파일 중 24 통과·1 건너뜀(live-backend)·1 실패**, 테스트 573개 중 564 통과·8 건너뜀·**1 실패**. 실패 1건 = `tests/error-catalog.test.ts`의 `ACCOUNT_LOCKED`(아래 "기준 문제"). 새 테스트 74개: `customer-list` 15 · `customer-detail` 25 · `customer-forms` 34 |
+| 기존 테스트 수정 3파일 | — | `shell.test`(준비 중 자리 표시 시험에서 실제 화면이 된 4경로 제외, 조회 환경 감쌈, 상단바 시험은 `＋ 신규 고객사`가 목록 머리에 있음을 반영), `theme-ui.test`(조회 환경), `auth.test`(세션 확인 횟수만 세도록 — 고객사 화면의 목록 조회 요청이 더해짐) |
+| 빌드 | `npm run build` | 통과(빌드 CSS 검사, 개발 전용 코드 없음 — 마커에 `세림전자`·`비공개상사`·`fake.invalid` 추가) |
+| 린트·타입·생성 타입 | `npm run lint` · `typecheck` · `check:api` | 통과 · 통과 · 일치 |
+| 토큰 대비 | `npm run check:contrast` | 통과(조합 124건: 통과 95·예외 29·실패 0) |
+| 팔레트 | `npm run verify:pallet` | `pallet.css` 무수정(sha256 `df8665cf…` 일치) |
+| 스킬 비교 | `SKILL_EXAMPLE_DIR=<Web_Design_Pallet> npm run compare` | 스킬 조건 대비 계산 스타일 차이 0건·Tailwind 실패 0건·콘솔 0건 |
+| **이 화면 브라우저 확인** | `npm run customer-check` | **통과** — 라이트·다크 × 1440·1100·1024·390 × (고객사 목록·상세 전체/담당자 탭/요약/보관·담당자 목록·상세·등록 모달(중복 경고)·수정 모달·보관 확인·보관 차단): 페이지 가로 스크롤 0, 콘솔 오류·경고 0, 대비 전수 9,922건 중 예외 아닌 미달 0(남은 미달은 Primary 버튼·상태 칩·상태 글자·비활성 컨트롤·placeholder). 초점 복귀 10/10(등록 모달 Esc·✕·취소, 수정 모달 Esc, 보관 확인 취소 — 두 테마). **키보드만으로** 등록 → 중복 경고 → 신규 생성 사유 → 등록완료 → 목록 검색 → 상세 → 수정(중복 해소) → 저장 → 더보기 → 보관 → 보관 칩, 닫은 뒤 초점(등록 → `＋ 신규 고객사`, 저장 → `수정`, 보관 → `⋯`) 두 테마 통과. 결과 [`customer-check/summary.md`](customer-check/summary.md)·[`contrast.md`](customer-check/contrast.md), 스크린샷 `screenshots/v1fe-*.png`(1440·390 × 두 테마) |
+| 기존 브라우저 확인 | `shell-check` · `list-check` · `detail-check` · `form-check` · `login-check` · `theme-check` | 모두 통과. 목업 대조: list 182건 중 다름 0 · detail 540건 중 다름 0 · form 464건 중 **다름 1**(고객 수락 기록 모달의 셀렉트 테두리색 — **기준 커밋 070e76d를 따로 받아 돌려도 같은 1건**이라 이 작업과 무관한 기준 문제) |
+| 확인 스크립트 영향 | `scripts/mock-auth.mjs` | 정적 서버(vite preview)에는 백엔드가 없어 `/accounts`·`/contacts`가 실제 화면이 되면서 목록 조회 404가 콘솔 오류로 잡혔다 → `mockAuth`가 두 목록 경로에 빈 목록 응답을 준다(`contact.create` 권한도 추가). `customer-check`는 그 응답을 가짜 응답 계층으로 덮어쓴다 |
+| 저장소 전체 CI | `CRM_CI_PROJECT=v1fe bash scripts/ci.sh` | (아래 §8b) |
+
+### 8a. 기준 문제 (이 작업과 무관 — 고치지 않고 구분)
+
+- `tests/error-catalog.test.ts` `응답 code: 매핑표 = OpenAPI 열거값 ∪ 문서 §6.1·§6.2·§6.3` — 문서에 `ACCOUNT_LOCKED`가 있는데 이 브랜치의 기준(develop 4bf39b3)에는 P3-0b(매핑표 반영)가 아직 없다. P3-0b 병합 뒤 rebase에서 해소.
+- `form-check` 목업 대조 1건(위) — 기준 커밋에서도 재현.
+- 백엔드 단계(ruff·mypy·pytest 등)는 이 작업이 `backend/`를 건드리지 않으므로 무관 — 결과는 §8b.
+
+### 8b. 저장소 전체 CI
+
+(실행 뒤 채운다.)
+
+## 9. 다음 작업에 넘길 것
+
+- **Backend 구현이 끝나면**: §7의 대조 항목 7개 + `tests/live-backend.test.ts`에 고객·담당자 대조 추가(등록 → 조회 → 수정 → 보관, 접근 수준 분기).
+- **소유자 후보·분류 코드 목록 API가 생기면**: 등록 폼 소유자 선택·분류 칸·`분류 ⌄` 필터, `소유자 이관` 창(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`는 이미 있음).
+- **영업기회·견적·활동 단위**: 고객사 상세에 탭(`영업기회`·`견적`·`활동`·`변경 이력`)과 관련 패널 `진행 중 영업기회 요약` 추가. `ACCOUNT_HAS_OPEN_WORK`의 `related[].type` → 경로 매핑(`relatedPath`)을 서버 값에 맞춘다.
+- **상단 `목록 맥락`**: 고객사 목록에서 연 상세는 FE-03c 규칙대로 이전·다음이 동작한다. 담당자 탭에서 연 담당자 상세는 목록 맥락 없이(이전·다음 비활성) 열린다.
+- QA: §4의 `data-state-region` 이름을 test-plan의 상태 식별 표에 반영(Architect/QA 몫).
