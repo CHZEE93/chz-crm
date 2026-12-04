@@ -117,7 +117,7 @@ def test_dev_users_log_in_with_their_role_and_permissions(
 ) -> None:
     (company,) = create_companies(owner_engine, "P30b 시드 가상기업")
     password = new_id().hex
-    seed = _seed_settings(company, password, new_id().hex[:8])
+    seed = _seed_settings(company, password, new_id().hex[-10:])
     with admin_engine.begin() as conn:
         created = seed_module.seed_dev_users(conn, seed, env="dev", now=T0)
     assert len(created) == 3
@@ -142,7 +142,7 @@ def test_dev_users_are_idempotent_and_keep_existing_password(
     admin_engine: Engine, owner_engine: Engine
 ) -> None:
     (company,) = create_companies(owner_engine, "P30b 재실행 가상기업")
-    tag = new_id().hex[:8]
+    tag = new_id().hex[-10:]
     seed = _seed_settings(company, "first-password-123", tag)
     emails = [u.email for u in seed_module.dev_users(seed)]
     with admin_engine.begin() as conn:
@@ -172,7 +172,7 @@ def test_dev_users_are_not_created_in_prod(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     (company,) = create_companies(owner_engine, "P30b 운영 가상기업")
-    seed = _seed_settings(company, "prod-must-not-seed-1", new_id().hex[:8])
+    seed = _seed_settings(company, "prod-must-not-seed-1", new_id().hex[-10:])
     emails = [u.email for u in seed_module.dev_users(seed)]
     with pytest.raises(seed_module.DevSeedRefused), admin_engine.begin() as conn:
         seed_module.seed_dev_users(conn, seed, env="prod", now=T0)

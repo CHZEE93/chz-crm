@@ -145,6 +145,7 @@ def test_hook_maps_every_iam_event_type_and_fields(
         SecurityEventType.LOGIN_SUCCEEDED: "SUCCEEDED",
         SecurityEventType.LOGOUT: "SUCCEEDED",
         SecurityEventType.ACCOUNT_UNLOCKED: "SUCCEEDED",
+        SecurityEventType.PASSWORD_RESET: "SUCCEEDED",
         SecurityEventType.LOGIN_FAILED: "FAILED",
         SecurityEventType.ACCOUNT_LOCKED: "BLOCKED",
     }
