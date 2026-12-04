@@ -9,8 +9,8 @@
 
 rebase 주의: 앞 Task가 먼저 병합되면 `down_revision`을 그 head로 다시 잇는다.
 
-Revision ID: 0012
-Revises: 0011
+Revision ID: 0013
+Revises: 0012
 Create Date: 2026-12-05
 """
 
@@ -23,8 +23,8 @@ from sqlalchemy.dialects import postgresql
 from chz_crm.shared.db_roles import RUNTIME_ROLES
 from chz_crm.shared.migration_ops import enable_tenant_rls, run_as_owner
 
-revision: str = "0012"
-down_revision: str | None = "0011"
+revision: str = "0013"
+down_revision: str | None = "0012"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

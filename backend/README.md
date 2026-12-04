@@ -261,9 +261,10 @@ iam.lock_assignable_member(session, company_id=…, user_id=new_owner)   # 소�
 - 다른 모듈이 쓰는 진입점(`chz_crm.modules.customer.public`):
 
 ```python
-customer.lock_linkable_account(session, account_id)   # 새 연결(기회·활동·Lead 전환): account FOR SHARE,
-                                                      # 보관 409 ACCOUNT_ARCHIVED, 없음 404
-customer.ACCOUNT_ARCHIVE_GUARD                        # 보관 차단 훅(Sales·Quotation이 구현해 composition에 등록)
+# 새 연결(기회·활동·Lead 전환): account FOR SHARE, 보관 409 ACCOUNT_ARCHIVED, 없음 404
+customer.lock_linkable_account(session, account_id)
+# 보관 차단 훅(Sales·Quotation이 구현해 composition에 등록)
+customer.ACCOUNT_ARCHIVE_GUARD
 ```
 
 - `ACCOUNT_ARCHIVE_GUARD`는 지금 **선택 훅**이다(구현 모듈이 아직 없음). 기회·견적 Task가 구현을 등록하면서

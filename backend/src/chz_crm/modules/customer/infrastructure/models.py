@@ -8,7 +8,7 @@
 - 확정 키 부분 유일 인덱스 `uq_account_registration_key`(보관 고객 포함). 동시 등록의 제약 위반은 이 이름으로
   오류 코드를 정한다(V-08, `application.duplicates.CONSTRAINT_CODES`).
 - 주소는 Account 집계의 일부다(자체 version 없음). 주소를 바꾸면 Account `version`이 오른다(rules §10).
-- 물리 삭제 없음: 런타임 역할의 account·contact DELETE 권한을 회수한다(마이그레이션 0012). 주소는 개정 단위
+- 물리 삭제 없음: 런타임 역할의 account·contact DELETE 권한을 회수한다(마이그레이션 0013). 주소는 개정 단위
   일괄 교체라 지울 수 있다.
 """
 
