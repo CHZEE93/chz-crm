@@ -25,7 +25,9 @@
     "check:css": "node scripts/check-built-css.mjs",
     "check:contrast": "node scripts/contrast-tokens.mjs",
     "contrast-all": "node scripts/contrast-all.mjs",
-    "theme-check": "node scripts/theme-check.mjs"
+    "theme-check": "node scripts/theme-check.mjs",
+    "customer-check": "node scripts/customer-check.mjs",
+    "live-customer-flow": "node scripts/live-customer-flow.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

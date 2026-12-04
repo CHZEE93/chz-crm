@@ -81,6 +81,7 @@ export const PERM = {
   accountRead: 'account.read',
   accountCreate: 'account.create',
   contactRead: 'contact.read',
+  contactCreate: 'contact.create',
   taskRead: 'task.read',
   activityRead: 'activity.read',
   quotationRead: 'quotation.read',

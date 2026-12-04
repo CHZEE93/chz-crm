@@ -37,6 +37,7 @@ import {
   SessionExpiredState,
 } from '../pages/states';
 import { SettingsScreen } from '../pages/SettingsScreen';
+import { CUSTOMER_SCREENS } from '../customer';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
 import { listReturnHref, readListContext } from '../list/listContext';
@@ -59,6 +60,9 @@ function ScreenPage() {
   const id = Object.entries(params).find(([k]) => k !== '*')?.[1];
   // 개인 환경설정은 FE-05에서 화면 테마만 둔 화면이다(다른 설정은 MVP 제외)
   if (screen.path === 'settings') return <SettingsScreen />;
+  // 고객사·담당자(V1-FE): 자리 표시 대신 실제 화면. 아직 없는 화면은 아래 자리 표시
+  const Real = CUSTOMER_SCREENS[screen.path];
+  if (Real) return <Real />;
   const placeholder = <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 화면은 이후 작업에서 만듭니다.` : undefined} />;
   if (!screen.crumbs) return placeholder;
   return (
