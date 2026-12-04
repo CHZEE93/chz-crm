@@ -17,7 +17,6 @@ from chz_crm.modules.customer.application.dto import (
     AccountRelatedCounts,
     AccountSummary,
     AddressOut,
-    AvailableAction,
     CodeRef,
     ContactDetail,
     ContactItem,
@@ -34,6 +33,7 @@ from chz_crm.modules.customer.infrastructure.models import (
     Contact,
 )
 from chz_crm.modules.iam import public as iam
+from chz_crm.shared.api_model import AvailableAction
 
 # ---------------------------------------------------------------- 참조 요약
 

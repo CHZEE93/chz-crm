@@ -91,6 +91,9 @@ _TABLE: tuple[tuple[str, str, str, str, str], ...] = (
     ("contact.create", "O", "C", "C", ""),
     ("contact.update", "O", "C", "C", ""),
     ("contact.transfer", "", "C", "", ""),
+    # 담당자 비활성화(소유자 또는 영업 관리자)·재활성(영업 관리자) — functional-requirements A5. 운영 관리자는 제외
+    ("contact.deactivate", "O", "C", "", ""),
+    ("contact.reactivate", "", "C", "", ""),
     ("lead.read", "O", "C", "", ""),
     ("lead.create", "O", "C", "", ""),
     ("lead.update", "O", "C", "", ""),
@@ -125,6 +128,8 @@ _TABLE: tuple[tuple[str, str, str, str, str], ...] = (
     ("quotation.evidence.read", "O", "C", "", ""),
     ("catalog.read", "C", "C", "C", "C"),
     ("catalog.manage", "", "", "C", ""),
+    # 입력 폼 참조 값 조회(구성원·공통 코드·판매 단위·세율) — 모든 역할이 읽는다
+    ("lookup.read", "C", "C", "C", "C"),
     ("report.read", "O", "C", "", ""),
     ("integration.read", "", "", "", "C"),
     ("integration.retry", "", "", "", "C"),

@@ -174,6 +174,13 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     AuditAction("contact.create", "contact", "담당자 생성", owner_module="customer"),
     AuditAction("contact.update", "contact", "담당자 수정", owner_module="customer"),
     AuditAction("contact.transfer", "contact", "담당자 소유자 이관", owner_module="customer"),
+    AuditAction(
+        "contact.deactivate",
+        "contact",
+        "담당자 비활성화(사유, 대표 담당자 해제 포함)",
+        owner_module="customer",
+    ),
+    AuditAction("contact.reactivate", "contact", "담당자 재활성(사유)", owner_module="customer"),
     # V5 카탈로그 (E1)
     AuditAction("product.create", "product", "상품 생성", owner_module="catalog"),
     AuditAction("product.update", "product", "상품 수정", owner_module="catalog"),

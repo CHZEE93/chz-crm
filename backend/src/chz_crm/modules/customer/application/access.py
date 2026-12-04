@@ -23,6 +23,8 @@ CONTACT_READ = iam.Permission("contact.read")
 CONTACT_CREATE = iam.Permission("contact.create")
 CONTACT_UPDATE = iam.Permission("contact.update")
 CONTACT_TRANSFER = iam.Permission("contact.transfer")
+CONTACT_DEACTIVATE = iam.Permission("contact.deactivate")
+CONTACT_REACTIVATE = iam.Permission("contact.reactivate")
 
 
 def account_scope(authorization: iam.Authorization, permission: str) -> iam.RowScope:
