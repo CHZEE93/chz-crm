@@ -50,7 +50,7 @@ const LABELS: Record<RoleKey, string[]> = {
   INTEGRATION_OPERATOR: ['상품', 'ERP 연동 요청', 'ERP 매핑 점검'],
 };
 
-const LOCK_DETAIL = '로그인 실패가 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+const LOCK_DETAIL = '로그인 시도가 많아 잠시 잠겼습니다.';
 const unauth = (code = 'UNAUTHENTICATED') => problem(401, code, { detail: code === 'SESSION_EXPIRED' ? '세션이 만료되었습니다.' : '인증이 필요합니다.' });
 
 // ---------------------------------------------------------------- 하네스
@@ -172,7 +172,7 @@ describe('로그인 안내 문구', () => {
     expect(loginNotice(await err(unauth())).message).toBe(LOGIN_TEXT.badCredentials);
   });
   it('429 잠금: 잠금 문구 + 서버가 준 남은 초(수치 20회·1분은 문구에 없다)', async () => {
-    const n = loginNotice(await err(problem(429, 'RATE_LIMITED', { detail: LOCK_DETAIL }, { 'Retry-After': '45' })));
+    const n = loginNotice(await err(problem(429, 'ACCOUNT_LOCKED', { detail: LOCK_DETAIL }, { 'Retry-After': '45' })));
     expect(n).toMatchObject({ kind: 'locked', retryAfterSeconds: 45 });
     expect(n.message).toBe(LOGIN_TEXT.locked);
     expect(LOGIN_TEXT.locked + LOGIN_TEXT.tooManyRequests).not.toMatch(/20회|1분/);
@@ -181,9 +181,12 @@ describe('로그인 안내 문구', () => {
     const n = loginNotice(await err(problem(429, 'RATE_LIMITED', { detail: '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, { 'Retry-After': '7' })));
     expect(n).toMatchObject({ kind: 'tooManyRequests', retryAfterSeconds: 7, message: '요청이 많습니다. 잠시 후 다시 시도하세요.' });
   });
+  it('알 수 없는 429 코드: 깨지지 않고 IP 제한 문구', async () => {
+    expect(loginNotice(await err(problem(429, 'SOMETHING_NEW', { detail: 'x' }, { 'Retry-After': '5' })))).toMatchObject({ kind: 'tooManyRequests', retryAfterSeconds: 5 });
+  });
   it('Retry-After가 없거나 숫자가 아니면 남은 시간 없음', async () => {
-    expect(loginNotice(await err(problem(429, 'RATE_LIMITED', { detail: LOCK_DETAIL }))).retryAfterSeconds).toBeNull();
-    expect(loginNotice(await err(problem(429, 'RATE_LIMITED', { detail: LOCK_DETAIL }, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }))).retryAfterSeconds).toBeNull();
+    expect(loginNotice(await err(problem(429, 'ACCOUNT_LOCKED', { detail: LOCK_DETAIL }))).retryAfterSeconds).toBeNull();
+    expect(loginNotice(await err(problem(429, 'ACCOUNT_LOCKED', { detail: LOCK_DETAIL }, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }))).retryAfterSeconds).toBeNull();
   });
   it('남은 시간 표기', () => {
     expect(formatRemaining(45)).toBe('45초');
@@ -353,7 +356,7 @@ describe('로그인 화면', () => {
 
   it('계정 잠금(429): 잠금 문구 + 서버가 준 남은 시간(문구에 수치 고정 없음)', async () => {
     const user = userEvent.setup();
-    setup('/login', loginServer(() => problem(429, 'RATE_LIMITED', { detail: LOCK_DETAIL }, { 'Retry-After': '45' })));
+    setup('/login', loginServer(() => problem(429, 'ACCOUNT_LOCKED', { detail: LOCK_DETAIL }, { 'Retry-After': '45' })));
     await screen.findByRole('heading', { name: '로그인' });
     await typeLogin(user, 'rep@example.invalid', 'pw-for-test-1');
     await user.click(screen.getByRole('button', { name: '로그인' }));
@@ -378,7 +381,7 @@ describe('로그인 화면', () => {
   it('남은 시간이 1초마다 줄고 0이 되면 다시 시도할 수 있다는 문구', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    setup('/login', loginServer(() => problem(429, 'RATE_LIMITED', { detail: LOCK_DETAIL }, { 'Retry-After': '3' })));
+    setup('/login', loginServer(() => problem(429, 'ACCOUNT_LOCKED', { detail: LOCK_DETAIL }, { 'Retry-After': '3' })));
     await screen.findByRole('heading', { name: '로그인' });
     await typeLogin(user, 'rep@example.invalid', 'pw-for-test-1');
     await user.click(screen.getByRole('button', { name: '로그인' }));
