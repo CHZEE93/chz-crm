@@ -29,6 +29,7 @@ from sqlalchemy import select
 from chz_crm.shared.audit import AuditCatalog, AuditLog
 from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import UnitOfWork
+from tests.customer import audit_scenarios as customer_audit
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,8 @@ class ScenarioContext:
 
     tenant: TenantContext
     make_uow: Callable[[TenantContext | None], UnitOfWork]
+    #: 같은 기업의 다른 활성 구성원(이관 시나리오의 새 소유자)
+    peer_user_id: UUID | None = None
 
     def uow(self) -> UnitOfWork:
         return self.make_uow(self.tenant)
@@ -59,8 +62,11 @@ def scenarios(*items: AuditScenario) -> dict[str, AuditScenario]:
     return out
 
 
-#: 업무 행위 시나리오 (PHASE 3가 행위를 목록에 추가할 때 함께 추가한다). PHASE 2: 목록이 비어 있어 없음.
-BUSINESS_SCENARIOS: dict[str, AuditScenario] = scenarios()
+#: 업무 행위 시나리오 (PHASE 3가 행위를 목록에 추가할 때 함께 추가한다).
+#: V1 고객·담당자: tests/customer/audit_scenarios.py
+BUSINESS_SCENARIOS: dict[str, AuditScenario] = scenarios(
+    *(AuditScenario(action, run) for action, run in customer_audit.SCENARIOS),
+)
 
 
 def missing_scenarios(catalog: AuditCatalog, registered: Mapping[str, AuditScenario]) -> list[str]:
@@ -142,8 +148,13 @@ def transitions(*items: TransitionCase) -> dict[str, TransitionCase]:
     return out
 
 
-#: 업무 상태 전이 명령 (PHASE 3가 등록한다). PHASE 2: 없음.
-TRANSITION_CASES: dict[str, TransitionCase] = transitions()
+#: 업무 상태 전이 명령 (PHASE 3가 등록한다). V1: 고객 보관·재활성화.
+TRANSITION_CASES: dict[str, TransitionCase] = transitions(
+    *(
+        TransitionCase(action, prepare=prepare, command=command, expected=expected)
+        for action, prepare, command, expected in customer_audit.TRANSITIONS
+    ),
+)
 
 
 def recorded_changes(ctx: ScenarioContext, entity_id: UUID) -> list[tuple[str, dict[str, object]]]:

@@ -60,7 +60,7 @@ def test_every_declared_action_has_a_scenario() -> None:
 
 @pytest.mark.parametrize("action", sorted(AUDIT_CATALOG.names))
 def test_declared_action_is_recorded(action: str, uow: UowFactory, companies: Companies) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     verify_recorded(BUSINESS_SCENARIOS[action], ctx, AUDIT_CATALOG)
 
 
@@ -137,7 +137,7 @@ SAMPLE_SCENARIOS = scenarios(
 def test_framework_passes_when_every_sample_action_is_recorded(
     uow: UowFactory, companies: Companies
 ) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     assert run_all(SAMPLE_CATALOG, SAMPLE_SCENARIOS, ctx) == sorted(SAMPLE_CATALOG.names)
 
 
@@ -149,7 +149,7 @@ def test_framework_detects_action_without_scenario(uow: UowFactory, companies: C
         ]
     )
     assert missing_scenarios(extended, SAMPLE_SCENARIOS) == [f"{ACCOUNT}.transfer"]
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     with pytest.raises(AssertionError, match="시나리오가 없는"):
         run_all(extended, SAMPLE_SCENARIOS, ctx)
 
@@ -166,7 +166,7 @@ def test_framework_detects_business_path_that_skips_audit(
         ctx.uow().run(fn)
         return acc_id
 
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     with pytest.raises(AssertionError, match="감사 누락"):
         verify_recorded(AuditScenario(UPDATE.name, forgot_audit), ctx, SAMPLE_CATALOG)
 
@@ -203,7 +203,7 @@ def test_every_transition_case_is_a_declared_action() -> None:
 def test_transition_command_records_registered_action(
     action: str, uow: UowFactory, companies: Companies
 ) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     verify_transition(TRANSITION_CASES[action], ctx, AUDIT_CATALOG)
 
 
@@ -235,13 +235,13 @@ SAMPLE_TRANSITIONS = transitions(
 def test_transition_framework_passes_for_sample_command(
     uow: UowFactory, companies: Companies
 ) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     for case in SAMPLE_TRANSITIONS.values():
         verify_transition(case, ctx, SAMPLE_CATALOG)
 
 
 def test_transition_framework_detects_wrong_action(uow: UowFactory, companies: Companies) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     case = TransitionCase(
         ARCHIVE.name,
         prepare=_plain,
@@ -255,7 +255,7 @@ def test_transition_framework_detects_wrong_action(uow: UowFactory, companies: C
 def test_transition_framework_detects_missing_state_change(
     uow: UowFactory, companies: Companies
 ) -> None:
-    ctx = ScenarioContext(tenant=companies.a, make_uow=uow)
+    ctx = ScenarioContext(tenant=companies.a, make_uow=uow, peer_user_id=companies.a_peer)
     case = TransitionCase(
         ARCHIVE.name,
         prepare=_plain,
