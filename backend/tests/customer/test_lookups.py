@@ -299,14 +299,14 @@ def test_lookup_ids_are_accepted_by_the_product_form(env: Env) -> None:
 
 
 def test_provisioning_rerun_restores_the_new_permissions(env: Env) -> None:
-    """이미 있는 기업: 새 권한(lookup.read·contact.deactivate·contact.reactivate) 행이 없어도 재실행이 채운다."""
+    """이미 있는 기업: 새 권한(contact.deactivate·contact.reactivate) 행이 없어도 재실행이 채운다."""
     from sqlalchemy import delete
 
     from chz_crm.modules.iam.infrastructure.rbac_models import RolePermission
     from chz_crm.provisioning import seed_company
     from chz_crm.shared.migration_ops import assume_owner_role
 
-    names = ("lookup.read", "contact.deactivate", "contact.reactivate")
+    names = ("contact.deactivate", "contact.reactivate")
     company = env.companies["B"]
 
     def rows(conn: Any) -> set[tuple[str, str]]:
@@ -334,5 +334,3 @@ def test_provisioning_rerun_restores_the_new_permissions(env: Env) -> None:
         for g in grants
         if g.permission in names
     }
-    # 네 역할 모두 lookup.read를 가진다
-    assert all(any(g.permission == "lookup.read" for g in gs) for gs in iam.ROLE_GRANTS.values())

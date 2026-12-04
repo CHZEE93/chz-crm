@@ -414,21 +414,21 @@ CATALOG_ENDPOINTS: list[Endpoint] = [
 
 ENDPOINTS.extend(CATALOG_ENDPOINTS)
 
-# --- V1-BE-b 입력 폼 조회 (전 역할 읽기, 기업 공용 참조 값)
+# --- V1-BE-b 입력 폼 조회 (인증만: 전 역할 읽기, 기업 공용 참조 값)
 
 LOOKUPS = "/api/v1/lookups"
 
 LOOKUP_ENDPOINTS: list[Endpoint] = [
-    Endpoint("GET", f"{LOOKUPS}/assignable-members", "lookup.read", Kind.OTHER),
+    Endpoint("GET", f"{LOOKUPS}/assignable-members", AUTHENTICATED, Kind.OTHER),
     Endpoint(
         "GET",
         f"{LOOKUPS}/code-sets/{{code_set}}/values",
-        "lookup.read",
+        AUTHENTICATED,
         Kind.OTHER,
         path_fill="ACCOUNT_CLASS",
     ),
-    Endpoint("GET", f"{LOOKUPS}/units-of-measure", "lookup.read", Kind.OTHER),
-    Endpoint("GET", f"{LOOKUPS}/tax-rates", "lookup.read", Kind.OTHER),
+    Endpoint("GET", f"{LOOKUPS}/units-of-measure", AUTHENTICATED, Kind.OTHER),
+    Endpoint("GET", f"{LOOKUPS}/tax-rates", AUTHENTICATED, Kind.OTHER),
 ]
 
 ENDPOINTS.extend(LOOKUP_ENDPOINTS)
