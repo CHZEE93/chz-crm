@@ -169,7 +169,17 @@ screen-spec §1·§14.2 #15가 "구현 단위에서 Frontend가 정함"으로 �
 
 ### 8b. 저장소 전체 CI
 
-(실행 뒤 채운다.)
+명령: WSL에서 `DOCKER_HOST=unix:///mnt/wsl/docker-desktop/shared-sockets/guest-services/docker.sock CRM_CI_PROJECT=v1fe CRM_CI_DB_HOST_PORT=55481 … bash scripts/ci.sh` (다른 작업과 엔진 공유 — 포트 따로). **종료 코드 1(실패) — 전부 이 작업과 무관한 기준 문제·부하 문제로 구분된다. 고치지 않았다.**
+
+| 단계 | 결과 | 구분 |
+|---|---|---|
+| 백엔드 ruff·ruff format·mypy·import-linter·업무 시각·raw-sql·float·openapi·migrations | 통과 | — |
+| 백엔드 pytest | **15건 실패** — `tests/f06/test_audit_coverage.py`(account·contact 감사 시나리오 10), `tests/rbac/test_cross_suite.py`·`test_docs_toggle.py`(새 라우트가 RBAC 스위트에 미등록 3), `tests/test_error_code_registry.py`(문서 §6 코드 목록 1), `tests/test_harness.py`(마이그레이션 헤드 `0012` ≠ `0011` 1) | **기준 문제** — 070e76d는 계약만 확정하고 핸들러·시나리오는 Backend 구현 중. 이 작업은 `backend/`를 건드리지 않았다 |
+| 프론트 lint·typecheck·check:api·check:contrast·build | 통과 | — |
+| 프론트 test | 5건 실패(573 중 559 통과·9 건너뜀): ① `error-catalog` `ACCOUNT_LOCKED`(기준 — P3-0b 전) ② `api-boundary`·`list-view`의 **기존** 시험 4건이 5초 시간 제한 초과(`Test timed out in 5000ms`) | ①은 **기준 문제**. ②는 **부하 문제** — 기준 커밋 070e76d를 같은 컨테이너 명령(`ci.sh frontend`)으로 돌려도 같은 종류가 난다(기준: 503 중 3 실패 = `ACCOUNT_LOCKED` + `api-boundary` 1 + `list-view` 1, 실행마다 건수가 달라짐). 이 작업의 새 시험 74개는 컨테이너에서도 통과(첫 실행에서 느린 목록 시험 1건이 시간 제한을 넘겨 20초로 올림 → 재실행 통과) |
+| 실서버 대조(live) | **통과 8 · 실패 0 · 건너뜀 0**(최소 8) — FE-04 로그인·`/auth/me`·로그아웃 대조 | 이 작업의 화면은 대조 대상이 아님 |
+
+P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문제 시험은 작업 PC에서 다른 작업이 빌드를 돌리지 않을 때 통과한다(로컬 `npm test` 전체 실행에서 통과 확인 — §8 첫 줄).
 
 ## 9. 다음 작업에 넘길 것
 
