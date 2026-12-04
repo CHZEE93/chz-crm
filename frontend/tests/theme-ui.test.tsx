@@ -5,6 +5,10 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRoutes } from '../src/app/routes';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createApiClient } from '../src/api/client';
+import { createQueryClient } from '../src/api/query';
+import { ApiProvider } from '../src/customer/api';
 import { UserProvider } from '../src/auth/UserContext';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
@@ -12,12 +16,19 @@ import { THEME_STORAGE_KEY, resetThemeState } from '../src/theme/theme';
 
 const ALL: CurrentUser = { ...FAKE_USERS.SALES_MANAGER, id: 'all', permissions: Object.values(PERM) };
 
+// 고객사 목록(V1-FE)이 실제 화면이라 조회 환경이 필요하다 — 응답이 오지 않는 API
+const PENDING_API = createApiClient({ fetch: () => new Promise<Response>(() => {}) });
+
 function renderAt(path: string) {
   const router = createMemoryRouter(buildRoutes([], undefined, { auth: false }), { initialEntries: [path] });
   return render(
-    <UserProvider initialUser={ALL}>
-      <RouterProvider router={router} />
-    </UserProvider>,
+    <QueryClientProvider client={createQueryClient()}>
+      <ApiProvider value={PENDING_API}>
+        <UserProvider initialUser={ALL}>
+          <RouterProvider router={router} />
+        </UserProvider>
+      </ApiProvider>
+    </QueryClientProvider>,
   );
 }
 
