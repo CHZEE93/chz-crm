@@ -8,7 +8,7 @@ const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'o
 const FULL = {
   SALES_REP: SALES_COMMON,
   SALES_MANAGER: [...SALES_COMMON, 'quotation.approve'],
-  ADMIN: ['account.read', 'account.create', 'contact.read', 'catalog.read', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
+  ADMIN: ['account.read', 'account.create', 'contact.read', 'catalog.read', 'catalog.manage', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
   INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
 };
 const NAME = { SALES_REP: '지은솔', SALES_MANAGER: '한도윤', ADMIN: '서하린', INTEGRATION_OPERATOR: '문재희' };

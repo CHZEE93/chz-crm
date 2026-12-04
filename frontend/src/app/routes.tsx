@@ -37,6 +37,8 @@ import {
   SessionExpiredState,
 } from '../pages/states';
 import { SettingsScreen } from '../pages/SettingsScreen';
+import { ProductDetailPage } from '../catalog/ProductDetailPage';
+import { ProductListPage } from '../catalog/ProductListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
 import { listReturnHref, readListContext } from '../list/listContext';
@@ -59,6 +61,9 @@ function ScreenPage() {
   const id = Object.entries(params).find(([k]) => k !== '*')?.[1];
   // 개인 환경설정은 FE-05에서 화면 테마만 둔 화면이다(다른 설정은 MVP 제외)
   if (screen.path === 'settings') return <SettingsScreen />;
+  // V5-FE 상품 카탈로그
+  if (screen.path === 'products') return <ProductListPage />;
+  if (screen.path === 'products/:id') return <ProductDetailPage />;
   const placeholder = <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 화면은 이후 작업에서 만듭니다.` : undefined} />;
   if (!screen.crumbs) return placeholder;
   return (

@@ -60,6 +60,7 @@ const SITEMAP: [string, string][] = [
   ['/quotes/Q-1?rev=2', '견적'],
   ['/quotes/approvals', '견적 승인함'],
   ['/products', '상품'],
+  ['/products/00000000-0000-4000-8000-000000000001', '상품'],
   ['/admin/users', '사용자'],
   ['/admin/roles', '역할·권한'],
   ['/admin/company', '기업 설정'],
@@ -78,7 +79,8 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(SCREENS.length).toBe(SITEMAP.length);
   });
 
-  it.each(SITEMAP.filter(([p]) => p !== '/settings'))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
+  // 설정·상품(V5-FE: 실제 화면 — tests/catalog.test.tsx)은 자리 표시가 아니다
+  it.each(SITEMAP.filter(([p]) => p !== '/settings' && !p.startsWith('/products')))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
     // 셸에는 토스트 라이브 영역(role=status, data-state-region="toast")도 늘 있다(FE-03c) — 화면 영역으로 찾는다
@@ -107,7 +109,7 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(document.querySelector('.p-top .p-btn')).toBeNull();
     expect(document.querySelector('[data-slot="page-action"]')).toBeNull();
     cleanup();
-    renderAt('/products');
+    renderAt('/settings');
     expect(document.querySelector('[data-slot="page-action"]')).toBeNull();
     expect(screen.getByRole('textbox', { name: '통합 검색' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '알림' })).toBeTruthy();
@@ -169,7 +171,7 @@ describe('역할별 메뉴 (ui-sitemap §2.3, 가짜 사용자)', () => {
   });
 
   it('개발용 가짜 사용자 전환(아바타 메뉴)으로 메뉴가 바뀐다', () => {
-    renderAt('/products', FAKE_USERS.SALES_REP);
+    renderAt('/settings', FAKE_USERS.SALES_REP);
     fireEvent.click(screen.getByRole('button', { name: /사용자 메뉴/ }));
     fireEvent.change(screen.getByLabelText('개발용 · 가짜 사용자'), { target: { value: 'INTEGRATION_OPERATOR' } });
     expect(within(nav()).queryByRole('link', { name: '홈' })).toBeNull();

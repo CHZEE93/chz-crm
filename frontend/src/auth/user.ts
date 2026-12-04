@@ -87,6 +87,7 @@ export const PERM = {
   quotationCreate: 'quotation.create',
   quotationApprove: 'quotation.approve',
   catalogRead: 'catalog.read',
+  catalogManage: 'catalog.manage',
   adminUserManage: 'admin.user.manage',
   adminRoleManage: 'admin.role.manage',
   adminCompanyManage: 'admin.company.manage',
