@@ -29,7 +29,7 @@ _DESCRIPTIONS: dict[int, str] = {
     412: "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)",
     422: "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)",
     428: "If-Match 없음 (PRECONDITION_REQUIRED)",
-    429: "로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)",
+    429: "로그인 시도 제한 (RATE_LIMITED: IP 과다 시도, ACCOUNT_LOCKED: 계정 잠금, Retry-After 헤더)",
 }
 
 _PROBLEM_REF = "#/components/schemas/Problem"

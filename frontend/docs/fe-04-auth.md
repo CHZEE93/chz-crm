@@ -72,7 +72,7 @@
 | # | 문서 | 구현(OpenAPI·백엔드) | 처리 |
 |---|---|---|---|
 | 1 | api §9: `/auth/me` 권한은 "(행위·범위)" | `PermissionOut`에 `accessLevel`(FULL·SUMMARY)이 더해짐(F-05), `roles`도 있음 | 구현대로. 문서 보강 필요(Architect) |
-| 2 | screen-spec §10: 계정 잠금과 IP 과다 시도를 다른 문구로 | 둘 다 429 `RATE_LIMITED` + `Retry-After`, 구분 코드·필드 없음. 본문 `detail`만 다르다(잠금: "로그인 실패가 많아 …", IP: "로그인 시도가 너무 많습니다 …") | `detail`에 "로그인 실패"가 있으면 잠금으로 본다(`LOCK_DETAIL_MARK`). **취약하다** — 백엔드에 구분 코드(예: `ACCOUNT_LOCKED`) 요청. 모르면 IP 문구(계정이 잠겼다고 단정하지 않음) |
+| 2 | screen-spec §10: 계정 잠금과 IP 과다 시도를 다른 문구로 | (해소 — P3-0b) 429를 코드로 구분: 계정 잠금 `ACCOUNT_LOCKED`, IP 과다 `RATE_LIMITED`. 둘 다 `Retry-After` | 코드로 분기한다. `LOCK_DETAIL_MARK`(`detail` 문구 판별)는 제거. 알 수 없는 429 코드는 IP 문구 |
 | 3 | api §3.2: 연동 운영자 `account.read`·`contact.read` = S(요약) / ui-sitemap §2.3: 연동 운영자 고객 메뉴 "—" | `/auth/me`는 SUMMARY 행으로 내려줌 | FULL만 메뉴·화면 권한 → 고객 메뉴 숨김(sitemap과 일치) |
 | 4 | api §9: 로그인 출처 확인 언급 없음 | 로그인 POST는 `Origin`(없으면 `Referer`)이 허용 출처(`CRM_AUTH_ALLOWED_ORIGINS`, 비면 요청 자신의 출처)와 다르면 403 `CSRF_FAILED`(백엔드 주석: "근거 없음 — 보수적으로 거부") | 개발 프록시는 `changeOrigin`을 끈다. 문서 보강 필요 |
 | 5 | api §9: "세션 쿠키(HttpOnly, Secure, SameSite=Lax)" | 그대로 — 단 Secure라 개발에서는 `http://localhost`로만 쿠키가 남는다 | README에 적음 |

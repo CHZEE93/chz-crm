@@ -177,6 +177,7 @@ export const RESPONSE_CODES: Readonly<Record<string, CodeDef>> = {
   VALIDATION_ERROR: { status: 422, display: 'field', messageKey: 'error.validationSummary' },
   IDEMPOTENCY_KEY_REUSED: { status: 422, display: 'banner', messageKey: null, clientBug: true },
   // 429·5xx
+  ACCOUNT_LOCKED: { status: 429, display: 'banner', messageKey: 'error.rateLimited' }, // 로그인 화면은 별도 문구(auth/loginForm)
   RATE_LIMITED: { status: 429, display: 'banner', messageKey: 'error.rateLimited' },
   INTERNAL_ERROR: { status: 500, display: 'banner', messageKey: 'error.internal' },
   SERVICE_UNAVAILABLE: { status: 503, display: 'banner', messageKey: null },

@@ -44,6 +44,8 @@ services:
       CRM_DB_OWNER_PASSWORD: ${CRM_DB_OWNER_PASSWORD:?CRM_DB_OWNER_PASSWORD must be set in .env}
       CRM_DB_APP_PASSWORD: ${CRM_DB_APP_PASSWORD:?CRM_DB_APP_PASSWORD must be set in .env}
       CRM_DB_WORKER_PASSWORD: ${CRM_DB_WORKER_PASSWORD:?CRM_DB_WORKER_PASSWORD must be set in .env}
+      # 관리자 비밀번호 재설정 명령(chz_crm.reset_password)이 로그인 잠금 키를 계산하는 데 쓴다. 마이그레이션에는 불필요.
+      CRM_LOGIN_THROTTLE_KEY: ${CRM_LOGIN_THROTTLE_KEY:-}
     depends_on:
       db: { condition: service_healthy }
 

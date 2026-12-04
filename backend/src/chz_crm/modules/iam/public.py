@@ -31,7 +31,7 @@ F-04가 여는 자리 — 세 자리 모두 필수 `HookPoint`이고, 기본 구
 from __future__ import annotations
 
 import enum
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
@@ -40,6 +40,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.iam.domain.auth import mask_email, normalize_email
 from chz_crm.modules.iam.domain.reference_data import (
     BASE_CURRENCY_LOCKED,
     CODE_IN_USE,
@@ -81,6 +82,8 @@ class RevokeReason(enum.StrEnum):
     USER_DEACTIVATED = "USER_DEACTIVATED"
     #: F-05가 역할 변경 시 `revoke_membership_sessions(..., reason=ROLES_CHANGED)`로 부른다
     ROLES_CHANGED = "ROLES_CHANGED"
+    #: 관리자 비밀번호 재설정 명령(P3-0b) — 그 사용자의 모든 세션
+    PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - 사유 코드(비밀값 아님)
 
 
 # ---------------------------------------------------------------- 보안 이벤트 (F-06이 기록기를 단다)
@@ -92,6 +95,10 @@ class SecurityEventType(enum.StrEnum):
     ACCOUNT_LOCKED = "ACCOUNT_LOCKED"
     ACCOUNT_UNLOCKED = "ACCOUNT_UNLOCKED"
     LOGOUT = "LOGOUT"
+    #: 관리자 비밀번호 재설정(P3-0b). 비밀번호는 기록하지 않는다
+    PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - 이벤트 유형(비밀값 아님)
+    #: 대상 없음·시스템 사용자 등으로 거부된 재설정 시도
+    PASSWORD_RESET_FAILED = "PASSWORD_RESET_FAILED"  # noqa: S105 - 이벤트 유형(비밀값 아님)
 
 
 class SecurityEventReason(enum.StrEnum):
@@ -129,6 +136,10 @@ class SecurityEvent:
     reason: SecurityEventReason | None = None
     #: 수동 해제 등 행위자가 따로 있을 때
     actor_user_id: UUID | None = None
+    #: 요청 밖(CLI)에서 기록할 때 명령 실행 1회마다 새로 만든 추적 ID. 없으면 요청 컨텍스트의 값
+    trace_id: str | None = None
+    #: 행위자 맥락 등 부가 정보(비밀값 금지). 예: CLI 실행 주체 `{actorType, osUser, host}`
+    detail: Mapping[str, Any] | None = None
 
 
 @runtime_checkable
@@ -372,6 +383,45 @@ def unlock_account(
     )
 
 
+class PasswordResetRefused(Exception):
+    """시스템 사용자(로그인 불가 행위자)의 비밀번호는 재설정하지 않는다."""
+
+
+@dataclass(frozen=True)
+class PasswordResetResult:
+    user_id: UUID
+    revoked_sessions: int
+    lock_cleared: bool
+
+
+def reset_password_by_email(
+    session: Session,
+    hooks: HookRegistry,
+    *,
+    email: str,
+    new_password: str,
+    now: datetime,
+    actor_user_id: UUID,
+    settings: Settings,
+    trace_id: str | None = None,
+    actor_detail: Mapping[str, Any] | None = None,
+) -> PasswordResetResult | None:
+    """관리자 비밀번호 재설정(운영 명령). 사용자가 없으면 None. 모든 세션 무효화·잠금 해제·보안 이벤트 포함."""
+    from chz_crm.modules.iam.application import auth_service
+
+    return auth_service.reset_password_by_email(
+        session,
+        hooks,
+        email=email,
+        new_password=new_password,
+        now=now,
+        actor_user_id=actor_user_id,
+        settings=settings,
+        trace_id=trace_id,
+        actor_detail=actor_detail,
+    )
+
+
 # ---------------------------------------------------------------- 기준 정보·채번 (F-08)
 # 기준 정보 시드·채번·코드값 보호·기업 설정 검증. 구현은 application에 있다(호출 시점에 가져온다).
 
@@ -511,6 +561,8 @@ __all__ = [
     "EmptyCompanyReferenceProvider",
     "Grant",
     "NoopSecurityEventRecorder",
+    "PasswordResetRefused",
+    "PasswordResetResult",
     "Permission",
     "PermissionGrant",
     "Principal",
@@ -544,12 +596,15 @@ __all__ = [
     "load_authorization",
     "load_currency_minor_units",
     "lock_assignable_member",
+    "mask_email",
+    "normalize_email",
     "not_found",
     "owner_scope",
     "parse_scope",
     "preallocate_number",
     "rbac_authorization_provider",
     "register_resource_scope",
+    "reset_password_by_email",
     "revoke_membership_sessions",
     "revoke_user_sessions",
     "role_seeder",
