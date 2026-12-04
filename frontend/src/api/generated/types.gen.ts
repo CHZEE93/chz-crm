@@ -2715,10 +2715,6 @@ export type ListAssignableMembersApiV1LookupsAssignableMembersGetErrors = {
      * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
      */
     401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
 };
 
 export type ListAssignableMembersApiV1LookupsAssignableMembersGetError = ListAssignableMembersApiV1LookupsAssignableMembersGetErrors[keyof ListAssignableMembersApiV1LookupsAssignableMembersGetErrors];
@@ -2749,10 +2745,6 @@ export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetErrors = {
      * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
      */
     401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
     /**
      * 없음 또는 범위 밖
      */
@@ -2786,10 +2778,6 @@ export type ListTaxRatesApiV1LookupsTaxRatesGetErrors = {
      * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
      */
     401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
 };
 
 export type ListTaxRatesApiV1LookupsTaxRatesGetError = ListTaxRatesApiV1LookupsTaxRatesGetErrors[keyof ListTaxRatesApiV1LookupsTaxRatesGetErrors];
@@ -2815,10 +2803,6 @@ export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors = {
      * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
      */
     401: Problem;
-    /**
-     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
-     */
-    403: Problem;
 };
 
 export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetError = ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors[keyof ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors];

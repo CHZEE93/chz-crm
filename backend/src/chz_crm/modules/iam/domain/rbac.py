@@ -128,8 +128,6 @@ _TABLE: tuple[tuple[str, str, str, str, str], ...] = (
     ("quotation.evidence.read", "O", "C", "", ""),
     ("catalog.read", "C", "C", "C", "C"),
     ("catalog.manage", "", "", "C", ""),
-    # 입력 폼 참조 값 조회(구성원·공통 코드·판매 단위·세율) — 모든 역할이 읽는다
-    ("lookup.read", "C", "C", "C", "C"),
     ("report.read", "O", "C", "", ""),
     ("integration.read", "", "", "", "C"),
     ("integration.retry", "", "", "", "C"),
