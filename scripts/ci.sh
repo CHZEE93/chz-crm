@@ -198,7 +198,7 @@ live_stage() {
     return 1
   fi
 
-  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등)"
+  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등) → 역할별 개발 사용자 3종"
   local admin_password
   admin_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"  # 실행마다 새 값, 출력하지 않는다
   CRM_SEED_ADMIN_PASSWORD="$admin_password" live_cmd run --rm -T \
@@ -206,6 +206,14 @@ live_stage() {
     -e CRM_SEED_COMPANY_NAME="CI 가상기업" \
     migrate python -m chz_crm.modules.iam.application.seed_admin || return 1
   live_cmd run --rm -T migrate python -m chz_crm.provisioning || return 1
+  # 개발·CI 전용 역할별 사용자 3종(SALES_REP·SALES_MANAGER·INTEGRATION_OPERATOR). 두 번 돌려 재실행 무중복도 확인한다.
+  local dev_password
+  dev_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+  for _ in 1 2; do
+    CRM_SEED_DEV_PASSWORD="$dev_password" live_cmd run --rm -T \
+      -e CRM_SEED_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_SEED_DEV_PASSWORD \
+      migrate python -m chz_crm.modules.iam.application.seed_dev_users || return 1
+  done
 
   echo "[live] 3. api 기동·헬스 대기"
   live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }

@@ -56,6 +56,7 @@ OUTCOME_BY_TYPE: dict[str, str] = {
     SecurityEventType.LOGIN_SUCCEEDED.value: SUCCEEDED,
     SecurityEventType.LOGOUT.value: SUCCEEDED,
     SecurityEventType.ACCOUNT_UNLOCKED.value: SUCCEEDED,
+    SecurityEventType.PASSWORD_RESET.value: SUCCEEDED,
     SecurityEventType.LOGIN_FAILED.value: FAILED,
     SecurityEventType.ACCOUNT_LOCKED.value: BLOCKED,
 }

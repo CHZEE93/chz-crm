@@ -115,8 +115,8 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
 
 - `POST /api/v1/auth/login` `{email, password}` → 200 `/auth/me`와 같은 본문 + 세션 쿠키
   (`crm_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 절대 12시간). 실패는 이유와 관계없이 같은 401
-  `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `RATE_LIMITED` + `Retry-After`),
-  같은 IP 분당 20회 초과 → 429. 수치는 모두 설정(`.env.example`).
+  `UNAUTHENTICATED`. 같은 계정 연속 20회 실패 → 1분 잠금(맞는 비밀번호도 429 `ACCOUNT_LOCKED` + `Retry-After`),
+  같은 IP 분당 20회 초과 → 429 `RATE_LIMITED`. 수치는 모두 설정(`.env.example`).
 - 문서 경로(`/docs`·`/redoc`·`/openapi.json`)는 `CRM_DOCS_ENABLED`(true/false)로 켜고 끈다. 비우면 `CRM_ENV=prod`에서만 꺼진다(404·공개 목록에서 제외). OpenAPI 스냅샷 검사(`openapi_check`)와 `ci.sh`는 이 값과 무관하다.
 - 실패 횟수·잠금은 **정규화 이메일의 HMAC 키**(`login_throttle`, 비밀 키 `CRM_LOGIN_THROTTLE_KEY` 필수 — 없으면 API가
   시작하지 않는다)로 센다. 없는 계정도 똑같이 잠기고 같은 응답을 받는다. 성공하면 그 행을 지우고, 끝난 잠금 행은
@@ -150,6 +150,11 @@ docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEE
 
 기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에 붙인다.
 같은 이메일이 있으면 아무것도 바꾸지 않는다. 역할(ADMIN) 부여는 F-05.
+
+### 역할별 개발 사용자·관리자 비밀번호 재설정 (P3-0b)
+
+- **개발·CI 전용 시드 사용자 3종**(SALES_REP·SALES_MANAGER·INTEGRATION_OPERATOR, 가상 이메일 `*@example.invalid`): `CRM_SEED_DEV_PASSWORD` 환경 변수(12자 이상, `.env.example`에 로컬용 자리표시자)로 `migrate python -m chz_crm.modules.iam.application.seed_dev_users`를 실행한다(`CRM_SEED_ADMIN_EMAIL` 또는 `CRM_SEED_COMPANY_ID`로 기업 지정). `CRM_ENV=prod`면 거부하고 아무것도 만들지 않으며, 재실행해도 중복되지 않는다.
+- **관리자 비밀번호 재설정**: `read -rs CRM_RESET_PASSWORD && export CRM_RESET_PASSWORD` 뒤 `docker compose run --rm -e CRM_RESET_PASSWORD migrate python -m chz_crm.reset_password --email user@example.invalid`. 새 비밀번호는 환경 변수로만 받는다(12자 이상, 인자·로그·출력에 없음). 그 사용자의 기존 세션을 모두 무효화하고 로그인 잠금을 풀며 보안 이벤트 `PASSWORD_RESET`을 남긴다. 대상이 없으면 변경 없이 종료 코드 1. `CRM_LOGIN_THROTTLE_KEY`(32자 이상)도 환경에 있어야 한다.
 
 ## 감사·보안 이벤트 (F-06)
 

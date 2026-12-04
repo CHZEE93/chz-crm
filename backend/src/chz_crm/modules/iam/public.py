@@ -81,6 +81,8 @@ class RevokeReason(enum.StrEnum):
     USER_DEACTIVATED = "USER_DEACTIVATED"
     #: F-05가 역할 변경 시 `revoke_membership_sessions(..., reason=ROLES_CHANGED)`로 부른다
     ROLES_CHANGED = "ROLES_CHANGED"
+    #: 관리자 비밀번호 재설정 명령(P3-0b) — 그 사용자의 모든 세션
+    PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - 사유 코드(비밀값 아님)
 
 
 # ---------------------------------------------------------------- 보안 이벤트 (F-06이 기록기를 단다)
@@ -92,6 +94,8 @@ class SecurityEventType(enum.StrEnum):
     ACCOUNT_LOCKED = "ACCOUNT_LOCKED"
     ACCOUNT_UNLOCKED = "ACCOUNT_UNLOCKED"
     LOGOUT = "LOGOUT"
+    #: 관리자 비밀번호 재설정(P3-0b). 비밀번호는 기록하지 않는다
+    PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - 이벤트 유형(비밀값 아님)
 
 
 class SecurityEventReason(enum.StrEnum):
@@ -372,6 +376,41 @@ def unlock_account(
     )
 
 
+class PasswordResetRefused(Exception):
+    """시스템 사용자(로그인 불가 행위자)의 비밀번호는 재설정하지 않는다."""
+
+
+@dataclass(frozen=True)
+class PasswordResetResult:
+    user_id: UUID
+    revoked_sessions: int
+    lock_cleared: bool
+
+
+def reset_password_by_email(
+    session: Session,
+    hooks: HookRegistry,
+    *,
+    email: str,
+    new_password: str,
+    now: datetime,
+    actor_user_id: UUID,
+    settings: Settings,
+) -> PasswordResetResult | None:
+    """관리자 비밀번호 재설정(운영 명령). 사용자가 없으면 None. 모든 세션 무효화·잠금 해제·보안 이벤트 포함."""
+    from chz_crm.modules.iam.application import auth_service
+
+    return auth_service.reset_password_by_email(
+        session,
+        hooks,
+        email=email,
+        new_password=new_password,
+        now=now,
+        actor_user_id=actor_user_id,
+        settings=settings,
+    )
+
+
 # ---------------------------------------------------------------- 기준 정보·채번 (F-08)
 # 기준 정보 시드·채번·코드값 보호·기업 설정 검증. 구현은 application에 있다(호출 시점에 가져온다).
 
@@ -511,6 +550,8 @@ __all__ = [
     "EmptyCompanyReferenceProvider",
     "Grant",
     "NoopSecurityEventRecorder",
+    "PasswordResetRefused",
+    "PasswordResetResult",
     "Permission",
     "PermissionGrant",
     "Principal",
@@ -552,6 +593,7 @@ __all__ = [
     "register_resource_scope",
     "revoke_membership_sessions",
     "revoke_user_sessions",
+    "reset_password_by_email",
     "role_seeder",
     "route_access",
     "seed_company_reference",
