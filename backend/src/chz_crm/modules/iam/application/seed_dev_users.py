@@ -11,7 +11,7 @@
 | INTEGRATION_OPERATOR | `integration-operator@example.invalid` |
 
 환경 변수 (접두사 `CRM_SEED_`)
-- `CRM_SEED_DEV_PASSWORD` (필수, 12자 이상): 세 사용자 공통 비밀번호. 저장소에는 `.env.example`의 로컬용 자리표시자만 둔다.
+- `CRM_SEED_DEV_PASSWORD` (필수, 12자 이상): 세 사용자 공통 비밀번호. 저장소에는 `.env.example`의 로컬용 값만 둔다.
 - `CRM_SEED_COMPANY_ID`: 붙일 기업. 없으면 `CRM_SEED_ADMIN_EMAIL`(`seed_admin`이 만든 관리자)의 기본 기업.
 - `CRM_SEED_SALES_REP_EMAIL`·`CRM_SEED_SALES_MANAGER_EMAIL`·`CRM_SEED_INTEGRATION_OPERATOR_EMAIL`: 기본 이메일 덮어쓰기.
 - DB 접속은 `migrate` 서비스와 같은 마이그레이션 접속(부트스트랩 자격 증명)이다.

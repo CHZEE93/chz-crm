@@ -40,6 +40,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.iam.domain.auth import mask_email, normalize_email
 from chz_crm.modules.iam.domain.reference_data import (
     BASE_CURRENCY_LOCKED,
     CODE_IN_USE,
@@ -585,15 +586,17 @@ __all__ = [
     "load_authorization",
     "load_currency_minor_units",
     "lock_assignable_member",
+    "mask_email",
+    "normalize_email",
     "not_found",
     "owner_scope",
     "parse_scope",
     "preallocate_number",
     "rbac_authorization_provider",
     "register_resource_scope",
+    "reset_password_by_email",
     "revoke_membership_sessions",
     "revoke_user_sessions",
-    "reset_password_by_email",
     "role_seeder",
     "route_access",
     "seed_company_reference",

@@ -1,4 +1,4 @@
-"""관리자 비밀번호 재설정 명령 (P3-0b). composition root 계층(`provisioning`과 같은 자리) — `migrate` 서비스에서 실행한다.
+"""관리자 비밀번호 재설정 명령 (P3-0b). composition root 계층(`provisioning`과 같은 자리), `migrate` 서비스에서 실행.
 
     docker compose run --rm -e CRM_RESET_PASSWORD -e CRM_LOGIN_THROTTLE_KEY \
       migrate python -m chz_crm.reset_password --email user@example.invalid
@@ -28,7 +28,6 @@ from sqlalchemy.pool import NullPool
 
 from chz_crm.composition import build_hook_registry
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.iam.domain.auth import mask_email, normalize_email
 from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.migration_ops import assume_owner_role
@@ -53,14 +52,14 @@ def main(argv: Sequence[str] | None = None, clock: Clock | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         reset = ResetSettings()
-    except Exception:  # noqa: BLE001 - 검증 오류 본문에 입력 값이 들어갈 수 있어 사유만 알린다
+    except Exception:
         logger.error("CRM_RESET_PASSWORD가 없거나 %d자 미만이다 — 중단", MIN_PASSWORD_LENGTH)
         return 2
     settings = Settings()
     engine = create_engine(settings.migration_database_url(), poolclass=NullPool)
     now = (clock or SystemClock()).now()
     hooks = build_hook_registry(settings)
-    masked = mask_email(normalize_email(args.email))
+    masked = iam.mask_email(iam.normalize_email(args.email))
     try:
         with engine.begin() as conn:
             assume_owner_role(conn)

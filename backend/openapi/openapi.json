@@ -268,6 +268,7 @@
             "enum": [
               "ACCOUNT_ARCHIVED",
               "ACCOUNT_HAS_OPEN_WORK",
+              "ACCOUNT_LOCKED",
               "ALREADY_ACCEPTED",
               "ALREADY_CONVERTED",
               "BAD_REQUEST",
@@ -546,7 +547,7 @@
                 }
               }
             },
-            "description": "로그인 시도 제한 (RATE_LIMITED, Retry-After 헤더)"
+            "description": "로그인 시도 제한 (RATE_LIMITED: IP 과다 시도, ACCOUNT_LOCKED: 계정 잠금, Retry-After 헤더)"
           }
         },
         "summary": "Login",

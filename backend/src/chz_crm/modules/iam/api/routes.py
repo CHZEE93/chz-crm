@@ -204,7 +204,9 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
     limiter: LoginRateLimiter = request.app.state.login_rate_limiter
     retry_after = limiter.hit(ip or "unknown", now)
     if retry_after is not None:
-        raise _too_many("RATE_LIMITED", retry_after, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+        raise _too_many(
+            "RATE_LIMITED", retry_after, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
+        )
 
     database = request.app.state.database
     hooks = request.app.state.hooks
