@@ -166,6 +166,8 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
       const id = dupFromError(err)?.firmActive?.id;
       if (a.nextAction === 'SELECT_EXISTING' && id) window.open(accountPath(id), '_blank', 'noopener');
     },
+    // 등록 화면의 중복 조치는 Lead 전환용 `기존 고객 연결로 바꾸기`가 아니라 screen-spec §6 표의 `열기` 계열
+    nextActionLabels: { SELECT_EXISTING: '기존 고객 열기' },
     // 412: 입력은 그대로 두고 최신 상세를 불러와 다음 제출부터 새 버전으로 보낸다. 바뀐 값은 나란히 알린다
     onReload: async () => {
       if (!account) return;

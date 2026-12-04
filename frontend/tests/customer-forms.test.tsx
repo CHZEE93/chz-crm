@@ -278,6 +278,8 @@ describe('중복 확인 — 처리 표의 다섯 경우', () => {
       return n!;
     });
     expect(within(note).getByRole('link', { name: '세림전자 A-0031 열기' })).toBeTruthy();
+    // 등록 화면의 다음 조치 버튼은 Lead 전환용 문구가 아니라 `열기` 계열
+    expect(d.querySelector('[data-action="next-SELECT_EXISTING"]')?.textContent).toBe('기존 고객 열기');
     expect(submit(d).disabled).toBe(true);
     expect(screen.getByRole('dialog', { name: NEW_ACCOUNT })).toBeTruthy();
   });
