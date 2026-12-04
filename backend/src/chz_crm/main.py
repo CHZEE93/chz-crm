@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from chz_crm.composition import build_hook_registry
+from chz_crm.modules.catalog.api.routes import build_router as build_catalog_router
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.ops import health
@@ -113,6 +114,7 @@ def create_app(
     app.add_middleware(RequestContextMiddleware, clock=clock)
 
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(build_catalog_router(), prefix=API_PREFIX)  # V5 상품 카탈로그
     # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
     iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
     return app

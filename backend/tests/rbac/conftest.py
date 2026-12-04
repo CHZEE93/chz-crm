@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.engine import URL
 from sqlalchemy.pool import NullPool
 
@@ -155,13 +155,18 @@ def world(test_db_url: URL) -> Iterator[World]:
             system_user_id=system_user_id,
             companies=companies,
             members=members,
-            makers={"f05_sample_account": insert_sample},
+            makers={"f05_sample_account": insert_sample, "catalog_product": insert_product},
         )
         for ckey in COMPANY_KEYS:
             for okey in OWNER_KEYS:
                 owner = w.member(ckey, okey)
                 for status in ("ACTIVE", "ARCHIVED"):
                     w.records.append(insert_sample(w, owner.company_id, owner.user_id, status))
+        for ckey in COMPANY_KEYS:
+            # 상품 레코드의 소유자 = catalog.manage 없는 사용자: 403 테스트가 공용 레코드를 바꾸지 않게 한다
+            creator = w.member(ckey, "integration")
+            for status in ("ACTIVE", "INACTIVE"):
+                w.records.append(insert_product(w, creator.company_id, creator.user_id, status))
         yield w
     finally:
         database.dispose()
@@ -183,3 +188,33 @@ def fresh_member(world: World, owner_engine: Engine) -> Callable[..., tuple[UUID
         )
 
     return make
+
+
+def insert_product(
+    world: World, company_id: UUID, owner_user_id: UUID, status: str, code: str | None = None
+) -> Record:
+    """V5 상품 레코드(상품은 기업 공용이라 소유자는 만든 사용자일 뿐). `status`: ACTIVE → 활성, 그 밖 → 비활성."""
+    from decimal import Decimal
+
+    from chz_crm.modules.catalog.application import product_service as svc
+    from chz_crm.modules.iam.infrastructure.reference_models import UnitOfMeasure
+    from chz_crm.shared.model import new_id
+
+    def add(s: object) -> UUID:
+        uom = next(iter(s.scalars(select(UnitOfMeasure).limit(1))))  # type: ignore[attr-defined]
+        product = svc.create_product(
+            s,  # type: ignore[arg-type]
+            svc.ProductInput(
+                code=code or f"P-{new_id().hex[-12:]}",
+                name=f"가상 상품 {status}",
+                type="GOODS",
+                uom_id=uom.id,
+                base_price=Decimal("1000"),
+            ),
+        )
+        if status != "ACTIVE":
+            svc.set_active(s, product, active=False)  # type: ignore[arg-type]
+        return product.id
+
+    pid: UUID = world.run_as(TenantContext(company_id=company_id, user_id=owner_user_id), add)
+    return Record("catalog_product", pid, company_id, owner_user_id, status)

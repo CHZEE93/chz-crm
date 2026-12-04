@@ -31,9 +31,10 @@ F-04가 여는 자리 — 세 자리 모두 필수 `HookPoint`이고, 기본 구
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
@@ -532,6 +533,38 @@ def update_company_settings(session: Session, hooks: HookRegistry, **kwargs: Any
     return reference_admin.update_company_settings(session, hooks, **kwargs)
 
 
+# ---------------------------------------------------------------- 기준 정보 조회 (단위·세율) — catalog 등 다른 모듈용
+@dataclass(frozen=True)
+class UnitOfMeasureRef:
+    id: UUID
+    code: str
+    name: str
+    decimal_places: int
+
+
+@dataclass(frozen=True)
+class TaxRateRef:
+    id: UUID
+    code: str
+    #: 퍼센트, 소수 2자리
+    rate: Decimal
+    is_active: bool
+
+
+def unit_of_measure_refs(session: Session, ids: Collection[UUID]) -> dict[UUID, UnitOfMeasureRef]:
+    """현재 기업 컨텍스트의 판매 단위(자동 기업 필터). 없는 id는 결과에 없다."""
+    from chz_crm.modules.iam.application import reference_lookup
+
+    return reference_lookup.unit_of_measure_refs(session, ids)
+
+
+def tax_rate_refs(session: Session, ids: Collection[UUID]) -> dict[UUID, TaxRateRef]:
+    """현재 기업 컨텍스트의 세율. 없는 id는 결과에 없다."""
+    from chz_crm.modules.iam.application import reference_lookup
+
+    return reference_lookup.tax_rate_refs(session, ids)
+
+
 __all__ = [
     "AUTHORIZATION_CONTEXT_KEY",
     "AUTHORIZATION_PROVIDER",
@@ -580,6 +613,8 @@ __all__ = [
     "SecurityEventRecorder",
     "SecurityEventType",
     "StageSummary",
+    "TaxRateRef",
+    "UnitOfMeasureRef",
     "UnknownPermission",
     "allocate_gapless_number",
     "assign_roles",
@@ -611,6 +646,8 @@ __all__ = [
     "route_access",
     "seed_company_reference",
     "seed_company_roles",
+    "tax_rate_refs",
+    "unit_of_measure_refs",
     "unlock_account",
     "update_code_value",
     "update_company_settings",
