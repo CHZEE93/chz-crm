@@ -312,10 +312,43 @@ describe('분류 — 폼 선택', () => {
     void a;
   });
 
-  it('분류 조회 실패(없는 코드셋 404 포함) → 폼에 오류 상태 + 다시 시도, 다른 입력 유지', async () => {
+  it.each([
+    ['없는 코드셋(404, 기준 정보 시드 전)', () => { const s = createFakeCustomerServer(); s.failNext({ match: /code-sets/, status: 404, code: 'NOT_FOUND', times: 5 }); return s; }],
+    ['빈 목록(200 items [])', () => createFakeCustomerServer({ classValues: [] })],
+  ])('분류 선택지 없음: %s → 오류가 아니라 `등록된 분류가 없습니다.` 안내, 분류 없이 등록할 수 있다', async (_name, make) => {
+    const u = user();
+    const server = make();
+    const { d } = await newAccountForm(server);
+    const region = await waitFor(() => {
+      const el = d.querySelector<HTMLElement>('[data-state-region="classification-select"][data-state="empty"]');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(region.textContent).toBe('ⓘ 등록된 분류가 없습니다.');
+    expect(d.querySelector('[data-state="error"]')).toBeNull();
+    expect(within(d).queryByRole('button', { name: '다시 시도' })).toBeNull();
+    expect(within(d).queryByLabelText('분류')).toBeNull(); // 깨진 빈 선택 칸이 아니다
+    await u.click(within(d).getByLabelText('표시명'));
+    await u.paste('세림테크');
+    await u.click(submitBtn(d, '등록완료'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts(server, /^\/accounts$/)[0]!.body).toEqual({ name: '세림테크' });
+  });
+
+  it('분류가 없는 상태에서 수정: 이미 걸린 분류는 선택 칸에 남는다(값이 사라지지 않는다)', async () => {
+    const { server } = renderCustomer('/accounts/a-0031', { server: createFakeCustomerServer({ classValues: [] }) });
+    await loaded('세림전자');
+    await user().click(within(header()).getByRole('button', { name: '수정' }));
+    const d = screen.getByRole('dialog', { name: '고객사를 수정합니다.' });
+    const sel = (await within(d).findByLabelText('분류')) as HTMLSelectElement;
+    expect(sel.value).toBe('c1');
+    expect(server.accounts[0]!.classification!.id).toBe('c1');
+  });
+
+  it('분류 조회 실패(500) → 폼에 오류 상태 + 다시 시도, 다른 입력 유지', async () => {
     const u = user();
     const server = createFakeCustomerServer();
-    server.failNext({ match: /code-sets/, status: 404, code: 'NOT_FOUND' });
+    server.failNext({ match: /code-sets/, status: 500, code: 'INTERNAL_ERROR' });
     const { d } = await newAccountForm(server);
     await u.click(within(d).getByLabelText('표시명'));
     await u.paste('세림테크');
@@ -372,10 +405,26 @@ describe('분류 — 목록 필터·표시', () => {
     expect(text).not.toContain('MFG');
   });
 
-  it('분류 조회 실패 → 필터 자리에 `다시 시도`, 목록은 그대로 쓸 수 있다', async () => {
+  it.each([
+    ['없는 코드셋(404)', () => { const s = createFakeCustomerServer(); s.failNext({ match: /code-sets/, status: 404, code: 'NOT_FOUND', times: 5 }); return s; }],
+    ['빈 목록', () => createFakeCustomerServer({ classValues: [] })],
+  ])('분류 선택지 없음: %s → 필터 자리에 비활성 `분류 · 등록 없음`, 오류·다시 시도 아님, 목록은 그대로', async (_name, make) => {
+    renderCustomer('/accounts', { server: make() });
+    await rowsLoaded();
+    const region = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-state-region="classification-filter"][data-state="empty"]');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(region.textContent).toBe('분류 · 등록 없음');
+    expect(region.querySelector('button')!.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '분류 불러오기 실패 · 다시 시도' })).toBeNull();
+  });
+
+  it('분류 조회 실패(500) → 필터 자리에 `다시 시도`, 목록은 그대로 쓸 수 있다', async () => {
     const u = user();
     const server = createFakeCustomerServer();
-    server.failNext({ match: /code-sets/, status: 404, code: 'NOT_FOUND' });
+    server.failNext({ match: /code-sets/, status: 500, code: 'INTERNAL_ERROR' });
     renderCustomer('/accounts', { server });
     await rowsLoaded();
     const retry = await screen.findByRole('button', { name: '분류 불러오기 실패 · 다시 시도' });

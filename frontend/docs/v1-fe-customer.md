@@ -235,8 +235,8 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 | 영역 | 이름 | 상태 값 |
 |---|---|---|
 | 소유자 선택 칸(등록 폼·이관 모달) | `owner-select` | loading · error · ready |
-| 분류 선택 칸(등록·수정 폼) | `classification-select` | loading · error · ready |
-| 목록 `분류 ⌄` 필터 | `classification-filter` | loading · error (성공이면 속성 없음 — 메뉴 버튼) |
+| 분류 선택 칸(등록·수정 폼) | `classification-select` | loading · empty(선택지 없음) · error · ready |
+| 목록 `분류 ⌄` 필터 | `classification-filter` | loading · empty(등록 없음) · error (성공이면 속성 없음 — 메뉴 버튼) |
 | 이관·비활성화 창 | (영역 속성 없음) | 창 안 배너·사유 칸 오류는 FE-03e 공통 |
 | 이관 직후 요약 보기 안내 | `data-slot="transferred-notice"` | — |
 
@@ -289,3 +289,8 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 ### 11.4 미실행
 
 - `requiresNote: true` 코드값의 저장 동작(시드에 없음), 이관의 `INACTIVE_ASSIGNEE` 실호출(비활성 사용자를 만드는 경로를 쓰지 않음 — 가짜 응답 계층 시험만), 담당자 이관 412·403의 화면 확인(API 대조는 함).
+
+### 10a. 분류 선택지 없음 처리 (FIX-account-class)
+
+- 원인: `seed_admin`은 기업만 만들고 기준 정보(코드셋 `ACCOUNT_CLASS` 등)는 `python -m chz_crm.provisioning`이 넣는다. 그 전의 DB는 `GET /lookups/code-sets/ACCOUNT_CLASS/values`가 404 `NOT_FOUND`라 분류 칸이 오류 상태로 보였다.
+- 공용 `LookupSelect`(와 분류 필터)는 코드셋 404·빈 목록을 조회 실패가 아니라 `선택지 없음`(`data-state="empty"`)으로 보인다: 폼은 `ⓘ 등록된 분류가 없습니다.` 한 줄(분류는 선택 항목이라 비워 두고 등록할 수 있다), 목록 필터는 비활성 `분류 · 등록 없음`. 그 외 조회 실패(500 등)는 기존 오류 상태 + `다시 시도`. 현재 값이 있으면(수정 폼) 그 값을 남긴 선택 칸을 그대로 보인다.
