@@ -16,7 +16,7 @@ import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
 import { UserProvider } from '../src/auth/UserContext';
 import { ProductFormModal } from '../src/catalog/ProductForm';
-import { productActions, productList, type Product } from '../src/catalog/products';
+import { productActions, productList, type Product, type ProductDetail } from '../src/catalog/products';
 import { ToastProvider } from '../src/ui/toast';
 import { json, problem } from './helpers/fakeFetch';
 
@@ -39,10 +39,15 @@ function product(n: number, over: Partial<Product> = {}): Product {
     defaultTaxRate: null,
     isActive: true,
     isSellable: true,
-    availableActions: [],
     masterSource: 'CRM',
     ...over,
   };
+}
+
+/** 계약: 단건·POST·PATCH·행위 응답(ProductOut)은 availableActions를 포함한다(화면은 아직 쓰지 않음 — V5-FE-b). */
+function detail(p: Product): ProductDetail {
+  const actions: ProductDetail['availableActions'] = p.masterSource === 'ERP' ? [] : [{ action: 'update', enabled: true, reasonCode: null }, { action: p.isActive ? 'deactivate' : 'activate', enabled: true, reasonCode: null }];
+  return { ...p, availableActions: actions };
 }
 
 interface Call {
@@ -83,7 +88,7 @@ function fakeServer(initial: Product[] = [product(1), product(2), product(3, { i
       const p = rows.find((r) => r.id === one[1]);
       if (mode.getStatus && method === 'GET') return problem(mode.getStatus, mode.getStatus === 404 ? 'NOT_FOUND' : 'INTERNAL_ERROR');
       if (!p) return problem(404, 'NOT_FOUND');
-      if (method === 'GET') return json(p, 200, { ETag: `"${p.version}"` });
+      if (method === 'GET') return json(detail(p), 200, { ETag: `"${p.version}"` });
       const ifMatch = headers.get('If-Match');
       if (mode.patchFail === 'conflict' && method === 'PATCH') {
         mode.patchFail = null;
@@ -98,11 +103,11 @@ function fakeServer(initial: Product[] = [product(1), product(2), product(3, { i
           return problem(422, 'VALIDATION_ERROR', { errors: [{ field: 'code', code: 'INVALID_VALUE', message: '이미 사용 중인 상품 코드입니다.' }], nextAction: 'FIX_FIELDS' });
         }
         Object.assign(p, b, { version: p.version + 1 });
-        return json(p, 200, { ETag: `"${p.version}"` });
+        return json(detail(p), 200, { ETag: `"${p.version}"` });
       }
       p.isActive = one[2] === 'activate';
       p.version += 1;
-      return json(p, 200, { ETag: `"${p.version}"` });
+      return json(detail(p), 200, { ETag: `"${p.version}"` });
     }
     if (path === '/products' && method === 'POST') {
       const b = body as Product;
@@ -111,7 +116,7 @@ function fakeServer(initial: Product[] = [product(1), product(2), product(3, { i
       }
       const created = { ...product(5), ...b, id: ID(5), version: 1 };
       rows.push(created);
-      return json(created, 201, { ETag: '"1"' });
+      return json(detail(created), 201, { ETag: '"1"' });
     }
     return problem(404, 'NOT_FOUND');
   }) as typeof fetch;

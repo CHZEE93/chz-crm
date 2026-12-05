@@ -3,19 +3,21 @@
  *
  * - 목록·단건·생성·수정(PATCH, If-Match)·행위(activate / deactivate, If-Match). 물리 삭제는 없다.
  * - 금액·세율은 Decimal **문자열**로 주고받는다(`basePrice` 응답 4자리 고정, 요청 4자리 이하).
- * - 계약 차이: `ProductOut`에 `availableActions`가 없다(api-conventions §3.1은 단일 리소스에 둔다고 정함).
- *   그래서 화면이 보일 행위를 `productActions` 한 함수로 계산한다 — 서버가 `availableActions`를 주면 이 함수만 바꾼다.
+ * - 계약: 목록 항목은 `ProductItem`(availableActions 없음), 단건·POST·PATCH·행위 응답은 `ProductOut`(availableActions 포함).
+ *   화면의 행위 버튼은 아직 `productActions` 임시 계산을 쓴다 — availableActions로 바꾸는 일은 후속 V5-FE-b.
  */
 import type { ApiClient, ApiResponse, Submission as PostSubmission } from '../api/client';
 import type { Submission } from '../forms/core';
 import type { ListParams } from '../api/list';
-import type { ProductCreateIn, ProductOut, ProductPatchIn } from '../api/generated';
+import type { ProductCreateIn, ProductItem, ProductOut, ProductPatchIn } from '../api/generated';
 import type { AvailableAction } from '../detail/actions';
 import type { ListDefinition } from '../list/listDef';
 import { baseListParams, type ListStateDef } from '../list/listState';
 import { PERM, canAny, type CurrentUser } from '../auth/user';
 
-export type Product = ProductOut;
+/** 목록 항목(availableActions 없음). 단건·생성·수정·행위 응답은 `ProductDetail`(= ProductOut, availableActions 포함). */
+export type Product = ProductItem;
+export type ProductDetail = ProductOut;
 export type ProductType = Product['type'];
 
 export const PRODUCT_RESOURCE = 'products';
@@ -91,28 +93,28 @@ export function productActions(p: Pick<Product, 'isActive' | 'masterSource'>, us
 
 // ---------------------------------------------------------------- 호출
 
-export function getProduct(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<Product>> {
-  return api.get<Product>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(id)}`, { signal });
+export function getProduct(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResponse<ProductDetail>> {
+  return api.get<ProductDetail>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(id)}`, { signal });
 }
 
-export function prepareCreateProduct(api: ApiClient, body: ProductCreateIn): PostSubmission<Product> {
-  return api.prepareCreate<Product>(`/${PRODUCT_RESOURCE}`, body);
+export function prepareCreateProduct(api: ApiClient, body: ProductCreateIn): PostSubmission<ProductDetail> {
+  return api.prepareCreate<ProductDetail>(`/${PRODUCT_RESOURCE}`, body);
 }
 
 /** 바꾼 필드만(PATCH). If-Match = 대상의 version */
-export function patchProduct(api: ApiClient, target: Product, body: ProductPatchIn): Promise<ApiResponse<Product>> {
-  return api.patch<Product>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(target.id)}`, target, body);
+export function patchProduct(api: ApiClient, target: Product, body: ProductPatchIn): Promise<ApiResponse<ProductDetail>> {
+  return api.patch<ProductDetail>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(target.id)}`, target, body);
 }
 
-export function prepareSetActive(api: ApiClient, target: Product, active: boolean): PostSubmission<Product> {
-  return api.prepareAction<Product>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(target.id)}/actions/${active ? 'activate' : 'deactivate'}`, target);
+export function prepareSetActive(api: ApiClient, target: Product, active: boolean): PostSubmission<ProductDetail> {
+  return api.prepareAction<ProductDetail>(`/${PRODUCT_RESOURCE}/${encodeURIComponent(target.id)}/actions/${active ? 'activate' : 'deactivate'}`, target);
 }
 
 /**
  * PATCH를 폼의 `prepare`에 맞추는 보내기 한 번. 멱등 키가 없는 요청이라 같은 키 재전송은 없다(`canResend` 항상 false) —
  * 응답을 못 받았으면 사용자가 다시 누르고, 이미 반영됐다면 서버가 412로 알려 준다(최신 내용 불러오기).
  */
-export function preparePatchProduct(api: ApiClient, target: Product, body: ProductPatchIn): Submission<Product> {
+export function preparePatchProduct(api: ApiClient, target: Product, body: ProductPatchIn): Submission<ProductDetail> {
   const send = () => patchProduct(api, target, body);
   return { send, resend: send, canResend: false };
 }
