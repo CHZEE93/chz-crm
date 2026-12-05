@@ -44,9 +44,9 @@ PROJECT="${CRM_CI_PROJECT:-chz-crm-ci}"
 LIVE_PROJECT="${PROJECT}-live"
 NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
 FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
-LIVE_TEST_FILE="tests/live-backend.test.ts"
+LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts"  # 공백으로 구분한 두 파일
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-backend.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=30  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그)
+LIVE_MIN_PASSED=41  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
 # shellcheck source=lib/compose.sh
@@ -235,7 +235,7 @@ live_stage() {
   CRM_LIVE_DEV_PASSWORD="$dev_password" CRM_LIVE_ADMIN_PASSWORD="$admin_password" docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
     -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD -e CRM_LIVE_DEV_PASSWORD -e CRM_LIVE_UOM_ID="$live_uom_id" \
     -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" "$FRONTEND_IMAGE" sh -c '
-      npx vitest run "$0" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
+      npx vitest run "$@" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
       rc=$?
       node -e "
         const r = require(\"/tmp/live.json\");
@@ -244,7 +244,7 @@ live_stage() {
         process.exit(r.success && r.numFailedTests === 0 && r.numPendingTests === 0 && r.numTodoTests === 0 && r.numPassedTests >= min ? 0 : 1);
       " || exit 1
       exit $rc
-    ' "$LIVE_TEST_FILE"
+    ' _ $LIVE_TEST_FILE
 }
 
 if [ "$run_live" -eq 1 ]; then
