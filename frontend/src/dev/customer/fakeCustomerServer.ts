@@ -1,5 +1,7 @@
 /**
- * 고객사·담당자 가짜 응답 계층 — **개발 전용**(V1-FE). `fetch` 대역으로 `/api/v1/accounts*`·`/contacts*`를 계약(backend/openapi/openapi.json, 070e76d)대로 흉내 낸다.
+ * 고객사·담당자 가짜 응답 계층 — **개발 전용**(V1-FE, V1-FE-b). `fetch` 대역으로 `/api/v1/accounts*`·`/contacts*`·`/lookups/{assignable-members,code-sets}*`를 계약(backend/openapi/openapi.json, 379156b)대로 흉내 낸다.
+ * V1-FE-b 추가: 구성원·분류 코드값 조회(없는 코드셋 404), 등록의 `ownerUserId`·`classificationCode`, 목록 `classificationCode` 필터,
+ * 담당자 `deactivate`·`reactivate`(사유 필수 422 REASON_REQUIRED, 대표 담당자 해제 시 고객 version 증가), 비활성 담당자 수정 409 INVALID_STATE_TRANSITION, 이관의 409 INACTIVE_ASSIGNEE.
  * 실제 백엔드 핸들러는 이 시점에 구현 전이라 화면 개발·테스트·브라우저 확인은 이 서버로 한다. 실서버 대조는 Backend 구현이 끝난 뒤(`tests/live-backend.test.ts` 확장).
  *
  * 흉내 내는 것: 접근 수준(FULL/SUMMARY — 영업 담당자는 자기 소유만 FULL, 남의 활성 고객은 요약, 남의 보관 고객은 안 보임), `availableActions`,
@@ -23,6 +25,16 @@ export type ViewerRole = 'rep' | 'manager' | 'admin';
 
 export const ME = { id: 'u-eunsol', name: '지은솔' };
 export const OTHER = { id: 'u-minjae', name: '한민재' };
+export const MGR = { id: 'u-manager', name: '한도윤' };
+export const ADM = { id: 'u-admin', name: '윤서진' };
+
+/** 구성원 조회 응답(같은 기업의 활성 구성원, 표시 이름 순) — 가상 데이터 */
+export const MEMBERS = [
+  { userId: ME.id, displayName: ME.name, roles: [{ code: 'SALES_REP', name: '영업 담당자' }] },
+  { userId: MGR.id, displayName: MGR.name, roles: [{ code: 'SALES_MANAGER', name: '영업 관리자' }] },
+  { userId: OTHER.id, displayName: OTHER.name, roles: [{ code: 'SALES_REP', name: '영업 담당자' }] },
+  { userId: ADM.id, displayName: ADM.name, roles: [{ code: 'ADMIN', name: '운영 관리자' }] },
+];
 
 export interface FakeAccount {
   id: string;
@@ -80,9 +92,11 @@ export interface FakeCustomerServer {
   /** 다른 사용자가 먼저 수정한 상황 — 버전을 올리고 값을 바꾼다 */
   concurrentEdit: (resource: 'accounts' | 'contacts', id: string, patch: Record<string, unknown>) => void;
   /** 다음 N개 요청(조건에 맞는)을 이 상태로 실패시킨다. 예: `{ match: /duplicate-candidates/, status: 500 }` */
-  failNext: (f: { match: RegExp; status: number; code?: string; times?: number }) => void;
+  failNext: (f: { match: RegExp; status: number; code?: string; times?: number; errors?: { field: string; code: string }[] }) => void;
   /** 응답 지연(ms). 테스트는 0 */
   setLatency: (ms: number) => void;
+  /** 영업 담당자도 이관할 수 있게(계약은 영업 관리자만 — 이관 뒤 SUMMARY 전환을 시험하려고 연다) */
+  setRepCanTransfer: (on: boolean) => void;
 }
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -92,6 +106,14 @@ const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');
 const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().replace(/\s+/g, '');
 
 const CLS = { 제조: { id: 'c1', code: 'MFG', label: '제조' }, 유통: { id: 'c2', code: 'DIST', label: '유통' }, 서비스: { id: 'c3', code: 'SVC', label: '서비스' } };
+/** 분류 코드셋 `ACCOUNT_CLASS`의 활성 코드값(정렬 순서 순). `기타`는 `requiresNote` — 계약에 비고를 보낼 필드가 없어 화면은 선택만 받는다 */
+export const CLASS_VALUES = [
+  { ...CLS.제조, sortOrder: 10, requiresNote: false },
+  { ...CLS.유통, sortOrder: 20, requiresNote: false },
+  { ...CLS.서비스, sortOrder: 30, requiresNote: false },
+  { id: 'c4', code: 'ETC', label: '기타', sortOrder: 90, requiresNote: true },
+];
+const ALL_CLS = [...Object.values(CLS), { id: 'c4', code: 'ETC', label: '기타' }];
 
 function seed(): { accounts: FakeAccount[]; contacts: FakeContact[] } {
   const accounts: FakeAccount[] = [];
@@ -172,10 +194,12 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
   const { accounts, contacts } = seed();
   let role: ViewerRole = opts.role ?? 'rep';
   let latency = opts.latencyMs ?? 0;
+  let repCanTransfer = false;
+  const canTransfer = () => role === 'manager' || repCanTransfer;
   let seq = 5000;
   const log: Recorded[] = [];
   const idem = new Map<string, Cached>();
-  const failures: { match: RegExp; status: number; code?: string; times: number }[] = [];
+  const failures: { match: RegExp; status: number; code?: string; times: number; errors?: { field: string; code: string }[] }[] = [];
 
   const mine = (owner: { id: string }) => owner.id === ME.id;
   const full = (owner: { id: string }) => role !== 'rep' || mine(owner);
@@ -202,7 +226,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     add('update', own, archived ? 'ACCOUNT_ARCHIVED' : null);
     add('archive', own, archived ? 'INVALID_STATE_TRANSITION' : null);
     add('reactivate', role === 'admin', archived ? null : 'INVALID_STATE_TRANSITION');
-    add('transfer', role === 'manager', archived ? 'ACCOUNT_ARCHIVED' : null);
+    add('transfer', canTransfer(), archived ? 'ACCOUNT_ARCHIVED' : null);
     out.push({ action: 'add-contact', enabled: !archived, reasonCode: archived ? 'ACCOUNT_ARCHIVED' : null });
     return out;
   };
@@ -268,8 +292,14 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     const a = accounts.find((x) => x.id === c.accountId)!;
     const archived = a.status !== 'ACTIVE';
     const actions: AvailableAction[] = [];
-    if (full(c.owner)) actions.push({ action: 'update', enabled: !archived, reasonCode: archived ? 'ACCOUNT_ARCHIVED' : null });
-    if (role === 'manager') actions.push({ action: 'transfer', enabled: !archived, reasonCode: archived ? 'ACCOUNT_ARCHIVED' : null });
+    const inactive = c.status !== 'ACTIVE';
+    const add = (action: string, reasonCode: string | null) => actions.push({ action, enabled: reasonCode === null, reasonCode });
+    // 서버와 같은 규칙: 보관 고객이면 ACCOUNT_ARCHIVED, 상태가 맞지 않으면 INVALID_STATE_TRANSITION
+    const blockedBy = (stateWrong: boolean) => (archived ? 'ACCOUNT_ARCHIVED' : stateWrong ? 'INVALID_STATE_TRANSITION' : null);
+    if (full(c.owner)) add('update', blockedBy(inactive));
+    if (canTransfer()) add('transfer', archived ? 'ACCOUNT_ARCHIVED' : null);
+    if (role !== 'admin' && full(c.owner)) add('deactivate', blockedBy(inactive)); // 영업 담당자: 자기 소유, 영업 관리자: 기업 전체(운영 관리자 제외)
+    if (role === 'manager') add('reactivate', blockedBy(!inactive)); // 영업 관리자만(실서버 대조: 운영 관리자 ADMIN은 비활성화·재활성 권한 없음)
     return { ...contactItem(c), relatedCounts: { activities: null }, availableActions: actions };
   };
 
@@ -359,6 +389,11 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       isDefault: !!x.isDefault,
     }));
 
+  /** 소유자 후보(활성 구성원)에서 `UserRef`로. 없으면(비활성·다른 기업) null */
+  const memberRef = (id: unknown): { id: string; name: string } | null => {
+    const m = MEMBERS.find((x) => x.userId === id);
+    return m ? { id: m.userId, name: m.displayName } : null;
+  };
   const etag = (v: number) => ({ ETag: `"${v}"` });
   const ifMatch = (h: Headers, version: number): Response | null => {
     const v = h.get('If-Match');
@@ -375,8 +410,10 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     if (method === 'GET' && path === '/accounts') {
       const status = q.getAll('status');
       const term = norm(q.get('q'));
+      const cls = q.getAll('classificationCode');
       let rows = accounts.filter(accountVisible);
       if (status.length) rows = rows.filter((a) => status.includes(a.status));
+      if (cls.length) rows = rows.filter((a) => !!a.classification && cls.includes(a.classification.id));
       if (term) rows = rows.filter((a) => norm(a.name).includes(term) || norm(a.accountNumber).includes(term) || norm(a.websiteDomain).includes(term));
       rows = sortRows(rows, q.get('sort') ?? 'name', ['accountNumber', 'createdAt', 'name', 'updatedAt'], (a, k) => String((a as unknown as Record<string, unknown>)[k] ?? ''));
       const p = page(rows, q);
@@ -413,8 +450,8 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
         accountNumber: `A-${n}`,
         name: String(b.name).trim(),
         status: 'ACTIVE',
-        owner: ME,
-        classification: null,
+        owner: memberRef(b.ownerUserId) ?? ME,
+        classification: ALL_CLS.find((c) => c.id === b.classificationCode) ?? null,
         jurisdiction: (b.jurisdiction as 'KR') ?? null,
         registrationType: (b.registrationType as 'BRN') ?? null,
         registrationNo: (b.registrationNo as string) ?? null,
@@ -456,6 +493,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
           if (r.firmRestricted) return problem(409, 'DUPLICATE_REQUIRES_ADMIN', { nextAction: 'CONTACT_ADMIN' });
         }
         for (const k of ['name', 'jurisdiction', 'registrationType', 'registrationNo', 'websiteDomain', 'phone'] as const) if (k in b) (a as unknown as Record<string, unknown>)[k] = b[k] ?? null;
+        if ('classificationCode' in b) a.classification = ALL_CLS.find((c) => c.id === b.classificationCode) ?? null;
         if ('primaryContactId' in b) a.primaryContactId = (b.primaryContactId as string | null) ?? null;
         if (Array.isArray(b.addresses)) a.addresses = toAddresses(b.addresses as Record<string, unknown>[]);
         a.version += 1;
@@ -467,7 +505,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       const a = accounts.find((x) => x.id === decodeURIComponent(m![1]!));
       if (!a || !accountVisible(a)) return notFound();
       const verb = m[2];
-      const allowed = verb === 'reactivate' ? role === 'admin' : verb === 'transfer' ? role === 'manager' : full(a.owner);
+      const allowed = verb === 'reactivate' ? role === 'admin' : verb === 'transfer' ? canTransfer() : full(a.owner);
       if (!allowed) return problem(403, 'FORBIDDEN');
       const pre = ifMatch(headers, a.version);
       if (pre) return pre;
@@ -481,7 +519,9 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
         a.status = 'ACTIVE';
         a.archivedAt = null;
       } else {
-        a.owner = (body as { ownerUserId: string }).ownerUserId === OTHER.id ? OTHER : ME;
+        const next = memberRef((body as { ownerUserId: string }).ownerUserId);
+        if (!next) return problem(409, 'INACTIVE_ASSIGNEE');
+        a.owner = next;
       }
       a.version += 1;
       a.updatedAt = new Date().toISOString();
@@ -525,7 +565,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
         jobTitle: (b.jobTitle as string) ?? null,
         businessEmail: (b.businessEmail as string) ?? null,
         businessPhone: (b.businessPhone as string) ?? null,
-        owner: ME,
+        owner: memberRef(b.ownerUserId) ?? ME,
         status: 'ACTIVE',
         version: 1,
         createdAt: new Date().toISOString(),
@@ -545,6 +585,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
         const b = body as Record<string, unknown>;
         if ('name' in b && (!b.name || !String(b.name).trim())) return validation([{ field: 'name', code: 'REQUIRED' }]);
         if (accounts.find((x) => x.id === c.accountId)?.status !== 'ACTIVE') return problem(409, 'ACCOUNT_ARCHIVED');
+        if (c.status !== 'ACTIVE') return problem(409, 'INVALID_STATE_TRANSITION', { detail: '비활성 담당자는 수정할 수 없습니다. 영업 관리자에게 재활성을 요청해 주세요.' });
         for (const k of ['name', 'jobTitle', 'businessEmail', 'businessPhone'] as const) if (k in b) (c as unknown as Record<string, unknown>)[k] = b[k] ?? null;
         c.version += 1;
         c.updatedAt = new Date().toISOString();
@@ -554,12 +595,47 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     if ((m = /^\/contacts\/([^/]+)\/actions\/transfer$/.exec(path)) && method === 'POST') {
       const c = contacts.find((x) => x.id === decodeURIComponent(m![1]!));
       if (!c || !contactVisible(c)) return notFound();
-      if (role !== 'manager') return problem(403, 'FORBIDDEN');
+      if (!canTransfer()) return problem(403, 'FORBIDDEN');
       const pre = ifMatch(headers, c.version);
       if (pre) return pre;
-      c.owner = (body as { ownerUserId: string }).ownerUserId === OTHER.id ? OTHER : ME;
+      const next = memberRef((body as { ownerUserId: string }).ownerUserId);
+      if (!next) return problem(409, 'INACTIVE_ASSIGNEE');
+      c.owner = next;
       c.version += 1;
       return json(200, contactDetail(c), etag(c.version));
+    }
+    if ((m = /^\/contacts\/([^/]+)\/actions\/(deactivate|reactivate)$/.exec(path)) && method === 'POST') {
+      const c = contacts.find((x) => x.id === decodeURIComponent(m![1]!));
+      if (!c || !contactVisible(c)) return notFound();
+      const verb = m[2];
+      if (verb === 'deactivate' ? role === 'admin' || !full(c.owner) : role !== 'manager') return problem(403, 'FORBIDDEN');
+      const pre = ifMatch(headers, c.version);
+      if (pre) return pre;
+      const reason = String((body as { reason?: string } | undefined)?.reason ?? '').trim();
+      if (!reason) return validation([{ field: 'reason', code: 'REASON_REQUIRED' }]);
+      const account = accounts.find((x) => x.id === c.accountId)!;
+      if (account.status !== 'ACTIVE') return problem(409, 'ACCOUNT_ARCHIVED');
+      if (verb === 'deactivate') {
+        if (c.status !== 'ACTIVE') return problem(409, 'INVALID_STATE_TRANSITION');
+        c.status = 'INACTIVE';
+        if (account.primaryContactId === c.id) {
+          account.primaryContactId = null; // 대표 담당자였다면 같은 트랜잭션에서 지정 해제(고객 version 증가)
+          account.version += 1;
+        }
+      } else {
+        if (c.status !== 'INACTIVE') return problem(409, 'INVALID_STATE_TRANSITION');
+        c.status = 'ACTIVE';
+      }
+      c.version += 1;
+      c.updatedAt = new Date().toISOString();
+      return json(200, contactDetail(c), etag(c.version));
+    }
+
+    // ---- 조회(lookups)
+    if (method === 'GET' && path === '/lookups/assignable-members') return json(200, { items: MEMBERS });
+    if ((m = /^\/lookups\/code-sets\/([^/]+)\/values$/.exec(path)) && method === 'GET') {
+      if (decodeURIComponent(m[1]!) !== 'ACCOUNT_CLASS') return notFound();
+      return json(200, { items: CLASS_VALUES });
     }
     return problem(404, 'NOT_FOUND', { detail: `fake: ${method} ${path}` });
   }
@@ -583,6 +659,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       const f = failures[fi]!;
       if (--f.times <= 0) failures.splice(fi, 1);
       rec.status = f.status;
+      if (f.errors) return validation(f.errors);
       return problem(f.status, f.code ?? (f.status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST'));
     }
 
@@ -635,7 +712,10 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       row.version = (row.version as number) + 1;
     },
     failNext: (f) => {
-      failures.push({ match: f.match, status: f.status, code: f.code, times: f.times ?? 1 });
+      failures.push({ match: f.match, status: f.status, code: f.code, errors: f.errors, times: f.times ?? 1 });
+    },
+    setRepCanTransfer: (on) => {
+      repCanTransfer = on;
     },
     setLatency: (ms) => {
       latency = ms;

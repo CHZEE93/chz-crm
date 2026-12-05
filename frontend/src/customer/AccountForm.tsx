@@ -1,19 +1,20 @@
 /**
  * 고객사 등록·수정 모달 (screen-spec §6 신규 고객사 모달, V1-FE).
  *
- *   필수      표시명*  (소유자* — 계약의 `ownerUserId`는 선택이고 생략하면 서버가 요청자를 소유자로 한다. 소유자 후보 목록 API가 없어 본인 고정으로 표시한다)
- *   선택      등록번호 3칸(관할·식별자 유형·번호), 웹 도메인, 전화, 주소 목록(행 추가·삭제)
+ *   필수      표시명*, 소유자*(등록만 — 구성원 조회 `assignable-members`로 고르고 기본값은 로그인 사용자. 본인이면 `ownerUserId`를 생략해 서버가 요청자로 정한다)
+ *   선택      분류(코드셋 `ACCOUNT_CLASS`, 보내는 값은 코드값 `id`), 등록번호 3칸(관할·식별자 유형·번호), 웹 도메인, 전화, 주소 목록(행 추가·삭제)
  *   중복      입력 중 `duplicate-candidates` 지연 조회 → 필드 아래 안내(duplicates.tsx). 확정 키 중복·접근 제한은 저장 불가, 약한 후보는 `신규 생성 사유*` 입력 후 등록
  *   수정      PATCH — 바뀐 필드만 보낸다(`addresses`는 바뀌었을 때 목록 전체 교체). 412는 입력을 둔 채 `최신 내용 불러오기`
  *   푸터      `취소` │ `등록완료` `등록 후 담당자 추가`(성공하면 담당자 모달로 교체 — 호출부가 `onSaved`의 `addContact`로 처리)
  *
- * 계약에 없어 두지 않은 것: 분류(`classificationCode`를 고를 코드 목록 API 없음).
+ * 계약에 없어 두지 않은 것: `requiresNote`인 코드값의 비고 입력(요청에 비고를 보낼 필드가 없다 — 선택만 된다).
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useWatch } from 'react-hook-form';
 import { useCurrentUser } from '../auth/UserContext';
 import { CheckboxField, ModalForm, SelectField, TextField, useAppForm, type Option } from '../forms';
+import { ACCOUNT_CLASS, LookupSelect, memberLabel, useAssignableMembers, useCodeValues } from '../lookups';
 import type { FocusTarget } from '../ui/focus';
 import { useToast } from '../ui/toast';
 import {
@@ -42,6 +43,10 @@ export interface AddressValues {
 
 export interface AccountValues {
   name: string;
+  /** 등록 때 소유자(수정에서는 쓰지 않는다 — 이관은 따로) */
+  ownerUserId: string;
+  /** 분류 코드값 id(`''` = 선택 안 함) */
+  classificationId: string;
   jurisdiction: 'KR' | '';
   registrationType: 'BRN' | '';
   registrationNo: string;
@@ -64,9 +69,11 @@ export const emptyAddress = (isDefault = false): AddressValues => ({ type: 'BILL
 
 const t = (s: string | null | undefined) => (s ?? '').trim();
 
-export function valuesOf(a: AccountDetail | null): AccountValues {
+export function valuesOf(a: AccountDetail | null, ownerUserId = ''): AccountValues {
   return {
     name: a?.name ?? '',
+    ownerUserId,
+    classificationId: a?.classification?.id ?? '',
     jurisdiction: a ? (a.jurisdiction ?? '') : 'KR',
     registrationType: a ? (a.registrationType ?? '') : 'BRN',
     registrationNo: a?.registrationNo ?? '',
@@ -98,8 +105,10 @@ const addressIn = (x: AddressValues): AddressIn => ({
 const sameAddresses = (a: AddressValues[], b: AddressValues[]) => JSON.stringify(a.map(addressIn)) === JSON.stringify(b.map(addressIn));
 
 /** 등록 본문: 값이 있는 칸만. 등록번호 3칸은 번호가 있을 때만 함께 보낸다 */
-export function buildAccountCreate(v: AccountValues, needsReason: boolean): AccountCreateIn {
+export function buildAccountCreate(v: AccountValues, needsReason: boolean, me?: string): AccountCreateIn {
   const body: AccountCreateIn = { name: t(v.name) };
+  if (v.ownerUserId && v.ownerUserId !== me) body.ownerUserId = v.ownerUserId;
+  if (v.classificationId) body.classificationCode = v.classificationId;
   if (t(v.registrationNo)) {
     body.registrationNo = t(v.registrationNo);
     body.registrationType = v.registrationType || null;
@@ -122,6 +131,7 @@ export function buildAccountPatch(initial: AccountValues, v: AccountValues): Acc
     body.registrationType = t(v.registrationNo) ? v.registrationType || null : null;
     body.jurisdiction = t(v.registrationNo) ? v.jurisdiction || null : null;
   }
+  if (v.classificationId !== initial.classificationId) body.classificationCode = v.classificationId || null;
   if (t(v.websiteDomain) !== t(initial.websiteDomain)) body.websiteDomain = t(v.websiteDomain) || null;
   if (t(v.phone) !== t(initial.phone)) body.phone = t(v.phone) || null;
   if (!sameAddresses(initial.addresses, v.addresses)) body.addresses = v.addresses.map(addressIn);
@@ -143,19 +153,21 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
   const toast = useToast();
   const user = useCurrentUser();
   const editing = !!account;
-  const [initial] = useState(() => valuesOf(account ?? null));
+  const [initial] = useState(() => valuesOf(account ?? null, user.id));
   const [version, setVersion] = useState(account?.version ?? 0);
   const after = useRef<'close' | 'addContact'>('close');
   const [latestNote, setLatestNote] = useState<string[]>([]);
   /** `신규 생성 사유` 칸이 보이는 중인가(보일 때만 본문에 담는다) */
   const reasonShown = useRef(false);
+  const members = useAssignableMembers(api);
+  const classes = useCodeValues(api, ACCOUNT_CLASS);
 
   const form = useAppForm<AccountValues, AccountDetail>({
     defaultValues: initial,
     prepare: (v) =>
       editing
         ? prepareUpdateAccount(api, { id: account.id, version: version }, buildAccountPatch(initial, v))
-        : prepareCreateAccount(api, buildAccountCreate(v, reasonShown.current)),
+        : prepareCreateAccount(api, buildAccountCreate(v, reasonShown.current, user.id)),
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ['accounts'] });
       toast(editing ? `${res.data.name}${eulReul(res.data.name)} 수정했습니다.` : `${res.data.name}${eulReul(res.data.name)} 등록했습니다.`);
@@ -179,6 +191,7 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
       const notes: string[] = [];
       if (now.name !== initial.name) notes.push(`표시명 「${now.name}」`);
       if (now.registrationNo !== initial.registrationNo) notes.push(`등록번호 「${now.registrationNo || '없음'}」`);
+      if (now.classificationId !== initial.classificationId) notes.push(`분류 「${latest.classification?.label ?? '없음'}」`);
       if (now.websiteDomain !== initial.websiteDomain) notes.push(`웹 도메인 「${now.websiteDomain || '없음'}」`);
       if (now.phone !== initial.phone) notes.push(`전화 「${now.phone || '없음'}」`);
       if (!sameAddresses(now.addresses, initial.addresses)) notes.push('주소 목록');
@@ -239,14 +252,28 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
       <TextField name="name" label="표시명" required maxLength={200} autoFocus />
       <DuplicateNote model={model} field="name" />
       {!editing && (
-        <div className="p-field" data-slot="owner">
-          <span className="c-field-label p-req">소유자</span>
-          <span className="c-static-value" data-owner-fixed="">
-            {user.name}
-          </span>
-          <span className="p-hint">등록한 사람이 소유자가 됩니다. 다른 소유자로의 이관은 등록 뒤에 합니다.</span>
-        </div>
+        <LookupSelect
+          name="ownerUserId"
+          label="소유자"
+          region="owner-select"
+          noun="소유자 목록"
+          required
+          query={members}
+          toOption={(m) => ({ value: m.userId, label: memberLabel(m) })}
+          currentLabel={user.name}
+          hint="기본값은 등록하는 나입니다. 등록 뒤에는 소유자 이관으로 바꿉니다."
+        />
       )}
+      <LookupSelect
+        name="classificationId"
+        label="분류"
+        region="classification-select"
+        noun="분류 목록"
+        query={classes}
+        toOption={(c) => ({ value: c.id, label: c.label })}
+        currentLabel={account?.classification?.label}
+        placeholder="선택 안 함"
+      />
       <fieldset className="c-form-group">
         <legend className="c-form-sub-h">등록번호</legend>
         <div className="c-form-row">

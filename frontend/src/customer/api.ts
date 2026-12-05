@@ -21,6 +21,7 @@ import type {
   ContactItem,
   ContactPatchIn,
   ContactSummary,
+  ReasonIn,
   TransferIn,
 } from '../api/generated';
 
@@ -113,6 +114,12 @@ export function prepareCreateContact(api: ApiClient, body: ContactCreateIn): Sub
 
 export function prepareUpdateContact(api: ApiClient, target: Versioned & { id: string }, body: ContactPatchIn): Submission<ContactDetail> {
   return prepareUpdate<ContactDetail>(api, contactPath(target.id), target, body);
+}
+
+/** 담당자 비활성화·재활성 — 사유 필수(`ReasonIn`), If-Match 필수, 새 멱등 키. 응답은 최신 `ContactDetail` */
+export type ContactVerb = 'deactivate' | 'reactivate';
+export function prepareContactReasonAction(api: ApiClient, target: Versioned & { id: string }, verb: ContactVerb, body: ReasonIn): Submission<ContactDetail> {
+  return api.prepareAction<ContactDetail>(`${contactPath(target.id)}/actions/${verb}`, target, body);
 }
 
 export function prepareContactTransfer(api: ApiClient, target: Versioned & { id: string }, body: TransferIn): Submission<ContactDetail> {
