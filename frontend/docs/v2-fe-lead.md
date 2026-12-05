@@ -72,3 +72,15 @@
 | `scripts/mock-auth.mjs` | 정적 서버 확인용 빈 응답 목록에 `leads` 추가 |
 | `tests/shell.test.tsx` | `/leads`·`/leads/:id`를 자리 표시 목록에서 뺌(실제 화면) |
 | `package.json` | `lead-check` 스크립트 |
+
+## 6. 검증 (실제 실행한 것만)
+
+- `CRM_CI_PROJECT=v2fe bash scripts/ci.sh`(WSL Docker 소켓, 직접 실행) — 프론트 단계 **모두 통과**: lint · typecheck · test(725 통과·38 건너뜀, 작업자 3) · check:api · check:contrast · build. 백엔드·live 단계는 **실패 — 기준 문제**로 구분(아래).
+- Vitest 신규 4파일: `lead-list`(16) · `lead-detail`(25) · `lead-forms`(9) · `lead-convert`(23) — 조건 ↔ URL, 상태별 availableActions(없음·enabled:false 사유·true), 진행 바(확인 창·건너뛰기/역행 불가·전환 단계·키보드), 부적격(사유 필수·requiresNote)·재개·이관, 등록·수정(필수·422·412), 전환(새/기존 고객 × 새/기존 담당자, 멱등 키 재시도 = 같은 키, 중복 409 → 기존 고객 연결, ALREADY_CONVERTED, 전환 뒤 읽기 전용, 권한 밖 결과 null), 권한별 버튼.
+- 브라우저 `npm run lead-check`(Playwright, 가짜 응답 계층): 라이트·다크 × 1440·1100·1024·390 — 가로 스크롤 없음, 콘솔 오류·경고 0, 대비 전수 11593건 중 예외 아닌 미달 0, 키보드만으로 등록 → 접촉 시작 → 적격 → 전환 통과, 닫은 뒤 초점 복귀 전부 통과. 결과 `docs/lead-check/summary.md`·`contrast.md`, 스크린샷 `docs/screenshots/v2fe-*.png`.
+- 기준 문제(이 작업과 무관): 백엔드 pytest 실패(영업기회 감사 시나리오 `opportunity.*`, RBAC 경로 등록 시험, 고객 일부, harness)·ruff-format·live-contract는 V3 미완 항목 때문에 실패하는 Backend 기준 브랜치의 상태다. 이번에 병합 충돌을 푼 백엔드 파일(`main.py`·`audit.py`·`linking.py`·`dto.py`·`present.py`·`api_model.py`·`rbac/endpoints.py`)은 양쪽 내용을 유지했을 뿐 의미를 바꾸지 않았다.
+
+## 7. 미실행
+
+- **실서버 대조**(live 시험) — 하지 않았다(Backend 최종 HEAD 뒤 지시).
+- 기존 `*-check` 명령 중 `customer-check`·`shell-check` 등 개별 실행은 하지 않았다(`lead-check`만 실행).

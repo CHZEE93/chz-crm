@@ -341,6 +341,8 @@ async function main() {
       });
       await step('회사 입력 → 등록완료 Enter → 초점 신규 Lead 버튼', async () => {
         await page.keyboard.type('키보드리드상사');
+        await page.keyboard.press('Tab');
+        await page.keyboard.type('김키보드'); // 전환의 새 담당자 이름(필수)이 된다
         await tabTo(page, (a) => a.desc.includes('등록완료'), 40);
         await page.keyboard.press('Enter');
         await page.waitForSelector('.c-layer', { state: 'detached', timeout: 8000 });
@@ -387,7 +389,7 @@ async function main() {
         await tabTo(page, (a) => a.key === 'act-convert', 40);
         await page.keyboard.press('Enter');
         await page.waitForSelector('.c-layer');
-        await tabTo(page, (a) => a.desc === 'button:전환', 80);
+        await tabTo(page, (a) => a.inLayer && a.desc.startsWith('button') && a.desc.includes('전환'), 80);
         await page.keyboard.press('Enter');
         await page.waitForSelector('.c-layer', { state: 'detached', timeout: 8000 });
         await page.waitForSelector('[data-state-region="lead-conversion"]');
