@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 from uuid import UUID
@@ -47,6 +47,25 @@ ACCOUNT_ARCHIVE_GUARD: HookPoint[AccountArchiveGuard] = HookPoint(
     AccountArchiveGuard,
     required=True,
     required_providers=("sales",),
+)
+
+
+@runtime_checkable
+class AccountRelatedCounter(Protocol):
+    """고객 단건 `relatedCounts`의 하류 리소스 건수(api §5). 조회자 범위를 적용한 건수 — 같은 조회자가 관련 패널
+    표준 필터로 목록을 불렀을 때의 `total`과 같다. 읽기 권한이 없으면 그 키는 `None`.
+
+    키는 `AccountRelatedCounts`의 속성 이름(`open_opportunities`·`quotations`·`activities`·`open_tasks`).
+    """
+
+    def counts(
+        self, session: Session, *, account_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]: ...
+
+
+#: 선택 훅(V3): 기회(V3)·견적(V6)·활동·Task(V4)가 자기 건수를 등록한다. 등록이 없는 키는 `null`.
+ACCOUNT_RELATED_COUNTER: HookPoint[AccountRelatedCounter] = HookPoint(
+    "customer.AccountRelatedCounter", AccountRelatedCounter
 )
 
 
@@ -107,9 +126,11 @@ def code_usage_guard() -> iam.CodeUsageGuard:
 
 __all__ = [
     "ACCOUNT_ARCHIVE_GUARD",
+    "ACCOUNT_RELATED_COUNTER",
     "AccountArchiveGuard",
     "AccountRef",
     "AccountRefOut",
+    "AccountRelatedCounter",
     "ContactRef",
     "account_refs",
     "check_linkable_contact",

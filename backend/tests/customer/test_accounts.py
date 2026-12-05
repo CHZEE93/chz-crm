@@ -91,7 +91,7 @@ def test_create_returns_full_detail_with_location_etag_number_and_audit(env: Env
     assert body["primaryContact"] is None
     assert body["relatedCounts"] == {
         "contacts": 0,
-        "openOpportunities": None,
+        "openOpportunities": 0,  # V3: 열린 기회 건수(조회자 범위)
         "quotations": None,
         "activities": None,
         "openTasks": None,
@@ -327,7 +327,8 @@ def test_archive_guard_rejects_with_related_work(test_db_url: Any) -> None:
 
     def with_guard() -> HookRegistry:
         registry = original()
-        registry.register(customer.ACCOUNT_ARCHIVE_GUARD, _OpenWorkGuard(), provider="sales")
+        # 실제 sales 가드(V3)는 이미 등록됨 — 테스트 대역은 다른 하류(견적 자리)로 등록한다
+        registry.register(customer.ACCOUNT_ARCHIVE_GUARD, _OpenWorkGuard(), provider="quotation")
         return registry
 
     rbac_conftest.build_hook_registry = with_guard  # type: ignore[assignment]

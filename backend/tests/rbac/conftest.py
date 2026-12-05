@@ -24,7 +24,7 @@ from chz_crm.shared.migration_ops import enable_tenant_rls
 from chz_crm.shared.tenancy import TenantContext
 from tests.conftest import T0, guarded, make_settings, role_credentials, role_url
 from tests.f04.conftest import PASSWORD, create_account
-from tests.rbac import customer_records, sample
+from tests.rbac import customer_records, opportunity_records, sample
 from tests.rbac.world import (
     COMPANY_KEYS,
     MEMBER_ROLES,
@@ -164,6 +164,15 @@ def world(test_db_url: URL) -> Iterator[World]:
                     w.records.append(insert_sample(w, owner.company_id, owner.user_id, status))
         # V1 고객·담당자 (tests/rbac/customer_records.py)
         customer_records.seed(
+            w,
+            [
+                (w.member(ckey, okey).company_id, w.member(ckey, okey).user_id)
+                for ckey in COMPANY_KEYS
+                for okey in OWNER_KEYS
+            ],
+        )
+        # V3 영업기회 (tests/rbac/opportunity_records.py) — 고객 레코드 뒤(활성 고객에 붙인다)
+        opportunity_records.seed(
             w,
             [
                 (w.member(ckey, okey).company_id, w.member(ckey, okey).user_id)

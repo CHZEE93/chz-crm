@@ -28,7 +28,7 @@ from uuid import UUID
 from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
-from chz_crm.modules.customer.public import AccountArchiveGuard
+from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.public import CompanyReferenceProvider
 
@@ -194,6 +194,13 @@ def loss_reason_code_usage_guard() -> iam.CodeUsageGuard:
     return LossReasonCodeUsageGuard()
 
 
+def account_related_counter() -> AccountRelatedCounter:
+    """`customer.ACCOUNT_RELATED_COUNTER` 구현(고객 단건 `relatedCounts.openOpportunities`)."""
+    from chz_crm.modules.sales.application.opportunity_hooks import OpportunityAccountCounter
+
+    return OpportunityAccountCounter()
+
+
 def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
     """iam `BASE_CURRENCY_CHANGE_GUARD` 구현(금액이 있는 기회)."""
     from chz_crm.modules.sales.application.opportunity_hooks import OpportunityBaseCurrencyGuard
@@ -204,6 +211,7 @@ def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
 __all__ = [
     "NewOpportunity",
     "OpportunityRef",
+    "account_related_counter",
     "base_currency_change_guard",
     "create_opportunity",
     "is_opportunity_visible",

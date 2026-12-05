@@ -30,6 +30,7 @@ from chz_crm.shared.audit import AuditCatalog, AuditLog
 from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import UnitOfWork
 from tests.customer import audit_scenarios as customer_audit
+from tests.sales import audit_scenarios as sales_audit
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ def scenarios(*items: AuditScenario) -> dict[str, AuditScenario]:
 #: V1 고객·담당자: tests/customer/audit_scenarios.py
 BUSINESS_SCENARIOS: dict[str, AuditScenario] = scenarios(
     *(AuditScenario(action, run) for action, run in customer_audit.SCENARIOS),
+    *(AuditScenario(action, run) for action, run in sales_audit.SCENARIOS),
 )
 
 
@@ -152,7 +154,10 @@ def transitions(*items: TransitionCase) -> dict[str, TransitionCase]:
 TRANSITION_CASES: dict[str, TransitionCase] = transitions(
     *(
         TransitionCase(action, prepare=prepare, command=command, expected=expected)
-        for action, prepare, command, expected in customer_audit.TRANSITIONS
+        for action, prepare, command, expected in (
+            *customer_audit.TRANSITIONS,
+            *sales_audit.TRANSITIONS,
+        )
     ),
 )
 
