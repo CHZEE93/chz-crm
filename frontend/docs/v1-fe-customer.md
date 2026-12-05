@@ -292,5 +292,5 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 
 ### 10a. 분류 선택지 없음 처리 (FIX-account-class)
 
-- 원인: `seed_admin`은 기업만 만들고 기준 정보(코드셋 `ACCOUNT_CLASS` 등)는 `python -m chz_crm.provisioning`이 넣는다. 그 전의 DB는 `GET /lookups/code-sets/ACCOUNT_CLASS/values`가 404 `NOT_FOUND`라 분류 칸이 오류 상태로 보였다.
+- 원인: (당시) `seed_admin`은 기업만 만들고 기준 정보는 따로 넣어야 했다. 지금은 `python -m chz_crm.provisioning admin|dev-users`가 기업·기준 정보·역할을 함께 넣는다. 그 전의 DB는 `GET /lookups/code-sets/ACCOUNT_CLASS/values`가 404 `NOT_FOUND`라 분류 칸이 오류 상태로 보였다.
 - 공용 `LookupSelect`(와 분류 필터)는 코드셋 404·빈 목록을 조회 실패가 아니라 `선택지 없음`(`data-state="empty"`)으로 보인다: 폼은 `ⓘ 등록된 분류가 없습니다.` 한 줄(분류는 선택 항목이라 비워 두고 등록할 수 있다), 목록 필터는 비활성 `분류 · 등록 없음`. 그 외 조회 실패(500 등)는 기존 오류 상태 + `다시 시도`. 현재 값이 있으면(수정 폼) 그 값을 남긴 선택 칸을 그대로 보인다.

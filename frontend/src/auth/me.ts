@@ -11,6 +11,8 @@ export interface AuthSession {
   settings: CompanySettings;
   stages: readonly Stage[];
   csrfToken: string;
+  /** 오프라인 개발 세션(서버 없음, 가짜 사용자)만 true — 이때만 화면 사용자 전환이 허용된다 */
+  offline?: true;
 }
 
 /** 아바타 글자: 한글 이름은 성을 뺀 뒤 두 글자, 그 밖은 앞 두 글자 */

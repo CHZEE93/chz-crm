@@ -160,7 +160,7 @@ Backend 최종 HEAD 알림 뒤 별도 작업으로: 목록 필터(`status`·`sta
 ## 11. 실서버 대조 (V3-BE 최종 240cd4a = develop e5530e3 병합 후)
 
 - 기준: `develop`(e5530e3, V3-BE·V1-BE-b 포함)을 병합했다. **`backend/`·`openapi.json`·생성 타입은 develop 것 그대로**(`git diff develop -- backend` 비어 있음), `check:api` 일치. 이 브랜치에서 이전에 임시로 합집합으로 푼 백엔드 충돌 해결과 `linking.py` 서식 수정은 병합 대상이 아니라 되돌렸다.
-- 방법: WSL Docker로 빈 DB에서 migrate → 최초 관리자 → `python -m chz_crm.provisioning` → 개발 사용자 3종 시드 → api(개발 스택 `v3fe-dev`) 후 역할별 로그인(영업 담당자·영업 관리자·운영 관리자)으로 직접 호출·시험·브라우저 흐름. 실패(손실) 사유 코드 6종(PRICE·COMPETITOR·HOLD·MISMATCH·NO_RESPONSE·OTHER)은 provisioning이 만든 값이며 화면은 조회 결과(`label`·`requiresNote`)만 쓴다. 가짜 응답·시험 픽스처를 이 6종으로 맞췄다(코드 하드코딩 없음).
+- 방법: WSL Docker로 빈 DB에서 migrate → 최초 관리자 → `python -m chz_crm.provisioning admin` → `provisioning dev-users`로 개발 사용자 3종 시드 → api(개발 스택 `v3fe-dev`) 후 역할별 로그인(영업 담당자·영업 관리자·운영 관리자)으로 직접 호출·시험·브라우저 흐름. 실패(손실) 사유 코드 6종(PRICE·COMPETITOR·HOLD·MISMATCH·NO_RESPONSE·OTHER)은 provisioning이 만든 값이며 화면은 조회 결과(`label`·`requiresNote`)만 쓴다. 가짜 응답·시험 픽스처를 이 6종으로 맞췄다(코드 하드코딩 없음).
 - **반복 가능한 대조**: `tests/live-opportunity.test.ts`(11개, 건너뛰기 해제, 실행마다 고유 이름) — `scripts/ci.sh`가 `live-backend.test.ts`와 함께 돌린다(`LIVE_MIN_PASSED` 30 → 41). 같은 시험을 개발 스택에서 두 번 연속 실행해 통과.
 - **개발 프록시 실제 브라우저 흐름**(`npm run live-opportunity-flow`, 결과 [`opportunity-check/live-flow.md`](opportunity-check/live-flow.md), 24단계 통과): 영업 담당자 로그인 → 등록 → 목록 검색 → 다음 단계(확인 창) → 이전 단계(사유, 이력 2줄) → 실패 처리(`기타`는 메모 없으면 비활성) → 영업 관리자 로그인 → 재개(직전 단계 `검증` 안내) → Kanban(열 건수·합계가 `stage-summary`와 같다) → 소유자 이관 → 영업 담당자 목록에서 사라짐. 콘솔 오류 0(로그인 전 세션 확인 401만 제외), 4xx 응답은 그 401뿐.
 

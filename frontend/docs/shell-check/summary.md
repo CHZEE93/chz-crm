@@ -1,6 +1,6 @@
 # FE-03a 셸 확인 (자동 생성 — scripts/shell-check.mjs)
 
-- 생성: 2026-12-05T01:25:57.523Z · 운영 빌드(dist) · 경로 /accounts · 높이 900
+- 생성: 2026-12-05T13:25:42.905Z · 운영 빌드(dist) · 경로 /accounts · 높이 900
 - 콘솔 오류·경고: 0건
 - 기대: ≥1281 내비 160(`메뉴 접기` 보임), 721–1280 내비 56(아이콘, `메뉴 접기` 숨김), ≤720 상단 가로 메뉴 — 모두 스킬 pallet.css 기본(FE-03a2에서 1281–1439 접힘 확장 제거). 가로 스크롤 없음. 활성 내비 글자 = --c-text-selected, 상단바에 화면별 버튼 없음
 - 판정: 모두 통과
@@ -26,24 +26,24 @@
 
 ## 브레드크럼 자리 (/leads/L-0412, FE-03a2)
 
-기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `Lead › L-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/leads)에는 없음.
+기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `Lead › 확인용 회사(가상)`(Lead 상세가 불러온 회사명)(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/leads)에는 없음.
 
 | theme | width | 내비 폭 | 브레드크럼 | 본문 첫 내용(레코드 헤더 첫 줄) | 줄 x·폭·높이 | 본문 안쪽 폭 | 링크 글자 | 링크 = --c-text-link | 현재 항목 = --p-text | 이전·다음 비활성 | 가로 스크롤 | 목록 경로에 없음 | 통과 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| light | 1920 | 160 | Lead›L-0412 | true | 172·1736·40 | 1736 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 1440 | 160 | Lead›L-0412 | true | 172·1256·40 | 1256 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 1439 | 160 | Lead›L-0412 | true | 172·1255·40 | 1255 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 1281 | 160 | Lead›L-0412 | true | 172·1097·40 | 1097 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 1280 | 56 | Lead›L-0412 | true | 68·1200·40 | 1200 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 721 | 56 | Lead›L-0412 | true | 68·641·40 | 641 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| light | 720 | 720 | Lead›L-0412 | true | 8·704·40 | 696 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
-| dark | 1920 | 160 | Lead›L-0412 | true | 172·1736·40 | 1736 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 1440 | 160 | Lead›L-0412 | true | 172·1256·40 | 1256 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 1439 | 160 | Lead›L-0412 | true | 172·1255·40 | 1255 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 1281 | 160 | Lead›L-0412 | true | 172·1097·40 | 1097 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 1280 | 56 | Lead›L-0412 | true | 68·1200·40 | 1200 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 721 | 56 | Lead›L-0412 | true | 68·641·40 | 641 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
-| dark | 720 | 720 | Lead›L-0412 | true | 8·704·40 | 696 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| light | 1920 | 160 | Lead›확인용 회사(가상) | true | 172·1736·40 | 1736 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 1440 | 160 | Lead›확인용 회사(가상) | true | 172·1256·40 | 1256 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 1439 | 160 | Lead›확인용 회사(가상) | true | 172·1255·40 | 1255 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 1281 | 160 | Lead›확인용 회사(가상) | true | 172·1097·40 | 1097 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 1280 | 56 | Lead›확인용 회사(가상) | true | 68·1200·40 | 1200 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 721 | 56 | Lead›확인용 회사(가상) | true | 68·641·40 | 641 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| light | 720 | 720 | Lead›확인용 회사(가상) | true | 8·704·40 | 696 | rgb(37, 107, 203) | true | true | 2/2 | false | true | true |
+| dark | 1920 | 160 | Lead›확인용 회사(가상) | true | 172·1736·40 | 1736 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 1440 | 160 | Lead›확인용 회사(가상) | true | 172·1256·40 | 1256 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 1439 | 160 | Lead›확인용 회사(가상) | true | 172·1255·40 | 1255 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 1281 | 160 | Lead›확인용 회사(가상) | true | 172·1097·40 | 1097 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 1280 | 56 | Lead›확인용 회사(가상) | true | 68·1200·40 | 1200 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 721 | 56 | Lead›확인용 회사(가상) | true | 68·641·40 | 641 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
+| dark | 720 | 720 | Lead›확인용 회사(가상) | true | 8·704·40 | 696 | rgb(151, 197, 255) | true | true | 2/2 | false | true | true |
 
 ## 키보드 (처음부터 Tab 6번 → Shift+Tab 4번 → Enter)
 

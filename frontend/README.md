@@ -27,7 +27,7 @@ cd frontend && npm ci && npm run dev        # http://localhost:5173 → 위 이�
 
 - **`localhost`로 열어야 한다**: 세션 쿠키가 `Secure`라 `http://localhost`에서만 저장된다(`127.0.0.1`·PC 이름으로 열면 로그인은 되어도 쿠키가 안 남아 곧바로 다시 로그인 화면). Chrome·Firefox·Edge는 localhost를 보안 맥락으로 본다.
 - 프록시에 `changeOrigin`을 켜지 않는다: 서버가 로그인 요청의 `Origin`이 요청 `Host`(또는 `CRM_AUTH_ALLOWED_ORIGINS`)와 같은지 확인한다 — Host를 바꾸면 403 `CSRF_FAILED`. 다른 포트·주소로 열려면 api 컨테이너 환경 변수 `CRM_AUTH_ALLOWED_ORIGINS='["http://localhost:5173"]'`.
-- 다른 역할(영업 담당자 등)로 보려면 그 역할 계정으로 **다시 로그인**한다(`dev-users`가 만드는 `sales-rep@`·`sales-manager@`·`integration-operator@example.invalid`). 개발 모드 아바타 메뉴의 `개발용 · 가짜 사용자`는 **화면 메뉴만** 바꾼다 — 서버 호출은 로그인한 계정 그대로라, 운영 관리자로 로그인한 채 `영업 관리자`를 고르면 Lead·영업기회 메뉴는 보여도 목록은 403(`권한이 없습니다`)이다.
+- 다른 역할(영업 담당자 등)로 보려면 그 역할 계정으로 **다시 로그인**한다(`dev-users`가 만드는 `sales-rep@`·`sales-manager@`·`integration-operator@example.invalid`). 실제 세션(로그인한 상태)에서는 화면 사용자를 바꾸는 수단이 없다 — 아바타 메뉴에는 `다른 역할로 보려면 로그아웃 후 해당 계정으로 로그인하세요.` 안내만 보인다(개발 빌드). `개발용 · 가짜 사용자` 전환은 서버 세션이 없는 개발 맥락(`VITE_CRM_FAKE_AUTH=1` 오프라인 세션·화면 테스트)에서만 있다.
 - 로그아웃은 내비 맨 아래·아바타 메뉴 두 곳. 세션 만료는 유휴 30분·절대 12시간(서버 설정) — 개발 중에 보려면 `backend`의 세션 설정을 줄이거나 `docker compose exec db`로 `user_session`을 지운 뒤 아무 요청이나 보낸다.
 - 비밀번호는 입력 칸·요청 본문에만 있다. 화면 상태·로그·오류 보고·테스트 출력에 남기지 않는다.
 
@@ -89,7 +89,7 @@ npm run contrast-all             # FE-05: 그려진 값 기준 대비 전수 검
 | `src/styles/crm-ext.css` | CRM 확장: `c-` 클래스, `--c-*` 변수(라이트·다크 두 벌). `--p-*` 재정의 금지 |
 | `src/main.tsx` | 라우터(React Router data mode) + 현재 사용자 주입 |
 | `src/app/` | `screens.ts`(ui-sitemap §4 경로·제목·권한 — 단일 원천), `routes.tsx`(라우트 등록·오류 경계·개발 전용 경로), `menu.ts`(주 메뉴·권한 거르기·활성 판정), `handle.ts` |
-| `src/shell/` | 앱 셸: `AppShell`(.p-app, 토스트 라이브 영역), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자), `Crumbs`(브레드크럼·이전·다음, FE-03a2 → FE-03c 목록 맥락 연결), `RecordHeader`(레코드 헤더 첫 줄 최소 틀, FE-03c) |
+| `src/shell/` | 앱 셸: `AppShell`(.p-app, 토스트 라이브 영역), `Nav`(.p-nav), `TopBar`(.p-top), `AvatarMenu`(화면 테마·개발용 가짜 사용자 — 서버 세션이 없을 때만), `Crumbs`(브레드크럼·이전·다음, FE-03a2 → FE-03c 목록 맥락 연결), `RecordHeader`(레코드 헤더 첫 줄 최소 틀, FE-03c) |
 | `src/api/` | API 공통(FE-03b): `client.ts`(If-Match·멱등 키 `Submission`·CSRF), `problem.ts`(오류 → `ApiError`), `errorCatalog.ts`(오류 코드 → 표시 매핑), `list.ts`·`decimal.ts`·`calculate.ts`·`query.ts`(TanStack Query)·`session.ts`, `generated/`(OpenAPI 생성 타입 — 손으로 고치지 않음) |
 | `src/list/` | 목록 뷰 공통(FE-03c): `listState.ts`(URL ↔ 조건, 단일 원천), `listDef.ts`(목록 정의), `useListQuery.ts`·`useListView.ts`(조회·그리드 상태·복귀 복원), `ListParts.tsx`(목록 머리·필터 줄·페이지네이션), `DataGrid.tsx`(TanStack Table), `listContext.ts`·`useRecordNav.ts`(목록 ↔ 상세 맥락, 이전·다음) |
 | `src/ui/` | 화면 상태 5종(`states.tsx` — `StateRegion` 등), 성공 토스트(`toast.tsx` — `useToast`), 메뉴 버튼(`Menu.tsx`) |
