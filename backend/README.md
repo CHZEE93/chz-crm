@@ -249,6 +249,9 @@ iam.lock_assignable_member(session, company_id=…, user_id=new_owner)   # 소�
   `World.makers`도). 2개 기업 × 역할별 사용자로 401·403·같은 404 본문·범위 안 성공·보이는 행과 접근 수준·SUMMARY 본문 필드를
   확인한다. 앱 라우트가 등록부에 없으면 `test_every_route_is_declared_and_registered_in_the_suite`가 실패한다. 테스트 전용
   샘플 리소스(`tests/rbac/sample.py`)가 틀의 사용 예다.
+- **시드 명령 경로**: 교차 스위트는 `provision_company` + `assign_roles`로 역할을 만든다. 오너가 쓰는 명령 경로
+  (`seed_admin` → [`provisioning`] → `seed_dev_users`)는 `tests/rbac/test_seed_path_lists.py`가 그대로 실행해 역할마다
+  `/auth/me` 권한 = 권한표, 메뉴 목록 200·그 밖 403을 확인한다. 새 목록 화면을 만들면 그 파일의 `LISTS`·`MENU_LISTS`에 더한다.
 - **실서버 대조**(ci.sh `live`, 필수 단계): 빈 볼륨 db + migrate + 시드(최초 관리자·provisioning) + api를 별도 Compose 프로젝트로
   띄우고 프론트 `tests/live-backend.test.ts`를 돌린다. PHASE 3 수직 단위는 이 단계 통과가 병합 조건이다.
 
