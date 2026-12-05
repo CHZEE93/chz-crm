@@ -4,16 +4,14 @@
  * - 목록·단건·생성·수정(PATCH, If-Match)·행위(activate / deactivate, If-Match). 물리 삭제는 없다.
  * - 금액·세율은 Decimal **문자열**로 주고받는다(`basePrice` 응답 4자리 고정, 요청 4자리 이하).
  * - 계약: 목록 항목은 `ProductItem`(availableActions 없음), 단건·POST·PATCH·행위 응답은 `ProductOut`(availableActions 포함).
- *   화면의 행위 버튼은 아직 `productActions` 임시 계산을 쓴다 — availableActions로 바꾸는 일은 후속 V5-FE-b.
+ *   상세의 행위 버튼은 서버의 `availableActions`(update · activate · deactivate, 권한 catalog.manage)로 그린다. 목록 항목에는 없다.
  */
 import type { ApiClient, ApiResponse, Submission as PostSubmission } from '../api/client';
 import type { Submission } from '../forms/core';
 import type { ListParams } from '../api/list';
 import type { ProductCreateIn, ProductItem, ProductOut, ProductPatchIn } from '../api/generated';
-import type { AvailableAction } from '../detail/actions';
 import type { ListDefinition } from '../list/listDef';
 import { baseListParams, type ListStateDef } from '../list/listState';
-import { PERM, canAny, type CurrentUser } from '../auth/user';
 
 /** 목록 항목(availableActions 없음). 단건·생성·수정·행위 응답은 `ProductDetail`(= ProductOut, availableActions 포함). */
 export type Product = ProductItem;
@@ -68,27 +66,13 @@ export const productList: ListDefinition<Product, ProductFilter> = {
   describe: (s) => ACTIVE_OPTIONS.find((o) => o.value === s.filters.active)?.label ?? '',
 };
 
-// ---------------------------------------------------------------- 행위 계산 (계약에 availableActions 없음)
+// ---------------------------------------------------------------- 행위
 
-export const ERP_LOCK_REASON = 'ERP가 원본인 상품은 코드·명칭·유형·기준가를 CRM에서 바꿀 수 없습니다.';
+export const ERP_LOCK_REASON = 'ERP가 원본인 상품은 코드·명칭·유형·판매 단위·기준가를 CRM에서 바꿀 수 없습니다.';
 
-/** ERP가 원본이면 코드·명칭·유형·단위·기준가는 잠긴다(서버 ERP_OWNED_FIELDS, ADR-015). 판매 가능만 CRM에서 바꾼다 */
+/** ERP가 원본이면 코드·명칭·유형·단위·기준가는 잠긴다(서버 ERP_OWNED_FIELDS, ADR-015). 판매 가능·기본 세율은 CRM에서 바꾼다 */
 export function erpLocked(p: Pick<Product, 'masterSource'>): boolean {
   return p.masterSource === 'ERP';
-}
-
-/**
- * 이 사용자에게 보일 행위(`availableActions` 형태). 계약에 단건 `availableActions`가 없어 isActive + 권한으로 계산한다.
- * - `catalog.manage`가 없으면 아무 행위도 없다(읽기 전용 역할에는 버튼을 그리지 않는다).
- * - 수정: 항상 가능(ERP 원본이면 일부 필드만 — 폼이 잠근다).
- * - 활성이면 `deactivate`, 비활성이면 `activate`.
- */
-export function productActions(p: Pick<Product, 'isActive' | 'masterSource'>, user: Pick<CurrentUser, 'permissions'>): AvailableAction[] {
-  if (!canAny(user, [PERM.catalogManage])) return [];
-  return [
-    { action: 'edit', enabled: true },
-    p.isActive ? { action: 'deactivate', enabled: true } : { action: 'activate', enabled: true },
-  ];
 }
 
 // ---------------------------------------------------------------- 호출

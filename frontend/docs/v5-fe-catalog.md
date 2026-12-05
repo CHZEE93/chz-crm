@@ -1,5 +1,7 @@
 # V5-FE 상품 카탈로그 화면 기록
 
+> **V5-FE-b 갱신(2026-12-05, 브랜치 `task/V5-FE-b-catalog`)**: 아래 §3의 1·2번(availableActions 없음 / 단위·세율 조회 API 없음)과 §5의 등록 연결은 **해소됐다** — §7 참고. 이 문서의 나머지는 V5-FE 당시 기록이다.
+
 - 작성 2026-12-05 · Frontend (V5-FE) · 기준 develop `64e347e`(V5-BE 병합) · 브랜치 `task/V5-FE-catalog`
 - 계약 원천: `backend/openapi/openapi.json` `/api/v1/products*`, 생성 타입 `frontend/src/api/generated`(수정 없음)
 - 확인 결과: [`catalog-check/summary.md`](catalog-check/summary.md), 스크린샷 `screenshots/catalog-*.png`
@@ -86,3 +88,26 @@
 ## 8. 건드린 공통 파일 (병합 충돌 가능)
 
 `src/app/routes.tsx`(ScreenPage에 상품 두 줄·import 두 줄), `src/app/screens.ts`(`products/:id` 한 줄), `src/auth/user.ts`(`catalogManage` 한 줄), `src/auth/fakeUsers.ts`(ADMIN에 한 줄), `src/forms/core.tsx`(`Submission` 타입), `tests/shell.test.tsx`(사이트맵 항목 한 줄·자리 표시 테스트에서 `/products*` 제외·`/products` 렌더 두 곳을 `/settings`로), `tests/live-backend.test.ts`(`client()`를 describe 밖으로 옮김 + 카탈로그 describe), `scripts/ci.sh`(`LIVE_MIN_PASSED` 8 → 17, 시드 단위 ID 읽기·`CRM_LIVE_DEV_PASSWORD`·`CRM_LIVE_UOM_ID` 전달), `scripts/mock-auth.mjs`(ADMIN에 `catalog.manage`), `package.json`(`catalog-check`).
+
+## 7. V5-FE-b — 등록 연결·availableActions 교체 (연결된 것 · 계약 차이 해소 · 남은 것)
+
+### 7.1 연결된 것
+
+- **등록**: 목록 머리 `＋ 신규 상품`(`catalog.manage`일 때만 — 목록 항목에는 availableActions가 없어 권한으로 판단) → 등록 모달(코드·명칭·유형·판매 단위*·기본 세율·기준가·판매 가능) → 성공 시 상세로 이동 + 토스트 `'<명칭>' 상품을 등록했습니다.` 코드 중복은 기존대로 422 필드 오류가 코드 입력 아래에 나온다.
+- **선택지 조회**: `src/lookups/catalog.ts`(신규 파일 — 기존 `queries.ts`·`LookupSelect.tsx`는 수정하지 않았다). `GET /lookups/units-of-measure`(전체)·`GET /lookups/tax-rates`(활성만, 기본 세율 먼저)를 `queries.ts`와 같은 방식(5분 신선, 창 초점 재조회 끔)으로 부르고, 판매 단위는 `이름 (코드)`, 세율은 `코드 10%`(rate 문자열 그대로, 뒤 0만 뺀 표시: 10.0000 → 10%, 10.5000 → 10.5%)로 보인다. 등록의 기본 세율 기본값은 `isDefault` 세율(한 번만 채우고 사용자가 고른 값은 덮지 않는다). 조회 실패 시 선택 칸에 오류 + `다시 시도`, 다른 입력은 유지(`LookupSelect` 공용 동작).
+- **availableActions**: 상세 버튼을 서버의 `availableActions`(update · activate · deactivate)로 그린다. `enabled:false`는 비활성 + 사유(공통 `resolveActions`). 임시 계산 `productActions`와 `ProductChoices`는 삭제했다.
+
+### 7.2 수정 폼의 단위·세율 (계약 근거)
+
+계약 `ProductPatchIn`이 `uomId`·`defaultTaxRateId`(null 허용)를 받으므로 **선택 가능**으로 바꿨다 — 바꾼 값만 PATCH에 싣고, 기본 세율은 `없음`으로 비우면 `null`을 보낸다. ERP 원본(`masterSource=ERP`)은 서버 `ERP_OWNED_FIELDS`(코드·명칭·유형·판매 단위·기준가) 때문에 판매 단위를 읽기 전용으로 두고, 기본 세율·판매 가능만 바꾼다. 안내 문구 `ERP_LOCK_REASON`에 판매 단위를 더했다.
+
+### 7.3 계약 차이 해소 · 남은 것
+
+- 해소: §3의 1번(`availableActions` 없음 → `ProductOut`에 있음), 2번(조회 API 없음 → `/lookups/*` 있음). 화면 영역 이름은 `product-list`·`product-detail` 그대로이며 screen-spec §9.5를 이 구조로 고쳤다(v1.1.2).
+- 남은 것: 상세 탭(변경 이력·견적 사용 이력)은 데이터가 계약에 없어 그대로 없다. 세율 표시는 문자열의 뒤 0만 뺀다(`formatTaxRate`, 계산 없음). 판매 단위가 하나도 없으면 안내 + 저장 막힘(`판매 단위가 없어 저장할 수 없습니다.`).
+
+### 7.4 확인 결과
+
+- Vitest `tests/catalog.test.tsx` 24개: 목록 신규 버튼 권한별 / 등록(필수·기본 세율·조회 실패 다시 시도·코드 중복·성공 이동 + 토스트) / 수정(단위·세율 변경, null) / availableActions 경우별(빈 목록·enabled:false·활성/비활성).
+- 실서버 대조: `tests/live-backend.test.ts`에 2개 추가(조회 4종 중 단위·세율 — 관리자·영업 담당자, 단건 availableActions 관리자·비관리자·활성·비활성), `CRM_LIVE_UOM_ID` 우회 제거(`ci.sh`의 DB 조회 포함). `LIVE_MIN_PASSED` 71 → 73.
+- 브라우저: `npm run catalog-check`(등록 모달 포함, 라이트·다크 × 4폭, 등록 흐름 코드 중복 → 저장 → 상세), `npm run live-catalog-flow`(개발 프록시 + 실제 API: 관리자 로그인 → 신규 상품 등록 → 코드 중복 오류 → 정상 저장 → 상세).

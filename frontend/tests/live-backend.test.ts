@@ -150,10 +150,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
 
 // ------------------------------------------------------------------ V5-FE: 상품 카탈로그 대조
 // 운영 관리자(시드 관리자)와 읽기 전용 역할(영업 담당자 개발 사용자)로 /products를 실제 서버에 대조한다.
-// 비밀번호·단위 ID는 환경 변수로만 받는다: CRM_LIVE_DEV_PASSWORD(역할별 개발 사용자 공통), CRM_LIVE_UOM_ID(시드된 판매 단위 UUID).
-// 단위·세율 조회 API가 계약에 없어 단위 ID는 ci.sh가 DB에서 읽어 넘긴다 — 화면은 이 값을 모른다(등록 화면 미연결).
+// 비밀번호는 환경 변수로만 받는다: CRM_LIVE_DEV_PASSWORD(역할별 개발 사용자 공통).
+// 판매 단위 ID는 조회 API(GET /lookups/units-of-measure)로 얻는다(V5-FE-b — 예전의 CRM_LIVE_UOM_ID 우회는 없앴다).
 const devPassword = process.env.CRM_LIVE_DEV_PASSWORD;
-const uomId = process.env.CRM_LIVE_UOM_ID;
+let uomId = '';
 const readerEmail = process.env.CRM_LIVE_READER_EMAIL ?? 'sales-rep@example.invalid';
 
 interface LiveProduct {
@@ -172,7 +172,7 @@ interface LiveProduct {
   [k: string]: unknown;
 }
 
-describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword || !uomId)('실제 백엔드 — 상품 카탈로그 (V5-FE)', () => {
+describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 백엔드 — 상품 카탈로그 (V5-FE)', () => {
   const code = `V5-${Date.now().toString(36)}`;
   let admin: ReturnType<typeof client>;
   let reader: ReturnType<typeof client>;
@@ -188,6 +188,20 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword || !uomId
   beforeAll(async () => {
     admin = await signIn(adminEmail!, adminPassword!);
     reader = await signIn(readerEmail, devPassword!);
+    uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
+  });
+
+  it('조회(V5-FE-b): 단위 전체 {id,code,name,decimalPlaces}, 세율 활성만·기본 세율이 먼저 {id,code,rate 문자열,isDefault} — 관리자·영업 담당자 모두 읽는다', async () => {
+    for (const c of [admin, reader]) {
+      const u = (await c.api.get<{ items: { id: string; code: string; name: string; decimalPlaces: number }[] }>('/lookups/units-of-measure')).data.items;
+      expect(u.length).toBeGreaterThan(0);
+      expect(u[0]).toEqual({ id: expect.any(String), code: expect.any(String), name: expect.any(String), decimalPlaces: expect.any(Number) });
+      const t = (await c.api.get<{ items: { id: string; code: string; rate: string; isDefault: boolean }[] }>('/lookups/tax-rates')).data.items;
+      expect(t.length).toBeGreaterThan(0);
+      expect(t[0]).toEqual({ id: expect.any(String), code: expect.any(String), rate: expect.any(String), isDefault: expect.any(Boolean) });
+      const firstNonDefault = t.findIndex((x) => !x.isDefault);
+      expect(firstNonDefault === -1 || t.slice(firstNonDefault).every((x) => !x.isDefault)).toBe(true);
+    }
   });
 
   it('등록: 201 + Location + ETag, 응답 필드(Decimal 4자리 문자열·활성·CRM 원본), availableActions 포함(ProductOut)', async () => {
@@ -200,6 +214,15 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword || !uomId
     expect(created).toMatchObject({ code, name: '라이브 대조 상품', type: 'GOODS', uomId, basePrice: '1500.2500', isActive: true, isSellable: true, masterSource: 'CRM', defaultTaxRate: null });
     expect(created.uomCode).toEqual(expect.any(String));
     expect(Array.isArray((created as { availableActions?: unknown }).availableActions)).toBe(true);
+  });
+
+  it('availableActions(단건): 관리자 활성 = update + deactivate, 비활성 = update + activate / 영업 담당자 = 행위 없음', async () => {
+    const names = (p: LiveProduct) => ((p as { availableActions?: { action: string; enabled: boolean }[] }).availableActions ?? []).filter((a) => a.enabled).map((a) => a.action).sort();
+    expect(names((await admin.api.get<LiveProduct>(`/products/${created.id}`)).data)).toEqual(['deactivate', 'update']);
+    expect(names((await reader.api.get<LiveProduct>(`/products/${created.id}`)).data)).toEqual([]);
+    const off = await admin.api.prepareAction<LiveProduct>(`/products/${created.id}/actions/deactivate`, created).send();
+    expect(names((await admin.api.get<LiveProduct>(`/products/${created.id}`)).data)).toEqual(['activate', 'update']);
+    created = (await admin.api.prepareAction<LiveProduct>(`/products/${created.id}/actions/activate`, off.data).send()).data;
   });
 
   it('코드 중복: 422 VALIDATION_ERROR + errors[{field:code, code:INVALID_VALUE}] — 서버 문구가 중복임을 알려 준다(새 오류 코드 없음)', async () => {

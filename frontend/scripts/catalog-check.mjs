@@ -4,7 +4,8 @@
 //
 // 사용: npm run catalog-check            결과: docs/catalog-check/summary.md, 스크린샷 docs/screenshots/catalog-*.png
 //
-// 확인: 라이트·다크 × 1440·1100·1024·390 — 목록·상세·수정 모달 각각 가로 스크롤 없음, 콘솔 오류·경고 0, 그려진 값 대비 전수(예외 제외 4.5:1).
+// 확인: 라이트·다크 × 1440·1100·1024·390 — 목록·상세·수정·등록 모달 각각 가로 스크롤 없음, 콘솔 오류·경고 0, 그려진 값 대비 전수(예외 제외 4.5:1).
+//       등록: 신규 상품 → 단위·세율 선택 → 코드 중복 → 정상 저장 → 상세(아래 키보드 흐름 뒤).
 //       키보드만으로: 상세 → 수정 → 코드 중복 오류(코드 칸 초점) → 코드 고침 → 저장 → 상세 갱신 → 비활성 → 확인 → 닫은 뒤 초점 복귀.
 // 실패가 하나라도 있으면 종료 코드 1.
 import { chromium } from '@playwright/test';
@@ -47,7 +48,10 @@ const mk = (n, over = {}) => ({
   ...over,
 });
 
-function fakeApi() {
+/** 서버가 단건·행위 응답에 싣는 availableActions(권한 catalog.manage가 없으면 빈 목록) */
+const withActions = (item, role) => ({ ...item, availableActions: role === 'ADMIN' ? [{ action: 'update', enabled: true, reasonCode: null }, { action: item.isActive ? 'deactivate' : 'activate', enabled: true, reasonCode: null }] : [] });
+
+function fakeApi(role = 'ADMIN') {
   const data = [1, 2, 3, 4].map((n) => mk(n));
   const problemBody = (status, code, extra = {}) => ({ type: 'x', title: 'T', status, code, detail: null, traceId: '4bf92f3577b34da6a3ce929d0e0e4736', errors: [], related: [], nextAction: null, ...extra });
   return async (route) => {
@@ -56,6 +60,15 @@ function fakeApi() {
     const p = url.pathname.replace('/api/v1', '');
     const method = req.method();
     const reply = (status, body, headers = {}) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', headers: { 'X-Trace-Id': '4bf92f3577b34da6a3ce929d0e0e4736', ...headers }, body: JSON.stringify(body) });
+    if (p === '/lookups/units-of-measure') return reply(200, { items: [{ id: ID(9), code: 'EA', name: '개', decimalPlaces: 0 }, { id: ID(7), code: 'BOX', name: '박스', decimalPlaces: 0 }] });
+    if (p === '/lookups/tax-rates') return reply(200, { items: [{ id: ID(8), code: 'VAT10', rate: '10.0000', isDefault: true }, { id: ID(6), code: 'ZERO', rate: '0.0000', isDefault: false }] });
+    if (p === '/products' && method === 'POST') {
+      const body = JSON.parse(req.postData() ?? '{}');
+      if (data.some((x) => x.code === body.code)) return reply(422, problemBody(422, 'VALIDATION_ERROR', { errors: [{ field: 'code', code: 'INVALID_VALUE', message: '이미 사용 중인 상품 코드입니다.' }], nextAction: 'FIX_FIELDS' }));
+      const created = mk(1, { ...body, id: ID(5), version: 1, name: body.name, uomCode: 'EA', uomName: '개', basePrice: `${body.basePrice}`, isActive: true, masterSource: 'CRM' });
+      data.push(created);
+      return reply(201, withActions(created, role), { ETag: '"1"' });
+    }
     if (p === '/products' && method === 'GET') {
       const a = url.searchParams.getAll('isActive');
       const items = data.filter((x) => !a.length || a.includes(String(x.isActive)));
@@ -65,26 +78,28 @@ function fakeApi() {
     if (!m) return reply(404, problemBody(404, 'NOT_FOUND'));
     const item = data.find((x) => x.id === m[1]);
     if (!item) return reply(404, problemBody(404, 'NOT_FOUND'));
-    if (method === 'GET') return reply(200, item, { ETag: `"${item.version}"` });
+    if (method === 'GET') return reply(200, withActions(item, role), { ETag: `"${item.version}"` });
     if (req.headers()['if-match'] !== `"${item.version}"`) return reply(412, problemBody(412, 'VERSION_CONFLICT', { currentVersion: item.version }));
     if (m[2]) {
       item.isActive = m[2] === 'activate';
       item.version += 1;
-      return reply(200, item, { ETag: `"${item.version}"` });
+      return reply(200, withActions(item, role), { ETag: `"${item.version}"` });
     }
     const body = JSON.parse(req.postData() ?? '{}');
     if (body.code && data.some((x) => x.id !== item.id && x.code === body.code)) {
       return reply(422, problemBody(422, 'VALIDATION_ERROR', { errors: [{ field: 'code', code: 'INVALID_VALUE', message: '이미 사용 중인 상품 코드입니다.' }], nextAction: 'FIX_FIELDS' }));
     }
     Object.assign(item, body, { version: item.version + 1 });
-    return reply(200, item, { ETag: `"${item.version}"` });
+    return reply(200, withActions(item, role), { ETag: `"${item.version}"` });
   };
 }
 
 async function newPage(browser, theme, width, msgs, label, role = 'ADMIN') {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
   await mockAuth(ctx, { role });
-  await ctx.route('**/api/v1/products**', fakeApi());
+  const fake = fakeApi(role);
+  await ctx.route('**/api/v1/products**', fake);
+  await ctx.route('**/api/v1/lookups/**', fake);
   await ctx.addInitScript(() => {
     try {
       sessionStorage.clear();
@@ -161,6 +176,18 @@ async function main() {
         const n3 = await scan(page, `${label} 수정 모달`);
         if (width === 1440 || width === 390) await page.screenshot({ path: path.join(SHOTS, `catalog-edit-${theme}-${width}.png`) });
         await page.keyboard.press('Escape');
+        // 등록 모달(목록의 신규 상품)
+        await page.goto(`${base}/products?active=all`, { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: /신규 상품/ }).click();
+        await page.waitForSelector('[role="dialog"]:not([hidden]) [data-state-region="product-uom"][data-state="ready"]');
+        await page.waitForTimeout(300);
+        const h6 = await hscroll(page, `${label} 등록 모달`);
+        const n6 = await scan(page, `${label} 등록 모달`);
+        if (width === 1440 || width === 390) await page.screenshot({ path: path.join(SHOTS, `catalog-create-${theme}-${width}.png`) });
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[role="dialog"]:not([hidden])', { state: 'detached' });
+        await page.goto(`${base}/products/${ID(1)}`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.c-rh-title h2');
         // 비활성 확인 창
         await page.waitForSelector('[role="dialog"]:not([hidden])', { state: 'detached' });
         await page.getByRole('button', { name: '비활성', exact: true }).click();
@@ -179,7 +206,7 @@ async function main() {
         if (btns) fail(`읽기 전용 역할에 버튼 ${btns}개 ${label}`);
         if (width === 1440) await r.page.screenshot({ path: path.join(SHOTS, `catalog-detail-readonly-${theme}-${width}.png`) });
         await r.ctx.close();
-        rows.push(`| ${theme} | ${width} | ${h1 || h2 || h3 ? '있음' : '없음'} | ${n1}/${n2}/${n3}/${n4}/${n5} | ${btns} |`);
+        rows.push(`| ${theme} | ${width} | ${h1 || h2 || h3 || h6 ? '있음' : '없음'} | ${n1}/${n2}/${n3}/${n6}/${n4}/${n5} | ${btns} |`);
         await ctx.close();
       }
     }
@@ -235,12 +262,44 @@ async function main() {
     steps.push(`비활성 전환 뒤 상세 칩: 비활성, 초점: ${await active(page)}`);
     await ctx.close();
 
+    // ---------------------------------------------------------------- 등록 흐름 (라이트 1440)
+    {
+      const c = await newPage(browser, 'light', 1440, msgs, 'create');
+      const pg = c.page;
+      await pg.goto(`${base}/products`, { waitUntil: 'networkidle' });
+      await pg.getByRole('button', { name: /신규 상품/ }).click();
+      await pg.waitForSelector('[role="dialog"]:not([hidden]) [data-state-region="product-uom"][data-state="ready"]');
+      const dlg = pg.getByRole('dialog');
+      await dlg.getByRole('textbox', { name: /코드/ }).fill('P-001');
+      await dlg.getByRole('textbox', { name: /명칭/ }).fill('신규 등록 상품');
+      await dlg.getByRole('combobox', { name: /판매 단위/ }).selectOption(ID(9));
+      await dlg.getByRole('textbox', { name: /기준가/ }).fill('1500.25');
+      const taxDefault = await dlg.getByRole('combobox', { name: /기본 세율/ }).inputValue();
+      steps.push(`등록: 기본 세율 기본값 = isDefault 세율(${taxDefault === ID(8)})`);
+      if (taxDefault !== ID(8)) fail('등록: 기본 세율 기본값이 isDefault 세율이 아님');
+      await dlg.getByRole('button', { name: '저장' }).click();
+      await pg.waitForSelector('[aria-invalid="true"]');
+      const dup = await pg.evaluate(() => {
+        const el = document.querySelector('[aria-invalid="true"]');
+        const id = el?.getAttribute('aria-describedby')?.split(' ').pop();
+        return id ? document.getElementById(id)?.textContent : null;
+      });
+      steps.push(`등록 코드 중복 오류: "${dup}"`);
+      if (!dup?.includes('이미 사용 중인 상품 코드입니다.')) fail('등록: 코드 중복 필드 오류');
+      await pg.screenshot({ path: path.join(SHOTS, 'catalog-create-duplicate-light-1440.png') });
+      await dlg.getByRole('textbox', { name: /코드/ }).fill('P-NEW');
+      await dlg.getByRole('button', { name: '저장' }).click();
+      await pg.waitForSelector('.c-rh-title h2:has-text("P-NEW")');
+      steps.push(`등록 성공 → 상세 이동(${new URL(pg.url()).pathname}), 토스트: ${await pg.locator('[data-toast], .p-toast').first().textContent().catch(() => '(확인 못함)')}`);
+      await c.ctx.close();
+    }
+
     writeFileSync(
       path.join(OUT, 'summary.md'),
-      ['# 상품 카탈로그 브라우저 확인 (V5-FE)', '', `실행 ${new Date().toISOString()}`, '', '| 테마 | 폭 | 가로 스크롤 | 대비 검사 항목 수(목록/상세/수정/확인창/비활성상세) | 읽기 전용 역할 버튼 수 |', '|---|---|---|---|---|', ...rows, '', '## 키보드 흐름', '', ...steps.map((s) => `- ${s}`), '', `## 콘솔 오류·경고: ${msgs.length}건`, ...msgs.map((m) => `- ${m}`), '', `## 실패: ${failures.length}건`, ...failures.map((f) => `- ${f}`), ''].join('\n'),
+      ['# 상품 카탈로그 브라우저 확인 (V5-FE)', '', `실행 ${new Date().toISOString()}`, '', '| 테마 | 폭 | 가로 스크롤 | 대비 검사 항목 수(목록/상세/수정/등록/확인창/비활성상세) | 읽기 전용 역할 버튼 수 |', '|---|---|---|---|---|', ...rows, '', '## 키보드 흐름', '', ...steps.map((s) => `- ${s}`), '', `## 콘솔 오류·경고: ${msgs.length}건`, ...msgs.map((m) => `- ${m}`), '', `## 실패: ${failures.length}건`, ...failures.map((f) => `- ${f}`), ''].join('\n'),
     );
     // 코드 중복 단계의 422 응답은 브라우저가 자원 오류로 한 줄 남긴다 — 의도한 응답이라 그 한 건만 제외한다
-    const unexpected = msgs.filter((m) => !(m.startsWith('keyboard') && m.includes('status of 422')));
+    const unexpected = msgs.filter((m) => !((m.startsWith('keyboard') || m.startsWith('create')) && m.includes('status of 422')));
     for (const m of unexpected) fail(`콘솔: ${m}`);
   } finally {
     await browser.close();
