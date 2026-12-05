@@ -186,28 +186,36 @@ def purge_expired_locks(
 
     대상: (1) 잠금이 끝난 행(끝난 잠금 = 횟수 0과 같다) (2) 잠기지 않은 부분 실패 행 중 마지막 실패(`updated_at`)
     후 `stale_after`가 지난 행. 방금 실패한 행은 남겨 연속 실패 횟수를 유지한다.
+
+    대상 키를 먼저 골라 잠근 뒤(`LIMIT … FOR UPDATE SKIP LOCKED`) 그 키로만 지운다. 한 문장
+    `DELETE … WHERE key_hash IN (SELECT … LIMIT n FOR UPDATE SKIP LOCKED)`로 쓰면, 통계가 작은 테이블을
+    가리킬 때 계획이 Nested Loop Semi Join이 되어 하위 질의가 바깥 행마다 다시 돌고, 다시 돌 때마다 이미 지운
+    행을 건너뛰어 다음 행을 골라 `batch`보다 많이(대상 전부) 지운다(FIX-flaky에서 재현).
     """
-    victims = (
-        select(LoginThrottle.key_hash)
-        .where(
-            or_(
-                LoginThrottle.locked_until <= now,
-                and_(
-                    LoginThrottle.locked_until.is_(None),
-                    LoginThrottle.updated_at <= now - stale_after,
+    victims = list(
+        session.scalars(
+            select(LoginThrottle.key_hash)
+            .where(
+                or_(
+                    LoginThrottle.locked_until <= now,
+                    and_(
+                        LoginThrottle.locked_until.is_(None),
+                        LoginThrottle.updated_at <= now - stale_after,
+                    ),
                 ),
-            ),
-            LoginThrottle.key_hash != keep,
+                LoginThrottle.key_hash != keep,
+            )
+            .limit(batch)
+            .with_for_update(skip_locked=True)
+            .execution_options(**{IDENTITY_SCAN: "login_throttle.purge_expired"})
         )
-        .limit(batch)
-        .with_for_update(skip_locked=True)
     )
+    if not victims:
+        return 0
     result = session.execute(
         delete(LoginThrottle)
-        .where(LoginThrottle.key_hash.in_(victims.scalar_subquery()))
-        .execution_options(
-            synchronize_session=False, **{IDENTITY_SCAN: "login_throttle.purge_expired"}
-        )
+        .where(LoginThrottle.key_hash.in_(victims))
+        .execution_options(synchronize_session=False)
     )
     return int(result.rowcount)  # type: ignore[attr-defined]
 
