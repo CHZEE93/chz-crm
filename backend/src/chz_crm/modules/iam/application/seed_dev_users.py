@@ -2,7 +2,10 @@
 
     docker compose run --rm \
       -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_DEV_PASSWORD \
-      migrate python -m chz_crm.modules.iam.application.seed_dev_users
+      migrate python -m chz_crm.provisioning dev-users
+
+명령은 `chz_crm.provisioning dev-users`다(FIX-sales-manager-perm). 이 모듈을 직접 실행하면 옮겨진 명령을 알리고
+종료 코드 2(운영이면 기존대로 거부 2).
 
 | 역할 | 기본 이메일(가상) |
 |---|---|
@@ -16,7 +19,8 @@
 - `CRM_SEED_SALES_REP_EMAIL`·`CRM_SEED_SALES_MANAGER_EMAIL`·`CRM_SEED_INTEGRATION_OPERATOR_EMAIL`: 기본 이메일 덮어쓰기.
 - DB 접속은 `migrate` 서비스와 같은 마이그레이션 접속(부트스트랩 자격 증명)이다.
 
-동작: 같은 이메일이 이미 있으면 그 사용자는 건드리지 않는다(멱등, 비밀번호 덮어쓰기 없음). 없으면 한 트랜잭션에서
+동작: 대상 기업을 먼저 `prepare_company`로 준비한다(빠진 기준 정보·역할을 채움, 멱등 — `seed_admin`과 같은 함수).
+같은 이메일이 이미 있으면 그 사용자는 건드리지 않는다(멱등, 비밀번호 덮어쓰기 없음). 없으면 한 트랜잭션에서
 `crm_owner`로 `app_user`(Argon2id)·기본 `company_membership`·역할 1개를 만든다.
 """
 
@@ -30,11 +34,11 @@ from uuid import UUID
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import Connection, create_engine, select
+from sqlalchemy import Connection, select
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
 
 from chz_crm.modules.iam.application import rbac_admin, reference_seed
+from chz_crm.modules.iam.application.seed_admin import CompanyPreparer
 from chz_crm.modules.iam.domain.auth import normalize_email
 from chz_crm.modules.iam.domain.rbac import RoleCode
 from chz_crm.modules.iam.infrastructure import passwords
@@ -44,7 +48,6 @@ from chz_crm.modules.iam.infrastructure.models import (
     Company,
     CompanyMembership,
 )
-from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.migration_ops import assume_owner_role
 from chz_crm.shared.model import new_id
@@ -53,6 +56,7 @@ from chz_crm.shared.tenancy import set_db_company_context
 logger = logging.getLogger("chz_crm.seed_dev_users")
 
 MIN_PASSWORD_LENGTH = 12
+MOVED_COMMAND = "python -m chz_crm.provisioning dev-users"
 
 
 class DevSeedRefused(RuntimeError):
@@ -107,9 +111,16 @@ def _resolve_company(session: Session, seed: DevUserSettings) -> UUID:
 
 
 def seed_dev_users(
-    conn: Connection, seed: DevUserSettings, *, env: str, now: datetime
+    conn: Connection,
+    seed: DevUserSettings,
+    *,
+    env: str,
+    now: datetime,
+    prepare_company: CompanyPreparer,
 ) -> list[UUID]:
-    """열린 트랜잭션에서 역할별 사용자를 만든다(멱등). 새로 만든 사용자 id 목록. 운영이면 `DevSeedRefused`."""
+    """열린 트랜잭션에서 역할별 사용자를 만든다(멱등). 새로 만든 사용자 id 목록. 운영이면 `DevSeedRefused`.
+
+    대상 기업은 사용자를 만들기 전에 `prepare_company`로 준비한다(빠진 기준 정보·역할을 채움)."""
     if env == "prod":
         raise DevSeedRefused("운영 환경(CRM_ENV=prod)에서는 개발·CI 시드 사용자를 만들지 않는다")
     assume_owner_role(conn)
@@ -118,6 +129,11 @@ def seed_dev_users(
     set_db_company_context(conn, company_id)  # company는 RLS — 컨텍스트 설정 뒤 확인
     if session.scalars(select(Company).where(Company.id == company_id)).one_or_none() is None:
         raise SystemExit(f"시드 대상 기업이 없다: {company_id}")
+    session.close()
+    prepare_company(conn, company_id=company_id, name="", now=now)
+    assume_owner_role(conn)
+    set_db_company_context(conn, company_id)
+    session = Session(bind=conn)
     system_user_id = reference_seed.ensure_system_user(conn, now=now)
     created: list[UUID] = []
     for item in dev_users(seed):
@@ -160,23 +176,14 @@ def seed_dev_users(
     return created
 
 
-def main(clock: Clock | None = None) -> int:
+def main() -> int:
+    """옮겨진 명령 안내(아무것도 바꾸지 않는다). 운영이면 기존대로 거부 문구."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    settings = Settings()
-    if settings.env == "prod":
+    if Settings().env == "prod":
         logger.error("운영 환경(CRM_ENV=prod)에서는 개발·CI 시드 사용자를 만들지 않는다 — 중단")
         return 2
-    seed = DevUserSettings()
-    engine = create_engine(settings.migration_database_url(), poolclass=NullPool)
-    try:
-        with engine.begin() as conn:
-            created = seed_dev_users(
-                conn, seed, env=settings.env, now=(clock or SystemClock()).now()
-            )
-    finally:
-        engine.dispose()
-    logger.info("개발용 시드 사용자 %d명 생성, %d명은 이미 있음", len(created), 3 - len(created))
-    return 0
+    logger.error("이 명령은 옮겨졌다 — 아무것도 바꾸지 않았다. 대신: %s", MOVED_COMMAND)
+    return 2
 
 
 if __name__ == "__main__":

@@ -62,3 +62,21 @@ def seed_company_pipeline(
             )
     session.flush()
     session.close()
+
+
+def pipeline_seed_summary(conn: Connection, *, company_id: UUID) -> dict[str, int]:
+    """시드 명령 요약: 그 기업의 파이프라인 단계 수(시드 경로, crm_owner + 기업 컨텍스트)."""
+    from sqlalchemy import func
+
+    assume_owner_role(conn)
+    set_db_company_context(conn, company_id)
+    session = Session(bind=conn)
+    try:
+        stages = session.scalar(
+            select(func.count())
+            .select_from(PipelineStage)
+            .where(PipelineStage.company_id == company_id)
+        )
+    finally:
+        session.close()
+    return {"pipeline_stages": int(stages or 0)}

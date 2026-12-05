@@ -205,3 +205,34 @@ def list_company_ids(engine: Engine) -> list[UUID]:
     """모든 기업 id(시드 서비스 전용). RLS 때문에 부트스트랩 관리자(슈퍼유저) 접속의 엔진이어야 전체가 보인다."""
     with Session(engine) as session:
         return list(session.scalars(select(Company.id).order_by(Company.id)))
+
+
+def company_seed_summary(conn: Connection, *, company_id: UUID) -> dict[str, int]:
+    """시드 명령이 끝날 때 출력할 요약: 그 기업의 iam 기준 정보·역할 행 수(시드 경로, crm_owner + 기업 컨텍스트)."""
+    from sqlalchemy import func
+
+    from chz_crm.modules.iam.infrastructure.rbac_models import Role, RolePermission
+
+    assume_owner_role(conn)
+    set_db_company_context(conn, company_id)
+    session = Session(bind=conn)
+    try:
+        counts = {
+            name: int(
+                session.scalar(
+                    select(func.count()).select_from(model).where(model.company_id == company_id)
+                )
+                or 0
+            )
+            for name, model in (
+                ("code_sets", CodeSet),
+                ("code_values", CodeValue),
+                ("tax_rates", TaxRate),
+                ("units_of_measure", UnitOfMeasure),
+                ("roles", Role),
+                ("role_permissions", RolePermission),
+            )
+        }
+    finally:
+        session.close()
+    return counts

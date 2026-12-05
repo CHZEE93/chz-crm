@@ -17,8 +17,9 @@ docker compose up -d --build db migrate api
 
 # 2. 시드 사용자 만들기 — **고정 계정은 없다**(저장소에 계정·비밀번호를 두지 않는다). 이메일·비밀번호(12자 이상)는 직접 정한다
 read -rs CRM_SEED_ADMIN_PASSWORD && export CRM_SEED_ADMIN_PASSWORD
-docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD   migrate python -m chz_crm.modules.iam.application.seed_admin      # 최초 관리자(ADMIN 역할)
-docker compose run --rm migrate python -m chz_crm.provisioning      # 기준 정보·역할 4종·권한표(멱등)
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD   migrate python -m chz_crm.provisioning admin      # 기업 + 기준 정보 + 역할 4종 + 최초 관리자(ADMIN)
+read -rs CRM_SEED_DEV_PASSWORD && export CRM_SEED_DEV_PASSWORD     # 개발용 사용자 3명 공통(12자 이상)
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_DEV_PASSWORD   migrate python -m chz_crm.provisioning dev-users  # 영업 담당자·영업 관리자·연동 운영자
 
 # 3. 프론트
 cd frontend && npm ci && npm run dev        # http://localhost:5173 → 위 이메일·비밀번호로 로그인
@@ -26,7 +27,7 @@ cd frontend && npm ci && npm run dev        # http://localhost:5173 → 위 이�
 
 - **`localhost`로 열어야 한다**: 세션 쿠키가 `Secure`라 `http://localhost`에서만 저장된다(`127.0.0.1`·PC 이름으로 열면 로그인은 되어도 쿠키가 안 남아 곧바로 다시 로그인 화면). Chrome·Firefox·Edge는 localhost를 보안 맥락으로 본다.
 - 프록시에 `changeOrigin`을 켜지 않는다: 서버가 로그인 요청의 `Origin`이 요청 `Host`(또는 `CRM_AUTH_ALLOWED_ORIGINS`)와 같은지 확인한다 — Host를 바꾸면 403 `CSRF_FAILED`. 다른 포트·주소로 열려면 api 컨테이너 환경 변수 `CRM_AUTH_ALLOWED_ORIGINS='["http://localhost:5173"]'`.
-- 다른 역할(영업 담당자 등)로 보려면 운영 관리자 화면(사용자·역할 배정, PHASE 3) 전에는 `iam.assign_roles`를 직접 불러야 한다 — 지금은 시드가 만드는 ADMIN 하나뿐이다. 역할별 메뉴는 Vitest(`tests/auth.test.tsx`)가 문서 권한표로 만든 `/auth/me` 응답으로 확인하고, 개발 모드에서는 아바타 메뉴의 `개발용 · 가짜 사용자`로 메뉴만 바꿔 볼 수 있다(서버 호출은 그대로 시드 사용자).
+- 다른 역할(영업 담당자 등)로 보려면 그 역할 계정으로 **다시 로그인**한다(`dev-users`가 만드는 `sales-rep@`·`sales-manager@`·`integration-operator@example.invalid`). 개발 모드 아바타 메뉴의 `개발용 · 가짜 사용자`는 **화면 메뉴만** 바꾼다 — 서버 호출은 로그인한 계정 그대로라, 운영 관리자로 로그인한 채 `영업 관리자`를 고르면 Lead·영업기회 메뉴는 보여도 목록은 403(`권한이 없습니다`)이다.
 - 로그아웃은 내비 맨 아래·아바타 메뉴 두 곳. 세션 만료는 유휴 30분·절대 12시간(서버 설정) — 개발 중에 보려면 `backend`의 세션 설정을 줄이거나 `docker compose exec db`로 `user_session`을 지운 뒤 아무 요청이나 보낸다.
 - 비밀번호는 입력 칸·요청 본문에만 있다. 화면 상태·로그·오류 보고·테스트 출력에 남기지 않는다.
 
