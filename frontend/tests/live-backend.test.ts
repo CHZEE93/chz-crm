@@ -190,7 +190,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword || !uomId
     reader = await signIn(readerEmail, devPassword!);
   });
 
-  it('등록: 201 + Location + ETag, 응답 필드(Decimal 4자리 문자열·활성·CRM 원본), availableActions 없음(계약 차이)', async () => {
+  it('등록: 201 + Location + ETag, 응답 필드(Decimal 4자리 문자열·활성·CRM 원본), availableActions 포함(ProductOut)', async () => {
     const sub = admin.api.prepareCreate<LiveProduct>('/products', { code, name: '라이브 대조 상품', type: 'GOODS', uomId, basePrice: '1500.25', isSellable: true });
     const res = await sub.send();
     expect(res.status).toBe(201);
@@ -199,7 +199,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword || !uomId
     created = res.data;
     expect(created).toMatchObject({ code, name: '라이브 대조 상품', type: 'GOODS', uomId, basePrice: '1500.2500', isActive: true, isSellable: true, masterSource: 'CRM', defaultTaxRate: null });
     expect(created.uomCode).toEqual(expect.any(String));
-    expect('availableActions' in created).toBe(false);
+    expect(Array.isArray((created as { availableActions?: unknown }).availableActions)).toBe(true);
   });
 
   it('코드 중복: 422 VALIDATION_ERROR + errors[{field:code, code:INVALID_VALUE}] — 서버 문구가 중복임을 알려 준다(새 오류 코드 없음)', async () => {
