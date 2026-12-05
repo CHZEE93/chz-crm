@@ -56,6 +56,7 @@ export const SCREENS: readonly ScreenDef[] = [
   { path: 'quotes/approvals', title: '견적 승인함', perm: [PERM.quotationApprove] },
   { path: 'quotes/:lineageId', title: '견적', perm: [PERM.quotationRead], listPath: '/quotes', crumbs: detailCrumbs('견적', '/quotes') },
   { path: 'products', title: '상품', perm: [PERM.catalogRead] },
+  { path: 'products/:id', title: '상품', perm: [PERM.catalogRead], listPath: '/products', crumbs: detailCrumbs('상품', '/products'), recordNav: { noun: '상품' } },
   { path: 'admin/users', title: '사용자', perm: [PERM.adminUserManage] },
   { path: 'admin/roles', title: '역할·권한', perm: [PERM.adminRoleManage] },
   { path: 'admin/company', title: '기업 설정', perm: [PERM.adminCompanyManage] },
