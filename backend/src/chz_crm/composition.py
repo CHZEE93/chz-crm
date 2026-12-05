@@ -58,6 +58,15 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     registry.register(iam.SECURITY_EVENT_RECORDER, writer, provider="audit")
     # V1: 고객 분류(ACCOUNT_CLASS)가 Account에 쓰이면 코드값 삭제 거부(F-08 선택 훅)
     registry.register(iam.CODE_USAGE_GUARD, customer.code_usage_guard(), provider="customer")
+    # V3: 열린 기회가 있으면 고객 보관 거부(필수 훅 — 필수 구현 모듈 `sales`, V6가 `quotation`을 더한다)
+    registry.register(
+        customer.ACCOUNT_ARCHIVE_GUARD, sales.opportunity_archive_guard(), provider="sales"
+    )
+    # V3: 손실 사유(LOSS_REASON) 코드값 사용 여부, 금액이 있는 기회가 있으면 기준 통화 변경 거부
+    registry.register(iam.CODE_USAGE_GUARD, sales.loss_reason_code_usage_guard(), provider="sales")
+    registry.register(
+        iam.BASE_CURRENCY_CHANGE_GUARD, sales.base_currency_change_guard(), provider="sales"
+    )
 
 
 def build_hook_registry(settings: Settings | None = None) -> HookRegistry:

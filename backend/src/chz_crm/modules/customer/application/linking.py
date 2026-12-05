@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer.application import errors as err
-from chz_crm.modules.customer.infrastructure.models import ACTIVE, Account
+from chz_crm.modules.customer.application.dto import AccountRefOut, ContactRef
+from chz_crm.modules.customer.infrastructure.models import ACTIVE, Account, Contact
 from chz_crm.modules.customer.public import AccountRef
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.locking import LockMode, lock_row
@@ -26,6 +29,15 @@ def lock_account_shared(session: Session, account_id: UUID) -> Account:
     return account
 
 
+def check_linkable_contact(session: Session, *, account_id: UUID, contact_id: UUID) -> None:
+    """그 고객 소속 활성 담당자인지(아니면 409 `CONTACT_NOT_IN_ACCOUNT`). 존재 여부를 따로 드러내지 않는다."""
+    contact = session.scalars(
+        select(Contact).where(Contact.id == contact_id, Contact.account_id == account_id)
+    ).one_or_none()
+    if contact is None or contact.status != ACTIVE:
+        raise err.contact_not_in_account()
+
+
 def lock_linkable_account(session: Session, account_id: UUID) -> AccountRef:
     account = lock_account_shared(session, account_id)
     return AccountRef(
@@ -34,3 +46,21 @@ def lock_linkable_account(session: Session, account_id: UUID) -> AccountRef:
         account_number=account.account_number,
         status=account.status,
     )
+
+
+def account_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, AccountRefOut]:
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    rows = session.scalars(select(Account).where(Account.id.in_(wanted))).all()
+    return {
+        a.id: AccountRefOut(id=a.id, name=a.name, account_number=a.account_number) for a in rows
+    }
+
+
+def contact_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, ContactRef]:
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    rows = session.scalars(select(Contact).where(Contact.id.in_(wanted))).all()
+    return {c.id: ContactRef(id=c.id, name=c.name) for c in rows}

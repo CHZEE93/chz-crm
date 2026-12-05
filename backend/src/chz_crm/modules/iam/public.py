@@ -531,6 +531,13 @@ def code_values(session: Session, ids: Sequence[UUID]) -> dict[UUID, CodeValueRe
     return lookups.code_values(session, ids)
 
 
+def company_base_currency(session: Session, *, company_id: UUID) -> str:
+    """기업 기준 통화(ISO 4217, 금액 자릿수의 기준). 요청 트랜잭션(같은 기업 컨텍스트)에서 읽는다(V3)."""
+    from chz_crm.modules.iam.application import company_info
+
+    return company_info.base_currency(session, company_id=company_id)
+
+
 def update_code_value(session: Session, **kwargs: Any) -> Any:
     """코드값 변경(시스템 코드값은 표시명·정렬·활성만). 위반은 `ReferenceDataError`."""
     from chz_crm.modules.iam.application import reference_admin
@@ -641,6 +648,7 @@ __all__ = [
     "business_year",
     "check_route_access",
     "code_values",
+    "company_base_currency",
     "company_reference_provider",
     "deactivate_membership",
     "delete_code_value",

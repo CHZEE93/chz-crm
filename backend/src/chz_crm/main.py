@@ -17,6 +17,7 @@ from chz_crm.modules.catalog.api.routes import build_router as build_catalog_rou
 from chz_crm.modules.customer.api.routes import build_router as build_customer_router
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.routes import install_auth
+from chz_crm.modules.sales.api.opportunity_routes import build_router as build_opportunity_router
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.concurrency import install_concurrency_handlers
@@ -55,6 +56,7 @@ def public_routes(docs_enabled: bool) -> dict[tuple[str, str], str]:
 AUTHENTICATED_ROUTES: dict[tuple[str, str], str] = {
     ("GET", f"{API_PREFIX}/auth/me"): "현재 사용자·권한 조회(모든 역할, api §9)",
     ("POST", f"{API_PREFIX}/auth/logout"): "로그아웃(모든 역할)",
+    ("GET", f"{API_PREFIX}/pipeline-stages"): "파이프라인 단계 조회(모든 역할, V3 stageId)",
 }
 
 
@@ -117,6 +119,7 @@ def create_app(
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(build_catalog_router(), prefix=API_PREFIX)  # V5 상품 카탈로그
     app.include_router(build_customer_router(), prefix=API_PREFIX)  # V1 고객·담당자 (C-01·C-02)
+    app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
     iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
     return app

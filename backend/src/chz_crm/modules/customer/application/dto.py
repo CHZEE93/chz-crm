@@ -13,7 +13,14 @@ from uuid import UUID
 
 from pydantic import Field
 
-from chz_crm.shared.api_model import ApiModel, ApiRequest, VersionedModel
+from chz_crm.shared.api_model import (
+    ApiModel,
+    ApiRequest,
+    AvailableAction,
+    CodeRef,
+    UserRef,
+    VersionedModel,
+)
 
 #: 관할·식별자 유형 열거값 — `domain.normalization.REGISTRATION_TYPES`와 같아야 한다(테스트로 확인)
 Jurisdiction = Literal["KR"]
@@ -28,17 +35,6 @@ MAX_ADDRESSES = 20
 # ---------------------------------------------------------------- 공통 참조 요약
 
 
-class UserRef(ApiModel):
-    id: UUID
-    name: str | None
-
-
-class CodeRef(ApiModel):
-    id: UUID
-    code: str
-    label: str
-
-
 class ContactRef(ApiModel):
     id: UUID
     name: str
@@ -50,14 +46,6 @@ class AccountRefOut(ApiModel):
     id: UUID
     name: str
     account_number: str
-
-
-class AvailableAction(ApiModel):
-    """api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드."""
-
-    action: str
-    enabled: bool
-    reason_code: str | None
 
 
 # ---------------------------------------------------------------- 주소
