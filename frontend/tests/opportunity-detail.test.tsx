@@ -82,7 +82,7 @@ describe('상세 — 헤더·액션(availableActions)', () => {
     cleanup();
     await open('op-0421');
     expect(header().textContent).toContain('실패');
-    expect(header().querySelector('[data-slot="closed-summary"]')?.textContent).toContain('실패 사유 가격');
+    expect(header().querySelector('[data-slot="closed-summary"]')?.textContent).toContain('실패 사유 예산/가격');
     expect(header().querySelector('[data-slot="closed-summary"]')?.textContent).toContain('재개는 영업 관리자만');
     expect(screen.queryByRole('button', { name: '재개' })).toBeNull();
     expect(bar().querySelector('[data-closed="LOST"]')?.textContent).toContain('가격');
@@ -185,7 +185,7 @@ describe('실패 처리 · 재개 · 이관', () => {
     const d = await screen.findByRole('dialog', { name: "'라인 증설' 영업기회를 실패 처리합니다." });
     const submit = within(d).getByRole('button', { name: '실패 처리' }) as HTMLButtonElement;
     const select = (await within(d).findByLabelText('실패 사유')) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(['사유 선택', '가격', '경쟁사 선택', '기타']);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['사유 선택', '예산/가격', '경쟁사', '프로젝트 보류·취소', '요구 불일치', '무응답', '기타']);
     expect(submit.disabled).toBe(true);
     await u.selectOptions(select, 'lr-etc');
     expect(submit.disabled).toBe(true); // 기타 = 메모 필수

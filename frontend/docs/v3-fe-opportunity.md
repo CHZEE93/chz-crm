@@ -3,7 +3,7 @@
 - 작성 2026-12-05 · Frontend (V3-FE) · 브랜치 `task/V3-FE-opportunity` (기준: Backend 계약 커밋 `71d648d` + develop 병합 `16e039a` + V1-FE-b `1d458a7` 병합 `a0fc95d`)
 - 기준: `docs/ux/screen-spec-draft.md` §1·§4·§5·§10·§11 · `docs/ux/crm-layout-principles.md` · `docs/architecture/api-conventions.md` §3.1·§6.2 · 계약 `backend/openapi/openapi.json`·`frontend/src/api/generated`(`check:api` 일치)
 - 공통 컴포넌트 사용법: [`fe-03c-list-view.md`](fe-03c-list-view.md) · [`fe-03d-record-detail.md`](fe-03d-record-detail.md) · [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) · [`fe-03b-api-client.md`](fe-03b-api-client.md) · 조회·이관: [`v1-fe-customer.md`](v1-fe-customer.md) §10
-- 화면·시험은 계약 기준 **가짜 응답 계층**(`src/dev/opportunity/fakeOpportunityServer.ts`) 위에서 만들었다. Backend 핸들러는 구현 중인 커밋이라 **실서버 대조는 하지 않았다(미실행)**. live 초안은 만들지 않았다(대조 항목은 §8).
+- 화면·시험은 처음에 계약 기준 **가짜 응답 계층**(`src/dev/opportunity/fakeOpportunityServer.ts`) 위에서 만들었고, **실서버 대조는 §11에서 수행했다**(V3-BE 최종 240cd4a 병합 뒤).
 
 ## 1. 만든 것
 
@@ -145,7 +145,7 @@
 - 병합 후 타입 오류 1건: `ProductOut.availableActions`가 필수가 되어 `tests/catalog.test.tsx` fixture에 `availableActions: []` 추가(카탈로그 화면 코드는 건드리지 않음 — V5-FE-b 소관).
 - 병합 흔적 1건: 합집합으로 푼 `linking.py`의 함수 사이 빈 줄이 부족해 `ruff format --check`가 실패 → 두 줄로 고침(백엔드 파일 한 줄 서식, 로직 변경 없음). 고친 뒤 `ci.sh ruff ruff-format mypy import-linter` 통과.
 
-## 10. 기준 문제 (이 작업과 무관 — 고치지 않고 구분)
+## 10. 기준 문제 (당시 `71d648d` 기준 — develop e5530e3 병합으로 해소됨, §11)
 
 저장소 전체 CI 첫 실행(`71d648d`는 계약만 확정, 핸들러·시나리오는 Backend 구현 중):
 
@@ -153,6 +153,34 @@
 - live-contract **통과 29·실패 1**(최소 30): `tests/live-backend.test.ts` V5-FE 상품 등록 시험이 `availableActions`가 **없어야** 한다고 단언하는데(V5-FE 당시 계약), 병합한 계약(V1-BE-b)은 `ProductOut.availableActions`를 준다 — V5-FE 시험이 이 계약 변경을 따라가야 한다(Frontend 카탈로그 소관).
 - 이 작업이 만든 프론트 단계·live 단계 영향 없음(live 시험 중 영업기회 대조는 없다).
 
-## 8. 실서버 대조 — 미실행, 대조할 항목(후속)
+## 8. 실서버 대조 항목 (수행함 — 결과는 §11)
 
 Backend 최종 HEAD 알림 뒤 별도 작업으로: 목록 필터(`status`·`stageId`·`ownerUserId`·`q`) 파라미터 이름·정렬 허용값 / `stage-summary`가 목록과 같은 필터를 받는지(건수 합 = 목록 `total`) / `change-stage` 역행 사유 422 필드 이름(`reason`) / `lose`의 `LOSS_REASON` 코드값 `id`·`requiresNote`(`NOTE_REQUIRED`가 `note` 필드로 오는지) / `reopen`의 직전 단계 비활성 시 `targetStageId` 필수(`REQUIRED`) / 소유자 이관(`INACTIVE_ASSIGNEE`) / 등록의 `ownerUserId`·`primaryContactId` 409 / 금액 자릿수 오류 필드 경로(`expectedAmount.amount`) / ETag·If-Match / `ACCOUNT_HAS_OPEN_WORK` + `related[]`(영업기회 링크 — 이제 실제 기회가 있다).
+
+## 11. 실서버 대조 (V3-BE 최종 240cd4a = develop e5530e3 병합 후)
+
+- 기준: `develop`(e5530e3, V3-BE·V1-BE-b 포함)을 병합했다. **`backend/`·`openapi.json`·생성 타입은 develop 것 그대로**(`git diff develop -- backend` 비어 있음), `check:api` 일치. 이 브랜치에서 이전에 임시로 합집합으로 푼 백엔드 충돌 해결과 `linking.py` 서식 수정은 병합 대상이 아니라 되돌렸다.
+- 방법: WSL Docker로 빈 DB에서 migrate → 최초 관리자 → `python -m chz_crm.provisioning` → 개발 사용자 3종 시드 → api(개발 스택 `v3fe-dev`) 후 역할별 로그인(영업 담당자·영업 관리자·운영 관리자)으로 직접 호출·시험·브라우저 흐름. 실패(손실) 사유 코드 6종(PRICE·COMPETITOR·HOLD·MISMATCH·NO_RESPONSE·OTHER)은 provisioning이 만든 값이며 화면은 조회 결과(`label`·`requiresNote`)만 쓴다. 가짜 응답·시험 픽스처를 이 6종으로 맞췄다(코드 하드코딩 없음).
+- **반복 가능한 대조**: `tests/live-opportunity.test.ts`(11개, 건너뛰기 해제, 실행마다 고유 이름) — `scripts/ci.sh`가 `live-backend.test.ts`와 함께 돌린다(`LIVE_MIN_PASSED` 30 → 41). 같은 시험을 개발 스택에서 두 번 연속 실행해 통과.
+- **개발 프록시 실제 브라우저 흐름**(`npm run live-opportunity-flow`, 결과 [`opportunity-check/live-flow.md`](opportunity-check/live-flow.md), 24단계 통과): 영업 담당자 로그인 → 등록 → 목록 검색 → 다음 단계(확인 창) → 이전 단계(사유, 이력 2줄) → 실패 처리(`기타`는 메모 없으면 비활성) → 영업 관리자 로그인 → 재개(직전 단계 `검증` 안내) → Kanban(열 건수·합계가 `stage-summary`와 같다) → 소유자 이관 → 영업 담당자 목록에서 사라짐. 콘솔 오류 0(로그인 전 세션 확인 401만 제외), 4xx 응답은 그 401뿐.
+
+### 11.1 확인된 것(실제 응답 = 계약·화면)
+
+단계 목록(순서·범주·`isActive`, 인증만 401) · 실패 사유 6종 순서·`OTHER`만 `requiresNote` · 등록 201 + `Location` + `ETag`(= version)·첫 진행 단계·`opportunityNumber`(`O-2026-000001`) · 422 경로 `expectedAmount.amount:DECIMAL_SCALE_EXCEEDED`·`expectedCloseDate:INVALID_FORMAT`·`expectedAmount.currency:INVALID_CHOICE`(기업 기준 통화만)·`accountId:REQUIRED` · 다른 고객의 담당자 409 `CONTACT_NOT_IN_ACCOUNT` · 목록 Page 형태·`version`·`q`·`status`·`stageId`·`ownerUserId`·정렬·`INVALID_SORT`·`PAGE_SIZE_EXCEEDED` · 운영 관리자 403 · `stage-summary` 건수 합 = 목록 `total`, 금액 합계 문자열 · 단건 `availableActions`(영업 담당자 = update·change-stage·lose, 영업 관리자 = + reopen(`enabled:false`, `INVALID_STATE_TRANSITION`)·transfer, 종결 뒤 update·change-stage·lose `enabled:false`) · ETag · 수정 412(`currentVersion`)·200·`null` 지우기 · 단계 이동(건너뛰기 허용, 역행 `reason:REASON_REQUIRED`·공백도, 수주·실주 지정 `stageId:INVALID_CHOICE`, 같은 단계 409) · 실패(`lossReasonCode:REQUIRED`, `note:NOTE_REQUIRED`, 종결 뒤 409) · 재개(영업 담당자 403, `targetStageId`가 직전 단계와 다르면 422 `INVALID_CHOICE`, 진행 중 재개 409) · 이관(영업 담당자·운영 관리자 403, 모르는 사용자 409 `INACTIVE_ASSIGNEE`, 이관 뒤 이전 소유자 404·목록에서 사라짐) · 단계 이력(오름차순, ADVANCE·REGRESS·LOSE·REOPEN·TRANSFER, 사유·`lossReason`).
+
+### 11.2 화면을 실제에 맞춘 차이
+
+- 가짜 응답 계층: 재개 사유 누락 오류 코드를 `REQUIRED`로(실제), `stage-summary`가 상태 필터와 무관하게 활성 단계 전부(수주·실주 0건 포함)를 주도록. 화면은 진행 범주 열만 쓰므로 코드 변경 없음.
+- 화면 코드 변경: 없음(대조에서 어긋난 화면 동작은 발견되지 않았다).
+
+### 11.3 백엔드·문서 쪽 차이 (고치지 않고 보고)
+
+1. 시드 단계 표시명이 문서·목업과 다르다: 실제 `검증 / 제안 / 협상 / 수주 / 실주`(문서·가짜: 자격 확인·성공·실패). 화면은 서버 표시명을 쓰므로 진행 막대 끝이 `수주 견적 수락 시`, 이력이 `… → 실주`로 보인다. 상태 칩·종결 문구는 고정 `성공`·`실패` — 표시명 `수주`·`실주`와 한 화면에서 섞인다(문서 결정 필요).
+2. 재개 사유 누락의 오류 코드는 `REQUIRED`(백엔드 규칙 문서 주석은 `REASON_REQUIRED`) — 역행 사유는 `REASON_REQUIRED`. 같은 "사유 필수"에 코드가 둘이다(필드 경로는 둘 다 `reason`이라 화면은 문제없음).
+3. `stage-summary`는 `status=OPEN` 필터에도 수주·실주 단계를 0으로 돌려준다(계약 설명 "기회가 없는 활성 단계도 0"과는 맞음, Kanban 소비자는 범주로 걸러야 함).
+4. 새로 등록한 기회의 단계 이력은 비어 있다(생성 이력 없음) — 문서 화면표의 "변경 이력"과 다르지 않은지 확인 필요.
+5. `opportunityNumber` 형식이 `O-2026-000001`(목업·문서 예시 `OP-0412`).
+
+### 11.4 미실행
+
+성공(Won) 상태·`wonAmount`·`수락된 견적 보기`(견적 없이 만들 수 없음) · 직전 단계가 비활성일 때 재개의 `targetStageId` 필수·선택 화면(파이프라인 설정 API 없음 — 가짜 응답·Vitest로만) · 보관 고객 아래 등록 409 `ACCOUNT_ARCHIVED` 실서버 · `ACCOUNT_HAS_OPEN_WORK`의 `related[]` 영업기회 링크 실서버 · 같은 기업의 영업 담당자 둘 사이의 범위 시험(시드가 한 명).

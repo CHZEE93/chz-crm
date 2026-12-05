@@ -26,10 +26,13 @@ export const STAGES: PipelineStageOut[] = [
   { id: 's-lost', pipelineId: 'pl-1', stageKey: 'LOST', label: '실패', category: 'LOST', sortOrder: 99, isActive: true, allowsQuoteSend: false },
 ];
 
-/** 실패 사유 코드셋 `LOSS_REASON`의 활성 코드값. `기타`는 `requiresNote` */
+/** 실패 사유 코드셋 `LOSS_REASON`의 활성 코드값 6종(옛 NO_BUDGET·TIMING은 비활성이라 안 나온다). `OTHER`(기타)는 `requiresNote` */
 export const LOSS_REASONS = [
-  { id: 'lr-price', code: 'PRICE', label: '가격', sortOrder: 10, requiresNote: false },
-  { id: 'lr-comp', code: 'COMPETITOR', label: '경쟁사 선택', sortOrder: 20, requiresNote: false },
+  { id: 'lr-price', code: 'PRICE', label: '예산/가격', sortOrder: 10, requiresNote: false },
+  { id: 'lr-comp', code: 'COMPETITOR', label: '경쟁사', sortOrder: 20, requiresNote: false },
+  { id: 'lr-hold', code: 'HOLD', label: '프로젝트 보류·취소', sortOrder: 30, requiresNote: false },
+  { id: 'lr-mismatch', code: 'MISMATCH', label: '요구 불일치', sortOrder: 40, requiresNote: false },
+  { id: 'lr-noresp', code: 'NO_RESPONSE', label: '무응답', sortOrder: 50, requiresNote: false },
   { id: 'lr-etc', code: 'OTHER', label: '기타', sortOrder: 90, requiresNote: true },
 ];
 
@@ -314,7 +317,7 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
     if (method === 'GET' && path === '/opportunities/stage-summary') {
       const rows = filtered(q, false);
       const items = stages
-        .filter((s) => s.category === 'OPEN' || rows.some((o) => o.stageId === s.id))
+        .filter((s) => s.isActive || rows.some((o) => o.stageId === s.id))
         .map((s) => {
           const rs = rows.filter((o) => o.stageId === s.id);
           return { stage: stageRef(s.id), sortOrder: s.sortOrder, count: rs.length, expectedAmount: { currency: CURRENCY, amount: sum(rs) } };
@@ -437,7 +440,7 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
       if (verb === 'reopen') {
         if (o.status !== 'LOST') return blocked();
         const reason = String(b.reason ?? '').trim();
-        if (!reason) return validation([{ field: 'reason', code: 'REASON_REQUIRED' }]);
+        if (!reason) return validation([{ field: 'reason', code: 'REQUIRED' }]);
         const last = o.lastOpenStageId ? stageOf(o.lastOpenStageId) : null;
         let chosen: string;
         if (last && last.isActive && last.category === 'OPEN') {

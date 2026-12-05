@@ -51,7 +51,7 @@ describe('목록(테이블)', () => {
     await u.click(screen.getByRole('radio', { name: '실패' }));
     await waitFor(() => expect(rowIds()).toEqual(['op-0421']));
     expect(headers()).toContain('종료 사유');
-    expect(document.querySelector('tr[data-row-id="op-0421"]')?.textContent).toContain('가격');
+    expect(document.querySelector('tr[data-row-id="op-0421"]')?.textContent).toContain('예산/가격');
   });
 
   it('`내 것` → ownerUserId=<나>, 조건은 URL에(새로고침해도 같은 조건)', async () => {
