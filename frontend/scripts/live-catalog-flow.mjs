@@ -1,9 +1,9 @@
 // V5-FE 실서버 브라우저 대조 — 개발 서버(vite, `/api` 프록시)로 **실제 백엔드**에 붙어 한 번 통과한다(수동 실행, CI 아님).
 //
 //   (백엔드를 띄워 둔다: compose api + 시드 관리자·영업 담당자, CRM_AUTH_ALLOWED_ORIGINS에 http://localhost:5199)
-//   CRM_DEV_API=http://127.0.0.1:18182 CRM_LIVE_ADMIN_EMAIL=… CRM_LIVE_REP_EMAIL=… CRM_LIVE_USER_PASSWORD=… CRM_LIVE_UOM_ID=… npm run live-catalog-flow
+//   CRM_DEV_API=http://127.0.0.1:18182 CRM_LIVE_ADMIN_EMAIL=… CRM_LIVE_REP_EMAIL=… CRM_LIVE_USER_PASSWORD=… npm run live-catalog-flow
 //
-// 흐름: 운영 관리자 로그인(UI) → (대조용 상품 두 개를 API로 시드 — 등록 화면은 아직 없다) → 상품 목록 → 상세 → 수정(코드 중복 오류 → 정상 저장)
+// 흐름: 운영 관리자 로그인(UI) → 목록 → 신규 상품 등록(단위·세율 선택 → 코드 중복 오류 → 정상 저장 → 상세, 두 번) → 목록 검색 → 상세 → 수정(코드 중복 오류 → 정상 저장)
 //       → 비활성 → 활성 → 영업 담당자 로그인으로 읽기 전용(편집 버튼 없음). 결과: docs/catalog-check/live-flow.md. 실패가 하나라도 있으면 종료 코드 1.
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -20,9 +20,8 @@ process.env.CRM_DEV_API = API;
 const ADMIN = process.env.CRM_LIVE_ADMIN_EMAIL;
 const REP = process.env.CRM_LIVE_REP_EMAIL;
 const PASS = process.env.CRM_LIVE_USER_PASSWORD;
-const UOM = process.env.CRM_LIVE_UOM_ID;
 const PORT = Number(process.env.CRM_FLOW_PORT ?? 5199);
-if (!ADMIN || !REP || !PASS || !UOM) throw new Error('CRM_LIVE_ADMIN_EMAIL·CRM_LIVE_REP_EMAIL·CRM_LIVE_USER_PASSWORD·CRM_LIVE_UOM_ID가 필요하다');
+if (!ADMIN || !REP || !PASS) throw new Error('CRM_LIVE_ADMIN_EMAIL·CRM_LIVE_REP_EMAIL·CRM_LIVE_USER_PASSWORD가 필요하다');
 
 const steps = [];
 const consoleMsgs = [];
@@ -43,20 +42,35 @@ async function login(page, base, email) {
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
 }
 
-/** 로그인된 브라우저 세션으로 상품 시드(등록 화면이 없다). CSRF 토큰은 /auth/me에서 */
-async function seed(page, code, name, basePrice) {
-  return page.evaluate(
-    async ([code, name, basePrice, uom]) => {
-      const me = await (await fetch('/api/v1/auth/me')).json();
-      const res = await fetch('/api/v1/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrfToken, 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ code, name, type: 'GOODS', uomId: uom, basePrice, isSellable: true }),
-      });
-      return res.status;
-    },
-    [code, name, basePrice, UOM],
-  );
+/** 목록 → 신규 상품 모달 → (단위 선택, 세율은 기본값) → 저장. `dupFirst`가 있으면 먼저 그 코드로 저장해 중복 오류를 확인한 뒤 고친다 */
+async function register(page, base, code, name, price, dupFirst) {
+  await page.goto(`${base}/products`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /신규 상품/ }).click();
+  const dlg = page.locator('[role="dialog"]:not([hidden])');
+  await dlg.waitFor();
+  await dlg.locator('[data-state-region="product-uom"][data-state="ready"]').waitFor();
+  const options = await dlg.getByRole('combobox', { name: /판매 단위/ }).locator('option').allTextContents();
+  check(options.length > 1 && options.some((o) => /(.+)/.test(o)), `등록: 판매 단위 선택지 ${options.length - 1}개(이름 + 코드)`);
+  const taxLabel = await dlg.getByRole('combobox', { name: /기본 세율/ }).evaluate((el) => el.selectedOptions[0]?.textContent);
+  check(Boolean(taxLabel) && taxLabel !== '없음', `등록: 기본 세율 기본값 "${taxLabel}"`);
+  await dlg.getByRole('textbox', { name: /코드/ }).fill(dupFirst ?? code);
+  await dlg.getByRole('textbox', { name: /명칭/ }).fill(name);
+  await dlg.getByRole('combobox', { name: /판매 단위/ }).selectOption({ index: 1 });
+  await dlg.getByRole('textbox', { name: /기준가/ }).fill(price);
+  await dlg.getByRole('button', { name: '저장' }).click();
+  if (dupFirst) {
+    await page.waitForSelector('[aria-invalid="true"]');
+    const msg = await page.evaluate(() => {
+      const el = document.querySelector('[aria-invalid="true"]');
+      const id = el?.getAttribute('aria-describedby')?.split(' ').pop();
+      return { msg: id ? document.getElementById(id)?.textContent : null, focused: document.activeElement === el };
+    });
+    check(msg.msg?.includes('이미 사용 중인 상품 코드입니다.') && msg.focused, `등록 코드 중복: 실서버 422 → 코드 칸 아래 "${msg.msg}", 초점 코드 칸 ${msg.focused}`);
+    await dlg.getByRole('textbox', { name: /코드/ }).fill(code);
+    await dlg.getByRole('button', { name: '저장' }).click();
+  }
+  await page.waitForSelector(`.c-rh-title h2:has-text("${code}")`);
+  check(new URL(page.url()).pathname.startsWith('/products/'), `등록 성공(실서버 POST 201) → 상세 ${code}`);
 }
 
 async function main() {
@@ -77,15 +91,16 @@ async function main() {
 
     await login(page, base, ADMIN);
     ok('운영 관리자 로그인(UI) 성공');
-    check((await seed(page, CODE_A, '프록시 대조 상품 A', '1000')) === 201 && (await seed(page, CODE_B, '프록시 대조 상품 B', '2000')) === 201, '대조용 상품 2개 시드(API 201)');
+    check((await page.locator('button:has-text("신규 상품")').count()) === 1, '목록에 신규 상품 버튼(운영 관리자)');
+    await register(page, base, CODE_B, '프록시 대조 상품 B', '2000');
+    await register(page, base, CODE_A, '프록시 대조 상품 A', '1000', CODE_B);
 
     await page.goto(`${base}/products`, { waitUntil: 'networkidle' });
     await page.waitForSelector('tr[data-row-id]');
     await page.getByRole('textbox', { name: '상품 검색' }).fill(`PX-${tag}`);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('tr[data-row-id]').length === 2);
-    ok('상품 목록: 검색(q) → 시드 2건');
-    check((await page.locator('button:has-text("신규 상품")').count()) === 0, '목록에 신규 상품 버튼 없음');
+    ok('상품 목록: 검색(q) → 방금 등록한 2건');
 
     await page.getByRole('link', { name: CODE_A }).click();
     await page.waitForSelector('.c-rh-title h2');
@@ -145,6 +160,7 @@ async function main() {
     await rp.goto(`${base}/products`, { waitUntil: 'networkidle' });
     await rp.waitForSelector('tr[data-row-id]');
     ok('영업 담당자: 목록 조회(catalog.read)');
+    check((await rp.locator('button:has-text("신규 상품")').count()) === 0, '영업 담당자: 신규 상품 버튼 없음');
     await ctx2.close();
     await ctx.close();
   } finally {

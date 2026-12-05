@@ -9,15 +9,12 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApiClient } from '../src/api';
 import { createQueryClient } from '../src/api/query';
 import { buildRoutes } from '../src/app/routes';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
 import { UserProvider } from '../src/auth/UserContext';
-import { ProductFormModal } from '../src/catalog/ProductForm';
-import { productActions, productList, type Product, type ProductDetail } from '../src/catalog/products';
-import { ToastProvider } from '../src/ui/toast';
+import { productList, type Product, type ProductDetail } from '../src/catalog/products';
 import { json, problem } from './helpers/fakeFetch';
 
 const ADMIN: CurrentUser = FAKE_USERS.ADMIN;
@@ -44,10 +41,13 @@ function product(n: number, over: Partial<Product> = {}): Product {
   };
 }
 
+/** 서버가 주는 availableActions를 경우별로 바꿔 끼운다(null = 기본: 수정 + 상태 전환) */
+let serverActions: ProductDetail['availableActions'] | null = null;
+
 /** 계약: 단건·POST·PATCH·행위 응답(ProductOut)은 availableActions를 포함한다(화면은 아직 쓰지 않음 — V5-FE-b). */
 function detail(p: Product): ProductDetail {
-  const actions: ProductDetail['availableActions'] = p.masterSource === 'ERP' ? [] : [{ action: 'update', enabled: true, reasonCode: null }, { action: p.isActive ? 'deactivate' : 'activate', enabled: true, reasonCode: null }];
-  return { ...p, availableActions: actions };
+  const actions: ProductDetail['availableActions'] = [{ action: 'update', enabled: true, reasonCode: null }, { action: p.isActive ? 'deactivate' : 'activate', enabled: true, reasonCode: null }];
+  return { ...p, availableActions: serverActions ?? actions };
 }
 
 interface Call {
@@ -62,7 +62,7 @@ interface Call {
 function fakeServer(initial: Product[] = [product(1), product(2), product(3, { isActive: false }), product(4, { masterSource: 'ERP' })]) {
   const rows = initial.map((p) => ({ ...p }));
   const calls: Call[] = [];
-  const mode = { listFail: false, getStatus: 0, patchFail: null as null | 'conflict' | 'duplicate' };
+  const mode = { listFail: false, lookupFail: false, getStatus: 0, patchFail: null as null | 'conflict' | 'duplicate' };
   const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://x');
     const method = init?.method ?? 'GET';
@@ -70,6 +70,8 @@ function fakeServer(initial: Product[] = [product(1), product(2), product(3, { i
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     const path = url.pathname.replace('/api/v1', '');
     calls.push({ method, path, query: url.searchParams, headers, body });
+    if (path === '/lookups/units-of-measure') return mode.lookupFail ? problem(500, 'INTERNAL_ERROR') : json({ items: [{ id: ID(9), code: 'EA', name: '개', decimalPlaces: 0 }, { id: ID(7), code: 'BOX', name: '박스', decimalPlaces: 0 }] });
+    if (path === '/lookups/tax-rates') return mode.lookupFail ? problem(500, 'INTERNAL_ERROR') : json({ items: [{ id: ID(8), code: 'VAT10', rate: '10.0000', isDefault: true }, { id: ID(6), code: 'ZERO', rate: '0.0000', isDefault: false }] });
     const one = /^\/products\/([^/]+)(?:\/actions\/(activate|deactivate))?$/.exec(path);
     if (path === '/products' && method === 'GET') {
       if (mode.listFail) return problem(500, 'INTERNAL_ERROR');
@@ -148,6 +150,7 @@ beforeAll(() => {
 beforeEach(() => {
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
   sessionStorage.clear();
+  serverActions = null;
   server = fakeServer();
 });
 afterEach(() => {
@@ -156,7 +159,7 @@ afterEach(() => {
 });
 
 describe('상품 목록', () => {
-  it('기본: 활성 상품만 코드순, 열·건수·주 버튼 없음(등록 경로 미노출)', async () => {
+  it('기본: 활성 상품만 코드순, 열·건수, 관리자에게 신규 상품 버튼', async () => {
     renderAt('/products');
     await waitFor(() => expect(rowIds()).toHaveLength(3));
     expect(rowIds()).toEqual([ID(1), ID(2), ID(4)]);
@@ -165,8 +168,14 @@ describe('상품 목록', () => {
     const heads = [...document.querySelectorAll('.c-gridbody thead th')].map((th) => th.textContent!.replace(/[↑↓↕]/g, '').trim());
     expect(heads).toEqual(['코드', '명칭', '유형', '판매 단위', '기준가', '판매 가능', '원본']);
     expect(region('product-list')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /신규 상품|상품 등록/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /신규 상품/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /삭제/ })).toBeNull();
+  });
+
+  it('권한별: catalog.manage가 없으면 신규 상품 버튼이 없다', async () => {
+    renderAt('/products', READER);
+    await waitFor(() => expect(rowIds()).toHaveLength(3));
+    expect(screen.queryByRole('button', { name: /신규 상품/ })).toBeNull();
   });
 
   it('조건 ↔ URL: 비활성·유형·검색어·정렬이 URL과 요청에 오간다', async () => {
@@ -242,14 +251,6 @@ describe('상품 목록', () => {
   });
 });
 
-describe('행위 계산(availableActions 대체)', () => {
-  it('catalog.manage 없음 → 행위 없음 / 있음 → 수정 + 상태 전환 하나', () => {
-    expect(productActions(product(1), READER)).toEqual([]);
-    expect(productActions(product(1), ADMIN).map((a) => a.action)).toEqual(['edit', 'deactivate']);
-    expect(productActions(product(3, { isActive: false }), ADMIN).map((a) => a.action)).toEqual(['edit', 'activate']);
-  });
-});
-
 describe('상품 상세', () => {
   it('운영 관리자: 수정·비활성 버튼, 헤더 필드, 탭 없음', async () => {
     renderAt(`/products/${ID(1)}`);
@@ -262,7 +263,18 @@ describe('상품 상세', () => {
     expect(document.querySelector('[data-slot="record-fields"]')!.textContent).toContain('1,000.0000');
   });
 
-  it('읽기 전용 역할: 편집 버튼을 그리지 않는다', async () => {
+  it('availableActions 경우별: enabled:false → 비활성 버튼, 활성 상태에 맞는 전환 하나', async () => {
+    serverActions = [{ action: 'update', enabled: false, reasonCode: 'ERP_OWNED' }, { action: 'deactivate', enabled: true, reasonCode: null }];
+    renderAt(`/products/${ID(1)}`);
+    await screen.findByRole('heading', { level: 2, name: 'P-001 상품 1' });
+    const edit = screen.getByRole('button', { name: '수정' });
+    expect(edit.hasAttribute('disabled') || edit.getAttribute('aria-disabled') === 'true').toBe(true);
+    expect(screen.getByRole('button', { name: '비활성' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByRole('button', { name: '활성으로 전환' })).toBeNull();
+  });
+
+  it('읽기 전용 역할: 서버가 행위를 주지 않으면 편집 버튼을 그리지 않는다', async () => {
+    serverActions = [];
     renderAt(`/products/${ID(1)}`, READER);
     await screen.findByRole('heading', { level: 2, name: 'P-001 상품 1' });
     expect(screen.queryByRole('button', { name: '수정' })).toBeNull();
@@ -328,11 +340,12 @@ describe('상품 수정 폼', () => {
     return { user, dlg };
   }
 
-  it('판매 단위·기본 세율은 읽기 전용 표시, 변경 없으면 저장 비활성, 필수가 비면 사유', async () => {
+  it('판매 단위·기본 세율은 선택 칸(현재 값), 변경 없으면 저장 비활성, 필수가 비면 사유', async () => {
     const { user, dlg } = await openEdit();
-    expect(within(dlg).getByText('개 (EA)')).toBeTruthy();
-    expect(dlg.querySelector('[data-readonly-field="판매 단위"]')).toBeTruthy();
-    expect(within(dlg).queryByRole('combobox', { name: /판매 단위/ })).toBeNull();
+    const uom = await within(dlg).findByRole('combobox', { name: /판매 단위/ });
+    expect((uom as HTMLSelectElement).value).toBe(ID(9));
+    expect(within(dlg).getByRole('combobox', { name: /기본 세율/ })).toBeTruthy();
+    expect(dlg.querySelector('[data-readonly-field]')).toBeNull();
     const save = within(dlg).getByRole('button', { name: '저장' });
     expect(save.hasAttribute('disabled')).toBe(true);
     expect(within(dlg).getByText('변경한 내용이 없습니다.')).toBeTruthy();
@@ -353,6 +366,16 @@ describe('상품 수정 폼', () => {
     expect(patch.headers.has('Idempotency-Key')).toBe(false);
     await screen.findByRole('heading', { level: 2, name: 'P-001 새 이름' });
     expect(screen.getByText("'새 이름' 상품을 수정했습니다.")).toBeTruthy();
+  });
+
+  it('단위·세율을 바꾸면 PATCH에 uomId·defaultTaxRateId, 세율을 없음으로 비우면 null', async () => {
+    server.rows[0].defaultTaxRateId = ID(8);
+    const { user, dlg } = await openEdit();
+    await user.selectOptions(await within(dlg).findByRole('combobox', { name: /판매 단위/ }), ID(7));
+    await user.selectOptions(within(dlg).getByRole('combobox', { name: /기본 세율/ }), '');
+    await user.click(within(dlg).getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(server.calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(server.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ uomId: ID(7), defaultTaxRateId: null });
   });
 
   it('기준가는 문자열 Decimal 그대로 보낸다(Number 변환 없음)', async () => {
@@ -397,11 +420,12 @@ describe('상품 수정 폼', () => {
     expect(server.rows[0]!.basePrice).toBe('777');
   });
 
-  it('ERP 원본: 코드·명칭·유형·기준가는 잠기고 판매 가능만 바꾼다', async () => {
+  it('ERP 원본: 코드·명칭·유형·판매 단위·기준가는 잠기고 판매 가능(과 기본 세율)만 바꾼다', async () => {
     const { user, dlg } = await openEdit(4);
     expect(within(dlg).getByRole('textbox', { name: /코드/ }).hasAttribute('disabled')).toBe(true);
     expect(within(dlg).getByRole('textbox', { name: /명칭/ }).hasAttribute('disabled')).toBe(true);
     expect(within(dlg).getByRole('textbox', { name: /기준가/ }).hasAttribute('disabled')).toBe(true);
+    expect(dlg.querySelector('[data-readonly-field="판매 단위"]')).toBeTruthy();
     await user.click(within(dlg).getByRole('checkbox', { name: /판매 가능/ }));
     await user.click(within(dlg).getByRole('button', { name: '저장' }));
     await waitFor(() => expect(server.calls.some((c) => c.method === 'PATCH')).toBe(true));
@@ -409,52 +433,58 @@ describe('상품 수정 폼', () => {
   });
 });
 
-describe('상품 등록 폼(화면에는 연결하지 않음 — 선택지 공급을 주입해 검증)', () => {
-  const choices = { uoms: [{ value: ID(9), label: '개 (EA)' }], taxRates: [{ value: ID(8), label: '부가세 10.00%' }] };
-  // ModalForm은 Router(LeaveGuard) 안에서 돈다
-  function renderCreate(onSaved: (p: Product) => void = () => {}) {
-    const api = createApiClient({ fetch: server.fetch, getCsrfToken: () => 'csrf' });
-    const router = createMemoryRouter([{ path: '/', element: <ProductFormModal mode="create" api={api} choices={choices} onClose={() => {}} onSaved={onSaved} /> }]);
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </QueryClientProvider>,
-    );
-    return screen.findByRole('dialog');
+describe('상품 등록(목록의 신규 상품 → 모달)', () => {
+  async function openCreate() {
+    const user = userEvent.setup();
+    const utils = renderAt('/products');
+    await waitFor(() => expect(rowIds()).toHaveLength(3));
+    await user.click(screen.getByRole('button', { name: /신규 상품/ }));
+    const dlg = await screen.findByRole('dialog');
+    return { user, dlg, ...utils };
   }
 
-  it('필수(코드·명칭·판매 단위·기준가)가 비면 저장 비활성 + 사유', async () => {
-    const dlg = await renderCreate();
+  it('필수(코드·명칭·판매 단위·기준가)가 비면 저장 비활성 + 사유, 기본 세율은 isDefault 세율', async () => {
+    const { dlg } = await openCreate();
     expect(within(dlg).getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(true);
-    expect(within(dlg).getByText(/필수 항목\(코드, 명칭, 판매 단위 외 1개\)/)).toBeTruthy();
+    expect(within(dlg).getByText(/필수 항목\(코드, 명칭, 기준가 외 1개\)/)).toBeTruthy();
+    const tax = (await within(dlg).findByRole('combobox', { name: /기본 세율/ })) as HTMLSelectElement;
+    await waitFor(() => expect(tax.value).toBe(ID(8)));
+    const uom = within(dlg).getByRole('combobox', { name: /판매 단위/ });
+    expect(within(uom).getByRole('option', { name: '개 (EA)' })).toBeTruthy();
+    expect(within(tax).getByRole('option', { name: 'VAT10 10.0000%' })).toBeTruthy();
   });
 
-  it('입력 → POST(멱등 키, 문자열 Decimal, 선택한 단위·세율) / 코드 중복은 코드 칸 필드 오류', async () => {
-    const saved = vi.fn();
-    const dlg = await renderCreate(saved);
-    const user = userEvent.setup();
+  it('조회 실패: 선택 칸에 오류 + 다시 시도, 다른 입력 유지, 다시 시도하면 복구', async () => {
+    server.mode.lookupFail = true;
+    const { user, dlg } = await openCreate();
+    await user.type(within(dlg).getByRole('textbox', { name: /코드/ }), 'P-900');
+    await waitFor(() => expect(dlg.querySelector('[data-state-region="product-uom"][data-state="error"]')).toBeTruthy());
+    server.mode.lookupFail = false;
+    await user.click(within(dlg).getAllByRole('button', { name: '다시 시도' })[0]);
+    await waitFor(() => expect(within(dlg).getByRole('combobox', { name: /판매 단위/ })).toBeTruthy());
+    expect((within(dlg).getByRole('textbox', { name: /코드/ }) as HTMLInputElement).value).toBe('P-900');
+  });
+
+  it('입력 → POST(멱등 키, 문자열 Decimal, 선택한 단위·세율) / 코드 중복은 코드 칸 필드 오류 → 고치면 성공해 상세로 이동 + 토스트', async () => {
+    const { user, dlg, router } = await openCreate();
     await user.type(within(dlg).getByRole('textbox', { name: /코드/ }), 'P-001'); // 이미 있는 코드
     await user.type(within(dlg).getByRole('textbox', { name: /명칭/ }), '새 상품');
-    await user.selectOptions(within(dlg).getByRole('combobox', { name: /판매 단위/ }), ID(9));
-    await user.selectOptions(within(dlg).getByRole('combobox', { name: /기본 세율/ }), ID(8));
+    await user.selectOptions(await within(dlg).findByRole('combobox', { name: /판매 단위/ }), ID(9));
     await user.type(within(dlg).getByRole('textbox', { name: /기준가/ }), '1500.25');
     await user.click(within(dlg).getByRole('button', { name: '저장' }));
     const code = within(dlg).getByRole('textbox', { name: /코드/ });
     await waitFor(() => expect(code.getAttribute('aria-invalid')).toBe('true'));
     expect(within(dlg).getByText('이미 사용 중인 상품 코드입니다.')).toBeTruthy();
-    expect(saved).not.toHaveBeenCalled();
     const first = server.calls.find((c) => c.method === 'POST')!;
     expect(first.headers.get('Idempotency-Key')).toBeTruthy();
     expect(first.body).toEqual({ code: 'P-001', name: '새 상품', type: 'GOODS', uomId: ID(9), basePrice: '1500.25', isSellable: true, defaultTaxRateId: ID(8) });
-    // 코드를 고치면 새 요청(새 멱등 키)으로 성공
     await user.clear(code);
     await user.type(code, 'P-777');
     await user.click(within(dlg).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/products/${ID(5)}`));
     const keys = server.calls.filter((c) => c.method === 'POST').map((c) => c.headers.get('Idempotency-Key'));
     expect(new Set(keys).size).toBe(2);
+    expect(await screen.findByText("'새 상품' 상품을 등록했습니다.")).toBeTruthy();
   });
 });
 
