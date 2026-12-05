@@ -194,7 +194,7 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 ## 10. V1-FE-b 후속 — 소유자 선택·이관, 분류, 담당자 비활성화·재활성
 
 - 작성 2026-12-05 · Frontend (V1-FE-b) · 브랜치 `task/V1-FE-b-lookups` (기준: 계약 커밋 `379156b` + develop 병합 `f46ab24` + 계약 변경 `e87e3b9` 병합 `c78e96e`)
-- 계약 원천: `backend/openapi/openapi.json`·`frontend/src/api/generated` (`check:api` 일치). Backend 핸들러는 구현 진행 중인 커밋이라 화면·시험은 **계약 기준 가짜 응답 계층**(`fakeCustomerServer.ts`에 조회·이관·비활성화·분류 필터 추가)으로 했고 **실서버 대조는 하지 않았다**. 초안: `tests/live-customer-lookups.test.ts`(건너뜀 — 대조 항목 목록).
+- 계약 원천: `backend/openapi/openapi.json`·`frontend/src/api/generated` (`check:api` 일치). Backend 핸들러는 구현 진행 중인 커밋이라 화면·시험은 **계약 기준 가짜 응답 계층**(`fakeCustomerServer.ts`에 조회·이관·비활성화·분류 필터 추가)으로 했고 **당시에는 실서버 대조를 하지 않았다 — 이후 대조는 §11**. 초안: `tests/live-customer-lookups.test.ts`(건너뜀 — 대조 항목 목록).
 
 ### 10.1 연결된 것
 
@@ -260,3 +260,32 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 | 빌드·린트·타입·계약·대비 | `npm run build` · `lint` · `typecheck` · `check:api` · `check:contrast` | 통과 · 통과 · 통과 · 일치 · 통과(조합 124건: 통과 95·예외 29·실패 0) |
 | 저장소 전체 CI | `CRM_CI_PROJECT=v1feb bash scripts/ci.sh` (WSL, 병합 `e87e3b9`·커밋 `31ce123` 이후) | **프론트 단계 전부 통과**: lint·typecheck·test(27파일 통과·3 건너뜀, 테스트 633 통과·29 건너뜀 — 컨테이너에는 screen-spec이 없어 `error-catalog`의 문서 대조 1건이 건너뜀)·check:api·check:contrast·build. **live-contract 통과 21·실패 0·건너뜀 0**(기존 FE-04·V1-FE 관리자 대조 21개 — 이 작업의 화면은 대상 아님). **백엔드 단계**는 첫 실행에서 호스트 포트(55483)를 다른 작업이 쓰고 있어 db 기동 실패(`기준 문제` — 이 작업과 무관) → 같은 명령에서 포트만 바꿔(`CRM_CI_DB_HOST_PORT=55497`) **백엔드 단계만 다시 실행: ruff·ruff-format·mypy·import-linter·업무 시각·raw-sql·float·openapi·migrations 통과, pytest 1528 통과·166 건너뜀·실패 0**. 한 번의 실행에서 전체가 통과한 것은 아니다(위 사유) |
 | 실서버 대조(이 단위 화면) | — | **미실행** |
+
+## 11. V1-FE-b 실서버 대조 (Backend 93678ed 병합 후)
+
+- 기준: `task/V1-BE-b-fe-perms` 93678ed(V1-BE-b 최종 + 권한 목록 + develop d71269b)를 병합한 HEAD. 실제 API(compose, 시드 역할별 사용자)에 대조 — 비밀번호는 환경 변수로만.
+- 자동 대조: `tests/live-customer-lookups.test.ts` **11개**(ci.sh live 단계에서 `live-backend.test.ts`와 함께). `LIVE_MIN_PASSED` 30 → **41**, 실제 **통과 41·실패 0·건너뜀 0**.
+- 브라우저 대조 1회: `npm run live-customer-lookups-flow`(개발 프록시 → 실제 백엔드) **통과** — 결과 `customer-check/live-flow-b.md`, 스크린샷 `screenshots/v1fe-live-b-*.png`. 영업 담당자 로그인 → 고객사 등록(소유자 기본값·선택지·분류 선택) → 목록 분류 필터 → 담당자 추가 → 비활성화(사유) → 영업 관리자 로그인 → 재활성(사유) → 소유자 이관 → 영업 담당자 재조회 시 요약 보기.
+
+### 11.1 확인된 것(실제와 화면이 같음)
+
+- 조회: 4개 역할 모두 로그인만으로 200(세션 없으면 401), 구성원 `{userId, displayName, roles:[{code,name}]}`, 분류 코드셋 `ACCOUNT_CLASS`는 값·`sortOrder` 순·`requiresNote`(불리언)가 계약 모양, 없는 코드셋 404.
+- 등록의 `ownerUserId`(생략 = 요청자)·`classificationCode`(id), 목록 `classificationCode` 필터가 실제로 걸러냄, PATCH `classificationCode: null`로 해제. 없는 분류 id는 422(필드 `classificationCode`).
+- 이관: 영업 담당자는 `transfer` 행위 없음·호출 403, 영업 관리자 200(version+1), 낡은 If-Match 412 `VERSION_CONFLICT`. 이관 뒤 넘긴 영업 담당자의 단건은 `SUMMARY`(고객·담당자).
+- 담당자 비활성화·재활성: 사유 공백 422 — `errors[0] = {field:'reason', code:'REASON_REQUIRED'}`, 낡은 버전 412, 성공 시 `INACTIVE`·version+1, 비활성 담당자의 `update` = `enabled:false, reasonCode: INVALID_STATE_TRANSITION`(화면 문구로 대체 — §10.1), 비활성 담당자 PATCH 409, 같은 상태 반복 409, 보관 고객 아래 `update`·`deactivate` = `enabled:false, ACCOUNT_ARCHIVED`·호출 409 `ACCOUNT_ARCHIVED`, 대표 담당자 비활성화 시 고객 `primaryContact` 해제(고객 version+1).
+
+### 11.2 화면(가짜 응답 계층)을 실제에 맞춘 차이
+
+- **운영 관리자(ADMIN)는 담당자 비활성화·재활성 권한이 없다**(RBAC 표: `contact.deactivate` = 담당자(자기 소유)·영업 관리자, `contact.reactivate` = 영업 관리자). 가짜 서버가 운영 관리자에게도 행위를 주던 것을 고쳤다. 화면은 `availableActions`만 보므로 코드 변경은 없다.
+- 이 때문에 브라우저 대조의 "관리자" 역할은 영업 관리자로 했다.
+- 개발 시드 사용자는 표시 이름이 같아(`영업 담당자(개발용)` 등) 이름으로는 현재 소유자를 가릴 수 없다 — 대조는 선택지 수 = 구성원 수 − 1로 확인.
+
+### 11.3 백엔드·문서 쪽 차이(고치지 않고 목록으로 보고)
+
+1. 과업 문구 "재활성은 관리자"는 실제로 **영업 관리자만**(운영 관리자 제외) — `api-conventions`·기능 요구의 "관리자" 표기와 맞는지 PM 확인 필요.
+2. 이관 요청에 사유가 없는 것(`TransferIn`)은 계약대로 — screen-spec §6 이관 모달에 사유가 있다면 문서 쪽 정리가 필요.
+3. `requiresNote`가 참인 코드값을 비고 없이 저장해도 되는지 — 계약에 비고 필드가 없고, 실제 시드 값은 확인한 범위에서 모두 `false`였다(`requiresNote: true` 값이 실제로 있을 때의 동작은 미확인).
+
+### 11.4 미실행
+
+- `requiresNote: true` 코드값의 저장 동작(시드에 없음), 이관의 `INACTIVE_ASSIGNEE` 실호출(비활성 사용자를 만드는 경로를 쓰지 않음 — 가짜 응답 계층 시험만), 담당자 이관 412·403의 화면 확인(API 대조는 함).
