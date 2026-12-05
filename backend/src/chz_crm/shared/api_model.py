@@ -16,6 +16,7 @@ class RenameIn(ApiRequest):                  # 요청: camelCase만 받는다, �
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -67,3 +68,14 @@ class AvailableAction(ApiModel):
     action: str
     enabled: bool
     reason_code: str | None
+
+
+class UserRef(ApiModel):
+    id: UUID
+    name: str | None
+
+
+class CodeRef(ApiModel):
+    id: UUID
+    code: str
+    label: str

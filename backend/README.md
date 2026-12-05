@@ -194,6 +194,8 @@ record_security_event(
   (`tests/f08/conftest.py`). 역할 4종·권한표는 F-05가 `provisioning.ROLE_SEEDERS`에 등록했다(`iam.role_seeder`).
 - **이미 있는 기업에 시드**(`seed_admin`이 만든 기업 포함): `docker compose run --rm migrate python -m chz_crm.provisioning`
   (부트스트랩 자격 증명은 `migrate` 서비스에만).
+  **기존 개발 DB는 `python -m chz_crm.provisioning`을 다시 실행**한다(V3: 손실 사유가 요구사항 B4의 6종으로 바뀌었다 —
+  새 값을 넣고, 옛 값 `NO_BUDGET`·`TIMING`은 지우지 않고 비활성화한다. 몇 번 돌려도 같다).
 - **채번** (`iam.public`): 견적 `allocate_gapless_number(session, DocType.QUOTATION)` — 업무 트랜잭션 안(`number_sequence FOR UPDATE`,
   잠금 순서 마지막). 고객·기회 `preallocate_number(database, tenant=…, doc_type=…, now=…)` — 보조 풀 독립 트랜잭션(결번 허용).
 - **규칙 계층** (관리 API는 범위 밖): `update_code_value`·`delete_code_value`(시스템 코드값은 삭제·코드 변경 거부, 사용 중인 코드는

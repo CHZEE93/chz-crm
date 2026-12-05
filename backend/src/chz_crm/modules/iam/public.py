@@ -293,6 +293,16 @@ def lock_assignable_member(session: Session, *, company_id: UUID, user_id: UUID)
     rbac_admin.lock_assignable_member(session, company_id=company_id, user_id=user_id)
 
 
+def lock_assignable_members(
+    session: Session, *, company_id: UUID, user_ids: Collection[UUID]
+) -> None:
+    """여러 소유자를 한 트랜잭션에서 지정할 때(Lead 전환) membership 행을 `id` 오름차순으로 함께 `FOR SHARE`.
+    하나라도 활성이 아니면 409 `INACTIVE_ASSIGNEE`. 이미 잠근 행을 `lock_assignable_member`로 다시 잡아도 된다."""
+    from chz_crm.modules.iam.application import rbac_admin
+
+    rbac_admin.lock_assignable_members(session, company_id=company_id, user_ids=user_ids)
+
+
 # ---------------------------------------------------------------- 기준 정보 (F-08)
 
 
@@ -531,6 +541,13 @@ def code_values(session: Session, ids: Sequence[UUID]) -> dict[UUID, CodeValueRe
     return lookups.code_values(session, ids)
 
 
+def company_base_currency(session: Session, *, company_id: UUID) -> str:
+    """기업 기준 통화(ISO 4217, 금액 자릿수의 기준). 요청 트랜잭션(같은 기업 컨텍스트)에서 읽는다(V3)."""
+    from chz_crm.modules.iam.application import company_info
+
+    return company_info.base_currency(session, company_id=company_id)
+
+
 def update_code_value(session: Session, **kwargs: Any) -> Any:
     """코드값 변경(시스템 코드값은 표시명·정렬·활성만). 위반은 `ReferenceDataError`."""
     from chz_crm.modules.iam.application import reference_admin
@@ -641,6 +658,7 @@ __all__ = [
     "business_year",
     "check_route_access",
     "code_values",
+    "company_base_currency",
     "company_reference_provider",
     "deactivate_membership",
     "delete_code_value",
@@ -652,6 +670,7 @@ __all__ = [
     "load_authorization",
     "load_currency_minor_units",
     "lock_assignable_member",
+    "lock_assignable_members",
     "mask_email",
     "member_display_names",
     "normalize_email",

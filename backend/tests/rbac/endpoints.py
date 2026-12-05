@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from chz_crm.shared.model import new_id
-from tests.rbac import customer_records, sample
+from tests.rbac import customer_records, lead_records, opportunity_records, sample
 from tests.rbac.world import Member, Record, World
 
 PUBLIC = "PUBLIC"
@@ -414,6 +414,124 @@ CATALOG_ENDPOINTS: list[Endpoint] = [
 
 ENDPOINTS.extend(CATALOG_ENDPOINTS)
 
+# ---------------------------------------------------------------- V3 영업기회 (C-04)
+
+OPPORTUNITIES = "/api/v1/opportunities"
+
+OPPORTUNITY = Resource(
+    name=opportunity_records.OPPORTUNITY,
+    read_permission="opportunity.read",
+    list_path=OPPORTUNITIES,
+    summary_fields=frozenset(),  # 요약 수준 없음: 볼 수 있으면 전체(api §3.2 O/C)
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+    # 단계 요약 = 같은 스코프 함수: 건수 합이 같은 순간의 전체 목록 건수와 같다
+    counts=lambda body: (body["total"], 0),
+)
+
+
+def _opp_if_match(record: Record | None) -> dict[str, str]:
+    return {"If-Match": '"1"'} if record is not None else {}
+
+
+def _new_opportunity(world: World, member: Member, record: Record | None) -> Call:
+    return Call(json={"accountId": _active_account_for(world, member), "name": "RBAC 신규 기회"})
+
+
+def _stage(world: World, member: Member, key: str) -> str:
+    return str(opportunity_records.stage_id(world, member.company_id, member.user_id, key))
+
+
+def _lose_body(world: World, member: Member, record: Record | None) -> Call:
+    reason = opportunity_records.loss_reason_id(world, member.company_id, member.user_id)
+    return Call(json={"lossReasonCode": str(reason)}, headers=_opp_if_match(record))
+
+
+OPPORTUNITY_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", "/api/v1/pipeline-stages", AUTHENTICATED, Kind.OTHER),
+    Endpoint("GET", OPPORTUNITIES, "opportunity.read", Kind.LIST, OPPORTUNITY),
+    Endpoint(
+        "GET",
+        OPPORTUNITIES,
+        "opportunity.read",
+        Kind.SEARCH,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(
+            params={"q": opportunity_records.OPPORTUNITY_SEARCH, "pageSize": "200"}
+        ),
+    ),
+    Endpoint(
+        "GET", f"{OPPORTUNITIES}/stage-summary", "opportunity.read", Kind.AGGREGATE, OPPORTUNITY
+    ),
+    Endpoint(
+        "GET", f"{OPPORTUNITIES}/{{opportunity_id}}", "opportunity.read", Kind.DETAIL, OPPORTUNITY
+    ),
+    Endpoint(
+        "GET",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/stage-history",
+        "opportunity.read",
+        Kind.OTHER,
+        OPPORTUNITY,
+    ),
+    Endpoint(
+        "POST",
+        OPPORTUNITIES,
+        "opportunity.create",
+        Kind.CREATE,
+        OPPORTUNITY,
+        build=_new_opportunity,
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{OPPORTUNITIES}/{{opportunity_id}}",
+        "opportunity.update",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"name": "바꾼 기회명"}, headers=_opp_if_match(r)),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/change-stage",
+        "opportunity.change_stage",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(
+            json={"stageId": _stage(w, m, "PROPOSAL")}, headers=_opp_if_match(r)
+        ),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/lose",
+        "opportunity.lose",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=_lose_body,
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/reopen",
+        "opportunity.reopen",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"reason": "RBAC 재개"}, headers=_opp_if_match(r)),
+        record_status="LOST",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/transfer",
+        "opportunity.transfer",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_opp_if_match(r)),
+        record_status="OPEN",
+    ),
+]
+
+ENDPOINTS.extend(OPPORTUNITY_ENDPOINTS)
 # --- V1-BE-b 입력 폼 조회 (인증만: 전 역할 읽기, 기업 공용 참조 값)
 
 LOOKUPS = "/api/v1/lookups"
@@ -432,3 +550,138 @@ LOOKUP_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(LOOKUP_ENDPOINTS)
+
+# ---------------------------------------------------------------- V2 Lead (C-03)
+
+LEADS = "/api/v1/leads"
+
+LEAD = Resource(
+    name=lead_records.LEAD,
+    read_permission="lead.read",
+    list_path=LEADS,
+    summary_fields=frozenset(),  # 요약 수준 없음: 다른 담당자의 Lead는 404
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _lead_command(json: Any = None) -> Builder:
+    def build(world: World, member: Member, record: Record | None) -> Call:
+        return Call(json=json, headers=_if_match(record))
+
+    return build
+
+
+def _disqualify(world: World, member: Member, record: Record | None) -> Call:
+    from sqlalchemy import select
+
+    from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
+
+    code_id = world.run_as(
+        member.tenant,
+        lambda s: s.scalar(
+            select(CodeValue.id)
+            .join(CodeSet, CodeSet.id == CodeValue.code_set_id)
+            .where(CodeSet.code == "DISQUALIFY_REASON", CodeValue.code == "NO_NEED")
+        ),
+    )
+    return Call(json={"reasonCode": str(code_id)}, headers=_if_match(record))
+
+
+def _convert(world: World, member: Member, record: Record | None) -> Call:
+    return Call(
+        json={
+            "account": {"mode": "NEW", "name": f"RBAC 전환 고객 {new_id().hex}"},
+            "contact": {"mode": "NEW", "name": "RBAC 전환 담당자"},
+            "opportunity": {"name": "RBAC 전환 기회"},
+        },
+        headers={**_if_match(record), "Idempotency-Key": str(new_id())},
+    )
+
+
+LEAD_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", LEADS, "lead.read", Kind.LIST, LEAD),
+    Endpoint(
+        "GET",
+        LEADS,
+        "lead.read",
+        Kind.SEARCH,
+        LEAD,
+        build=lambda w, m, r: Call(params={"q": lead_records.LEAD_SEARCH, "pageSize": "200"}),
+    ),
+    Endpoint("GET", f"{LEADS}/{{lead_id}}", "lead.read", Kind.DETAIL, LEAD),
+    Endpoint(
+        "POST",
+        LEADS,
+        "lead.create",
+        Kind.CREATE,
+        LEAD,
+        build=lambda w, m, r: Call(json={"companyName": "RBAC 신규 가상 리드사"}),
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{LEADS}/{{lead_id}}",
+        "lead.update",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command({"contactName": "바꾼 담당자"}),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/start-contact",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command(),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/qualify",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command(),
+        record_status="CONTACTING",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/disqualify",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_disqualify,
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/reopen",
+        "lead.reopen",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command({"reason": "재검토 요청"}),
+        record_status="DISQUALIFIED",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/transfer",
+        "lead.transfer",
+        Kind.COMMAND,
+        LEAD,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/convert",
+        "lead.convert",
+        Kind.COMMAND,
+        LEAD,
+        build=_convert,
+        record_status="QUALIFIED",
+    ),
+]
+
+ENDPOINTS.extend(LEAD_ENDPOINTS)

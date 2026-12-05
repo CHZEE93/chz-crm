@@ -1,19 +1,36 @@
 """sales 모듈의 공개 진입점(facade·DTO·이벤트 타입·훅 Protocol).
 
-다른 모듈은 이 파일만 import한다 (architecture §4.3 규칙 1).
+다른 모듈은 이 파일만 import한다 (architecture §4.3 규칙 1). 구현은 application에 있고 호출 시점에 가져온다.
 
 F-08: 기본 파이프라인·단계 5개 시드(`seed_company_pipeline`)와 `/auth/me` 단계 목록 제공자(`stage_reference_provider`).
-구현은 application에 있고 호출 시점에 가져온다.
+
+V3 영업기회 (C-04):
+
+| 진입점 | 호출자 | 용도 |
+|---|---|---|
+| `create_opportunity(session, NewOpportunity(...), ...)` | Lead 전환(V2) | 전환 트랜잭션 안에서 기회 생성 |
+| `mark_won(session, opportunity_id, ...)` | 견적 수락(V6) | OPEN → WON |
+| `opportunity_refs` · `is_opportunity_visible` | 전환 결과·다른 모듈의 참조 요약 | 읽기 |
+| `opportunity_archive_guard()` 등 | composition root | 상류 훅 구현(보관 가드·코드 사용·기준 통화) |
+
+- `OpportunityLoseHook`·`OpportunityOwnerChangedHook`은 견적 모듈(V6)이 여기에 선언하고 구현한다(PM 결정) —
+  지금은 선언하지 않는다(구현이 없는 필수 훅은 시작 실패가 된다).
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection
+from sqlalchemy.orm import Session
 
-from chz_crm.modules.iam.public import CompanyReferenceProvider
+from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
+from chz_crm.modules.iam import public as iam
+from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
 
 
 def seed_company_pipeline(
@@ -34,4 +51,186 @@ def stage_reference_provider() -> CompanyReferenceProvider:
     return StageReference()
 
 
-__all__ = ["seed_company_pipeline", "stage_reference_provider"]
+def code_usage_guard() -> CodeUsageGuard:
+    """iam `CODE_USAGE_GUARD` 구현(sales 전체: Lead 유입 경로·부적격 사유 + 손실 사유). composition이 `sales`로
+    등록한다 — 훅 자리 하나에 모듈당 구현은 하나다."""
+    from chz_crm.modules.sales.application.lead_code_usage import (
+        LeadCodeUsageGuard,
+        SalesCodeUsageGuard,
+    )
+
+    return SalesCodeUsageGuard(LeadCodeUsageGuard(), loss_reason_code_usage_guard())
+
+
+# ---------------------------------------------------------------- 영업기회 (V3)
+
+
+@dataclass(frozen=True)
+class NewOpportunity:
+    """기회 생성 입력. 시작 단계는 기본 파이프라인의 첫 활성 진행 단계(OPEN)이고 호출자가 고르지 않는다."""
+
+    account_id: UUID
+    name: str
+    #: 소유자. 호출자가 `iam.lock_assignable_member`로 먼저 잠근 활성 구성원
+    owner_user_id: UUID
+    #: 고객 담당자(그 고객의 ACTIVE 담당자만 — 아니면 409 `CONTACT_NOT_IN_ACCOUNT`)
+    primary_contact_id: UUID | None = None
+    #: 예상 공급가액(기업 기준 통화 자릿수 이하, 0 이상, 통화 단위 999,999,999,999 이하)
+    expected_amount: Decimal | None = None
+    expected_close_date: date | None = None
+    #: Lead 전환이면 원본 Lead id(`opportunity.source_lead_id`)
+    source_lead_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class OpportunityRef:
+    id: UUID
+    opportunity_number: str
+    name: str
+    account_id: UUID
+    owner_user_id: UUID
+    #: `OPEN` · `WON` · `LOST`
+    status: str
+    version: int
+
+
+def _ref(obj: object) -> OpportunityRef:
+    return OpportunityRef(
+        id=obj.id,  # type: ignore[attr-defined]
+        opportunity_number=obj.opportunity_number,  # type: ignore[attr-defined]
+        name=obj.name,  # type: ignore[attr-defined]
+        account_id=obj.account_id,  # type: ignore[attr-defined]
+        owner_user_id=obj.owner_user_id,  # type: ignore[attr-defined]
+        status=obj.status,  # type: ignore[attr-defined]
+        version=obj.version,  # type: ignore[attr-defined]
+    )
+
+
+def create_opportunity(
+    session: Session,
+    data: NewOpportunity,
+    *,
+    allocate_number: Callable[[], str],
+    field_prefix: str = "",
+) -> OpportunityRef:
+    """업무 트랜잭션 안에서 영업기회를 만든다(감사 `opportunity.create`, 전이 이력 없음).
+
+    **호출 전제(호출자 책임)** — rules §3.1 잠금 순서 `company_membership → lead → account → opportunity`:
+    1. 권한: `opportunity.create`와 소유자 지정 범위(OWN 범위면 본인만)를 호출자가 확인했다.
+    2. 잠금: 소유자 `iam.lock_assignable_member`(membership FOR SHARE) → (Lead 전환이면 `lead FOR UPDATE`) →
+       기존 고객 `customer.lock_linkable_account`(account FOR SHARE, 보관이면 409). 같은 트랜잭션에서 막 만든
+       고객·담당자는 잠그지 않아도 된다.
+    3. 번호: `allocate_number`는 결번 허용 사전 할당 —
+       `lambda: iam.preallocate_number(database, tenant=..., doc_type=iam.DocType.OPPORTUNITY, now=...)`
+       (보조 풀 독립 트랜잭션, rules §8). 검증을 통과한 뒤에만 부른다.
+    검증(여기서): 기회명 필수·200자, 예상 공급가액, 고객 담당자. 입력 오류는 422 `VALIDATION_ERROR`이고
+    `errors[].field`는 `field_prefix` + `name` | `expectedAmount.amount`(예: `field_prefix="opportunity."`).
+    """
+    from chz_crm.modules.sales.application import opportunities
+
+    obj = opportunities.insert_opportunity(
+        session,
+        opportunities.OpportunityInput(
+            account_id=data.account_id,
+            name=data.name,
+            owner_user_id=data.owner_user_id,
+            primary_contact_id=data.primary_contact_id,
+            expected_amount=data.expected_amount,
+            expected_close_date=data.expected_close_date,
+            source_lead_id=data.source_lead_id,
+        ),
+        allocate_number=allocate_number,
+        field_prefix=field_prefix,
+    )
+    return _ref(obj)
+
+
+def mark_won(
+    session: Session,
+    opportunity_id: UUID,
+    *,
+    won_quotation_revision_id: UUID,
+    won_amount: Decimal,
+) -> OpportunityRef:
+    """견적 수락 트랜잭션 전용 OPEN → WON(`closed_at`·`closed_owner_user_id`·`won_amount`·이력 WIN·감사).
+
+    잠금: `opportunity FOR UPDATE`(수락 트랜잭션의 첫 잠금, rules §3.2). 진행 중이 아니면 409
+    `INVALID_STATE_TRANSITION`, 없음·다른 기업은 404. `won_amount`는 수락 개정의 순공급가액(기준 통화 자릿수).
+    """
+    from chz_crm.modules.sales.application import opportunities
+
+    return _ref(
+        opportunities.mark_won(
+            session,
+            opportunity_id,
+            won_quotation_revision_id=won_quotation_revision_id,
+            won_amount=won_amount,
+        )
+    )
+
+
+def opportunity_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, OpportunityRef]:
+    """기회 참조 요약(범위 검사 없음 — 호출자가 확인한다). 없는 id·다른 기업 id는 빠진다."""
+    from sqlalchemy import select
+
+    from chz_crm.modules.sales.infrastructure.opportunity_models import Opportunity
+
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    rows = session.scalars(select(Opportunity).where(Opportunity.id.in_(wanted))).all()
+    return {o.id: _ref(o) for o in rows}
+
+
+def is_opportunity_visible(
+    session: Session, authorization: iam.Authorization, opportunity_id: UUID
+) -> bool:
+    """조회자의 `opportunity.read` 범위 안인가(결과 링크를 보여 줄지 — 범위 밖은 존재를 드러내지 않는다)."""
+    from chz_crm.modules.sales.application import opportunities
+
+    return bool(opportunities.count_visible(session, authorization, id=opportunity_id))
+
+
+def opportunity_archive_guard() -> AccountArchiveGuard:
+    """`customer.ACCOUNT_ARCHIVE_GUARD` 구현(열린 기회). composition이 `sales`로 등록한다(필수 구현 모듈)."""
+    from chz_crm.modules.sales.application.opportunity_hooks import OpportunityArchiveGuard
+
+    return OpportunityArchiveGuard()
+
+
+def loss_reason_code_usage_guard() -> iam.CodeUsageGuard:
+    """iam `CODE_USAGE_GUARD` 구현(손실 사유 `LOSS_REASON`)."""
+    from chz_crm.modules.sales.application.opportunity_hooks import LossReasonCodeUsageGuard
+
+    return LossReasonCodeUsageGuard()
+
+
+def account_related_counter() -> AccountRelatedCounter:
+    """`customer.ACCOUNT_RELATED_COUNTER` 구현(고객 단건 `relatedCounts.openOpportunities`)."""
+    from chz_crm.modules.sales.application.opportunity_hooks import OpportunityAccountCounter
+
+    return OpportunityAccountCounter()
+
+
+def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
+    """iam `BASE_CURRENCY_CHANGE_GUARD` 구현(금액이 있는 기회)."""
+    from chz_crm.modules.sales.application.opportunity_hooks import OpportunityBaseCurrencyGuard
+
+    return OpportunityBaseCurrencyGuard()
+
+
+__all__ = [
+    "NewOpportunity",
+    "OpportunityRef",
+    "account_related_counter",
+    "base_currency_change_guard",
+    "code_usage_guard",
+    "create_opportunity",
+    "is_opportunity_visible",
+    "loss_reason_code_usage_guard",
+    "mark_won",
+    "opportunity_archive_guard",
+    "opportunity_refs",
+    "seed_company_pipeline",
+    "stage_reference_provider",
+]

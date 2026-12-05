@@ -31,6 +31,8 @@ class CodeValueRef:
     code: str
     label: str
     is_active: bool
+    #: 이 코드를 고르면 메모가 필수(손실 사유 `OTHER` 등, F-08 `requires_note`)
+    requires_note: bool = False
 
 
 def member_display_names(
@@ -59,6 +61,7 @@ def code_values(session: Session, ids: Iterable[UUID]) -> dict[UUID, CodeValueRe
             code=value.code,
             label=value.label,
             is_active=value.is_active,
+            requires_note=value.requires_note,
         )
         for value, set_code in rows
     }

@@ -199,6 +199,101 @@ def test_seed_rerun_is_idempotent_and_keeps_edits(
     assert len(after["unit_of_measure"]) == len(before["unit_of_measure"])
 
 
+def _loss_reasons(owner_engine: Engine, company_id: UUID) -> dict[str, tuple[str, int, bool, bool]]:
+    """손실 사유 코드 → (표시명, 정렬, 활성, 메모 필수)."""
+    with owner_engine.begin() as conn:
+        set_db_company_context(conn, company_id)
+        rows = conn.execute(
+            text(
+                "SELECT v.code, v.label, v.sort_order, v.is_active, v.requires_note "
+                "FROM code_value v JOIN code_set s ON s.id = v.code_set_id "
+                "WHERE s.code = 'LOSS_REASON'"
+            )
+        ).all()
+    return {r[0]: (r[1], r[2], r[3], r[4]) for r in rows}
+
+
+#: 요구사항 B4·QA 인수 기준 B의 6종 (V3 PM 결정)
+LOSS_REASONS_V3 = {
+    "PRICE": ("예산/가격", 10, True, False),
+    "COMPETITOR": ("경쟁사", 20, True, False),
+    "HOLD": ("프로젝트 보류·취소", 30, True, False),
+    "MISMATCH": ("요구 불일치", 40, True, False),
+    "NO_RESPONSE": ("무응답", 50, True, False),
+    "OTHER": ("기타", 60, True, True),
+}
+
+
+def test_new_company_gets_six_loss_reasons(
+    owner_engine: Engine, new_company: Callable[..., UUID]
+) -> None:
+    assert _loss_reasons(owner_engine, new_company("손실 사유 6종 가상기업")) == LOSS_REASONS_V3
+
+
+def test_reseed_upgrades_first_loss_reason_set_and_deactivates_retired(
+    owner_engine: Engine, new_company: Callable[..., UUID]
+) -> None:
+    """F-08 첫 판(가격·경쟁사 선정·예산 없음·시기 불일치·기타)으로 시드된 기업: 재시드하면 새 6종이 들어가고
+    옛 코드(NO_BUDGET·TIMING)는 지우지 않고 비활성화한다. 관리자가 바꾼 표시명은 그대로, 다시 돌려도 같다."""
+    company_id = new_company("손실 사유 첫 판 가상기업")
+    with owner_engine.begin() as conn:  # 첫 판 상태로 되돌린다
+        set_db_company_context(conn, company_id)
+        set_id = conn.execute(
+            text("SELECT id FROM code_set WHERE code = 'LOSS_REASON'")
+        ).scalar_one()
+        conn.execute(
+            text(
+                "DELETE FROM code_value WHERE code_set_id = :s AND code IN "
+                "('HOLD', 'MISMATCH', 'NO_RESPONSE')"
+            ),
+            {"s": set_id},
+        )
+        conn.execute(
+            text("UPDATE code_value SET label = '가격' WHERE code = 'PRICE' AND code_set_id = :s"),
+            {"s": set_id},
+        )
+        # 관리자가 고친 표시명(첫 판 값이 아님)은 재시드가 덮어쓰지 않는다
+        conn.execute(
+            text(
+                "UPDATE code_value SET label = '경쟁 업체' WHERE code = 'COMPETITOR' AND code_set_id = :s"
+            ),
+            {"s": set_id},
+        )
+        conn.execute(
+            text("UPDATE code_value SET sort_order = 50 WHERE code = 'OTHER' AND code_set_id = :s"),
+            {"s": set_id},
+        )
+        for order, (code, label) in enumerate(
+            (("NO_BUDGET", "예산 없음"), ("TIMING", "시기 불일치")), 3
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO code_value (id, company_id, code_set_id, code, label, requires_note, "
+                    "sort_order, is_active, created_at, updated_at, created_by, updated_by) "
+                    "SELECT gen_random_uuid(), company_id, id, :code, :label, false, :ord, true, "
+                    "created_at, updated_at, created_by, updated_by FROM code_set WHERE id = :s"
+                ),
+                {"code": code, "label": label, "ord": order * 10, "s": set_id},
+            )
+    first = _loss_reasons(owner_engine, company_id)
+    assert first["TIMING"][2] and "HOLD" not in first
+
+    with owner_engine.begin() as conn:
+        seed_company(conn, company_id=company_id, now=T0)
+    after = _loss_reasons(owner_engine, company_id)
+    expected = {**LOSS_REASONS_V3, "COMPETITOR": ("경쟁 업체", 20, True, False)}
+    assert {k: v for k, v in after.items() if k in expected} == expected
+    # 옛 코드는 남아 있고 비활성(과거 기회의 표시 보존, 새 선택 불가)
+    assert after["NO_BUDGET"] == ("예산 없음", 30, False, False)
+    assert after["TIMING"] == ("시기 불일치", 40, False, False)
+
+    before_rerun = snapshot(owner_engine, company_id)
+    for _ in range(2):
+        with owner_engine.begin() as conn:
+            seed_company(conn, company_id=company_id, now=T0)
+    assert snapshot(owner_engine, company_id) == before_rerun
+
+
 def test_system_user_is_created_once(owner_engine: Engine, actor: UUID) -> None:
     with owner_engine.begin() as conn:
         again = ensure_system_user(conn, now=T0)
