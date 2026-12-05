@@ -28,6 +28,7 @@
     "theme-check": "node scripts/theme-check.mjs",
     "customer-check": "node scripts/customer-check.mjs",
     "lead-check": "node scripts/lead-check.mjs",
+    "live-lead-flow": "node scripts/live-lead-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "catalog-check": "node scripts/catalog-check.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs"

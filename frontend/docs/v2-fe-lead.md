@@ -84,3 +84,12 @@
 
 - **실서버 대조**(live 시험) — 하지 않았다(Backend 최종 HEAD 뒤 지시).
 - 기존 `*-check` 명령 중 `customer-check`·`shell-check` 등 개별 실행은 하지 않았다(`lead-check`만 실행).
+
+## 8. 실서버 대조 (V2-BE 최종 8e4b0cc = develop, 역할별 개발 시드)
+
+- 실행: 개발 시드 스택(영업 담당자·영업 관리자, `seed_dev_users`)을 띄워 `tests/live-lead.test.ts`(19)와 `npm run live-lead-flow`(개발 프록시 → 실제 백엔드, 실제 브라우저 1회)를 통과했다. 시험은 `scripts/ci.sh`의 live 단계에서 `live-backend.test.ts`와 함께 돈다(`LIVE_MIN_PASSED` 30 → 49). 운영 관리자(ADMIN)에게는 `lead.*` 권한이 없어 시험은 개발 시드 두 사용자로 한다.
+- **확인한 것(실제 = 계약·화면)**: 코드셋 `LEAD_SOURCE`·`DISQUALIFY_REASON`(활성 값·정렬·`requiresNote`는 `OTHER`만) · 등록 201 + Location + ETag(필수는 회사명뿐) · 신규의 `availableActions`(`qualify` enabled:false `LEAD_STEP_SKIPPED`, `convert` enabled:false `INVALID_STATE_TRANSITION`, 담당자에게 `reopen`·`transfer` 없음) · 목록(`version`·정렬·페이지·`q`·`status`·`sourceCode`·`ownerUserId`, 담당자는 자기 소유만, `PAGE_SIZE_EXCEEDED`·`INVALID_SORT`) · 수정 412(`currentVersion`·`RELOAD`)·428·422 경로 · start-contact → qualify(건너뛰기 409 `LEAD_STEP_SKIPPED`) · 부적격(사유·`기타`는 `note` 422) · 부적격 뒤 모든 행위 enabled:false · 담당자의 재개·이관 403, 관리자 재개(사유 422)·이관 · 남의 Lead 404 · 전환 3조합(새+새·기존+기존·기존+새)과 `/opportunities/{id}` 조회(`sourceLeadId`) · 멱등(같은 키 재시도 = 같은 결과, 같은 입력·새 키 = 첫 결과, 다른 입력 409 `ALREADY_CONVERTED` + `related` account·contact·opportunity, 키 없음 400) · 중복 고객 409 `DUPLICATE_ACCOUNT`(`candidates`) → 기존 고객 연결 · 약한 중복 422 `account.duplicateOverrideReason` · 기준 통화 외 422 `opportunity.expectedAmount.currency` · 전환 뒤 수정 409.
+- **422 필드 경로**: 실제 응답에 판별 태그가 없다(`account.phone`·`contact.name`·`opportunity.name`·`opportunity.expectedAmount.currency`). 화면의 `mapConvertField`가 이 경로를 그대로 쓴다(시험으로 고정).
+- **화면을 실제에 맞춘 차이**: ① 가짜 서버가 전환 중 내부 호출한 고객 등록의 422 경로에 `account.`·`contact.` 접두사가 없었다 → 실제처럼 붙임. ② 입력 중 중복 확인이 놓쳐 저장 때에야 422 `account.duplicateOverrideReason`이 오는 경우 `신규 생성 사유` 칸이 그때 생기므로, 칸이 생긴 뒤 그 아래에 오류를 단다(`ConvertDialog`). 그 밖에 화면 변경은 필요 없었다.
+- **백엔드·문서 쪽 차이(고치지 않고 보고)**: ① Lead 등록은 `companyName: ''`과 잘못된 이메일을 함께 보내면 `companyName` 오류만 돌려준다(첫 오류에서 멈춤 — 두 오류가 필드별로 오지 않는다. 이메일만 틀리면 `email`로 온다). ② 영업 관리자의 조회에서 부적격 Lead의 `transfer`가 `INVALID_STATE_TRANSITION`으로 enabled:false인 것은 기대대로다. ③ 코드셋 실제 값(`웹사이트`·`소개`·`행사`·`아웃바운드` / `필요 없음`·`연락 불가`·`중복`·`기타`)은 가짜 서버(`웹 문의` 등)와 다르다 — 화면은 서버 값을 그대로 쓴다.
+- **미확인(시드로 만들 수 없음)**: 전환 결과가 권한 범위 밖이라 `conversion.account|contact|opportunity`가 `null`인 실제 응답 — 개발 시드에 영업 담당자가 한 명이라 만들지 못했다(가짜 응답으로만 확인). 전환 결과의 영업기회는 이 브랜치에 영업기회 화면이 없어 텍스트다 — V3-FE 병합 뒤 `/opportunities/:id` 링크로 연결(후속).

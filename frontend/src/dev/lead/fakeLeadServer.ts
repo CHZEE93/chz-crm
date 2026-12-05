@@ -294,6 +294,14 @@ export function createFakeLeadServer(opts: { role?: ViewerRole; latencyMs?: numb
     return null;
   };
 
+  /** 내부 호출한 고객·담당자 등록의 422 필드 경로에 전환 본문의 위치(`account.`·`contact.`)를 붙인다 — 실제 서버처럼 판별 태그(NEW)는 경로에 넣지 않는다 */
+  async function prefixed(res: Response, prefix: string): Promise<Response> {
+    if (res.status !== 422) return res;
+    const body = (await res.json()) as { errors: { field: string }[] };
+    body.errors = body.errors.map((e) => ({ ...e, field: `${prefix}.${e.field}` }));
+    return new Response(JSON.stringify(body), { status: 422, headers: res.headers });
+  }
+
   /** 전환 — 새 고객·새 담당자는 고객 가짜 서버의 처리기를 내부 호출한다(중복 판정·검증 그대로). 한 단계라도 실패하면 만든 것을 되돌린다 */
   async function convert(l: FakeLead, b: Record<string, unknown>, headers: Headers): Promise<Response> {
     const fingerprint = JSON.stringify(b);
@@ -328,7 +336,7 @@ export function createFakeLeadServer(opts: { role?: ViewerRole; latencyMs?: numb
       const { mode: _m, ...fields } = account;
       void _m;
       const res = await call('POST', '/accounts', fields);
-      if (res.status !== 201) return res;
+      if (res.status !== 201) return prefixed(res, 'account');
       accountId = ((await res.json()) as { id: string }).id;
       created.account = accountId;
     }
@@ -347,7 +355,7 @@ export function createFakeLeadServer(opts: { role?: ViewerRole; latencyMs?: numb
       const res = await call('POST', '/contacts', { ...fields, accountId });
       if (res.status !== 201) {
         rollback();
-        return res;
+        return prefixed(res, 'contact');
       }
       contactId = ((await res.json()) as { id: string }).id;
       created.contact = contactId;

@@ -309,6 +309,24 @@ describe('전환 — 중복 고객·오류', () => {
     expect(lastConvert(server).body).toMatchObject({ account: { mode: 'EXISTING', accountId: 'a-0031' } });
   });
 
+  it('서버 422 account.duplicateOverrideReason(입력 중 확인이 놓친 약한 중복): 신규 생성 사유 칸이 나타나고 그 아래에 오류, 사유를 적으면 전환된다', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { server } = server_({ companyName: '우진어패럴', id: 'l-0902' });
+    server.failNext({ match: /duplicate-candidates/, status: 500, times: 5 });
+    const { d } = await openConvert(user, server, 'l-0902');
+    await user.click(submit(d));
+    const field = await waitFor(() => {
+      const el = d.querySelector<HTMLElement>('[data-field="duplicateOverrideReason"]');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    await waitFor(() => expect(field.querySelector('[data-field-error]')).toBeTruthy());
+    await fill(user, within(field).getByLabelText('신규 생성 사유'), '다른 법인임');
+    await user.click(submit(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((lastConvert(server).body as { account: unknown }).account).toEqual({ mode: 'NEW', name: '우진어패럴', duplicateOverrideReason: '다른 법인임' });
+  });
+
   it('409 ALREADY_CONVERTED(다른 사용자가 먼저 전환): 배너 `전환 결과 보기` → 모달을 닫고 전환 결과를 보인다', async () => {
     const user = userEvent.setup({ delay: null });
     const { server } = server_();

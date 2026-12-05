@@ -216,6 +216,12 @@ export function ConvertDialog({ lead, onClose, returnFocus, onDone }: ConvertDia
   useEffect(() => {
     withReason.current = showReason;
   });
+  // 입력 중 확인이 놓친 약한 중복을 저장 때 서버가 422로 알린 경우: 사유 칸은 그때서야 나타나므로(등록 전에는 칸이 없어 오류가 배너로 갔다) 칸이 생긴 뒤 그 아래에 오류를 단다
+  const reasonMessage = form.problem?.extra.find((m) => m.field === 'account.duplicateOverrideReason')?.message;
+  const setFieldError = form.methods.setError;
+  useEffect(() => {
+    if (showReason && reasonMessage) setFieldError('duplicateOverrideReason', { type: 'server', message: reasonMessage });
+  }, [showReason, reasonMessage, setFieldError]);
 
   return (
     <ModalForm
