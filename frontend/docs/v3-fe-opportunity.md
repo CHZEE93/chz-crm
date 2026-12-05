@@ -123,7 +123,35 @@
 
 ## 7. 확인 결과 (직접 실행한 것)
 
-(아래 §7a 결과 표 참고 — 작업 마지막에 채웠다)
+작업 PC(Windows, 로컬 Node 24)에서 직접 실행. 병합 충돌 해결·계약 재생성은 §9.
+
+| 확인 | 명령 | 결과 |
+|---|---|---|
+| 단위·화면 테스트 | `npm test` | 35파일 중 31 통과·4 건너뜀(live-backend·live-customer-rep·live-customer-lookups·live-opportunity 초안), 테스트 738개 중 **696 통과·42 건너뜀·실패 0**. 새 테스트 43개: `opportunity-list` 16 · `opportunity-detail` 16 · `opportunity-forms` 11 |
+| 새 테스트가 덮는 것 | — | **목록**: 조건 ↔ URL(상태·내 것·담당자·단계·검색·정렬)·보기 전환 유지·행 클릭 → 상세 → 같은 조건 복귀·권한별 주 버튼·빈 화면/결과 없음/오류 → 다시 시도. **Kanban**: 열 순서·건수·합계·단계별 stageId 호출·검색/내 것 공유·빈 열·전체 0건/결과 없음·요약 실패/한 열 실패·카드 → 상세 → 브레드크럼 복귀(`#r=` 같은 카드 초점)·키보드 탐색·권한. **상세**: 상태별 availableActions(진행 중/종결/영업 관리자)·`enabled:false` 사유·없는 대상·성공 클릭 불가·win 버튼 없음·다음 단계 확인(취소·이동·If-Match·멱등 키)·이전 단계 사유 필수·412·단계 목록 실패·실패 처리(사유 필수·requiresNote·withdrawQuotation 미전송)·재개(직전 단계 안내·단계 선택 필요한 경우)·이관·단계 이력(최신순·갱신·빈·오류). **폼**: 필수·본문(금액 문자열·통화·소유자 생략)·소수 붙여넣기 거부·담당자 연동·422 매핑·409·수정 PATCH(바뀐 필드만·null·If-Match·멱등 키 없음)·412 입력 유지·목록에서 등록 후 초점 |
+| 고친 기존 시험 | — | `shell.test`(영업기회가 실제 화면이 되어 자리 표시 시험 제외, 브레드크럼·이전/다음 자리 시험은 남은 자리 표시 Lead 상세로). `catalog.test`(상품 fixture에 `availableActions` — 병합한 계약에서 필수) |
+| 린트·타입·생성 타입·대비 | `npm run lint` · `typecheck` · `check:api` · `check:contrast` | 통과 · 통과 · 일치 · 통과(조합 124건: 통과 95·예외 29·실패 0) |
+| 빌드 | `npm run build` | 통과(빌드 CSS 검사·개발 전용 코드 없음) |
+| **이 화면 브라우저 확인** | `npm run opportunity-check` | **통과** — 라이트·다크 × 1440·1100·1024·390 × (목록 테이블·성공 필터·Kanban·상세 진행 중/성공/실패/단계 이력·등록·수정·다음 단계 확인·이전 단계 사유·실패 처리·재개·이관): 페이지 가로 스크롤 0, 콘솔 오류·경고 0, 대비 전수 7,930건 중 미달 198건 전부 승인 예외(예외 아닌 미달 0). Kanban은 1100·1024에서 3열이 들어가 보드 안 스크롤도 없고 390에서 열이 세로로 쌓임. 닫은 뒤 초점 복귀: 신규 모달 Esc·✕·취소, 수정 Esc, 실패 처리 Esc, 다음 단계 확인 취소(→ 진행 바 단계 버튼), 이관 Esc·취소·완료(→ `⋯`) 두 테마 통과. **키보드만으로** 등록 → (검색 → 상세) → 다음 단계 → 이전 단계(사유) → 실패 → 재개 두 테마 통과, Kanban Tab → ←→↓ 탐색 → 카드 Enter → 상세 → 브레드크럼 Enter → 같은 카드 초점 두 테마 통과. 결과 [`opportunity-check/summary.md`](opportunity-check/summary.md)·[`contrast.md`](opportunity-check/contrast.md), 스크린샷 `screenshots/v3fe-*.png`(1440·390 × 두 테마) |
+| 기존 브라우저 확인 | `shell-check` · `list-check` · `form-check` · `detail-check` · `login-check` · `theme-check` · `customer-check` · `catalog-check` | 모두 통과(종료 0). `shell-check`는 영업기회 상세가 실제 화면이 되어 브레드크럼 측정 경로를 `/leads/L-0412`로 바꿨다. `login-check`·`theme-check`·`shell-check`는 `mock-auth`에 조회(lookups) 빈 응답을 더한 뒤 다시 돌려 통과(그 전에는 목록 필터가 `/lookups/*` 404를 콘솔 오류로 냈다 — 고객사 목록의 분류 필터도 같은 원인). 나머지 5개는 이 변경 전에 돌려 통과했고 변경 뒤 다시 돌리지 않았다(`customer-check`는 자기 경로를 덮어쓴다). 이 확인 도구들이 다시 쓴 `docs/*-check`·스크린샷은 이 작업과 무관해 되돌렸다(`shell-check` 문서·`shell-crumb-*`만 새 경로 기준으로 남김) |
+| 저장소 전체 CI | `CRM_CI_PROJECT=v3fe CRM_CI_DB_HOST_PORT=55511 bash scripts/ci.sh` (WSL) | **종료 1** — 프론트 단계 6개(lint·typecheck·test·check:api·check:contrast·build) **전부 통과**. 나머지는 §10 "기준 문제"와 이 작업의 병합 흔적 1건(고침) |
+| 실서버 대조(이 단위 화면) | — | **미실행**(live 초안 `tests/live-opportunity.test.ts`는 건너뜀) |
+
+## 9. 병합과 계약 재생성
+
+- `task/V3-FE-opportunity`는 `71d648d`에서 만든 브랜치다(원 브랜치 `task/V3-BE-opportunity`는 건드리지 않았다). 먼저 `develop`을 병합(`16e039a`, 충돌 없음 — V5-FE 상품 카탈로그), 다음 `task/V1-FE-b-lookups`의 `1d458a7`을 병합(`a0fc95d`).
+- `1d458a7` 병합 충돌 9곳: `backend/src/chz_crm/main.py`(조회 4종 라우트 + 영업기회 라우터 — 양쪽 합집합)·`shared/audit.py`(영업기회 6 + 담당자 비활성/재활성 — 합집합)·`customer/application/linking.py`(`account_refs`·`contact_refs` + `lock_account_exclusive` — 합집합)·`dto.py`·`present.py`·`shared/api_model.py`(`UserRef`·`CodeRef`는 V3 계약 쪽 `shared/api_model.py` 위치를 유지하고 고객사 쪽 중복 정의·임포트 제거)·`openapi.json`·`frontend/src/api/generated/{index,types.gen}.ts`.
+- **생성 타입을 손으로 고치지 않았다**: `openapi.json`은 저장소 방식(`python -m chz_crm.devtools.openapi_check --print`, WSL Docker test 이미지)으로 합친 앱에서 **다시 생성**했고 — 영업기회 경로 9 + 조회 4 + 상품 경로가 모두 들어 있다 — 그 스냅샷에서 `npm run gen:api`로 타입을 다시 만들었다. `npm run check:api` 일치.
+- 병합 후 타입 오류 1건: `ProductOut.availableActions`가 필수가 되어 `tests/catalog.test.tsx` fixture에 `availableActions: []` 추가(카탈로그 화면 코드는 건드리지 않음 — V5-FE-b 소관).
+- 병합 흔적 1건: 합집합으로 푼 `linking.py`의 함수 사이 빈 줄이 부족해 `ruff format --check`가 실패 → 두 줄로 고침(백엔드 파일 한 줄 서식, 로직 변경 없음). 고친 뒤 `ci.sh ruff ruff-format mypy import-linter` 통과.
+
+## 10. 기준 문제 (이 작업과 무관 — 고치지 않고 구분)
+
+저장소 전체 CI 첫 실행(`71d648d`는 계약만 확정, 핸들러·시나리오는 Backend 구현 중):
+
+- 백엔드 pytest **13건 실패, 1528 통과**: `tests/f06/test_audit_coverage.py` 8(영업기회 감사 시나리오 미등록) · `tests/rbac/test_cross_suite.py`·`test_docs_toggle.py` 3(새 영업기회 라우트가 RBAC 스위트에 미등록) · `tests/test_harness.py` 1(마이그레이션 헤드 `0014` ≠ 기대 `0013`) · `tests/customer/test_accounts.py::test_archive_guard_rejects_with_related_work` 1(고객 시험이 `sales` 제공자로 보관 가드를 등록하는데 영업기회 구현(`OpportunityArchiveGuard`)이 이미 같은 자리에 등록되어 중복 — V1-BE 시험과 V3-BE 구현 조합).
+- live-contract **통과 29·실패 1**(최소 30): `tests/live-backend.test.ts` V5-FE 상품 등록 시험이 `availableActions`가 **없어야** 한다고 단언하는데(V5-FE 당시 계약), 병합한 계약(V1-BE-b)은 `ProductOut.availableActions`를 준다 — V5-FE 시험이 이 계약 변경을 따라가야 한다(Frontend 카탈로그 소관).
+- 이 작업이 만든 프론트 단계·live 단계 영향 없음(live 시험 중 영업기회 대조는 없다).
 
 ## 8. 실서버 대조 — 미실행, 대조할 항목(후속)
 

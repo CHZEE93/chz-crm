@@ -64,6 +64,8 @@ def contact_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, ContactRef
         return {}
     rows = session.scalars(select(Contact).where(Contact.id.in_(wanted))).all()
     return {c.id: ContactRef(id=c.id, name=c.name) for c in rows}
+
+
 def lock_account_exclusive(session: Session, account_id: UUID) -> Account:
     """`account FOR UPDATE`로 잠그고 활성인지 확인한다(없음 404, 보관 409 `ACCOUNT_ARCHIVED`).
 
