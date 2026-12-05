@@ -269,6 +269,7 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
         label="분류"
         region="classification-select"
         noun="분류 목록"
+        emptyText="등록된 분류가 없습니다."
         query={classes}
         toOption={(c) => ({ value: c.id, label: c.label })}
         currentLabel={account?.classification?.label}
