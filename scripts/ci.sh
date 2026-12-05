@@ -46,7 +46,7 @@ NODE_IMAGE="${CRM_CI_NODE_IMAGE:-node:24.12.0-slim}"
 FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
 LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts"  # 공백으로 구분한 파일
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-*.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=71  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts)
+LIVE_MIN_PASSED=73  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
 # shellcheck source=lib/compose.sh
@@ -219,11 +219,6 @@ live_stage() {
       migrate python -m chz_crm.provisioning dev-users || return 1
   done
 
-  # V5-FE: 단위·세율 조회 API가 계약에 없어 시드된 판매 단위 ID를 DB에서 읽어 상품 등록 대조에 넘긴다
-  local live_uom_id
-  live_uom_id="$(live_cmd exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select id from unit_of_measure order by code limit 1"' | tr -d '[:space:]')"
-  [ -n "$live_uom_id" ] || { echo "[live] 시드된 판매 단위가 없다" >&2; return 1; }
-
   echo "[live] 3. api 기동·헬스 대기"
   live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }
   live_wait "api 헬스 200" live_health_ok || { live_cmd logs --tail 40 api >&2 || true; return 1; }
@@ -233,7 +228,7 @@ live_stage() {
   # shellcheck disable=SC2016  # $… 는 컨테이너 안 sh에서 펼친다
   # FE-04: 시드 관리자로 로그인 대조. 비밀번호는 프로세스 인자에 싣지 않고 환경 변수로만 넘긴다(출력하지 않는다).
   CRM_LIVE_DEV_PASSWORD="$dev_password" CRM_LIVE_ADMIN_PASSWORD="$admin_password" docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
-    -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD -e CRM_LIVE_DEV_PASSWORD -e CRM_LIVE_UOM_ID="$live_uom_id" \
+    -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD -e CRM_LIVE_DEV_PASSWORD \
     -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" "$FRONTEND_IMAGE" sh -c '
       npx vitest run "$@" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
       rc=$?

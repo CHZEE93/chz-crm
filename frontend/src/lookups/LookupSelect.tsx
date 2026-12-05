@@ -2,6 +2,7 @@
  * 조회 목록으로 채우는 폼 선택 칸 (V1-FE-b). 기존 `SelectField`를 그대로 쓰고, 조회 상태만 더한다.
  *
  *   불러오는 중  비활성 선택 칸 + `불러오는 중…`
+ *   선택지 없음  빈 목록·없는 코드셋(404) → 선택 칸 대신 `ⓘ 등록된 …가 없습니다.` 안내(현재 값이 있으면 그 값만 남긴 선택 칸) — `data-state="empty"`
  *   오류         선택 칸 대신 오류 문구 + `다시 시도`(폼의 다른 입력·현재 값은 그대로) — `data-state-region="<region>"` `data-state="error"`
  *   성공         `SelectField` — 현재 값이 목록에 없으면(사용 중지된 코드값 등) 그 값도 선택지에 남겨 값이 사라지지 않게 한다
  * 오류 문구는 FE-03b `describeError`(원인 + 요청 참조)를 따른다.
@@ -29,9 +30,11 @@ export interface LookupSelectProps<T> {
   currentLabel?: string;
   /** 선택지에서 뺄 값(예: 이관의 현재 소유자) */
   exclude?: string;
+  /** 선택지가 없을 때(빈 목록·없는 코드셋 404) 보일 안내. 기본 `선택할 수 있는 항목이 없습니다.` */
+  emptyText?: string;
 }
 
-export function LookupSelect<T>({ name, label, region, query, toOption, noun, required, placeholder, hint, autoFocus, currentLabel, exclude }: LookupSelectProps<T>) {
+export function LookupSelect<T>({ name, label, region, query, toOption, noun, required, placeholder, hint, autoFocus, currentLabel, exclude, emptyText }: LookupSelectProps<T>) {
   const scope = useFormScope();
   const { field } = useController({ name, control: scope.methods.control });
   const value = (field.value as string | undefined) ?? '';
@@ -48,7 +51,9 @@ export function LookupSelect<T>({ name, label, region, query, toOption, noun, re
     if (el && idle) el.focus();
   }, [autoFocus, ready, region]);
 
-  if (query.isError) {
+  // 코드셋 자체가 없는 404(기준 정보 시드 전)는 조회 실패가 아니라 `선택지 없음`이다 — 오류 상태·`다시 시도`로 보이지 않게 한다
+  const missing = query.isError && describeError(query.error).status === 404;
+  if (query.isError && !missing) {
     const d = describeError(query.error);
     return (
       <FieldShell id={`${region}-err`} label={label} required={required} hintId={`${region}-hint`} error={null} errId={`${region}-e`} name={name} group>
@@ -73,7 +78,17 @@ export function LookupSelect<T>({ name, label, region, query, toOption, noun, re
     );
   }
 
-  const options = query.data.map(toOption).filter((o) => o.value !== exclude);
+  const options = (missing ? [] : (query.data ?? []).map(toOption)).filter((o) => o.value !== exclude);
+  // 고를 값이 하나도 없고 현재 값도 없으면 빈 선택 칸 대신 안내 한 줄(선택 항목이면 비워 둔 채 저장할 수 있다)
+  if (options.length === 0 && !value) {
+    return (
+      <FieldShell id={`${region}-empty`} label={label} required={required} hintId={`${region}-hint`} error={null} errId={`${region}-e`} name={name} group>
+        <div {...stateAttrs('empty', region)}>
+          <span className="p-hint">ⓘ {emptyText ?? '선택할 수 있는 항목이 없습니다.'}</span>
+        </div>
+      </FieldShell>
+    );
+  }
   if (value && value !== exclude && !options.some((o) => o.value === value)) options.unshift({ value, label: currentLabel ?? '현재 값' });
   return (
     <div data-state-region={region} data-state="ready">
