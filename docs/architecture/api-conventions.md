@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.10 · 2026-12-05 · V1-BE-b 계약 공백 — §3(조회용 `lookups` 경로는 인증만 필요), §3.2(권한 `contact.deactivate`·`contact.reactivate` 추가). 근거: V1-BE-b, PM 결정.
 - v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §4(관련 패널용 표준 필터 표, 브레드크럼 이전/다음은 API 없음), §5(관련 레코드 패널은 단건 API 호출, `relatedCounts`, `primaryContact`, 견적 `latestSubtotal`·`latestGrandTotal`), §6·§6.1·§9(429 분리: 계정 잠금 `ACCOUNT_LOCKED` 신규 / IP 과다 `RATE_LIMITED` 유지, `nextAction` `RETRY_LATER` — PM 결정, Architect 동의). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(오류 코드·`nextAction` OpenAPI 열거값, `Idempotency-Key` 엔드포인트별 선언, live-contract CI 필수, 운영 문서 경로 비활성·계약 원천 스냅샷), §3(`calculate` 금액 형식), §3.2(`access_level`), §4(eq 필터 정식 형태), §6(`nextAction` `LOGIN`·`HTTP_ERROR`·428 `RELOAD`, `traceId` 필수 문자열, `INACTIVE_ASSIGNEE` 확장), §8(게이트웨이 502~504 같은 키 재전송), §9(로그인 실패 제한·CSRF·Origin 확인·요청마다 활성 재확인·`accessLevel`). 근거: FE-03b, F-04, F-05.
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
@@ -56,6 +57,7 @@
   - Product(카탈로그): 생성·수정(`PATCH`)·`deactivate`·`activate`는 권한 `catalog.manage` — **기본 역할 중 운영 관리자(`ADMIN`)만** 보유(기준 정보 관리). 조회(`catalog.read`)는 모든 역할. 견적 라인에서는 활성·선택 가능 품목만 선택. ERP 도입 후(ADR-015) ERP 원본 필드는 읽기 전용.
   - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
 - 물리 삭제 `DELETE`는 쓰지 않는다(라인은 일괄 교체로 처리).
+- 조회용 참조 값 경로(`GET /lookups/assignable-members`·`/lookups/code-sets/{code}/values`·`/lookups/units-of-measure`·`/lookups/tax-rates`)는 인증만 필요하다(권한 없음, 모든 역할이 읽는다). 같은 기업 값만 나가며 구성원 항목은 사용자 id·표시 이름·역할뿐이다(v1.0.10, V1-BE-b).
 
 ### 3.1 `availableActions` (Frontend §3)
 
@@ -89,6 +91,8 @@
 | contact.read | 담당자 조회 | O + S | C | C | S |
 | contact.create / contact.update | 담당자 생성·수정 | O | C | C | |
 | contact.transfer | 담당자 소유자 이관 | | C | | |
+| contact.deactivate | 담당자 비활성화(사유 필수, 활성 고객 아래) | O | C | | |
+| contact.reactivate | 담당자 재활성(사유 필수) | | C | | |
 | lead.read / lead.create / lead.update | Lead 조회·생성·수정 | O | C | | |
 | lead.transition | start-contact·qualify·disqualify | O | C | | |
 | lead.reopen | 부적격 재개 | | C | | |

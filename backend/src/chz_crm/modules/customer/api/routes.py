@@ -24,6 +24,8 @@ from chz_crm.modules.customer.application.access import (
     ACCOUNT_TRANSFER,
     ACCOUNT_UPDATE,
     CONTACT_CREATE,
+    CONTACT_DEACTIVATE,
+    CONTACT_REACTIVATE,
     CONTACT_READ,
     CONTACT_TRANSFER,
     CONTACT_UPDATE,
@@ -42,6 +44,7 @@ from chz_crm.modules.customer.application.dto import (
     ContactPatchIn,
     ContactSummary,
     Jurisdiction,
+    ReasonIn,
     RegistrationTypeCode,
     TransferIn,
 )
@@ -495,6 +498,66 @@ def build_router() -> APIRouter:
         return runner.run(
             Command(
                 authorize=CONTACT_TRANSFER.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.version,
+                execute=execute,
+            )
+        )
+
+    # 비활성화·재활성: 사유 필수(422 `REASON_REQUIRED`). 상태가 이미 그렇다면 409 `INVALID_STATE_TRANSITION`.
+    @router.post(
+        f"{CONTACTS}/{{contact_id}}/actions/deactivate",
+        response_model=ContactDetail,
+        dependencies=[Depends(CONTACT_DEACTIVATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def deactivate_contact(
+        contact_id: UUID, body: ReasonIn, runner: VersionedCommandRunnerDep
+    ) -> Response:
+        """담당자 비활성화(소유자 또는 영업 관리자, 활성 고객 아래에서만 — 보관 고객이면 409 `ACCOUNT_ARCHIVED`).
+
+        대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정을 해제한다(고객 `version` 증가)."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = contact_service.load_for_deactivate(ctx.session, _auth(ctx), contact_id)
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            contact = contact_service.deactivate_contact(ctx.session, ctx.target, body.reason)
+            return _contact_result(ctx, contact)
+
+        return runner.run(
+            Command(
+                authorize=CONTACT_DEACTIVATE.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.version,
+                execute=execute,
+            )
+        )
+
+    @router.post(
+        f"{CONTACTS}/{{contact_id}}/actions/reactivate",
+        response_model=ContactDetail,
+        dependencies=[Depends(CONTACT_REACTIVATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def reactivate_contact(
+        contact_id: UUID, body: ReasonIn, runner: VersionedCommandRunnerDep
+    ) -> Response:
+        """담당자 재활성(영업 관리자). 보관 고객의 담당자는 먼저 고객을 재활성해야 한다(409 `ACCOUNT_ARCHIVED`).
+        해제된 대표 지정은 되살리지 않는다."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = contact_service.load_for_command(
+                ctx.session, _auth(ctx), contact_id, "contact.reactivate"
+            )
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            contact = contact_service.reactivate_contact(ctx.session, ctx.target, body.reason)
+            return _contact_result(ctx, contact)
+
+        return runner.run(
+            Command(
+                authorize=CONTACT_REACTIVATE.authorize,
                 scope=scope,
                 current_version=lambda ctx: ctx.target.version,
                 execute=execute,

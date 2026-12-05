@@ -61,6 +61,31 @@ def get_membership(
     return session.scalars(stmt).one_or_none()
 
 
+def active_member_rows(session: Session, *, company_id: UUID) -> list[tuple[UUID, UUID, str]]:
+    """그 기업의 배정 가능 구성원 `(membership_id, user_id, 표시명)` — 표시명 순.
+
+    `lock_assignable_member`가 받아들이는 대상(그 기업의 활성 membership)의 부분집합이다: 활성 membership에
+    더해 사용자 자체가 활성이고 시스템 사용자가 아닌 경우만 낸다. 신원 테이블 두 개를 각자 키 조건으로 읽는다
+    (`company_membership.company_id = :c` → `app_user.id IN (…)`).
+    """
+    memberships = session.execute(
+        select(CompanyMembership.id, CompanyMembership.user_id).where(
+            CompanyMembership.company_id == company_id, CompanyMembership.status == ACTIVE
+        )
+    ).all()
+    if not memberships:
+        return []
+    membership_of = {user_id: membership_id for membership_id, user_id in memberships}
+    users = session.execute(
+        select(AppUser.id, AppUser.display_name)
+        .where(AppUser.id.in_(sorted(membership_of)))
+        .where(AppUser.status == ACTIVE, AppUser.is_system.is_(False))
+    ).all()
+    rows = [(membership_of[user_id], user_id, name) for user_id, name in users]
+    rows.sort(key=lambda r: (r[2], r[1]))
+    return rows
+
+
 # ---------------------------------------------------------------- user_session
 
 

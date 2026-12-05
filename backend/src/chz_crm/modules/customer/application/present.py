@@ -277,17 +277,27 @@ def contact_items(
 def contact_actions(
     authorization: iam.Authorization, contact: Contact, account_status: str
 ) -> list[AvailableAction]:
+    """api §3.1. 사유 우선순위는 서버 검사 순서와 같다: 보관 고객(잠금 단계) → 담당자 상태(서비스)."""
     archived = account_status != ACTIVE
+    inactive = contact.status != ACTIVE
     actions: list[AvailableAction] = []
-    for action, permission in (("update", "contact.update"), ("transfer", "contact.transfer")):
-        if row_level(authorization, permission, contact.owner_user_id):
-            actions.append(
-                AvailableAction(
-                    action=action,
-                    enabled=not archived,
-                    reason_code="ACCOUNT_ARCHIVED" if archived else None,
-                )
-            )
+
+    def add(action: str, permission: str, state_blocked: bool) -> None:
+        if not row_level(authorization, permission, contact.owner_user_id):
+            return
+        reason = (
+            "ACCOUNT_ARCHIVED"
+            if archived
+            else "INVALID_STATE_TRANSITION"
+            if state_blocked
+            else None
+        )
+        actions.append(AvailableAction(action=action, enabled=reason is None, reason_code=reason))
+
+    add("update", "contact.update", inactive)  # 비활성 담당자는 수정할 수 없다(A5)
+    add("transfer", "contact.transfer", False)
+    add("deactivate", "contact.deactivate", inactive)
+    add("reactivate", "contact.reactivate", not inactive)
     return actions
 
 
