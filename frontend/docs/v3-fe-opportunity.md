@@ -1,0 +1,130 @@
+# V3-FE 영업기회 화면 기록
+
+- 작성 2026-12-05 · Frontend (V3-FE) · 브랜치 `task/V3-FE-opportunity` (기준: Backend 계약 커밋 `71d648d` + develop 병합 `16e039a` + V1-FE-b `1d458a7` 병합 `a0fc95d`)
+- 기준: `docs/ux/screen-spec-draft.md` §1·§4·§5·§10·§11 · `docs/ux/crm-layout-principles.md` · `docs/architecture/api-conventions.md` §3.1·§6.2 · 계약 `backend/openapi/openapi.json`·`frontend/src/api/generated`(`check:api` 일치)
+- 공통 컴포넌트 사용법: [`fe-03c-list-view.md`](fe-03c-list-view.md) · [`fe-03d-record-detail.md`](fe-03d-record-detail.md) · [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) · [`fe-03b-api-client.md`](fe-03b-api-client.md) · 조회·이관: [`v1-fe-customer.md`](v1-fe-customer.md) §10
+- 화면·시험은 계약 기준 **가짜 응답 계층**(`src/dev/opportunity/fakeOpportunityServer.ts`) 위에서 만들었다. Backend 핸들러는 구현 중인 커밋이라 **실서버 대조는 하지 않았다(미실행)**. live 초안은 만들지 않았다(대조 항목은 §8).
+
+## 1. 만든 것
+
+| 영역 | 파일 | 내용 |
+|---|---|---|
+| 도메인 API 함수 | `src/opportunity/api.ts` | `/pipeline-stages`(5분 캐시 `usePipelineStages`, 키 `['lookups','pipeline-stages']`)·`stage-history`·등록(`prepareCreateOpportunity`)·수정(`prepareUpdateOpportunity`, 멱등 키 없음)·행위 4개(`prepareOpportunityAction`: change-stage·lose·reopen·transfer — If-Match + 새 멱등 키). 실패 사유 코드셋 이름 `LOSS_REASON` |
+| 목록 정의·열 | `src/opportunity/lists.tsx` | 조건 ↔ URL ↔ API 파라미터(`makeOpportunityList(meId)`, 훅 `useOpportunityList`), 열, 금액·날짜 표시, `지남` 칩 |
+| 목록 화면 | `src/opportunity/OpportunityListPage.tsx`, `OpportunityFilters.tsx` | `/opportunities` — 테이블 보기와 Kanban 보기(`?view=kanban`)가 같은 목록 머리·검색·내 것·담당자 조건을 쓴다 |
+| Kanban | `src/opportunity/KanbanBoard.tsx` | 열 = 진행 단계(`/pipeline-stages` 순서), 열 머리 = `stage-summary`, 카드 = 단계별 `?stageId=`. 키보드 탐색·복귀 초점 |
+| 상세 | `src/opportunity/OpportunityDetailPage.tsx`, `StageHistory.tsx` | FE-03d 틀 + 단계 진행 바 + 탭 `개요`·`단계 이력` + 관련 패널(고객사·담당자) |
+| 폼 | `src/opportunity/OpportunityForm.tsx` | 등록·수정 모달(FE-03e). 고객사 콤보박스·담당자 선택(고객의 활성 담당자)·소유자 선택·예상 공급가액(Money)·예상 수주일 |
+| 실패·재개 | `src/opportunity/ActionDialogs.tsx` | 실패 처리(코드값 사유* + 메모, `requiresNote`면 필수)·재개(사유* + 필요할 때만 돌아갈 단계) |
+| 이관 | `src/customer/TransferDialog.tsx`(공통, 작게 확장) | V1-FE-b 이관 모달에 `kind: 'opportunity'`를 더했다(새 컴포넌트를 만들지 않음) |
+| 경로 연결 | `src/opportunity/index.ts`, `src/app/routes.tsx` | `opportunities`·`opportunities/:id`의 자리 표시를 실제 화면으로 교체(권한 가드·메뉴 그대로). 개발용 `/dev/list/opportunities…`는 그대로 |
+| 가짜 응답 계층 | `src/dev/opportunity/fakeOpportunityServer.ts` | 계약 기준 `fetch` 대역(개발 전용 — 앱 번들에 안 들어간다). 고객·담당자·구성원 조회는 고객 가짜 응답 계층에 위임. §6 |
+| 확인 도구 | `scripts/opportunity-check.mjs`(`npm run opportunity-check`), `scripts/mock-auth.mjs` | 브라우저 확인. `mockAuth`가 영업기회·단계 경로에 빈 응답을 준다(고객사와 같은 이유) |
+| 테스트 | `tests/opportunity-list.test.tsx`(16) · `opportunity-detail.test.tsx`(16) · `opportunity-forms.test.tsx`(11) · `helpers/opportunityEnv.tsx` | §7 |
+
+## 2. 계약 대조 — 계약에 없어 뺀 것 · 문서와 계약의 차이
+
+### 2.1 계약에 없어(또는 이번 범위 밖이라) 화면에서 뺀 것
+
+| 문서의 요구 | 계약·범위의 상황 | 화면 처리 |
+|---|---|---|
+| 등록 폼의 `단계` 선택 | `OpportunityCreateIn`·`OpportunityPatchIn`에 단계 필드가 없다(시작 단계는 서버가 첫 진행 단계로) | 폼에 두지 않고 `시작 단계는 첫 진행 단계입니다. 단계는 등록 뒤 상세의 단계 진행 바에서 옮깁니다.` 안내 |
+| 실패 처리의 견적 철회 박스·`견적 철회 사유*` | `withdrawQuotation`은 견적 단위 전까지 효과 없음(Backend 통지) | 보내지도 않고 화면에도 없다 |
+| 성공(Won) 처리 | `win` 행위 없음 — 견적 수락의 결과 | 버튼 없음. 진행 바의 `성공`은 `견적 수락 시`로 표시만(`aria-disabled`) |
+| 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전) | `수정일`(`updatedAt`)로 대체 — 고객사 목록과 같은 처리 |
+| 목록 `예상 수주일 ⌄` 기간 필터 | 계약에 `expectedCloseDate[gte\|lte]`는 있으나 이번 범위에 넣지 않음 | 두지 않음(후속) |
+| 행 `⋯` `단계 이동`·카드 메뉴의 `'협상'(으)로 이동`·`실패 처리` | 목록 항목(`OpportunityItem`)에 `availableActions`가 없다(api §3.1은 단일 리소스에만) — 항목별로 권한·상태를 알 수 없다 | 두지 않음. 단계 이동·실패 처리는 상세의 단계 진행 바에서(키보드·보조 기술 동일). 후속: 항목 `availableActions`가 생기면 메뉴 연결 |
+| Kanban 드래그 이동 | **범위 밖(PM 지시)**. screen-spec §1 행 클릭 줄·§4.2 "이동: 드래그 또는 메뉴"·§10 "낙관적 갱신 실패(Kanban 이동에 한정)"는 드래그를 전제로 적혀 있다 | 만들지 않음. 문서 쪽에 후속으로 알린다 |
+| 상세 헤더 `활동 기록`·`고객 수락 기록`, 탭 `활동`·`견적`, 관련 패널 Task·견적 | 활동·견적·Task 단위 | 해당 단위에서 추가(빈 탭을 미리 두지 않음) |
+| 상세의 `원본 Lead` 표시 | `sourceLeadId`는 있으나 Lead 화면이 다른 브랜치(V2-FE) | 표시하지 않음 |
+| 고객사 상세의 `영업기회` 탭·`진행 중 영업기회 요약` | 이번 범위 밖 | 후속. 단, `ACCOUNT_HAS_OPEN_WORK`의 `related[]`(`OPPORTUNITY` → `/opportunities/:id`)는 V1-FE부터 이 경로로 연결돼 있다 |
+| 고객사 상세에서 `신규 영업기회`로 열 때 고객사 미리 채움 | 범위 밖(지시) | 폼은 `account` prop을 받을 수 있게 만들어 두었다 — 후속 |
+
+### 2.2 문서와 계약의 차이
+
+1. screen-spec §5는 `실패 처리`를 진행 바 오른쪽 끝, `재개`를 헤더 버튼으로 둔다 — 지시서는 `⋯`에 둔다고 적었다. **승인 목업·개발 예시·screen-spec을 따랐다**(`실패 처리` = 바 끝 위험 행위, `재개` = 헤더 보조, `⋯` = `소유자 이관`). 이동 경로 키보드 접근성은 같다.
+2. screen-spec §5 "재개(사유* + 복귀 단계)" — 계약상 직전 진행 단계가 활성이면 **그 단계로만** 돌아가고(`targetStageId`를 보내도 같은 단계여야 함) 쓸 수 없을 때(없음·비활성)만 `targetStageId`가 필요하다. 화면은 그때만 `재개할 단계*` 선택을 보이고, 평소에는 `직전 진행 단계 '제안'(으)로 돌아갑니다.` 안내만 둔다.
+3. screen-spec §4.2 "Kanban에서 연 상세의 `‹ n / m ›`는 예상 수주일 순서" — Kanban은 단계별 호출이라 한 줄 순번을 알 수 없어 **이전·다음을 두지 않는다**(브레드크럼 복귀는 Kanban·조건·카드 초점 복원). 테이블에서 연 상세는 FE-03c 규칙 그대로 이전·다음이 동작한다.
+4. 상태에 안 맞는 행위는 `availableActions`에 `enabled:false, INVALID_STATE_TRANSITION`으로 오지만 **그리지 않는다**(종결 기회의 `수정`·`실패 처리`, 진행 중 기회의 `재개`) — V1-FE §3.2 규칙(서버 일반 문구가 사용자에게 의미 없음)과 screen-spec §5 "종결된 기회: 누를 수 있는 단계와 실패 처리가 없다"에 맞춤. 그 밖의 `enabled:false`(예: 이관의 다른 사유)는 비활성 + 사유 문구로 그린다.
+5. `GET /pipeline-stages`와 `/auth/me`의 `stages`가 같은 데이터를 두 곳에서 준다 — 지시대로 `/pipeline-stages`를 캐시해 쓴다(단계 `id`가 필요하다 — `/auth/me`의 `stages`에는 `id`가 없다).
+
+## 3. 동작 규칙 (정한 것)
+
+### 3.1 목록(테이블)
+
+- `영업기회 N건` · 주 버튼 `＋ 신규 영업기회`(`opportunity.create` 권한이 있을 때만) · `진행중 | 성공 | 실패`(`status`) · `전체 | 내 것`(`내 것` = `ownerUserId=<나>`, 계약에 `scope`가 없다) · 검색 `q`(기회 번호·기회명) · `담당자 ⌄`(구성원 조회, `?owner=`) · `단계 ⌄`(진행 단계, `?stageId`) · 정렬 · 페이지(50).
+- 열: `기회명 | 고객사 | 단계 | 예상 공급가액 | 예상 수주일(+지남) | 담당자 | 수정일`. `성공` 필터는 `수락 공급가액`·`종료일`, `실패` 필터는 `종료 사유`·`종료일`이 더해지고 기본 정렬이 `-closedAt`이 된다(상태를 바꾸면 URL에 한 번에 반영).
+- 기본 조건(진행중·전체·수정일 내림차순)은 URL에 쓰지 않는다. 행 클릭 = 상세(FE-03c 목록 맥락: 브레드크럼 복귀·이전/다음·스크롤·초점 복원).
+- 등록 성공은 상세로 가지 않고 토스트 + 목록 재조회(고객사와 같은 방식).
+
+### 3.2 Kanban
+
+- 보기는 URL `?view=kanban`. 테이블 ↔ Kanban 전환 링크는 현재 조건(검색·내 것·담당자)을 이어 간다. 테이블 전용 조건(상태·단계)은 Kanban이 쓰지 않는다(진행 중 고정).
+- 열 = `/pipeline-stages` 순서의 진행 단계(성공·실패 열 없음). 비활성 단계는 기회가 남아 있을 때만 열로 둔다. 열 머리 `단계명 n건` + `예상 공급가액 합계`(`stage-summary` — 목록과 같은 필터·권한 범위), 카드 = 열마다 `?stageId=&status=OPEN&sort=expectedCloseDate`(50건). 열이 50건을 넘으면 `n건 중 50건만 표시합니다. 테이블에서 전체 보기`(그 단계 필터가 걸린 테이블 링크).
+- 카드 3줄: 기회명(링크) / 고객사 · 금액 / 예상 수주일(MM-DD) · `지남` · 담당자. 카드 어디를 눌러도 상세.
+- 키보드: 카드 링크 사이 `↑ ↓`(열 안)·`← →`(옆 열의 같은 위치)·`Home End`(열 처음·끝). Tab은 카드를 하나씩 지난다.
+- **드래그 이동 없음**. 상세의 단계 진행 바로 옮긴다(§3.3).
+- 상태: 전체 0건 = `등록된 영업기회가 없습니다.` + `Lead를 전환하거나 신규 영업기회를 등록해보세요.`(열은 유지), 조건 때문에 0건 = `조건에 맞는 영업기회가 없습니다.` + `필터 초기화`(열 유지, 보기는 유지), 빈 열 = `이 단계의 영업기회가 없습니다.`, 요약·단계 조회 실패 = 보드 오류 + 다시 시도, 한 열 조회 실패 = 그 열만 오류 + 다시 시도.
+- 좁은 폭(screen-spec §11): 1100–1280은 열 264 + 보드 가로 스크롤(컨테이너 안), 720–1099는 같은 가로 스크롤 + 스냅, 720 미만은 열을 세로로 쌓는다. 페이지 가로 스크롤은 어느 폭에서도 없다.
+
+### 3.3 상세
+
+- 헤더: 이름 · 상태 칩(진행 중 = 단계 칩, `성공`, `실패`) · 액션 · 핵심 필드(고객사 링크·담당·예상 공급가액·예상 수주일(`지남`)·고객 담당자 링크·번호). 액션은 `availableActions`로만 — 보조 `수정`·`재개`, `⋯` `소유자 이관`, 바 끝 `실패 처리`.
+- 단계 진행 바(공통 `StageBar`, `locked` 속성만 더함): 다음 단계 = 확인 창 `'<단계>' 단계로 이동합니다.`(`취소` `이동`) → `change-stage {stageId}` → 토스트 `'<단계>' 단계로 이동했습니다.`. 이전 단계 = `이전 단계로 되돌립니다.` + `역행 사유*` → `{stageId, reason}`. 성공(Won)은 누를 수 없고 `견적 수락 시`. 이동 권한(`change-stage`)이 없거나 비활성이면 바 전체가 `aria-disabled`.
+- 이동 오류: 422(사유)는 창 안 사유 칸 아래, 그 밖(412·409)은 창을 닫고 헤더 아래 빨강 한 줄(원인 + `최신 내용 불러오기` + 요청 참조).
+- 실패 처리: `실패 사유*`(`LOSS_REASON` 활성 코드값 `label`, 보내는 값은 `id`) + `메모`(`requiresNote`인 사유면 필수 — 필수 표시·제출 불가 사유가 사유 선택에 따라 바뀐다) → `lose {lossReasonCode, note?}`. 성공하면 `실패` 상태·읽기 전용이 되고 초점은 헤더 액션 영역으로 간다(눌렀던 버튼이 사라지므로).
+- 재개: `재개 사유*`(+ 필요할 때만 `재개할 단계*`) → `reopen {reason, targetStageId?}`. 업무 전이라 `되돌리기`는 없다.
+- 종결: 성공 = 청록 칩 + `수락 공급가액 … · 종료 날짜`, 바는 `✓ 성공`. 실패 = 연분홍 칩 + `실패 사유 …`(재개 권한이 없으면 `재개는 영업 관리자만 할 수 있습니다.`), 바는 `✕ 실패 + 사유`.
+- 탭 `개요`(기본 정보 — 종결이면 수락 공급가액 또는 실패 사유·메모, 종료일·종료 당시 소유자)·`단계 이력`(시각·변경(이전 → 다음, 전이 종류)·행위자·사유, **최신이 위**). 관련 패널: 고객사(링크·코드)·담당자(링크 또는 `지정된 담당자가 없습니다.`).
+- Kanban에서 연 상세: 브레드크럼 `영업기회`가 `?view=kanban&…#r=<id>`로 돌아와 같은 카드에 초점·강조. 이전·다음은 두지 않는다(§2.2-3).
+
+### 3.4 폼
+
+- 등록: 필수 `기회명*`·`고객사*`(활성 고객 콤보박스)·`소유자*`(기본 = 로그인 사용자, 본인이면 `ownerUserId` 생략). 선택 `담당자`(고객을 고르기 전에는 비활성, 고른 뒤 그 고객의 활성 담당자 — 고객을 바꾸면 비움)·`예상 공급가액`·`예상 수주일`. 값이 있는 칸만 본문에 담는다.
+- **금액**: 폼 값은 항상 Decimal 문자열, 보낼 때 `{ currency: <기준 통화>, amount: "<문자열>" }`. 통화 자릿수(KRW 0)를 넘는 입력·붙여넣기는 받지 않는다. 숫자로 바꾸는 코드가 없다. 표시는 천 단위 콤마(입력 중에는 없음).
+- 수정: `PATCH` — 바뀐 필드만(지운 칸은 `null`), If-Match = 보던 version, 멱등 키 없음. 고객사는 바꿀 수 없다(읽기 전용 + 안내). 변경이 없으면 저장 불가 + `변경한 내용이 없습니다.`
+- 422: 서버 필드 경로 → 칸(`accountId` → 고객사, `expectedAmount…` → 예상 공급가액, `expectedCloseDate` → 예상 수주일). 412: 입력은 그대로 두고 `최신 내용 불러오기` → 바뀐 값을 안내하고 기준 버전만 갱신 — 다시 저장하면 **내가 바꾼 필드만** 보낸다.
+
+## 4. 상태 영역 이름 (`data-state-region`) — QA에 알림 대상
+
+| 영역 | 이름 | 상태 값 |
+|---|---|---|
+| 영업기회 목록(테이블 그리드) | `opportunity-list` | loading · empty · no-results · error (행이 있으면 속성 없음) |
+| Kanban 보드 | `opportunity-board` | loading · empty · no-results · error |
+| Kanban 열 본문 | `kanban-column` | loading · empty · error |
+| 영업기회 상세(불러오는 중·오류·없음) | `opportunity-detail` | loading · error(404 포함) — 단계 이동 거부 한 줄도 이 이름 |
+| 단계 이력 탭 | `opportunity-stage-history` | loading · empty · error |
+| 소유자·실패 사유·담당자 선택 칸 | `owner-select`·`loss-reason-select`·`contact-select` | loading · error · ready |
+| `담당자 ⌄`·`단계 ⌄` 필터 | `owner-filter`·`stage-filter` | loading · error |
+| 성공 토스트 | `toast`(셸 공통) | success |
+
+상태별 문구: 목록 — 로딩 `영업기회를 불러오는 중입니다.`, 빈 화면 `등록된 영업기회가 없습니다.` / `Lead를 전환하거나 신규 영업기회를 등록해보세요.`, 결과 없음 `조건에 맞는 영업기회가 없습니다.` + `필터 초기화` + `＋ 신규 영업기회 등록`(권한 있을 때), 오류 `목록을 불러오지 못했습니다.`(테이블, FE-03c 공통) / `영업기회를 불러오지 못했습니다.`(보드) + 원인 + 요청 참조 + `다시 시도`. 상세 — 불러오는 중 `영업기회를 불러오고 있습니다…`, 없는 대상 `영업기회를 찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.` + 요청 참조 + `목록으로`(없는 경우와 범위 밖을 구분하지 않는다 — 서버가 둘 다 404). 단계 이력 — `단계 이력을 불러오는 중입니다.` / `기록된 단계 변경이 없습니다.` / `단계 이력을 불러오지 못했습니다.`
+
+## 5. 설계 이탈 · 문서에 답이 없어 정한 것
+
+**설계 이탈: 없음**(구조는 문서·승인 틀 범위 안. 지시서와 screen-spec이 갈린 한 곳은 §2.2-1). 정한 것:
+
+1. `실패 처리` 위치 = 바 끝, `재개` = 헤더(§2.2-1).
+2. 상태에 안 맞는 행위는 그리지 않는다(§2.2-4).
+3. Kanban 카드·테이블 행에 `⋯` 이동 메뉴를 두지 않는다(§2.1).
+4. Kanban 이전·다음 없음(§2.2-3).
+5. 단계 이력은 최신이 위(서버는 오름차순).
+6. `내 것 | 전체`의 기본은 `전체`(영업 담당자는 어차피 자기 소유만 보인다). `내 것`과 담당자 선택이 함께 있으면 담당자가 우선.
+7. 재개 단계 선택은 서버 규칙상 필요할 때만 보인다(§2.2-2).
+8. 단계 칩·바에 비활성 단계: 현재 단계이면 그리고, 아니면 숨긴다.
+9. 행·카드 링크 접근 이름은 기회명 하나(카드의 나머지 줄은 같은 `li` 안의 글자).
+10. 412 뒤 기준값 재조회는 `fetchQuery`(캐시에 상세가 없어도 동작)로.
+
+## 6. 가짜 응답 계층
+
+- `src/dev/opportunity/fakeOpportunityServer.ts` — 계약(71d648d)의 엔드포인트를 흉내 낸다: 접근 범위(영업 담당자 = 자기 소유만, 영업 관리자 = 전체), `availableActions`(서버 `domain/opportunity_rules.py`와 같은 규칙), 강한 ETag·If-Match(428·412), 멱등 키, 422(필수·역행 사유·실패 사유 선택·`requiresNote` 메모·재개 단계·금액 자릿수), 409(`INVALID_STATE_TRANSITION`·`ACCOUNT_ARCHIVED`·`CONTACT_NOT_IN_ACCOUNT`·`INACTIVE_ASSIGNEE`), 단계 이력, `stage-summary`, 목록 필터·정렬·페이지. 가상 데이터만(7건: 라인 증설·설비 교체 건·연간 공급·파일럿 도입·성공 1·실패 1·남의 기회 1).
+- 고객·담당자·구성원 조회는 `createFakeCustomerServer`에 위임한다(같은 가상 고객 세림전자 등).
+- 계약이 바뀌면(코디네이터 통지) `npm run gen:api` → 이 서버의 응답 모양과 `opportunity/api.ts`를 맞춘다. `npm run check:api`가 생성 타입 일치를 확인한다.
+
+## 7. 확인 결과 (직접 실행한 것)
+
+(아래 §7a 결과 표 참고 — 작업 마지막에 채웠다)
+
+## 8. 실서버 대조 — 미실행, 대조할 항목(후속)
+
+Backend 최종 HEAD 알림 뒤 별도 작업으로: 목록 필터(`status`·`stageId`·`ownerUserId`·`q`) 파라미터 이름·정렬 허용값 / `stage-summary`가 목록과 같은 필터를 받는지(건수 합 = 목록 `total`) / `change-stage` 역행 사유 422 필드 이름(`reason`) / `lose`의 `LOSS_REASON` 코드값 `id`·`requiresNote`(`NOTE_REQUIRED`가 `note` 필드로 오는지) / `reopen`의 직전 단계 비활성 시 `targetStageId` 필수(`REQUIRED`) / 소유자 이관(`INACTIVE_ASSIGNEE`) / 등록의 `ownerUserId`·`primaryContactId` 409 / 금액 자릿수 오류 필드 경로(`expectedAmount.amount`) / ETag·If-Match / `ACCOUNT_HAS_OPEN_WORK` + `related[]`(영업기회 링크 — 이제 실제 기회가 있다).
