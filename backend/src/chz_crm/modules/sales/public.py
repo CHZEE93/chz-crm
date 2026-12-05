@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.iam.public import CompanyReferenceProvider
+from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
 
 
 def seed_company_pipeline(
@@ -49,6 +49,17 @@ def stage_reference_provider() -> CompanyReferenceProvider:
     from chz_crm.modules.sales.application.stage_reference import StageReference
 
     return StageReference()
+
+
+def code_usage_guard() -> CodeUsageGuard:
+    """iam `CODE_USAGE_GUARD` 구현(sales 전체: Lead 유입 경로·부적격 사유 + 손실 사유). composition이 `sales`로
+    등록한다 — 훅 자리 하나에 모듈당 구현은 하나다."""
+    from chz_crm.modules.sales.application.lead_code_usage import (
+        LeadCodeUsageGuard,
+        SalesCodeUsageGuard,
+    )
+
+    return SalesCodeUsageGuard(LeadCodeUsageGuard(), loss_reason_code_usage_guard())
 
 
 # ---------------------------------------------------------------- 영업기회 (V3)
@@ -213,6 +224,7 @@ __all__ = [
     "OpportunityRef",
     "account_related_counter",
     "base_currency_change_guard",
+    "code_usage_guard",
     "create_opportunity",
     "is_opportunity_visible",
     "loss_reason_code_usage_guard",

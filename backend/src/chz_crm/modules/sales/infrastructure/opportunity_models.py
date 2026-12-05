@@ -98,6 +98,8 @@ class Opportunity(CompanyScoped, Versioned, Base):
             name=CLOSED_OWNER_FK,
         ),
         company_fk("loss_reason_code", "code_value"),
+        # V2: 원본 Lead (FK는 lead 테이블을 만드는 V2 마이그레이션이 부트스트랩 관리자로 건다)
+        company_fk("source_lead_id", "lead"),
         CheckConstraint("status IN ('OPEN', 'WON', 'LOST')", name="status"),
         CheckConstraint("(status = 'OPEN') = (closed_at IS NULL)", name="closed_at"),
         CheckConstraint(

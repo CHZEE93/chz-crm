@@ -186,6 +186,11 @@ _REQUEST_PARTS = {"body", "query", "path", "header", "cookie"}
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+#: 판별 유니온(`Field(discriminator=...)`)의 태그 구간. 태그는 열거값(UPPER_SNAKE)이고 필드 이름은 camelCase라
+#: 겹치지 않는다. 경로에서 빼서 `account.NEW.phone`이 아니라 `account.phone`으로 낸다(V2 Lead 전환 입력).
+_UNION_TAG = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
 def field_path(loc: Sequence[int | str]) -> str:
     """pydantic `loc` → `lines[0].quantity` 형식."""
     parts = list(loc)
@@ -195,6 +200,8 @@ def field_path(loc: Sequence[int | str]) -> str:
     for part in parts:
         if isinstance(part, int):
             out += f"[{part}]"
+        elif _UNION_TAG.match(str(part)):
+            continue
         elif _IDENT.match(str(part)):
             out += ("." if out else "") + str(part)
         else:

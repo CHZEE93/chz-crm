@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from chz_crm.shared.model import new_id
-from tests.rbac import customer_records, opportunity_records, sample
+from tests.rbac import customer_records, lead_records, opportunity_records, sample
 from tests.rbac.world import Member, Record, World
 
 PUBLIC = "PUBLIC"
@@ -550,3 +550,138 @@ LOOKUP_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(LOOKUP_ENDPOINTS)
+
+# ---------------------------------------------------------------- V2 Lead (C-03)
+
+LEADS = "/api/v1/leads"
+
+LEAD = Resource(
+    name=lead_records.LEAD,
+    read_permission="lead.read",
+    list_path=LEADS,
+    summary_fields=frozenset(),  # 요약 수준 없음: 다른 담당자의 Lead는 404
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _lead_command(json: Any = None) -> Builder:
+    def build(world: World, member: Member, record: Record | None) -> Call:
+        return Call(json=json, headers=_if_match(record))
+
+    return build
+
+
+def _disqualify(world: World, member: Member, record: Record | None) -> Call:
+    from sqlalchemy import select
+
+    from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
+
+    code_id = world.run_as(
+        member.tenant,
+        lambda s: s.scalar(
+            select(CodeValue.id)
+            .join(CodeSet, CodeSet.id == CodeValue.code_set_id)
+            .where(CodeSet.code == "DISQUALIFY_REASON", CodeValue.code == "NO_NEED")
+        ),
+    )
+    return Call(json={"reasonCode": str(code_id)}, headers=_if_match(record))
+
+
+def _convert(world: World, member: Member, record: Record | None) -> Call:
+    return Call(
+        json={
+            "account": {"mode": "NEW", "name": f"RBAC 전환 고객 {new_id().hex}"},
+            "contact": {"mode": "NEW", "name": "RBAC 전환 담당자"},
+            "opportunity": {"name": "RBAC 전환 기회"},
+        },
+        headers={**_if_match(record), "Idempotency-Key": str(new_id())},
+    )
+
+
+LEAD_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", LEADS, "lead.read", Kind.LIST, LEAD),
+    Endpoint(
+        "GET",
+        LEADS,
+        "lead.read",
+        Kind.SEARCH,
+        LEAD,
+        build=lambda w, m, r: Call(params={"q": lead_records.LEAD_SEARCH, "pageSize": "200"}),
+    ),
+    Endpoint("GET", f"{LEADS}/{{lead_id}}", "lead.read", Kind.DETAIL, LEAD),
+    Endpoint(
+        "POST",
+        LEADS,
+        "lead.create",
+        Kind.CREATE,
+        LEAD,
+        build=lambda w, m, r: Call(json={"companyName": "RBAC 신규 가상 리드사"}),
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{LEADS}/{{lead_id}}",
+        "lead.update",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command({"contactName": "바꾼 담당자"}),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/start-contact",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command(),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/qualify",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command(),
+        record_status="CONTACTING",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/disqualify",
+        "lead.transition",
+        Kind.COMMAND,
+        LEAD,
+        build=_disqualify,
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/reopen",
+        "lead.reopen",
+        Kind.COMMAND,
+        LEAD,
+        build=_lead_command({"reason": "재검토 요청"}),
+        record_status="DISQUALIFIED",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/transfer",
+        "lead.transfer",
+        Kind.COMMAND,
+        LEAD,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
+        record_status="NEW",
+    ),
+    Endpoint(
+        "POST",
+        f"{LEADS}/{{lead_id}}/actions/convert",
+        "lead.convert",
+        Kind.COMMAND,
+        LEAD,
+        build=_convert,
+        record_status="QUALIFIED",
+    ),
+]
+
+ENDPOINTS.extend(LEAD_ENDPOINTS)

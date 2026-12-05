@@ -18,6 +18,7 @@ from chz_crm.modules.customer.api.routes import build_router as build_customer_r
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.lookups import router as lookup_router
 from chz_crm.modules.iam.api.routes import install_auth
+from chz_crm.modules.sales.api.lead_routes import build_router as build_lead_router
 from chz_crm.modules.sales.api.opportunity_routes import build_router as build_opportunity_router
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
@@ -125,6 +126,7 @@ def create_app(
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(build_catalog_router(), prefix=API_PREFIX)  # V5 상품 카탈로그
     app.include_router(build_customer_router(), prefix=API_PREFIX)  # V1 고객·담당자 (C-01·C-02)
+    app.include_router(build_lead_router(), prefix=API_PREFIX)  # V2 Lead (C-03)
     app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     app.include_router(
         lookup_router, prefix=API_PREFIX
