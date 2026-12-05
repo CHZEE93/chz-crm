@@ -40,6 +40,7 @@ function product(n: number, over: Partial<Product> = {}): Product {
     isActive: true,
     isSellable: true,
     masterSource: 'CRM',
+    availableActions: [], // 병합한 조회 계약(1d458a7)에서 ProductOut에 필수가 됐다 — 화면은 아직 쓰지 않는다(productActions)
     ...over,
   };
 }

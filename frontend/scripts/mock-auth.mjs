@@ -39,7 +39,7 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
   const state = { role, authenticated: true, loginMode: 'ok', retryAfter: 45, calls: [] };
   // 고객사·담당자 목록(V1-FE)은 실제 화면이라 `/accounts`·`/contacts`를 열면 목록을 조회한다. 정적 서버(vite preview)에는 백엔드가 없어
   // 셸·로그인·테마 확인에는 빈 목록 응답을 준다(목록 화면 자체의 확인은 scripts/customer-check.mjs — 거기서 이 응답을 덮어쓴다).
-  await ctx.route(/\/api\/v1\/(accounts|contacts)(\?|$)/, (route) =>
+  await ctx.route(/\/api\/v1\/(accounts|contacts|leads)(\?|$)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], page: 1, pageSize: 50, total: 0 }) }),
   );
   await ctx.route('**/api/v1/auth/**', async (route) => {
