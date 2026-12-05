@@ -35,7 +35,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy import Connection, Engine
@@ -59,6 +59,10 @@ from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
 from chz_crm.shared.hooks import HookPoint, HookRegistry, HookRejection
 from chz_crm.shared.tenancy import TenantContext
+
+if TYPE_CHECKING:
+    from chz_crm.modules.iam.application.seed_admin import CompanyPreparer, SeedAdminSettings
+    from chz_crm.modules.iam.application.seed_dev_users import DevUserSettings
 
 # ---------------------------------------------------------------- 인증 주체·세션 무효화 사유
 
@@ -506,6 +510,60 @@ def list_company_ids(engine: Engine) -> list[UUID]:
     return reference_seed.list_company_ids(engine)
 
 
+def company_seed_summary(conn: Connection, *, company_id: UUID) -> dict[str, int]:
+    """시드 명령 요약용: 그 기업의 코드셋·코드값·세율·단위·역할·권한 행 수(시드 경로 전용)."""
+    from chz_crm.modules.iam.application import reference_seed
+
+    return reference_seed.company_seed_summary(conn, company_id=company_id)
+
+
+# ---------------------------------------------------------------- 시드 명령 (진입점은 chz_crm.provisioning)
+
+
+def load_seed_admin_settings() -> SeedAdminSettings:
+    """`CRM_SEED_ADMIN_*`·`CRM_SEED_COMPANY_*` 환경 변수 → 최초 관리자 시드 설정(비밀번호는 환경 변수로만)."""
+    from chz_crm.modules.iam.application.seed_admin import SeedAdminSettings
+
+    return SeedAdminSettings()
+
+
+def seed_admin(
+    conn: Connection, seed: SeedAdminSettings, *, now: datetime, prepare_company: CompanyPreparer
+) -> UUID | None:
+    """최초 관리자 시드(F-04·F-05). 기업은 `prepare_company`로 준비한다(기준 정보·역할 포함, 멱등)."""
+    from chz_crm.modules.iam.application import seed_admin as module
+
+    return module.seed_admin(conn, seed, now=now, prepare_company=prepare_company)
+
+
+def default_company_of(conn: Connection, email: str) -> UUID | None:
+    """이 이메일 사용자의 기본 기업 id(시드 경로 전용). 없으면 None."""
+    from chz_crm.modules.iam.application import seed_admin as module
+
+    return module.default_company_of(conn, email)
+
+
+def load_dev_user_settings() -> DevUserSettings:
+    """`CRM_SEED_DEV_PASSWORD`·`CRM_SEED_*_EMAIL` 환경 변수 → 역할별 개발 시드 사용자 설정(P3-0b)."""
+    from chz_crm.modules.iam.application.seed_dev_users import DevUserSettings
+
+    return DevUserSettings()
+
+
+def seed_dev_users(
+    conn: Connection,
+    seed: DevUserSettings,
+    *,
+    env: str,
+    now: datetime,
+    prepare_company: CompanyPreparer,
+) -> list[UUID]:
+    """역할별 개발·CI 시드 사용자 3종(운영이면 거부). 대상 기업은 먼저 `prepare_company`로 준비한다."""
+    from chz_crm.modules.iam.application import seed_dev_users as module
+
+    return module.seed_dev_users(conn, seed, env=env, now=now, prepare_company=prepare_company)
+
+
 def allocate_gapless_number(session: Session, doc_type: DocType) -> str:
     """결번 없는 번호(견적)를 **업무 트랜잭션 안에서** 발급한다(`number_sequence FOR UPDATE`, 잠금 순서 마지막)."""
     from chz_crm.modules.iam.application import numbering
@@ -660,7 +718,9 @@ __all__ = [
     "code_values",
     "company_base_currency",
     "company_reference_provider",
+    "company_seed_summary",
     "deactivate_membership",
+    "default_company_of",
     "delete_code_value",
     "ensure_system_user",
     "forbidden",
@@ -669,6 +729,8 @@ __all__ = [
     "list_company_ids",
     "load_authorization",
     "load_currency_minor_units",
+    "load_dev_user_settings",
+    "load_seed_admin_settings",
     "lock_assignable_member",
     "lock_assignable_members",
     "mask_email",
@@ -685,8 +747,10 @@ __all__ = [
     "revoke_user_sessions",
     "role_seeder",
     "route_access",
+    "seed_admin",
     "seed_company_reference",
     "seed_company_roles",
+    "seed_dev_users",
     "tax_rate_refs",
     "unit_of_measure_refs",
     "unlock_account",

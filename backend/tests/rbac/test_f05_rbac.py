@@ -17,7 +17,7 @@ from chz_crm.devtools.migrations_check import admin_url
 from chz_crm.main import AUTHENTICATED_ROUTES, DOC_ROUTES, public_routes
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.application import seed_admin as seed_module
-from chz_crm.provisioning import ROLE_SEEDERS, provision_company, seed_company
+from chz_crm.provisioning import ROLE_SEEDERS, prepare_company, provision_company, seed_company
 from chz_crm.shared.db_roles import APP_ROLE
 from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext, set_db_company_context
@@ -227,6 +227,7 @@ def test_seed_admin_gets_admin_role(world: World, test_db_url: URL) -> None:
                     admin_email=email, admin_password=password, company_name="F05 시드 관리자 기업"
                 ),
                 now=T0,
+                prepare_company=prepare_company,
             )
     finally:
         engine.dispose()

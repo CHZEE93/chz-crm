@@ -138,22 +138,37 @@ def list_x(query: Annotated[ListQuery, Depends(X_LIST.parse_request)], uow: Unit
 - `app_user`·`company_membership`·`user_session`은 RLS 제외 — `iam/infrastructure/identity_repository.py`만
   접근하고, 키 조건(`id`·`user_id`·`company_id`·`token_hash`·`email`)이 없는 ORM 문장은 오류(`identity_guard`).
 
-### 최초 관리자 (시드 명령)
+### 시드 절차 (최초 관리자·개발 사용자) — 명령은 `python -m chz_crm.provisioning` 하나
 
-비밀번호는 환경 변수로만 넘긴다(코드·저장소·`.env`에 두지 않는다). 부트스트랩 자격 증명이 있는 `migrate` 서비스로 실행:
+빈 DB에서 migrate 뒤 **이 순서 그대로**(ci.sh live 단계도 같은 명령을 같은 순서로 쓴다). 비밀번호는 환경 변수로만 넘긴다
+(코드·저장소·`.env`에 두지 않는다). 부트스트랩 자격 증명이 있는 `migrate` 서비스로 실행:
 
 ```sh
 read -rs CRM_SEED_ADMIN_PASSWORD && export CRM_SEED_ADMIN_PASSWORD   # 12자 이상
 docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \
-  migrate python -m chz_crm.modules.iam.application.seed_admin
+  migrate python -m chz_crm.provisioning admin        # 기업 + 기준 정보 + 역할 4종·권한표 + 최초 관리자(ADMIN)
+read -rs CRM_SEED_DEV_PASSWORD && export CRM_SEED_DEV_PASSWORD       # 개발·CI 전용(운영이면 거부)
+docker compose run --rm -e CRM_SEED_ADMIN_EMAIL=admin@example.invalid -e CRM_SEED_DEV_PASSWORD \
+  migrate python -m chz_crm.provisioning dev-users    # 영업 담당자·영업 관리자·연동 운영자
 ```
 
-기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에 붙인다.
-같은 이메일이 있으면 아무것도 바꾸지 않는다. 역할(ADMIN) 부여는 F-05.
+- **기업이 생기거나 사용자가 붙는 모든 명령이 같은 기업 준비(`provisioning.prepare_company`)를 거친다**: 새 기업이면
+  `provision_company`(기업 + 기준 정보 + 역할), 이미 있는 기업이면 `seed_company`(빠진 것만, 멱등). 그래서 `admin`만 돌려도,
+  `dev-users`를 다시 돌려도, 순서를 바꿔도 "기업은 있는데 기준 정보·역할이 없는" 상태가 생기지 않는다.
+  iam의 `seed_admin`·`seed_dev_users`는 이 함수를 인자로 받는다(iam은 provisioning을 import하지 않는다 — architecture §4.3).
+- 명령마다 끝에 기업별 요약(`code_sets`·`code_values`·`tax_rates`·`units_of_measure`·`roles`·`role_permissions`·
+  `pipeline_stages`)을 출력하고, 0인 항목이 있으면 오류 문구와 종료 코드 1.
+- `admin`: 기업이 없으면 `CRM_SEED_COMPANY_NAME`(기본 "기본 기업")으로 새로 만들고, `CRM_SEED_COMPANY_ID`를 주면 그 기업에
+  붙인다. 같은 이메일이 있으면 사용자는 바꾸지 않고(비밀번호 덮어쓰기 없음) 그 기본 기업만 채운다.
+- `dev-users`(P3-0b, 가상 이메일 `*@example.invalid`, 3명 공통 `CRM_SEED_DEV_PASSWORD` 12자 이상): `CRM_SEED_ADMIN_EMAIL`
+  또는 `CRM_SEED_COMPANY_ID`로 기업 지정. `CRM_ENV=prod`면 거부(종료 코드 2)하고 아무것도 만들지 않으며, 재실행해도 중복되지 않는다.
+- 옛 명령 `python -m chz_crm.modules.iam.application.seed_admin`·`…seed_dev_users`는 아무것도 바꾸지 않고 새 명령을 알린 뒤
+  종료 코드 2.
+- **수정 전 명령으로 만든 DB**(기업·사용자는 있는데 코드셋·파이프라인이 없음): `docker compose run --rm migrate python -m
+  chz_crm.provisioning` 한 번(멱등)으로 채워진다.
 
-### 역할별 개발 사용자·관리자 비밀번호 재설정 (P3-0b)
+### 관리자 비밀번호 재설정 (P3-0b)
 
-- **개발·CI 전용 시드 사용자 3종**(SALES_REP·SALES_MANAGER·INTEGRATION_OPERATOR, 가상 이메일 `*@example.invalid`): `CRM_SEED_DEV_PASSWORD` 환경 변수(12자 이상, `.env.example`에 로컬용 자리표시자)로 `migrate python -m chz_crm.modules.iam.application.seed_dev_users`를 실행한다(`CRM_SEED_ADMIN_EMAIL` 또는 `CRM_SEED_COMPANY_ID`로 기업 지정). `CRM_ENV=prod`면 거부하고 아무것도 만들지 않으며, 재실행해도 중복되지 않는다.
 - **관리자 비밀번호 재설정**: `read -rs CRM_RESET_PASSWORD && export CRM_RESET_PASSWORD` 뒤 `docker compose run --rm -e CRM_RESET_PASSWORD migrate python -m chz_crm.reset_password --email user@example.invalid`. 새 비밀번호는 환경 변수로만 받는다(12자 이상, 인자·로그·출력에 없음). 그 사용자의 기존 세션을 모두 무효화하고 로그인 잠금을 풀며 보안 이벤트 `PASSWORD_RESET`을 남긴다. 대상이 없으면 변경 없이 종료 코드 1. `CRM_LOGIN_THROTTLE_KEY`(32자 이상)도 환경에 있어야 한다.
 
 ## 감사·보안 이벤트 (F-06)
@@ -192,7 +207,7 @@ record_security_event(
   기업 행, 시스템 사용자(`system@system.crm.invalid`, 로그인 불가), 코드셋(`requires_note`)·세율 10%·단위·채번 행·
   파이프라인 단계 5개를 넣는다. 멱등(`seed_company`는 기존 값을 덮어쓰지 않고 없는 행만 채운다). 테스트 fixture도 같은 함수
   (`tests/f08/conftest.py`). 역할 4종·권한표는 F-05가 `provisioning.ROLE_SEEDERS`에 등록했다(`iam.role_seeder`).
-- **이미 있는 기업에 시드**(`seed_admin`이 만든 기업 포함): `docker compose run --rm migrate python -m chz_crm.provisioning`
+- **이미 있는 기업에 시드**(수정 전 `seed_admin`이 만든 기업 포함): `docker compose run --rm migrate python -m chz_crm.provisioning`
   (부트스트랩 자격 증명은 `migrate` 서비스에만).
   **기존 개발 DB는 `python -m chz_crm.provisioning`을 다시 실행**한다(V3: 손실 사유가 요구사항 B4의 6종으로 바뀌었다 —
   새 값을 넣고, 옛 값 `NO_BUDGET`·`TIMING`은 지우지 않고 비활성화한다. 몇 번 돌려도 같다).
@@ -210,7 +225,8 @@ record_security_event(
 `role_permission`·(배정은) `membership_role`로 복사한다(RLS, 런타임 역할은 `role`·`role_permission` 읽기만). 범위는 OWN·COMPANY,
 TEAM은 거부(P1, 코드와 DB CHECK). `role_permission.access_level`(FULL·SUMMARY)이 표의 `S`·`O + S` 칸이다. 권한은 **요청마다 DB에서**
 읽고 세션에 두지 않는다. 역할 변경(`iam.assign_roles`)은 그 membership 세션을 즉시 무효화한다(`ROLES_CHANGED`).
-최초 관리자 시드(`seed_admin`)는 ADMIN 역할을 붙인다. 이미 있는 기업은 `python -m chz_crm.provisioning`(멱등)으로 역할이 채워진다.
+최초 관리자 시드(`provisioning admin`)는 기업을 준비(역할 4종 포함)한 뒤 ADMIN 역할을 붙인다. 이미 있는 기업은
+`python -m chz_crm.provisioning`(멱등)으로 역할이 채워진다.
 
 PHASE 3 모듈이 쓰는 진입점(모두 `chz_crm.modules.iam.public`):
 
@@ -249,10 +265,11 @@ iam.lock_assignable_member(session, company_id=…, user_id=new_owner)   # 소�
   `World.makers`도). 2개 기업 × 역할별 사용자로 401·403·같은 404 본문·범위 안 성공·보이는 행과 접근 수준·SUMMARY 본문 필드를
   확인한다. 앱 라우트가 등록부에 없으면 `test_every_route_is_declared_and_registered_in_the_suite`가 실패한다. 테스트 전용
   샘플 리소스(`tests/rbac/sample.py`)가 틀의 사용 예다.
-- **시드 명령 경로**: 교차 스위트는 `provision_company` + `assign_roles`로 역할을 만든다. 오너가 쓰는 명령 경로
-  (`seed_admin` → [`provisioning`] → `seed_dev_users`)는 `tests/rbac/test_seed_path_lists.py`가 그대로 실행해 역할마다
-  `/auth/me` 권한 = 권한표, 메뉴 목록 200·그 밖 403을 확인한다. 새 목록 화면을 만들면 그 파일의 `LISTS`·`MENU_LISTS`에 더한다.
-- **실서버 대조**(ci.sh `live`, 필수 단계): 빈 볼륨 db + migrate + 시드(최초 관리자·provisioning) + api를 별도 Compose 프로젝트로
+- **시드 명령 경로**: 교차 스위트는 `provision_company` + `assign_roles`로 역할을 만든다. README 시드 절차
+  (`provisioning admin` → `provisioning dev-users`)는 `tests/rbac/test_seed_path_lists.py`가 명령 진입점 그대로 실행해 역할마다
+  `/auth/me` 권한 = 권한표, 메뉴 목록 200·그 밖 403, 조회(/lookups 4종·/pipeline-stages·코드셋 4종) 200·비어 있지 않음을
+  확인한다. 새 목록 화면·코드셋을 만들면 그 파일의 `LISTS`·`MENU_LISTS`·`CODE_SETS`에 더한다.
+- **실서버 대조**(ci.sh `live`, 필수 단계): 빈 볼륨 db + migrate + README 시드 절차(`provisioning admin` → `dev-users`) + api를 별도 Compose 프로젝트로
   띄우고 프론트 `tests/live-backend.test.ts`를 돌린다. PHASE 3 수직 단위는 이 단계 통과가 병합 조건이다.
 
 ## 고객·담당자 (V1, C-01·C-02)

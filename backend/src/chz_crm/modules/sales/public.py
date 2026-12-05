@@ -44,6 +44,13 @@ def seed_company_pipeline(
     )
 
 
+def pipeline_seed_summary(conn: Connection, *, company_id: UUID) -> dict[str, int]:
+    """시드 명령 요약용: 그 기업의 파이프라인 단계 수(시드 경로 전용)."""
+    from chz_crm.modules.sales.application import pipeline_seed
+
+    return pipeline_seed.pipeline_seed_summary(conn, company_id=company_id)
+
+
 def stage_reference_provider() -> CompanyReferenceProvider:
     """`/auth/me` 단계 목록 제공자. composition이 `sales`로 등록한다."""
     from chz_crm.modules.sales.application.stage_reference import StageReference
@@ -231,6 +238,7 @@ __all__ = [
     "mark_won",
     "opportunity_archive_guard",
     "opportunity_refs",
+    "pipeline_seed_summary",
     "seed_company_pipeline",
     "stage_reference_provider",
 ]

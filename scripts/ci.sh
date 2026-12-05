@@ -16,8 +16,8 @@
 #   check:contrast(FE-05) = 토큰 조합 × 두 테마 대비 계산(브라우저 불필요). 그려진 값 기준 전수 검사(npm run contrast-all)는
 #   Playwright Chromium이 필요해 CI 이미지(node:slim, 브라우저 없음)에서는 돌리지 않는다 — 로컬 명령(frontend/docs/fe-05-theme.md).
 # 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
-#   띄운다(db → migrate(alembic upgrade head) → 시드: 최초 관리자(seed_admin, ADMIN 역할) + 기준 정보·역할
-#   (provisioning) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
+#   띄운다(db → migrate(alembic upgrade head) → backend/README "시드 절차" 그대로: `provisioning admin`(기업 + 기준 정보 +
+#   역할 + 최초 관리자) → `provisioning dev-users`(역할별 개발 사용자, 재실행 무중복 확인으로 2회) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
 #   (`frontend/tests/live-backend.test.ts`·`live-lead.test.ts`, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
 #   통과 수가 LIVE_MIN_PASSED보다 적으면 실패. 끝나면 그 프로젝트의 컨테이너·네트워크·볼륨을 지운다.
 #
@@ -202,21 +202,21 @@ live_stage() {
     return 1
   fi
 
-  echo "[live] 2. 시드: 최초 관리자(ADMIN 역할) → 기준 정보·역할(provisioning, 멱등) → 역할별 개발 사용자 3종"
+  # backend/README "시드 절차"와 같은 명령·같은 순서(별도 provisioning 단계 없음 — 오너 절차와 달라 결함을 가리지 않게).
+  echo "[live] 2. 시드(README 절차): provisioning admin(기업 + 기준 정보 + 역할 + 최초 관리자) → provisioning dev-users"
   local admin_password
   admin_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"  # 실행마다 새 값, 출력하지 않는다
   CRM_SEED_ADMIN_PASSWORD="$admin_password" live_cmd run --rm -T \
     -e CRM_SEED_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_SEED_ADMIN_PASSWORD \
     -e CRM_SEED_COMPANY_NAME="CI 가상기업" \
-    migrate python -m chz_crm.modules.iam.application.seed_admin || return 1
-  live_cmd run --rm -T migrate python -m chz_crm.provisioning || return 1
+    migrate python -m chz_crm.provisioning admin || return 1
   # 개발·CI 전용 역할별 사용자 3종(SALES_REP·SALES_MANAGER·INTEGRATION_OPERATOR). 두 번 돌려 재실행 무중복도 확인한다.
   local dev_password
   dev_password="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
   for _ in 1 2; do
     CRM_SEED_DEV_PASSWORD="$dev_password" live_cmd run --rm -T \
       -e CRM_SEED_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_SEED_DEV_PASSWORD \
-      migrate python -m chz_crm.modules.iam.application.seed_dev_users || return 1
+      migrate python -m chz_crm.provisioning dev-users || return 1
   done
 
   # V5-FE: 단위·세율 조회 API가 계약에 없어 시드된 판매 단위 ID를 DB에서 읽어 상품 등록 대조에 넘긴다

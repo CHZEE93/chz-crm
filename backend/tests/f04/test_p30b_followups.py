@@ -10,10 +10,11 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 
-from chz_crm import reset_password
+from chz_crm import provisioning, reset_password
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.application import seed_dev_users as seed_module
 from chz_crm.modules.iam.public import mask_email
+from chz_crm.provisioning import prepare_company
 from chz_crm.shared.error_codes import PROBLEM_CODES
 from chz_crm.shared.model import new_id
 from tests.conftest import T0, create_companies
@@ -121,7 +122,9 @@ def test_dev_users_log_in_with_their_role_and_permissions(
     password = new_id().hex
     seed = _seed_settings(company, password, new_id().hex[-10:])
     with admin_engine.begin() as conn:
-        created = seed_module.seed_dev_users(conn, seed, env="dev", now=T0)
+        created = seed_module.seed_dev_users(
+            conn, seed, env="dev", now=T0, prepare_company=prepare_company
+        )
     assert len(created) == 3
     expected = {
         iam.RoleCode.SALES_REP: seed.sales_rep_email,
@@ -148,11 +151,23 @@ def test_dev_users_are_idempotent_and_keep_existing_password(
     seed = _seed_settings(company, "first-password-123", tag)
     emails = [u.email for u in seed_module.dev_users(seed)]
     with admin_engine.begin() as conn:
-        assert len(seed_module.seed_dev_users(conn, seed, env="dev", now=T0)) == 3
+        assert (
+            len(
+                seed_module.seed_dev_users(
+                    conn, seed, env="dev", now=T0, prepare_company=prepare_company
+                )
+            )
+            == 3
+        )
     before = _hashes(admin_engine, emails)
     again = _seed_settings(company, "second-password-456", tag)
     with admin_engine.begin() as conn:
-        assert seed_module.seed_dev_users(conn, again, env="dev", now=T0) == []
+        assert (
+            seed_module.seed_dev_users(
+                conn, again, env="dev", now=T0, prepare_company=prepare_company
+            )
+            == []
+        )
     assert _count_users(admin_engine, emails) == 3
     assert _hashes(admin_engine, emails) == before
     with admin_engine.connect() as conn:
@@ -177,7 +192,7 @@ def test_dev_users_are_not_created_in_prod(
     seed = _seed_settings(company, "prod-must-not-seed-1", new_id().hex[-10:])
     emails = [u.email for u in seed_module.dev_users(seed)]
     with pytest.raises(seed_module.DevSeedRefused), admin_engine.begin() as conn:
-        seed_module.seed_dev_users(conn, seed, env="prod", now=T0)
+        seed_module.seed_dev_users(conn, seed, env="prod", now=T0, prepare_company=prepare_company)
     assert _count_users(admin_engine, emails) == 0
 
     # 명령 진입점도 CRM_ENV=prod면 거부하고 종료 코드 2
@@ -192,6 +207,7 @@ def test_dev_users_are_not_created_in_prod(
         CRM_SEED_INTEGRATION_OPERATOR_EMAIL=emails[2],
     )
     assert seed_module.main() == 2
+    assert provisioning.main(["dev-users"]) == 2
     assert _count_users(admin_engine, emails) == 0
 
 
