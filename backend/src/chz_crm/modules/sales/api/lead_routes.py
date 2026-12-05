@@ -295,6 +295,11 @@ def build_router() -> APIRouter:
             ctx.data["prepared"] = prepared
             ctx.target = prepared.lead
 
+        def authorize_replay(ctx: CommandContext) -> None:
+            # 전송 멱등 재생: 행위 권한 + 지금도 범위 안의 Lead인지(소유자 변경 뒤 옛 응답을 돌려주지 않는다)
+            LEAD_CONVERT.authorize(ctx)
+            leads.find_lead(ctx.session, lead_id, _auth(ctx), "lead.convert")
+
         def business_idempotency(ctx: CommandContext) -> CommandResult | None:
             if lead_conversion.replay(ctx.session, _auth(ctx), ctx.target, body):
                 return _result(ctx, ctx.target)
@@ -321,6 +326,7 @@ def build_router() -> APIRouter:
                 current_version=lambda ctx: ctx.target.version,
                 execute=execute,
                 idempotency=IdempotencyMode.REQUIRED,
+                authorize_replay=authorize_replay,
             )
         )
 

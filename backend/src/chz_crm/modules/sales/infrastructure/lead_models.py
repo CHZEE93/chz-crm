@@ -28,7 +28,7 @@ DISQUALIFY_REASON_CODE_SET = "DISQUALIFY_REASON"
 #: 유입 경로 코드셋 (iam F-08 시드)
 LEAD_SOURCE_CODE_SET = "LEAD_SOURCE"
 #: 전환 담당자 복합 FK 이름 (담당자는 전환 고객 소속)
-CONVERTED_CONTACT_FK = "fk_lead_company_id_converted_account_id_converted_contact_id_contact"
+CONVERTED_CONTACT_FK = "fk_lead_converted_contact_contact"
 
 
 class Lead(CompanyScoped, Versioned, Base):

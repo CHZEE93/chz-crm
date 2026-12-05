@@ -96,7 +96,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["company_id", "converted_account_id", "converted_contact_id"],
             ["contact.company_id", "contact.account_id", "contact.id"],
-            name="fk_lead_company_id_converted_account_id_converted_contact_id_contact",
+            name="fk_lead_converted_contact_contact",
         ),
         sa.CheckConstraint(
             "status IN ('NEW', 'CONTACTING', 'QUALIFIED', 'CONVERTED', 'DISQUALIFIED')",
