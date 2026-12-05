@@ -326,6 +326,7 @@ function ConvertFields({ model, showReason, normalized, onLink }: FieldsProps) {
               label="분류"
               region="classification-select"
               noun="분류 목록"
+              emptyText="등록된 분류가 없습니다."
               query={classes}
               toOption={(c) => ({ value: c.id, label: c.label })}
               placeholder="선택 안 함"

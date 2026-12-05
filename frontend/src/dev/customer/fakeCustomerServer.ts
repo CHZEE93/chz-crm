@@ -209,7 +209,7 @@ export interface FakeExtendCtx {
 }
 export type FakeExtraHandler = (method: string, path: string, q: URLSearchParams, headers: Headers, body: unknown) => Response | null | Promise<Response | null>;
 
-export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: number; extend?: (ctx: FakeExtendCtx) => FakeExtraHandler } = {}): FakeCustomerServer {
+export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: number; /** 분류 코드값 목록(기본 CLASS_VALUES — `[]`이면 빈 목록 응답) */ classValues?: typeof CLASS_VALUES; extend?: (ctx: FakeExtendCtx) => FakeExtraHandler } = {}): FakeCustomerServer {
   const { accounts, contacts } = seed();
   let role: ViewerRole = opts.role ?? 'rep';
   let latency = opts.latencyMs ?? 0;
@@ -659,7 +659,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     if (method === 'GET' && path === '/lookups/assignable-members') return json(200, { items: MEMBERS });
     if ((m = /^\/lookups\/code-sets\/([^/]+)\/values$/.exec(path)) && method === 'GET') {
       if (decodeURIComponent(m[1]!) !== 'ACCOUNT_CLASS') return notFound();
-      return json(200, { items: CLASS_VALUES });
+      return json(200, { items: opts.classValues ?? CLASS_VALUES });
     }
     return problem(404, 'NOT_FOUND', { detail: `fake: ${method} ${path}` });
   }
