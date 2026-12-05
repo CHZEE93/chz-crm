@@ -258,9 +258,32 @@ def _count_rows(admin_engine: Engine, *emails: str) -> int:
         )
 
 
+def _throttle_dump(admin_engine: Engine, auth: AuthApp) -> dict[str, Any]:
+    """실패 진단: 앱 Clock, DB 시각, `login_throttle` 전 행(키 앞 12자·횟수·잠금·updated_at), 통계(계획을 바꾼다)."""
+    with admin_engine.connect() as conn:
+        db_now = conn.execute(text("SELECT clock_timestamp()")).scalar_one()
+        rows = conn.execute(
+            text(
+                "SELECT left(key_hash, 12), failed_count, locked_until, updated_at "
+                "FROM login_throttle ORDER BY updated_at"
+            )
+        ).all()
+        stats = conn.execute(
+            text(
+                "SELECT c.reltuples, s.last_analyze, s.last_autoanalyze FROM pg_class c "
+                "JOIN pg_stat_user_tables s ON s.relid = c.oid WHERE c.relname = 'login_throttle'"
+            )
+        ).one()
+    return {
+        "clock": auth.clock.now(),
+        "db_now": db_now,
+        "rows": [tuple(r) for r in rows],
+        "stats": tuple(stats),
+    }
+
+
 def _clear_throttle_rows(admin_engine: Engine) -> None:
-    """정리는 테이블 전체에서 대상을 고른다(순서 없음). 같은 세션 DB의 다른 테스트가 남긴 오래된 행이 묶음을 채우지 않게
-    시작 전에 비운다 — 이 테스트가 보는 행이 자기 것뿐이어야 건수가 결정적이다."""
+    """정리는 테이블 전체에서 대상을 고른다(순서 없음). 이 테스트가 보는 행이 자기 것뿐이어야 건수가 결정적이다."""
     with admin_engine.begin() as conn:
         conn.execute(text("DELETE FROM login_throttle"))
 
@@ -301,10 +324,20 @@ def test_stale_purge_is_bounded_by_batch_size(
     make_auth_app: AuthAppFactory, admin_engine: Engine
 ) -> None:
     _clear_throttle_rows(admin_engine)
+    # 빈 테이블 통계(자동 ANALYZE가 비운 직후에 돈 상태)를 일부러 만든다. 이때 한 문장 DELETE … IN (SELECT …
+    # LIMIT n FOR UPDATE SKIP LOCKED)은 Nested Loop Semi Join으로 계획되어 대상 전부를 지웠다(FIX-flaky:
+    # 전체 실행에서 간헐 `0 == 3`). 통계와 무관하게 상한이 지켜지는지 매번 이 조건에서 본다.
+    with admin_engine.connect() as conn:
+        conn.execute(text("ANALYZE login_throttle"))
     auth = make_auth_app(login_throttle_purge_batch=2)
     emails = [_unknown() for _ in range(5)]
-    for e in emails:
-        _attempt(auth.client, e, "bad")
+    statuses = [_attempt(auth.client, e, "bad").status_code for e in emails]
+    before = _throttle_dump(admin_engine, auth)
     auth.clock.advance(timedelta(hours=25))
-    _attempt(auth.client, _unknown(), "other")
-    assert _count_rows(admin_engine, *emails) == 3  # (4) 한 번에 2건만
+    statuses.append(_attempt(auth.client, _unknown(), "other").status_code)
+    assert _count_rows(admin_engine, *emails) == 3, (  # (4) 한 번에 2건만
+        statuses,
+        [throttle_key(e)[:12] for e in emails],
+        before,
+        _throttle_dump(admin_engine, auth),
+    )
