@@ -28,7 +28,8 @@
     "theme-check": "node scripts/theme-check.mjs",
     "customer-check": "node scripts/customer-check.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
-    "catalog-check": "node scripts/catalog-check.mjs"
+    "catalog-check": "node scripts/catalog-check.mjs",
+    "live-catalog-flow": "node scripts/live-catalog-flow.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
