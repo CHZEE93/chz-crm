@@ -33,10 +33,16 @@ export interface MenuButtonProps {
   /** 선택형(menuitemradio) */
   selectable?: boolean;
   'data-focus-key'?: string;
+  /** 열림·닫힘 알림 — 항목이 열릴 때 늦게 정해지는 메뉴(카드 `⋯`의 단건 조회)가 시작 신호로 쓴다 */
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function MenuButton({ items, menuLabel, buttonLabel, className, children, alignEnd, selectable, ...rest }: MenuButtonProps) {
-  const [open, setOpen] = useState(false);
+export function MenuButton({ items, menuLabel, buttonLabel, className, children, alignEnd, selectable, onOpenChange, ...rest }: MenuButtonProps) {
+  const [open, setOpenState] = useState(false);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    onOpenChange?.(v);
+  };
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -66,8 +72,16 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
     if (!open || !pos) return;
     const els = menuItems(menuRef.current);
     const checked = els.find((el) => el.getAttribute('aria-checked') === 'true');
-    (checked ?? els[0])?.focus();
+    // 쓸 수 있는 항목이 아직 없으면(불러오는 중) 메뉴 자체가 초점을 받아 Esc가 동작한다
+    (checked ?? els[0] ?? menuRef.current)?.focus();
   }, [open, pos]);
+
+  // 불러오는 동안 메뉴 자체에 있던 초점은 항목이 생기면 첫 항목으로
+  const enabledCount = items.filter((it) => !it.disabled).length;
+  useEffect(() => {
+    if (!open || !menuRef.current || document.activeElement !== menuRef.current) return;
+    menuItems(menuRef.current)[0]?.focus();
+  }, [open, enabledCount]);
 
   // 바깥 클릭·스크롤·창 크기 변경으로 닫기
   useEffect(() => {
@@ -146,6 +160,7 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
           id={menuId}
           className="p-pop"
           role="menu"
+          tabIndex={-1}
           aria-label={menuLabel}
           onKeyDown={onMenuKeyDown}
           onClick={(e) => e.stopPropagation()}
