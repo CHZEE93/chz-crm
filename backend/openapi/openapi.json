@@ -885,6 +885,49 @@
         "title": "AddressOut",
         "type": "object"
       },
+      "AssignableMemberList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssignableMemberOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AssignableMemberList",
+        "type": "object"
+      },
+      "AssignableMemberOut": {
+        "properties": {
+          "displayName": {
+            "title": "Displayname",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRefOut"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "userId": {
+            "format": "uuid",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "roles"
+        ],
+        "title": "AssignableMemberOut",
+        "type": "object"
+      },
       "AvailableAction": {
         "description": "api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드.",
         "properties": {
@@ -965,6 +1008,57 @@
           "label"
         ],
         "title": "CodeRef",
+        "type": "object"
+      },
+      "CodeValueList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CodeValueOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CodeValueList",
+        "type": "object"
+      },
+      "CodeValueOut": {
+        "description": "활성 코드값. 폼은 `id`를 보낸다(예: `classificationCode`).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "requiresNote": {
+            "title": "Requiresnote",
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "title": "Sortorder",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "label",
+          "sortOrder",
+          "requiresNote"
+        ],
+        "title": "CodeValueOut",
         "type": "object"
       },
       "CompanySettingsOut": {
@@ -3284,11 +3378,11 @@
         "title": "Page[OpportunityItem]",
         "type": "object"
       },
-      "Page_ProductOut_": {
+      "Page_ProductItem_": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ProductOut"
+              "$ref": "#/components/schemas/ProductItem"
             },
             "title": "Items",
             "type": "array"
@@ -3312,7 +3406,7 @@
           "pageSize",
           "total"
         ],
-        "title": "Page[ProductOut]",
+        "title": "Page[ProductItem]",
         "type": "object"
       },
       "Page_Union_AccountItem__AccountSummary__": {
@@ -3701,7 +3795,8 @@
         "title": "ProductCreateIn",
         "type": "object"
       },
-      "ProductOut": {
+      "ProductItem": {
+        "description": "목록 항목. `availableActions`는 없다 — 행 메뉴는 단건 조회로 연다.",
         "properties": {
           "basePrice": {
             "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
@@ -3823,6 +3918,140 @@
           "isSellable",
           "masterSource"
         ],
+        "title": "ProductItem",
+        "type": "object"
+      },
+      "ProductOut": {
+        "description": "단건·생성·수정·활성/비활성 응답. 현재 사용자가 지금 할 수 있는 행위(`availableActions`, api §3.1).",
+        "properties": {
+          "availableActions": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAction"
+            },
+            "title": "Availableactions",
+            "type": "array"
+          },
+          "basePrice": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1000.0000"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Baseprice",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "defaultTaxRate": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+                "examples": [
+                  "10.00"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrate"
+          },
+          "defaultTaxRateCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxratecode"
+          },
+          "defaultTaxRateId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulttaxrateid"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isActive": {
+            "title": "Isactive",
+            "type": "boolean"
+          },
+          "isSellable": {
+            "title": "Issellable",
+            "type": "boolean"
+          },
+          "masterSource": {
+            "enum": [
+              "CRM",
+              "ERP"
+            ],
+            "title": "Mastersource",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "GOODS",
+              "SERVICE"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "uomCode": {
+            "title": "Uomcode",
+            "type": "string"
+          },
+          "uomId": {
+            "format": "uuid",
+            "title": "Uomid",
+            "type": "string"
+          },
+          "uomName": {
+            "title": "Uomname",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "code",
+          "name",
+          "type",
+          "uomId",
+          "uomCode",
+          "uomName",
+          "basePrice",
+          "defaultTaxRateId",
+          "defaultTaxRateCode",
+          "defaultTaxRate",
+          "isActive",
+          "isSellable",
+          "masterSource",
+          "availableActions"
+        ],
         "title": "ProductOut",
         "type": "object"
       },
@@ -3931,6 +4160,22 @@
         "title": "ProductType",
         "type": "string"
       },
+      "ReasonIn": {
+        "additionalProperties": false,
+        "description": "사유가 필수인 행위(담당자 비활성화·재활성). 비어 있거나 공백뿐이면 422 `REASON_REQUIRED`.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReasonIn",
+        "type": "object"
+      },
       "RelatedRef": {
         "description": "`related[]` 고정 형식 (api §6). 권한 범위 밖 리소스는 넣지 않는다.",
         "properties": {
@@ -3980,6 +4225,33 @@
           "reason"
         ],
         "title": "ReopenIn",
+        "type": "object"
+      },
+      "RoleCode": {
+        "enum": [
+          "ADMIN",
+          "SALES_MANAGER",
+          "SALES_REP",
+          "INTEGRATION_OPERATOR"
+        ],
+        "title": "RoleCode",
+        "type": "string"
+      },
+      "RoleRefOut": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RoleCode"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "RoleRefOut",
         "type": "object"
       },
       "StageHistoryEntry": {
@@ -4245,6 +4517,56 @@
         "title": "StageSummaryOut",
         "type": "object"
       },
+      "TaxRateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TaxRateList",
+        "type": "object"
+      },
+      "TaxRateOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isDefault": {
+            "title": "Isdefault",
+            "type": "boolean"
+          },
+          "rate": {
+            "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+            "title": "Rate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "rate",
+          "isDefault"
+        ],
+        "title": "TaxRateOut",
+        "type": "object"
+      },
       "TransferIn": {
         "additionalProperties": false,
         "properties": {
@@ -4258,6 +4580,51 @@
           "ownerUserId"
         ],
         "title": "TransferIn",
+        "type": "object"
+      },
+      "UnitOfMeasureList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnitOfMeasureOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "UnitOfMeasureList",
+        "type": "object"
+      },
+      "UnitOfMeasureOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "decimalPlaces": {
+            "title": "Decimalplaces",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "decimalPlaces"
+        ],
+        "title": "UnitOfMeasureOut",
         "type": "object"
       },
       "UserRef": {
@@ -6583,6 +6950,326 @@
         ]
       }
     },
+    "/api/v1/contacts/{contact_id}/actions/deactivate": {
+      "post": {
+        "description": "담당자 비활성화(소유자 또는 영업 관리자, 활성 고객 아래에서만 — 보관 고객이면 409 `ACCOUNT_ARCHIVED`).\n\n대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정을 해제한다(고객 `version` 증가).",
+        "operationId": "deactivate_contact_api_v1_contacts__contact_id__actions_deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Deactivate Contact",
+        "tags": [
+          "customer"
+        ]
+      }
+    },
+    "/api/v1/contacts/{contact_id}/actions/reactivate": {
+      "post": {
+        "description": "담당자 재활성(영업 관리자). 보관 고객의 담당자는 먼저 고객을 재활성해야 한다(409 `ACCOUNT_ARCHIVED`).\n해제된 대표 지정은 되살리지 않는다.",
+        "operationId": "reactivate_contact_api_v1_contacts__contact_id__actions_reactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Reactivate Contact",
+        "tags": [
+          "customer"
+        ]
+      }
+    },
     "/api/v1/contacts/{contact_id}/actions/transfer": {
       "post": {
         "description": "담당자 소유자 이관(영업 관리자).",
@@ -8404,6 +9091,167 @@
         "summary": "Transfer",
         "tags": [
           "lead"
+        ]
+      }
+    },
+    "/api/v1/lookups/assignable-members": {
+      "get": {
+        "description": "소유자 지정·이관 후보(같은 기업의 활성 구성원, 표시 이름 순). 여기 있는 사람을 지정하면 409\n`INACTIVE_ASSIGNEE`가 나지 않는다.",
+        "operationId": "list_assignable_members_api_v1_lookups_assignable_members_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignableMemberList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          }
+        },
+        "summary": "List Assignable Members",
+        "tags": [
+          "lookups"
+        ]
+      }
+    },
+    "/api/v1/lookups/code-sets/{code_set}/values": {
+      "get": {
+        "description": "코드셋(예: `ACCOUNT_CLASS`)의 활성 코드값, 정렬 순서 순. 없는 코드셋은 404.",
+        "operationId": "list_code_values_api_v1_lookups_code_sets__code_set__values_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code_set",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "minLength": 1,
+              "title": "Code Set",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeValueList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "List Code Values",
+        "tags": [
+          "lookups"
+        ]
+      }
+    },
+    "/api/v1/lookups/tax-rates": {
+      "get": {
+        "description": "활성 세율(상품 등록의 `defaultTaxRateId`). 기본 세율이 먼저.",
+        "operationId": "list_tax_rates_api_v1_lookups_tax_rates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRateList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          }
+        },
+        "summary": "List Tax Rates",
+        "tags": [
+          "lookups"
+        ]
+      }
+    },
+    "/api/v1/lookups/units-of-measure": {
+      "get": {
+        "description": "판매 단위(상품 등록의 `uomId`). 코드 순.",
+        "operationId": "list_units_of_measure_api_v1_lookups_units_of_measure_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitOfMeasureList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          }
+        },
+        "summary": "List Units Of Measure",
+        "tags": [
+          "lookups"
         ]
       }
     },
@@ -11049,7 +11897,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ProductOut_"
+                  "$ref": "#/components/schemas/Page_ProductItem_"
                 }
               }
             },

@@ -91,6 +91,9 @@ _TABLE: tuple[tuple[str, str, str, str, str], ...] = (
     ("contact.create", "O", "C", "C", ""),
     ("contact.update", "O", "C", "C", ""),
     ("contact.transfer", "", "C", "", ""),
+    # 담당자 비활성화(소유자 또는 영업 관리자)·재활성(영업 관리자) — functional-requirements A5. 운영 관리자는 제외
+    ("contact.deactivate", "O", "C", "", ""),
+    ("contact.reactivate", "", "C", "", ""),
     ("lead.read", "O", "C", "", ""),
     ("lead.create", "O", "C", "", ""),
     ("lead.update", "O", "C", "", ""),

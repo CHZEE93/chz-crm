@@ -48,7 +48,9 @@ def call(
         else endpoint.build(world, world.members[0], record)
     )
     path = endpoint.path
-    if endpoint.targets_record:
+    if endpoint.path_fill is not None:
+        path = path.replace(path[path.index("{") : path.index("}") + 1], endpoint.path_fill)
+    elif endpoint.targets_record:
         rid = target_id or (record.id if record is not None else new_id())
         path = path.replace(path[path.index("{") : path.index("}") + 1], str(rid))
     headers = dict(spec.headers)

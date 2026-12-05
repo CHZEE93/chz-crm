@@ -13,16 +13,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.sales.application.opportunities import open_opportunities_of_account
+from chz_crm.modules.sales.application.opportunities import (
+    count_visible,
+    open_opportunities_of_account,
+)
 from chz_crm.modules.sales.application.opportunity_access import OPPORTUNITY_SCOPE
 from chz_crm.modules.sales.infrastructure.opportunity_models import (
     LOSS_REASON_CODE_SET,
+    OPEN,
     Opportunity,
     OpportunityStageHistory,
 )
@@ -106,3 +111,16 @@ class OpportunityBaseCurrencyGuard:
             code=iam.BASE_CURRENCY_LOCKED,
             message="금액이 기록된 영업기회가 있어 기준 통화를 바꿀 수 없습니다.",
         )
+
+
+class OpportunityAccountCounter:
+    """고객 단건 `relatedCounts.openOpportunities` = `/opportunities?accountId={id}&status=OPEN`의 `total`."""
+
+    def counts(
+        self, session: Session, *, account_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]:
+        return {
+            "open_opportunities": count_visible(
+                session, authorization, account_id=account_id, status=OPEN
+            )
+        }

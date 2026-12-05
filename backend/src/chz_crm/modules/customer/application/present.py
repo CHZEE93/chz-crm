@@ -30,8 +30,10 @@ from chz_crm.modules.customer.infrastructure.models import (
     AccountAddress,
     Contact,
 )
+from chz_crm.modules.customer.public import ACCOUNT_RELATED_COUNTER
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
+from chz_crm.shared.hooks import HookRegistry
 
 # ---------------------------------------------------------------- 참조 요약
 
@@ -134,6 +136,21 @@ def visible_contact_count(
     )
 
 
+def downstream_counts(
+    session: Session,
+    authorization: iam.Authorization,
+    account_id: UUID,
+    hooks: HookRegistry | None,
+) -> dict[str, int | None]:
+    """하류 모듈(기회·견적·활동·Task)이 등록한 탭 건수를 합친다(`ACCOUNT_RELATED_COUNTER`, api §5)."""
+    merged: dict[str, int | None] = {}
+    if hooks is None:
+        return merged
+    for counter in hooks.implementations(ACCOUNT_RELATED_COUNTER):
+        merged.update(counter.counts(session, account_id=account_id, authorization=authorization))
+    return merged
+
+
 def account_actions(authorization: iam.Authorization, account: Account) -> list[AvailableAction]:
     owner = account.owner_user_id
     archived = account.status == ARCHIVED
@@ -165,6 +182,7 @@ def account_detail(
     authorization: iam.Authorization,
     account: Account,
     level: iam.AccessLevel,
+    hooks: HookRegistry | None = None,
 ) -> AccountDetail | AccountSummary:
     if level is iam.AccessLevel.SUMMARY:
         return account_summary(account)
@@ -172,6 +190,7 @@ def account_detail(
         raise iam.not_found()
     owners = _owner_names(session, account.company_id, [account.owner_user_id])
     codes = _code_refs(session, [account.classification_code])
+    related = downstream_counts(session, authorization, account.id, hooks)
     primary = None
     if account.primary_contact_id is not None:
         contact = session.get(Contact, account.primary_contact_id)
@@ -187,11 +206,11 @@ def account_detail(
         addresses=[_address_out(a) for a in addresses_of(session, account.id)],
         related_counts=AccountRelatedCounts(
             contacts=visible_contact_count(session, authorization, account.id),
-            # 기회·견적·활동·Task 모듈(V3·V4·V6)이 생기면 그 Task가 채운다. 지금은 셀 수 없다 → null
-            open_opportunities=None,
-            quotations=None,
-            activities=None,
-            open_tasks=None,
+            # 기회·견적·활동·Task 모듈이 `ACCOUNT_RELATED_COUNTER`로 채운다(V3 기회). 등록이 없으면 null
+            open_opportunities=related.get("open_opportunities"),
+            quotations=related.get("quotations"),
+            activities=related.get("activities"),
+            open_tasks=related.get("open_tasks"),
         ),
         available_actions=account_actions(authorization, account),
     )
@@ -258,17 +277,27 @@ def contact_items(
 def contact_actions(
     authorization: iam.Authorization, contact: Contact, account_status: str
 ) -> list[AvailableAction]:
+    """api §3.1. 사유 우선순위는 서버 검사 순서와 같다: 보관 고객(잠금 단계) → 담당자 상태(서비스)."""
     archived = account_status != ACTIVE
+    inactive = contact.status != ACTIVE
     actions: list[AvailableAction] = []
-    for action, permission in (("update", "contact.update"), ("transfer", "contact.transfer")):
-        if row_level(authorization, permission, contact.owner_user_id):
-            actions.append(
-                AvailableAction(
-                    action=action,
-                    enabled=not archived,
-                    reason_code="ACCOUNT_ARCHIVED" if archived else None,
-                )
-            )
+
+    def add(action: str, permission: str, state_blocked: bool) -> None:
+        if not row_level(authorization, permission, contact.owner_user_id):
+            return
+        reason = (
+            "ACCOUNT_ARCHIVED"
+            if archived
+            else "INVALID_STATE_TRANSITION"
+            if state_blocked
+            else None
+        )
+        actions.append(AvailableAction(action=action, enabled=reason is None, reason_code=reason))
+
+    add("update", "contact.update", inactive)  # 비활성 담당자는 수정할 수 없다(A5)
+    add("transfer", "contact.transfer", False)
+    add("deactivate", "contact.deactivate", inactive)
+    add("reactivate", "contact.reactivate", not inactive)
     return actions
 
 

@@ -24,6 +24,8 @@ from chz_crm.modules.customer.application.access import (
     ACCOUNT_TRANSFER,
     ACCOUNT_UPDATE,
     CONTACT_CREATE,
+    CONTACT_DEACTIVATE,
+    CONTACT_REACTIVATE,
     CONTACT_READ,
     CONTACT_TRANSFER,
     CONTACT_UPDATE,
@@ -42,6 +44,7 @@ from chz_crm.modules.customer.application.dto import (
     ContactPatchIn,
     ContactSummary,
     Jurisdiction,
+    ReasonIn,
     RegistrationTypeCode,
     TransferIn,
 )
@@ -93,8 +96,10 @@ def _hooks(request: Request) -> HookRegistry:
     return hooks
 
 
-def _account_result(ctx: CommandContext, account: Any, *, status: int = 200) -> CommandResult:
-    body = present.account_detail(ctx.session, _auth(ctx), account, iam.AccessLevel.FULL)
+def _account_result(
+    ctx: CommandContext, account: Any, *, status: int = 200, hooks: HookRegistry | None = None
+) -> CommandResult:
+    body = present.account_detail(ctx.session, _auth(ctx), account, iam.AccessLevel.FULL, hooks)
     location = f"/api/v1{ACCOUNTS}/{account.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -188,6 +193,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_account(
+        request: Request,
         account_id: UUID,
         auth: Annotated[iam.Authorization, Depends(ACCOUNT_READ)],
         uow: UnitOfWorkDep,
@@ -196,7 +202,7 @@ def build_router() -> APIRouter:
 
         def fn(s: Any) -> Any:
             account, level = account_service.get_account(s, account_id, auth)
-            return present.account_detail(s, auth, account, level)
+            return present.account_detail(s, auth, account, level, _hooks(request))
 
         return _detail_response(uow.run(fn))
 
@@ -226,7 +232,7 @@ def build_router() -> APIRouter:
                     database, tenant=ctx.tenant, doc_type=iam.DocType.CUSTOMER, now=ctx.now
                 ),
             )
-            return _account_result(ctx, account, status=201)
+            return _account_result(ctx, account, status=201, hooks=_hooks(request))
 
         return runner.run(Command(authorize=ACCOUNT_CREATE.authorize, execute=execute))
 
@@ -237,7 +243,10 @@ def build_router() -> APIRouter:
         responses={**problem_responses(400, 401, 403, 404, 412, 422, 428), **_DUPLICATE_409},
     )
     def update_account(
-        account_id: UUID, body: AccountPatchIn, runner: VersionedCommandRunnerDep
+        request: Request,
+        account_id: UUID,
+        body: AccountPatchIn,
+        runner: VersionedCommandRunnerDep,
     ) -> Response:
         """고객 수정(보낸 필드만, `null`은 지우기).
 
@@ -251,7 +260,7 @@ def build_router() -> APIRouter:
 
         def execute(ctx: CommandContext) -> CommandResult:
             account = account_service.update_account(ctx.session, _auth(ctx), ctx.target, body)
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -283,7 +292,7 @@ def build_router() -> APIRouter:
             account = account_service.archive_account(
                 ctx.session, hooks, _auth(ctx), ctx.target, ctx.now
             )
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -300,7 +309,9 @@ def build_router() -> APIRouter:
         dependencies=[Depends(ACCOUNT_REACTIVATE.declared)],
         responses=problem_responses(400, 401, 403, 404, 409, 412, 428),
     )
-    def reactivate_account(account_id: UUID, runner: VersionedCommandRunnerDep) -> Response:
+    def reactivate_account(
+        request: Request, account_id: UUID, runner: VersionedCommandRunnerDep
+    ) -> Response:
         """보관 고객 재활성화(ARCHIVED → ACTIVE, 운영 관리자)."""
 
         def scope(ctx: CommandContext) -> None:
@@ -309,7 +320,8 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _account_result(ctx, account_service.reactivate_account(ctx.session, ctx.target))
+            account = account_service.reactivate_account(ctx.session, ctx.target)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -327,7 +339,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
     )
     def transfer_account(
-        account_id: UUID, body: TransferIn, runner: VersionedCommandRunnerDep
+        request: Request, account_id: UUID, body: TransferIn, runner: VersionedCommandRunnerDep
     ) -> Response:
         """소유자 이관(영업 관리자). 새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`)."""
 
@@ -338,7 +350,7 @@ def build_router() -> APIRouter:
 
         def execute(ctx: CommandContext) -> CommandResult:
             account = account_service.transfer_account(ctx.session, ctx.target, body.owner_user_id)
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -486,6 +498,66 @@ def build_router() -> APIRouter:
         return runner.run(
             Command(
                 authorize=CONTACT_TRANSFER.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.version,
+                execute=execute,
+            )
+        )
+
+    # 비활성화·재활성: 사유 필수(422 `REASON_REQUIRED`). 상태가 이미 그렇다면 409 `INVALID_STATE_TRANSITION`.
+    @router.post(
+        f"{CONTACTS}/{{contact_id}}/actions/deactivate",
+        response_model=ContactDetail,
+        dependencies=[Depends(CONTACT_DEACTIVATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def deactivate_contact(
+        contact_id: UUID, body: ReasonIn, runner: VersionedCommandRunnerDep
+    ) -> Response:
+        """담당자 비활성화(소유자 또는 영업 관리자, 활성 고객 아래에서만 — 보관 고객이면 409 `ACCOUNT_ARCHIVED`).
+
+        대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정을 해제한다(고객 `version` 증가)."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = contact_service.load_for_deactivate(ctx.session, _auth(ctx), contact_id)
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            contact = contact_service.deactivate_contact(ctx.session, ctx.target, body.reason)
+            return _contact_result(ctx, contact)
+
+        return runner.run(
+            Command(
+                authorize=CONTACT_DEACTIVATE.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.version,
+                execute=execute,
+            )
+        )
+
+    @router.post(
+        f"{CONTACTS}/{{contact_id}}/actions/reactivate",
+        response_model=ContactDetail,
+        dependencies=[Depends(CONTACT_REACTIVATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def reactivate_contact(
+        contact_id: UUID, body: ReasonIn, runner: VersionedCommandRunnerDep
+    ) -> Response:
+        """담당자 재활성(영업 관리자). 보관 고객의 담당자는 먼저 고객을 재활성해야 한다(409 `ACCOUNT_ARCHIVED`).
+        해제된 대표 지정은 되살리지 않는다."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = contact_service.load_for_command(
+                ctx.session, _auth(ctx), contact_id, "contact.reactivate"
+            )
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            contact = contact_service.reactivate_contact(ctx.session, ctx.target, body.reason)
+            return _contact_result(ctx, contact)
+
+        return runner.run(
+            Command(
+                authorize=CONTACT_REACTIVATE.authorize,
                 scope=scope,
                 current_version=lambda ctx: ctx.target.version,
                 execute=execute,

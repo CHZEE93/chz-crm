@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from chz_crm.shared.model import new_id
-from tests.rbac import customer_records, lead_records, sample
+from tests.rbac import customer_records, lead_records, opportunity_records, sample
 from tests.rbac.world import Member, Record, World
 
 PUBLIC = "PUBLIC"
@@ -84,6 +84,8 @@ class Endpoint:
     ends_session: bool = False
     #: 범위 안 성공 확인(`test_in_scope_commands_succeed`)에 쓰는 새 레코드의 상태(예: 재활성화는 보관 레코드)
     record_status: str = "ACTIVE"
+    #: 경로 자리표시자가 레코드가 아니라 고정 값(예: 코드셋 코드)이면 그 값. 레코드 대상 검사에서 빠진다
+    path_fill: str | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -91,7 +93,7 @@ class Endpoint:
 
     @property
     def targets_record(self) -> bool:
-        return "{" in self.path
+        return "{" in self.path and self.path_fill is None
 
 
 # ---------------------------------------------------------------- 공통 (F-01·F-04)
@@ -315,6 +317,23 @@ CUSTOMER_ENDPOINTS: list[Endpoint] = [
         CONTACT,
         build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
     ),
+    Endpoint(
+        "POST",
+        f"{CONTACTS}/{{contact_id}}/actions/deactivate",
+        "contact.deactivate",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"reason": "이직으로 거래 종료"}, headers=_if_match(r)),
+    ),
+    Endpoint(
+        "POST",
+        f"{CONTACTS}/{{contact_id}}/actions/reactivate",
+        "contact.reactivate",
+        Kind.COMMAND,
+        CONTACT,
+        build=lambda w, m, r: Call(json={"reason": "복직"}, headers=_if_match(r)),
+        record_status="INACTIVE",
+    ),
 ]
 
 ENDPOINTS.extend(CUSTOMER_ENDPOINTS)
@@ -394,6 +413,143 @@ CATALOG_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(CATALOG_ENDPOINTS)
+
+# ---------------------------------------------------------------- V3 영업기회 (C-04)
+
+OPPORTUNITIES = "/api/v1/opportunities"
+
+OPPORTUNITY = Resource(
+    name=opportunity_records.OPPORTUNITY,
+    read_permission="opportunity.read",
+    list_path=OPPORTUNITIES,
+    summary_fields=frozenset(),  # 요약 수준 없음: 볼 수 있으면 전체(api §3.2 O/C)
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+    # 단계 요약 = 같은 스코프 함수: 건수 합이 같은 순간의 전체 목록 건수와 같다
+    counts=lambda body: (body["total"], 0),
+)
+
+
+def _opp_if_match(record: Record | None) -> dict[str, str]:
+    return {"If-Match": '"1"'} if record is not None else {}
+
+
+def _new_opportunity(world: World, member: Member, record: Record | None) -> Call:
+    return Call(json={"accountId": _active_account_for(world, member), "name": "RBAC 신규 기회"})
+
+
+def _stage(world: World, member: Member, key: str) -> str:
+    return str(opportunity_records.stage_id(world, member.company_id, member.user_id, key))
+
+
+def _lose_body(world: World, member: Member, record: Record | None) -> Call:
+    reason = opportunity_records.loss_reason_id(world, member.company_id, member.user_id)
+    return Call(json={"lossReasonCode": str(reason)}, headers=_opp_if_match(record))
+
+
+OPPORTUNITY_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", "/api/v1/pipeline-stages", AUTHENTICATED, Kind.OTHER),
+    Endpoint("GET", OPPORTUNITIES, "opportunity.read", Kind.LIST, OPPORTUNITY),
+    Endpoint(
+        "GET",
+        OPPORTUNITIES,
+        "opportunity.read",
+        Kind.SEARCH,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(
+            params={"q": opportunity_records.OPPORTUNITY_SEARCH, "pageSize": "200"}
+        ),
+    ),
+    Endpoint(
+        "GET", f"{OPPORTUNITIES}/stage-summary", "opportunity.read", Kind.AGGREGATE, OPPORTUNITY
+    ),
+    Endpoint(
+        "GET", f"{OPPORTUNITIES}/{{opportunity_id}}", "opportunity.read", Kind.DETAIL, OPPORTUNITY
+    ),
+    Endpoint(
+        "GET",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/stage-history",
+        "opportunity.read",
+        Kind.OTHER,
+        OPPORTUNITY,
+    ),
+    Endpoint(
+        "POST",
+        OPPORTUNITIES,
+        "opportunity.create",
+        Kind.CREATE,
+        OPPORTUNITY,
+        build=_new_opportunity,
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{OPPORTUNITIES}/{{opportunity_id}}",
+        "opportunity.update",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"name": "바꾼 기회명"}, headers=_opp_if_match(r)),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/change-stage",
+        "opportunity.change_stage",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(
+            json={"stageId": _stage(w, m, "PROPOSAL")}, headers=_opp_if_match(r)
+        ),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/lose",
+        "opportunity.lose",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=_lose_body,
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/reopen",
+        "opportunity.reopen",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"reason": "RBAC 재개"}, headers=_opp_if_match(r)),
+        record_status="LOST",
+    ),
+    Endpoint(
+        "POST",
+        f"{OPPORTUNITIES}/{{opportunity_id}}/actions/transfer",
+        "opportunity.transfer",
+        Kind.COMMAND,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_opp_if_match(r)),
+        record_status="OPEN",
+    ),
+]
+
+ENDPOINTS.extend(OPPORTUNITY_ENDPOINTS)
+# --- V1-BE-b 입력 폼 조회 (인증만: 전 역할 읽기, 기업 공용 참조 값)
+
+LOOKUPS = "/api/v1/lookups"
+
+LOOKUP_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"{LOOKUPS}/assignable-members", AUTHENTICATED, Kind.OTHER),
+    Endpoint(
+        "GET",
+        f"{LOOKUPS}/code-sets/{{code_set}}/values",
+        AUTHENTICATED,
+        Kind.OTHER,
+        path_fill="ACCOUNT_CLASS",
+    ),
+    Endpoint("GET", f"{LOOKUPS}/units-of-measure", AUTHENTICATED, Kind.OTHER),
+    Endpoint("GET", f"{LOOKUPS}/tax-rates", AUTHENTICATED, Kind.OTHER),
+]
+
+ENDPOINTS.extend(LOOKUP_ENDPOINTS)
 
 # ---------------------------------------------------------------- V2 Lead (C-03)
 

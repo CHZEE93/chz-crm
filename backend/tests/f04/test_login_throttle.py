@@ -258,9 +258,17 @@ def _count_rows(admin_engine: Engine, *emails: str) -> int:
         )
 
 
+def _clear_throttle_rows(admin_engine: Engine) -> None:
+    """정리는 테이블 전체에서 대상을 고른다(순서 없음). 같은 세션 DB의 다른 테스트가 남긴 오래된 행이 묶음을 채우지 않게
+    시작 전에 비운다 — 이 테스트가 보는 행이 자기 것뿐이어야 건수가 결정적이다."""
+    with admin_engine.begin() as conn:
+        conn.execute(text("DELETE FROM login_throttle"))
+
+
 def test_stale_partial_failure_rows_are_purged_after_24h(
     auth: AuthApp, admin_engine: Engine
 ) -> None:
+    _clear_throttle_rows(admin_engine)
     old, fresh, locked = _unknown(), _unknown(), _unknown()
     _attempt(auth.client, old, "bad")
     for i in range(20):
@@ -292,6 +300,7 @@ def test_locked_rows_survive_while_locked_even_if_old(
 def test_stale_purge_is_bounded_by_batch_size(
     make_auth_app: AuthAppFactory, admin_engine: Engine
 ) -> None:
+    _clear_throttle_rows(admin_engine)
     auth = make_auth_app(login_throttle_purge_batch=2)
     emails = [_unknown() for _ in range(5)]
     for e in emails:

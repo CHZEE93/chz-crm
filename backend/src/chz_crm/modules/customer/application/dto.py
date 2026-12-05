@@ -114,6 +114,12 @@ class TransferIn(ApiRequest):
     owner_user_id: UUID
 
 
+class ReasonIn(ApiRequest):
+    """사유가 필수인 행위(담당자 비활성화·재활성). 비어 있거나 공백뿐이면 422 `REASON_REQUIRED`."""
+
+    reason: str = Field(max_length=500)
+
+
 class AccountSummary(ApiModel):
     """다른 담당자의 활성 고객 요약(고객 코드·표시명·활성). 편집·이력·거래는 없다."""
 

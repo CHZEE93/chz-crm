@@ -287,3 +287,59 @@ def test_pipeline_stages_lookup_for_every_role(env: Env) -> None:
             "LOST",
         ]
         assert [s["allowsQuoteSend"] for s in items] == [False, True, True, False, False]
+
+
+def test_loss_reasons_match_seed_and_only_other_needs_note(env: Env) -> None:
+    """요구사항 B4 6종: 기타만 메모 필수(시드 `requires_note`와 lose 검증이 같다). 비활성 코드는 선택 불가."""
+    from sqlalchemy import select
+
+    from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
+
+    rep = env.user("A", "rep")
+
+    def seeded(s: Any) -> list[tuple[str, str, bool, bool]]:
+        rows = s.execute(
+            select(CodeValue.code, CodeValue.label, CodeValue.requires_note, CodeValue.is_active)
+            .join(CodeSet, CodeSet.id == CodeValue.code_set_id)
+            .where(CodeSet.code == "LOSS_REASON")
+            .order_by(CodeValue.sort_order)
+        ).all()
+        return [tuple(r) for r in rows]
+
+    assert env.run_as(rep.tenant, seeded) == [
+        ("PRICE", "예산/가격", False, True),
+        ("COMPETITOR", "경쟁사", False, True),
+        ("HOLD", "프로젝트 보류·취소", False, True),
+        ("MISMATCH", "요구 불일치", False, True),
+        ("NO_RESPONSE", "무응답", False, True),
+        ("OTHER", "기타", True, True),
+    ]
+    for code in ("PRICE", "COMPETITOR", "HOLD", "MISMATCH", "NO_RESPONSE"):
+        opp = create_opportunity(rep, create_account(rep)["id"])
+        res = act(rep, opp, "lose", {"lossReasonCode": code_id(env, rep, "LOSS_REASON", code)})
+        assert res.status_code == 200, (code, res.text)
+        assert res.json()["lossReason"]["code"] == code
+    opp = create_opportunity(rep, create_account(rep)["id"])
+    other = code_id(env, rep, "LOSS_REASON", "OTHER")
+    assert act(rep, opp, "lose", {"lossReasonCode": other}).json()["errors"][0]["code"] == (
+        "NOTE_REQUIRED"
+    )
+
+    # 비활성(옛 판) 코드는 선택할 수 없다
+    def add_retired(s: Any) -> str:
+        set_id = s.scalar(select(CodeSet.id).where(CodeSet.code == "LOSS_REASON"))
+        row = CodeValue(
+            code_set_id=set_id, code="TIMING", label="시기 불일치", sort_order=90, is_active=False
+        )
+        s.add(row)
+        s.flush()
+        return str(row.id)
+
+    retired = env.run_as(rep.tenant, add_retired)
+    res = act(rep, opp, "lose", {"lossReasonCode": retired})
+    assert res.status_code == 422
+    assert res.json()["errors"][0] == {
+        "field": "lossReasonCode",
+        "code": "INVALID_CHOICE",
+        "message": "선택할 수 없는 실패 사유입니다.",
+    }

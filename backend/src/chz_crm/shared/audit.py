@@ -195,6 +195,13 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
         owner_module="sales",
     ),
     AuditAction("lead.transfer", "lead", "Lead 소유자 이관", owner_module="sales"),
+    AuditAction(
+        "contact.deactivate",
+        "contact",
+        "담당자 비활성화(사유, 대표 담당자 해제 포함)",
+        owner_module="customer",
+    ),
+    AuditAction("contact.reactivate", "contact", "담당자 재활성(사유)", owner_module="customer"),
     # V3 영업기회 (C-04). Won은 견적 수락 트랜잭션이 `sales.public.mark_won`으로 남긴다
     AuditAction("opportunity.create", "opportunity", "영업기회 생성", owner_module="sales"),
     AuditAction("opportunity.update", "opportunity", "영업기회 수정", owner_module="sales"),

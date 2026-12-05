@@ -456,3 +456,51 @@ def test_provisioning_rerun_restores_catalog_permissions(
         for g in grants
         if g.permission.startswith("catalog.")
     }
+
+
+# ---------------------------------------------------------------- availableActions (api §3.1, V1-BE-b)
+
+
+def _actions(body: dict[str, Any]) -> dict[str, tuple[bool, str | None]]:
+    return {a["action"]: (a["enabled"], a["reasonCode"]) for a in body["availableActions"]}
+
+
+def test_available_actions_follow_state_on_every_single_response(world: World) -> None:
+    admin = _admin(world)
+    product = _create(world, admin)
+    on = {
+        "update": (True, None),
+        "activate": (False, "INVALID_STATE_TRANSITION"),
+        "deactivate": (True, None),
+    }
+    off = {
+        "update": (True, None),
+        "activate": (True, None),
+        "deactivate": (False, "INVALID_STATE_TRANSITION"),
+    }
+    assert _actions(product) == on  # POST 응답
+    assert _actions(admin.client.get(f"{PRODUCTS}/{product['id']}").json()) == on  # 단건 GET
+    deactivated = _action(admin, product, "deactivate").json()
+    assert _actions(deactivated) == off
+    assert _actions(admin.client.get(f"{PRODUCTS}/{product['id']}").json()) == off
+    patched = _patch(admin, deactivated, {"name": "바꾼 이름"}).json()  # PATCH 응답
+    assert _actions(patched) == off
+    assert _actions(_action(admin, patched, "activate").json()) == on
+
+
+def test_available_actions_omit_what_the_user_may_not_do(world: World) -> None:
+    admin = _admin(world)
+    product = _create(world, admin)
+    for key in ("manager", "rep", "integration"):
+        body = world.member("A", key).client.get(f"{PRODUCTS}/{product['id']}").json()
+        assert body["availableActions"] == [], key  # catalog.manage가 없으면 행위가 없다
+
+
+def test_list_items_have_no_available_actions(world: World) -> None:
+    admin = _admin(world)
+    tag = new_id().hex[-10:]
+    _create(world, admin, name=f"행위 목록 {tag}")
+    res = admin.client.get(PRODUCTS, params={"q": tag})
+    assert res.status_code == 200 and res.json()["items"]
+    assert all("availableActions" not in item for item in res.json()["items"])
+    assert "availableActions" not in res.text

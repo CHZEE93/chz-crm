@@ -335,7 +335,7 @@ def test_sales_code_guard_checks_lead_codes_and_loss_reasons(env: Env) -> None:
     guard = sales.code_usage_guard()
     source = code_id(env, "A", "LEAD_SOURCE", "REFERRAL")
     reason = code_id(env, "A", "DISQUALIFY_REASON", "DUPLICATE")
-    loss = code_id(env, "A", "LOSS_REASON", "TIMING")
+    loss = code_id(env, "A", "LOSS_REASON", "HOLD")
 
     def check(code_set: str, value: str) -> bool:
         def fn(s: Any) -> bool:
