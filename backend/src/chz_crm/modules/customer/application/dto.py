@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from chz_crm.shared.api_model import ApiModel, ApiRequest, VersionedModel
+from chz_crm.shared.api_model import ApiModel, ApiRequest, AvailableAction, VersionedModel
 
 #: 관할·식별자 유형 열거값 — `domain.normalization.REGISTRATION_TYPES`와 같아야 한다(테스트로 확인)
 Jurisdiction = Literal["KR"]
@@ -50,14 +50,6 @@ class AccountRefOut(ApiModel):
     id: UUID
     name: str
     account_number: str
-
-
-class AvailableAction(ApiModel):
-    """api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드."""
-
-    action: str
-    enabled: bool
-    reason_code: str | None
 
 
 # ---------------------------------------------------------------- 주소
@@ -124,6 +116,12 @@ class AccountPatchIn(ApiRequest):
 
 class TransferIn(ApiRequest):
     owner_user_id: UUID
+
+
+class ReasonIn(ApiRequest):
+    """사유가 필수인 행위(담당자 비활성화·재활성). 비어 있거나 공백뿐이면 422 `REASON_REQUIRED`."""
+
+    reason: str = Field(max_length=500)
 
 
 class AccountSummary(ApiModel):

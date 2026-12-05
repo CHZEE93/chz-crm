@@ -15,6 +15,8 @@ export const PERMISSION_CATALOG = [
   'contact.create',
   'contact.update',
   'contact.transfer',
+  'contact.deactivate',
+  'contact.reactivate',
   'lead.read',
   'lead.create',
   'lead.update',

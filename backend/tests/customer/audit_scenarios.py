@@ -136,6 +136,30 @@ def _update_contact(ctx: ScenarioContext) -> UUID:
     return contact_id
 
 
+def _deactivate_contact(ctx: ScenarioContext) -> UUID:
+    contact_id = create_contact(ctx)
+    auth = authorization(ctx)
+
+    def fn(s: Any) -> None:
+        contact = contacts.load_for_deactivate(s, auth, contact_id)
+        contacts.deactivate_contact(s, contact, "이직")
+
+    ctx.uow().run(fn)
+    return contact_id
+
+
+def _reactivate_contact(ctx: ScenarioContext) -> UUID:
+    contact_id = _deactivate_contact(ctx)
+    auth = authorization(ctx)
+
+    def fn(s: Any) -> None:
+        contact = contacts.load_for_command(s, auth, contact_id, "contact.reactivate")
+        contacts.reactivate_contact(s, contact, "복직")
+
+    ctx.uow().run(fn)
+    return contact_id
+
+
 def _transfer_contact(ctx: ScenarioContext) -> UUID:
     assert ctx.peer_user_id is not None
     peer = ctx.peer_user_id
@@ -161,6 +185,8 @@ SCENARIOS: list[tuple[str, Callable[[ScenarioContext], UUID]]] = [
     ("contact.create", create_contact),
     ("contact.update", _update_contact),
     ("contact.transfer", _transfer_contact),
+    ("contact.deactivate", _deactivate_contact),
+    ("contact.reactivate", _reactivate_contact),
 ]
 
 #: 상태 전이 명령: (행위, 준비, 명령, (이전, 이후))
