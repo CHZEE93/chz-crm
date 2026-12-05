@@ -178,6 +178,32 @@ async function main() {
       for (const width of WIDTHS) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme });
         await mockAuth(ctx);
+        // 브레드크럼 확인 경로(/leads/L-0412)는 실제 Lead 상세 화면이라 상세를 조회한다(V2-FE). 백엔드가 없으니 형태만 맞는 응답을 준다.
+        await ctx.route(/\/api\/v1\/leads\/L-0412(\?|$)/, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            headers: { ETag: '"1"' },
+            body: JSON.stringify({
+              id: 'L-0412',
+              companyName: '확인용 회사(가상)',
+              contactName: null,
+              email: null,
+              phone: null,
+              source: null,
+              owner: { id: 'u-eunsol', name: '지은솔' },
+              status: 'NEW',
+              createdAt: '2026-01-01T00:00:00Z',
+              updatedAt: '2026-01-01T00:00:00Z',
+              version: 1,
+              disqualifyReason: null,
+              disqualifyNote: null,
+              conversion: null,
+              relatedCounts: { activities: null, openTasks: null },
+              availableActions: [],
+            }),
+          }),
+        );
         const page = await ctx.newPage();
         page.on('console', (m) => {
           if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[${theme} ${width}] ${m.type()}: ${m.text()}`);
@@ -295,7 +321,7 @@ async function main() {
   }
   for (const c of crumbs) {
     const ok =
-      c['브레드크럼'] === 'Lead›L-0412' &&
+      c['브레드크럼'] === 'Lead›확인용 회사(가상)' &&
       c['본문 첫 내용(레코드 헤더 첫 줄)'] === 'true' &&
       c['링크 = --c-text-link'] === 'true' &&
       c['현재 항목 = --p-text'] === 'true' &&
@@ -327,7 +353,7 @@ async function main() {
     '',
     `## 브레드크럼 자리 (${CRUMB_PAGE}, FE-03a2)`,
     '',
-    '기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `Lead › L-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/leads)에는 없음.',
+    '기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `Lead › 확인용 회사(가상)`(Lead 상세가 불러온 회사명)(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/leads)에는 없음.',
     '',
     `| ${Object.keys(crumbs[0]).join(' | ')} |`,
     `|${Object.keys(crumbs[0]).map(() => '---').join('|')}|`,
