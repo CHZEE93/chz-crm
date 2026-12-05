@@ -155,7 +155,7 @@ describe('전환 — 고객 × 담당자 조합', () => {
     await waitFor(() => expect(within(header()).getByText('전환', { selector: '.p-chip' })).toBeTruthy());
     expect(server.accounts.some((a) => a.name === UNIQUE)).toBe(true);
     const card = document.querySelector('[data-state-region="lead-conversion"]') as HTMLElement;
-    expect(within(card).getByRole('link', { name: new RegExp(UNIQUE) }).getAttribute('href')).toMatch(/^\/accounts\/a-/);
+    expect(within(card).getByRole('link', { name: new RegExp(`^${UNIQUE} A-`) }).getAttribute('href')).toMatch(/^\/accounts\/a-/);
     expect(within(card).getByRole('link', { name: '송하준' }).getAttribute('href')).toMatch(/^\/contacts\/c-/);
     expect(card.textContent).toMatch(/OP-\d+ 유니크산업/);
     // 읽기 전용: 수정·전환·이관·부적격·진행 클릭 모두 없다
@@ -407,7 +407,7 @@ describe('전환 — 전환된 Lead 화면', () => {
     expect(within(card).getByRole('link', { name: /우진어패럴 A-0077/ }).getAttribute('href')).toBe('/accounts/a-0077');
     expect(within(card).getByRole('link', { name: '최민아' }).getAttribute('href')).toBe('/contacts/c-0004');
     expect(card.textContent).toContain('OP-0501 우진어패럴 라인 증설');
-    expect(within(card).queryByRole('link', { name: /OP-0501/ })).toBeNull(); // 영업기회 화면 전 — 링크 없이 텍스트
+    expect(within(card).getByRole('link', { name: /OP-0501 우진어패럴 라인 증설/ }).getAttribute('href')).toBe('/opportunities/op-0501'); // 영업기회 상세 링크
     expect(header().querySelectorAll('.c-actions button').length).toBe(0);
     expect(step('CONVERTED')).toBeFalsy();
     expect(pathBar().querySelector('[data-closed="WON"]')).toBeTruthy();

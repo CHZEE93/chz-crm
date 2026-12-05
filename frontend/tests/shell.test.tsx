@@ -338,14 +338,14 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
   const crumbNav = () => screen.queryByRole('navigation', { name: '위치' });
 
   it('상세 경로: 본문 맨 위에 목록 링크 › 현재 항목(aria-current=page)', () => {
-    renderAt('/leads/L-0412'); // 영업기회 상세는 실제 화면(V3-FE) — 자리 표시가 남은 Lead 상세로 같은 틀을 확인한다
+    renderAt('/quotes/Q-0412'); // 영업기회(V3-FE)·Lead(V2-FE) 상세는 실제 화면 — 자리 표시가 남은 견적 상세로 같은 틀을 확인한다
     const n = crumbNav()!;
     expect(n.className).toBe('c-crumb');
-    const link = within(n).getByRole('link', { name: 'Lead' });
-    expect(link.getAttribute('href')).toBe('/leads');
+    const link = within(n).getByRole('link', { name: '견적' });
+    expect(link.getAttribute('href')).toBe('/quotes');
     const current = n.querySelector('[aria-current="page"]')!;
-    expect(current.textContent).toBe('L-0412');
-    expect(n.textContent).toBe('Lead›L-0412');
+    expect(current.textContent).toBe('Q-0412');
+    expect(n.textContent).toBe('견적›Q-0412');
     // FE-03c: 줄은 레코드 헤더 첫 줄(.c-rec > .c-rh.c-first)이다 — 본문의 첫 내용이고, 그 아래 화면 자리 표시가 온다.
     // 헤더가 첫 줄뿐이라 c-last도 붙는다. FE-03a2의 임시 흰 바탕(.p-body > .c-crumbrow)은 더 이상 맞지 않는다.
     const body = document.querySelector('main.p-body')!;

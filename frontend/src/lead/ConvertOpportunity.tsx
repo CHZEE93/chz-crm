@@ -4,7 +4,7 @@
  * 계약 4cc1511(V3 계약 병합)에서 `ConvertOpportunity`·`OpportunityRefOut`이 확정됐다. 영업기회 부분은 이 파일 한 곳에만 둔다:
  *   - 입력 칸                 `ConvertOpportunityFields` (기회명*, 소유자, 예상 금액, 예상 종료일)
  *   - 폼 값 ↔ 요청 변환        `buildConvertOpportunity` (한 변환 함수) · 서버 필드 경로 → 폼 이름 `mapOpportunityField`
- *   - 결과 표시               `OpportunityResult` (응답 `conversion.opportunity` = id·이름·번호만. 영업기회 화면(V3-FE)이 생기면 링크로 바꾼다)
+ *   - 결과 표시               `OpportunityResult` (응답 `conversion.opportunity` = id·이름·번호 → 영업기회 상세 링크)
  * 영업기회 계약이 바뀌면 이 파일만 고친다(전환 모달·상세·시험은 이 파일의 이름만 쓴다).
  *
  * 입력 규칙: 통화는 고르지 않는다 — 기업 기준 통화(`/auth/me` companySettings)를 고정 표시하고 보낸다(다르면 서버 422 `opportunity.expectedAmount.currency`). 금액은 Decimal 문자열(`Money` — 통화 코드 동반, 자릿수는 통화의 minor unit)이고 비우면 보내지 않는다. 소유자는 항상 명시해서 보낸다.
@@ -13,6 +13,8 @@ import { useCompanySettings } from '../auth/UserContext';
 import { DateField, DecimalField, TextField } from '../forms';
 import { LookupSelect, memberLabel, useAssignableMembers } from '../lookups';
 import type { ConvertOpportunity } from '../api/generated';
+import { Link } from 'react-router';
+import { opportunityPath } from '../opportunity/api';
 import { useApi } from './api';
 
 export interface OpportunityValues {
@@ -81,12 +83,14 @@ export function ConvertOpportunityFields() {
   );
 }
 
-/** 전환 결과의 영업기회 — 영업기회 화면(V3-FE) 전이라 링크 없이 번호·이름 텍스트. 볼 권한 범위 밖이면 null → 안내 문구 */
+/** 전환 결과의 영업기회 — 영업기회 상세(`/opportunities/:id`) 링크(번호 이름). 볼 권한 범위 밖이면 null → 안내 문구 */
 export function OpportunityResult({ opportunity }: { opportunity: { id: string; name: string; opportunityNumber: string } | null }) {
   if (!opportunity) return <span data-slot="conversion-opportunity-hidden">확인할 수 있는 권한이 없습니다.</span>;
   return (
     <span data-slot="conversion-opportunity">
-      {opportunity.opportunityNumber} {opportunity.name}
+      <Link className="p-link" to={opportunityPath(opportunity.id)}>
+        {opportunity.opportunityNumber} {opportunity.name}
+      </Link>
     </span>
   );
 }
