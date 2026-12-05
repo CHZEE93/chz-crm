@@ -102,15 +102,32 @@ def seed_company_reference(
             session.add(code_set)
             session.flush()
         existing = {
-            v.code
+            v.code: v
             for v in session.scalars(
                 select(CodeValue).where(
                     CodeValue.company_id == company_id, CodeValue.code_set_id == code_set.id
                 )
             )
         }
+
+        def touch(row: CodeValue) -> None:
+            row.updated_at = now
+            row.updated_by = actor_user_id
+
         for order, value in enumerate(set_seed.values, start=1):
-            if value.code in existing:
+            current = existing.get(value.code)
+            if current is not None:
+                # 앞 시드 판 값 그대로인 것만 새 판으로(관리자가 바꾼 표시명·순서는 그대로). code·requires_note는
+                # 바꾸지 않는다(시스템 코드값 보호, reference_admin).
+                if value.previous_label is not None and current.label == value.previous_label:
+                    current.label = value.label
+                    touch(current)
+                if (
+                    value.previous_sort_order is not None
+                    and current.sort_order == value.previous_sort_order
+                ):
+                    current.sort_order = order * 10
+                    touch(current)
                 continue
             session.add(
                 CodeValue(
@@ -123,6 +140,12 @@ def seed_company_reference(
                     **audit_fields(),
                 )
             )
+        # 앞 판에서 빠진 코드는 비활성화만 한다(삭제 금지 — 사용 중·과거 표시 보존). 이미 비활성이면 그대로(멱등).
+        for code in set_seed.retired:
+            old = existing.get(code)
+            if old is not None and old.is_active:
+                old.is_active = False
+                touch(old)
 
     # 기본 세율 10%
     rates = list(session.scalars(select(TaxRate).where(TaxRate.company_id == company_id)))

@@ -583,3 +583,54 @@ a.p-btn { text-decoration: none; }
 .c-latest-note { margin: 0; padding: 8px 10px; background: var(--p-surface-box); border-radius: var(--p-r-ctl); }
 .p-app .c-summary-note { color: var(--p-text); }
 .c-related-list { margin-top: 8px; }
+
+/* ---------- 영업기회 Kanban·상세 (V3-FE) — 2차 목업 crm-ext.css §7 + screen-spec §4.2·§11. 열·카드에 그림자 없음(테두리로 구분), 색은 토큰만 ---------- */
+.c-boardbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; border-top: 1px solid var(--p-line); }
+.c-boardbar { display: flex; align-items: center; gap: 8px; padding-top: 10px; flex: none; min-height: 28px; flex-wrap: wrap; }
+.c-boardbar p { margin: 0; }
+.c-board { display: flex; gap: 10px; align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; min-height: 0; flex: 1; padding: 2px 0; }
+.c-kcol { width: 264px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); overflow: hidden; }
+.c-kcol-h { padding: 8px 10px; background: var(--p-surface); border-bottom: 1px solid var(--p-line); display: grid; flex: none; }
+.c-kcol-h .c-kl1 { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.c-kcol-h .c-kn { color: var(--p-text-2); font-size: 12px; font-weight: 500; }
+.c-kcol-h .c-ksum { text-align: right; font-size: 12px; color: var(--p-text-2); }
+.c-kcol-b { overflow-y: auto; flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; }
+.c-kcard { position: relative; display: grid; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--p-line); background: var(--p-surface); }
+.c-kcard:hover { background: var(--p-surface-box); }
+.c-kcard[data-selected="true"] { background: var(--p-tint); }
+.c-kcard .c-kl1, .c-kcard .c-kl2, .c-kcard .c-kl3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.c-kcard .c-kl2, .c-kcard .c-kl3 { font-size: 12px; color: var(--p-text-2); }
+.c-kcard[data-selected="true"] .c-kl2, .c-kcard[data-selected="true"] .c-kl3 { color: var(--p-text); }
+.c-kcard a.c-kname { font-weight: 600; color: var(--p-text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.c-kcard a.c-kname::after { content: ""; position: absolute; inset: 0; }   /* 카드 어디를 눌러도 상세로 — 링크는 이름 하나(보조 기술에 한 번만 읽힌다) */
+.c-kcard a.c-kname:focus-visible { outline: none; }
+.c-kcard:has(a.c-kname:focus-visible) { outline: 2px solid var(--p-focus); outline-offset: -2px; }
+.c-kcard[data-selected="true"] a.c-kname::before { content: "✓ "; }
+.c-kcard .c-kamt { font-weight: 600; white-space: nowrap; color: var(--p-text); }
+.c-kcard.c-flash { animation: p-flash 1.2s ease 2; }
+.c-kempty { padding: 12px 10px; font-size: 12px; color: var(--p-text-2); }
+.c-kmore { padding: 8px 10px; font-size: 12px; color: var(--p-text-2); }
+@media (max-width: 1099px) {
+  /* 720–1099: Kanban 컨테이너 안 가로 스크롤(스냅) — 페이지 가로 스크롤은 없다(screen-spec §11) */
+  .c-board { scroll-snap-type: x proximity; }
+  .c-kcol { scroll-snap-align: start; }
+}
+@media (max-width: 720px) {
+  /* 720 미만: 열을 세로로 쌓는다(screen-spec §11) */
+  .c-board { flex-direction: column; overflow-x: visible; overflow-y: visible; flex: none; }
+  .c-board .c-kcol { width: auto; }
+  .c-board .c-kcol-b { overflow-y: visible; }
+  .c-boardbody { overflow-y: auto; }
+}
+.c-pathrow .c-lostnote { color: var(--p-text); }
+.c-hist-chg { white-space: normal; }
+
+/* ---------- Lead 화면 (V2-FE) — 색은 토큰만 ---------- */
+.p-app .c-newdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--p-danger); vertical-align: middle; }
+.p-app .c-convert-ctx { display: grid; gap: 8px; }
+.p-app .c-convert-ctx p { margin: 0; }
+.p-app .c-convert-section { display: grid; gap: 12px; }
+.p-app .c-convert-section + .c-convert-section { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--p-line); }
+.p-app .c-convert-result dd a { font-weight: 600; }
+.p-app .c-step.c-end.c-end-open:not([aria-disabled="true"]) { cursor: pointer; border-style: solid; font-weight: 600; }
+.p-app .c-step[aria-disabled="true"]:not(.c-end) { cursor: not-allowed; }

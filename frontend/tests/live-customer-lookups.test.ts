@@ -233,25 +233,31 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(again.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
   });
 
-  it('재활성: 영업 담당자는 403(권한 없음), 관리자는 사유 필수 → 200 ACTIVE, 활성에 다시 재활성은 409', async () => {
+  it('재활성: 영업 담당자·운영 관리자는 403(권한 없음, 행위도 없음), 영업 관리자는 사유 필수 → 200 ACTIVE, 활성에 다시 재활성은 409', async () => {
     const a = await createAccount(rep, { name: `대조재활성${tag()}` });
     const c = await createContact(rep, a.id, '재활성대상');
     const off = (await prepareContactReasonAction(rep.api, c, 'deactivate', { reason: '휴직' }).send()).data;
     const denied = await failure(prepareContactReasonAction(rep.api, off, 'reactivate', { reason: '복직' }).send());
     expect(denied.problem.status).toBe(403);
+    // 운영 관리자(ADMIN)는 contact.deactivate·reactivate 권한이 없다(RBAC 표) — 행위 목록에도 없고 호출은 403
     const asAdmin = await getContact(admin, c.id);
-    expect(actionMap(asAdmin).reactivate).toMatchObject({ enabled: true });
-    expect(actionMap(asAdmin).deactivate === undefined || actionMap(asAdmin).deactivate!.enabled === false).toBe(true);
-    const blank = await failure(prepareContactReasonAction(admin.api, asAdmin, 'reactivate', { reason: '' }).send());
+    expect(actionMap(asAdmin).reactivate).toBeUndefined();
+    expect(actionMap(asAdmin).deactivate).toBeUndefined();
+    const adminDenied = await failure(prepareContactReasonAction(admin.api, asAdmin, 'reactivate', { reason: '복직' }).send());
+    expect(adminDenied.problem.status).toBe(403);
+    const asManager = await getContact(manager, c.id);
+    expect(actionMap(asManager).reactivate).toMatchObject({ enabled: true });
+    expect(actionMap(asManager).deactivate === undefined || actionMap(asManager).deactivate!.enabled === false).toBe(true);
+    const blank = await failure(prepareContactReasonAction(manager.api, asManager, 'reactivate', { reason: '' }).send());
     expect(blank.problem.status).toBe(422);
     expect(blank.problem.errors[0]).toMatchObject({ field: 'reason', code: 'REASON_REQUIRED' });
-    const on = (await prepareContactReasonAction(admin.api, asAdmin, 'reactivate', { reason: '복직' }).send()).data;
+    const on = (await prepareContactReasonAction(manager.api, asManager, 'reactivate', { reason: '복직' }).send()).data;
     expect(on.status).toBe('ACTIVE');
-    const again = await failure(prepareContactReasonAction(admin.api, on, 'reactivate', { reason: '또' }).send());
+    const again = await failure(prepareContactReasonAction(manager.api, on, 'reactivate', { reason: '또' }).send());
     expect(again.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
   });
 
-  it('권한 범위: 영업 담당자는 남의 담당자를 비활성화할 수 없고(요약 보기라 404·403), 관리자는 기업 전체', async () => {
+  it('권한 범위: 영업 담당자는 남의 담당자를 비활성화할 수 없고(요약 보기라 404·403), 영업 관리자는 기업 전체', async () => {
     const a = await createAccount(admin, { name: `대조남의${tag()}` });
     const c = await createContact(admin, a.id, '남의담당');
     const err = await failure(prepareContactReasonAction(rep.api, c, 'deactivate', { reason: '시도' }).send());
@@ -266,17 +272,17 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const c2 = await createContact(admin, a.id, '보관담당');
     const withPrimary = (await prepareUpdateAccount(admin.api, a, { primaryContactId: c.id }).send()).data;
     expect(withPrimary.primaryContact?.id).toBe(c.id);
-    const off = (await prepareContactReasonAction(admin.api, await getContact(admin, c.id), 'deactivate', { reason: '대표 교체' }).send()).data;
+    const off = (await prepareContactReasonAction(manager.api, await getContact(manager, c.id), 'deactivate', { reason: '대표 교체' }).send()).data;
     expect(off.status).toBe('INACTIVE');
     const after = (await getAccount(admin, a.id)) as AccountDetail;
     expect(after.primaryContact).toBeNull();
     expect(after.version).toBe(withPrimary.version + 1);
     const archived = (await prepareAccountAction(admin.api, after, 'archive').send()).data;
     expect(archived.status).toBe('ARCHIVED');
-    const acts = actionMap(await getContact(admin, c2.id));
+    const acts = actionMap(await getContact(manager, c2.id));
     expect(acts.update).toMatchObject({ enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' });
     expect(acts.deactivate).toMatchObject({ enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' });
-    const err = await failure(prepareContactReasonAction(admin.api, await getContact(admin, c2.id), 'deactivate', { reason: '보관 중' }).send());
+    const err = await failure(prepareContactReasonAction(manager.api, await getContact(manager, c2.id), 'deactivate', { reason: '보관 중' }).send());
     expect(err.problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
   });
 });

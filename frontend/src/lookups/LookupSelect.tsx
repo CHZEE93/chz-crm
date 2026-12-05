@@ -7,6 +7,7 @@
  * 오류 문구는 FE-03b `describeError`(원인 + 요청 참조)를 따른다.
  */
 import type { UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useController } from 'react-hook-form';
 import { describeError } from '../api/errorCatalog';
 import { FieldShell, RequestRef, SelectField, useFormScope, type Option } from '../forms';
@@ -34,6 +35,18 @@ export function LookupSelect<T>({ name, label, region, query, toOption, noun, re
   const scope = useFormScope();
   const { field } = useController({ name, control: scope.methods.control });
   const value = (field.value as string | undefined) ?? '';
+  const ready = !query.isPending && !query.isError;
+  const focused = useRef(false);
+  // 조회가 늦게 끝나면 모달이 열릴 때 이 칸은 비활성이라 처음 초점이 창 틀·닫기 버튼에 가 있다 — 준비되는 순간 한 번 이 칸으로(이미 값을 입력한 칸에 있으면 건드리지 않는다 — 비어 있는 첫 칸에 초점이 가 있던 경우는 이 칸으로 옮긴다)
+  useEffect(() => {
+    if (!autoFocus || !ready || focused.current) return;
+    focused.current = true;
+    const el = document.querySelector<HTMLElement>(`[data-state-region="${region}"] select`);
+    const a = document.activeElement;
+    const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a.value !== '' : a instanceof HTMLSelectElement;
+    const idle = !a || a === document.body || (a instanceof HTMLElement && !!a.closest('.c-layer') && !typing);
+    if (el && idle) el.focus();
+  }, [autoFocus, ready, region]);
 
   if (query.isError) {
     const d = describeError(query.error);
