@@ -58,12 +58,12 @@ def public_routes(docs_enabled: bool) -> dict[tuple[str, str], str]:
 AUTHENTICATED_ROUTES: dict[tuple[str, str], str] = {
     ("GET", f"{API_PREFIX}/auth/me"): "현재 사용자·권한 조회(모든 역할, api §9)",
     ("POST", f"{API_PREFIX}/auth/logout"): "로그아웃(모든 역할)",
+    ("GET", f"{API_PREFIX}/pipeline-stages"): "파이프라인 단계 조회(모든 역할, V3 stageId)",
     # V1-BE-b 입력 폼 참조 값 조회: 모든 역할이 읽는 기업 공용 값(구성원은 id·표시 이름·역할만)
     ("GET", f"{API_PREFIX}/lookups/assignable-members"): "소유자 지정·이관 후보(모든 역할)",
     ("GET", f"{API_PREFIX}/lookups/code-sets/{{code_set}}/values"): "공통 코드 활성 값(모든 역할)",
     ("GET", f"{API_PREFIX}/lookups/units-of-measure"): "판매 단위(모든 역할)",
     ("GET", f"{API_PREFIX}/lookups/tax-rates"): "활성 세율(모든 역할)",
-    ("GET", f"{API_PREFIX}/pipeline-stages"): "파이프라인 단계 조회(모든 역할, V3 stageId)",
 }
 
 
@@ -127,10 +127,10 @@ def create_app(
     app.include_router(build_catalog_router(), prefix=API_PREFIX)  # V5 상품 카탈로그
     app.include_router(build_customer_router(), prefix=API_PREFIX)  # V1 고객·담당자 (C-01·C-02)
     app.include_router(build_lead_router(), prefix=API_PREFIX)  # V2 Lead (C-03)
+    app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     app.include_router(
         lookup_router, prefix=API_PREFIX
     )  # V1-BE-b 입력 폼 조회 (구성원·코드·단위·세율)
-    app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
     iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
     return app

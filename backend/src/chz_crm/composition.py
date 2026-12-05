@@ -32,6 +32,7 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     iam.CODE_USAGE_GUARD,
     iam.BASE_CURRENCY_CHANGE_GUARD,
     customer.ACCOUNT_ARCHIVE_GUARD,
+    customer.ACCOUNT_RELATED_COUNTER,
 )
 
 
@@ -62,8 +63,12 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     registry.register(
         customer.ACCOUNT_ARCHIVE_GUARD, sales.opportunity_archive_guard(), provider="sales"
     )
-    # V2·V3: Lead 유입 경로·부적격 사유와 손실 사유 코드값 사용 여부(모듈당 구현 하나 — sales 묶음),
-    # 금액이 있는 기회가 있으면 기준 통화 변경 거부
+    # V3: 고객 단건 탭 건수(열린 기회). V2·V3: 코드값 사용 여부 — Lead 유입 경로·부적격 사유 + 손실 사유
+    # (훅 자리 하나에 모듈당 구현 하나 → sales.code_usage_guard 묶음). 금액이 있는 기회가 있으면
+    # 기준 통화 변경 거부
+    registry.register(
+        customer.ACCOUNT_RELATED_COUNTER, sales.account_related_counter(), provider="sales"
+    )
     registry.register(iam.CODE_USAGE_GUARD, sales.code_usage_guard(), provider="sales")
     registry.register(
         iam.BASE_CURRENCY_CHANGE_GUARD, sales.base_currency_change_guard(), provider="sales"
