@@ -1,6 +1,6 @@
 /**
  * 상품 상세 (V5-FE) — FE-03d 레코드 상세. `/products/:id`, 영역 이름 `product-detail`.
- * 헤더: 브레드크럼·이전/다음 · 코드+명칭·상태 칩 · 액션(`productActions` — 수정, 활성/비활성) · 핵심 필드.
+ * 헤더: 브레드크럼·이전/다음 · 코드+명칭·상태 칩 · 액션(서버 `availableActions` — 수정, 활성/비활성) · 핵심 필드.
  * 탭은 두지 않는다 — 이번 단위에 데이터가 있는 탭이 없다(변경 이력·견적 사용 이력은 계약에 없음).
  * 활성/비활성은 확인 다이얼로그 → 행위 호출. 되돌리기 버튼은 없다(반대 행위가 같은 자리에 나온다). 삭제는 없다.
  */
@@ -12,7 +12,6 @@ import { formatDecimal } from '../api/decimal';
 import { describeError } from '../api/errorCatalog';
 import { isApiErrorOf } from '../api/problem';
 import { detailQuery, refetchAfterVersionConflict } from '../api/query';
-import { useCurrentUser } from '../auth/UserContext';
 import { HeaderActions, resolveActions, type ActionSpec } from '../detail/actions';
 import { HeaderError, InfoBanner } from '../detail/parts';
 import { ConfirmDialog, useModalFlow } from '../forms';
@@ -22,17 +21,17 @@ import { ForbiddenState } from '../pages/states';
 import { ErrorContent, LoadingBox, stateAttrs } from '../ui/states';
 import { useToast } from '../ui/toast';
 import { ProductFormModal } from './ProductForm';
-import { ERP_LOCK_REASON, PRODUCT_RESOURCE, TYPE_LABEL, erpLocked, prepareSetActive, productActions, productList, type Product } from './products';
+import { ERP_LOCK_REASON, PRODUCT_RESOURCE, TYPE_LABEL, erpLocked, prepareSetActive, productList, type ProductDetail } from './products';
 
 const SPECS: readonly ActionSpec[] = [
-  { action: 'edit', label: '수정', placement: 'secondary' },
+  { action: 'update', label: '수정', placement: 'secondary' },
   { action: 'deactivate', label: '비활성', placement: 'secondary', danger: true },
   { action: 'activate', label: '활성으로 전환', placement: 'primary' },
 ];
 
 export function ProductDetailPage({ api = defaultApi }: { api?: ApiClient }) {
   const { id = '' } = useParams();
-  const q = useQuery({ ...detailQuery<Product>(api, PRODUCT_RESOURCE, id) });
+  const q = useQuery({ ...detailQuery<ProductDetail>(api, PRODUCT_RESOURCE, id) });
   const r = useRecordNav(productList, api, id);
   const p = q.data?.data;
   const crumbs = [{ label: '상품', to: r.listTo }, { label: p ? `${p.code} ${p.name}` : id }];
@@ -68,17 +67,16 @@ export function ProductDetailPage({ api = defaultApi }: { api?: ApiClient }) {
 
 type Flow = 'edit' | 'toggle';
 
-function Loaded({ p, api, crumbs, recordNav }: { p: Product; api: ApiClient; crumbs: { label: string; to?: string }[]; recordNav: React.ComponentProps<typeof RecordHeader>['recordNav'] }) {
+function Loaded({ p, api, crumbs, recordNav }: { p: ProductDetail; api: ApiClient; crumbs: { label: string; to?: string }[]; recordNav: React.ComponentProps<typeof RecordHeader>['recordNav'] }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const user = useCurrentUser();
   const flow = useModalFlow<Flow>();
   const [busy, setBusy] = useState(false);
   const [toggleError, setToggleError] = useState<unknown>(null);
   const [headerError, setHeaderError] = useState<unknown>(null);
 
-  const actions = resolveActions(SPECS, productActions(p, user));
-  const refetchDetail = async () => (await qc.fetchQuery({ ...detailQuery<Product>(api, PRODUCT_RESOURCE, p.id), staleTime: 0 })).data;
+  const actions = resolveActions(SPECS, p.availableActions);
+  const refetchDetail = async () => (await qc.fetchQuery({ ...detailQuery<ProductDetail>(api, PRODUCT_RESOURCE, p.id), staleTime: 0 })).data;
   const refresh = () => qc.invalidateQueries({ queryKey: [PRODUCT_RESOURCE] });
 
   const toggle = async () => {
@@ -103,7 +101,7 @@ function Loaded({ p, api, crumbs, recordNav }: { p: Product; api: ApiClient; cru
   };
 
   const reloadAfterConflict = async () => {
-    await refetchAfterVersionConflict<Product>(qc, toggleError, PRODUCT_RESOURCE, p.id);
+    await refetchAfterVersionConflict<ProductDetail>(qc, toggleError, PRODUCT_RESOURCE, p.id);
     setToggleError(null);
   };
 
@@ -122,7 +120,7 @@ function Loaded({ p, api, crumbs, recordNav }: { p: Product; api: ApiClient; cru
             actions={actions}
             onAction={(a) => {
               setHeaderError(null);
-              if (a.action === 'edit') flow.open('edit');
+              if (a.action === 'update') flow.open('edit');
               else flow.open('toggle');
             }}
           />

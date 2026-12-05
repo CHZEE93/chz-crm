@@ -1,26 +1,24 @@
 /**
- * 상품 등록·수정 모달 폼 (V5-FE). 한 컴포넌트가 두 모드를 낸다 — 필드·필수·422 매핑·412 처리는 같다.
+ * 상품 등록·수정 모달 폼 (V5-FE, 선택지 연결 V5-FE-b). 한 컴포넌트가 두 모드를 낸다 — 필드·필수·422 매핑·412 처리는 같다.
  *
- *   edit    PATCH(If-Match = 상세 version). 바꾼 필드만 보낸다. 판매 단위·기본 세율은 **읽기 전용 표시**(PATCH에 보내지 않는다).
- *           ERP가 원본(masterSource=ERP)이면 코드·명칭·유형·기준가도 잠긴다(서버 ERP_OWNED_FIELDS) — 판매 가능만 바꾼다.
- *   create  POST(새 멱등 키). 판매 단위·기본 세율 선택지는 **선택지 공급(`choices`)**으로만 받는다. 계약에 단위·세율 조회 API가
- *           없어(경로가 /products뿐) 화면은 지금 이 모드를 열지 않는다 — 조회 API가 계약에 생기면 `choices`를 연결한다.
+ *   edit    PATCH(If-Match = 상세 version). 바꾼 필드만 보낸다. 계약 `ProductPatchIn`이 `uomId`·`defaultTaxRateId`를 받으므로
+ *           판매 단위·기본 세율을 선택할 수 있다(기본 세율은 `없음`으로 비울 수 있다 = null).
+ *           ERP가 원본(masterSource=ERP)이면 코드·명칭·유형·판매 단위·기준가가 잠긴다(서버 ERP_OWNED_FIELDS) — 판매 단위는 읽기 전용 표시,
+ *           기본 세율·판매 가능은 바꿀 수 있다.
+ *   create  POST(새 멱등 키). 판매 단위*(이름 + 코드)·기본 세율 선택지는 조회 API(`lookups/units-of-measure`·`tax-rates`)에서 받고,
+ *           세율의 기본값은 `isDefault`인 세율이다(사용자가 이미 고른 값은 덮지 않는다). 조회 실패 시 선택 칸에 오류와 `다시 시도`, 다른 입력은 유지.
  *
  * 상품 코드 중복은 서버가 422 `VALIDATION_ERROR` + `errors[{field:'code', code:'INVALID_VALUE', message:'이미 사용 중인 상품 코드입니다.'}]`로
  * 준다 — 서버 문구 그대로 코드 입력 아래에 표시된다(필드 이름 `code`).
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ApiClient } from '../api/client';
 import type { ProductCreateIn, ProductPatchIn } from '../api/generated';
-import { formatDecimal } from '../api/decimal';
-import { CheckboxField, DecimalField, ModalForm, SegmentField, SelectField, TextField, useAppForm, type Option } from '../forms';
+import { CheckboxField, DecimalField, ModalForm, SegmentField, TextField, useAppForm, useFormScope, type Option } from '../forms';
+import { LookupSelect } from '../lookups';
+import { taxRateLabel, taxRateOption, uomOption, useTaxRates, useUnitsOfMeasure } from '../lookups/catalog';
 import type { FocusTarget } from '../ui/focus';
 import { ERP_LOCK_REASON, TYPE_LABEL, erpLocked, prepareCreateProduct, preparePatchProduct, type Product, type ProductType } from './products';
-
-export interface ProductChoices {
-  uoms: readonly Option[];
-  taxRates: readonly Option[];
-}
 
 interface Values {
   code: string;
@@ -45,7 +43,7 @@ type Props = {
   onSaved: (saved: Product) => void;
 } & (
   | { mode: 'edit'; product: Product; /** 412 `최신 내용 불러오기` — 최신 상품을 돌려준다 */ reload: () => Promise<Product | undefined> }
-  | { mode: 'create'; choices: ProductChoices }
+  | { mode: 'create' }
 );
 
 export function ProductFormModal(props: Props) {
@@ -63,8 +61,8 @@ export function ProductFormModal(props: Props) {
       type: product?.type ?? 'GOODS',
       basePrice: product?.basePrice ?? '',
       isSellable: product?.isSellable ?? true,
-      uomId: '',
-      defaultTaxRateId: '',
+      uomId: product?.uomId ?? '',
+      defaultTaxRateId: product?.defaultTaxRateId ?? '',
     },
     prepare: (v) => {
       if (props.mode === 'edit') {
@@ -75,7 +73,9 @@ export function ProductFormModal(props: Props) {
           if (v.name.trim() !== cur.name) body.name = v.name.trim();
           if (v.type !== cur.type) body.type = v.type;
           if (v.basePrice !== cur.basePrice) body.basePrice = v.basePrice;
+          if (v.uomId !== cur.uomId) body.uomId = v.uomId;
         }
+        if (v.defaultTaxRateId !== (cur.defaultTaxRateId ?? '')) body.defaultTaxRateId = v.defaultTaxRateId || null;
         if (v.isSellable !== cur.isSellable) body.isSellable = v.isSellable;
         return preparePatchProduct(api, cur, body);
       }
@@ -113,30 +113,68 @@ export function ProductFormModal(props: Props) {
       <TextField name="code" label="코드" required maxLength={50} disabled={locked} autoFocus hint="기업 안에서 겹치지 않는 값입니다." />
       <TextField name="name" label="명칭" required maxLength={200} disabled={locked} />
       <SegmentField name="type" label="유형" required options={TYPE_CHOICES} disabled={locked} />
-      {props.mode === 'create' ? (
-        <>
-          <SelectField name="uomId" label="판매 단위" required options={props.choices.uoms} placeholder="선택해주세요" />
-          <SelectField name="defaultTaxRateId" label="기본 세율" options={props.choices.taxRates} placeholder="없음" />
-        </>
+      {locked && product ? (
+        <ReadOnly label="판매 단위" value={`${product.uomName} (${product.uomCode})`} hint="ERP가 원본이라 바꿀 수 없습니다." />
       ) : (
-        <>
-          <ReadOnly label="판매 단위" value={`${props.product.uomName} (${props.product.uomCode})`} />
-          <ReadOnly label="기본 세율" value={props.product.defaultTaxRate === null ? '없음' : `${props.product.defaultTaxRateCode ?? ''} ${formatDecimal(props.product.defaultTaxRate, { scale: 2 })}%`.trim()} />
-        </>
+        <UomSelect api={api} current={product} />
       )}
+      <TaxSelect api={api} current={product} fillDefault={!edit} />
       <DecimalField name="basePrice" label="기준가" required scale={4} disabled={locked} />
       <CheckboxField name="isSellable" label="판매 가능(새 견적 행에서 선택할 수 있음)" />
     </ModalForm>
   );
 }
 
-/** 이 화면에서 바꾸지 않는 값 — 라벨 + 값(입력 칸이 아니다) */
-function ReadOnly({ label, value }: { label: string; value: string }) {
+/** 판매 단위 선택(필수) — 조회 실패 시 오류 + 다시 시도, 수정에서 현재 값이 목록에 없어도 값을 남긴다 */
+function UomSelect({ api, current }: { api: ApiClient; current: Product | null }) {
+  const q = useUnitsOfMeasure(api);
+  return (
+    <LookupSelect
+      name="uomId"
+      label="판매 단위"
+      region="product-uom"
+      query={q}
+      toOption={uomOption}
+      noun="판매 단위 목록"
+      required
+      placeholder="선택해주세요"
+      currentLabel={current ? `${current.uomName} (${current.uomCode})` : undefined}
+    />
+  );
+}
+
+/** 기본 세율 선택(선택 사항, `없음` = 비움). 등록에서는 세율 목록이 도착했을 때 `isDefault` 세율을 한 번 채운다 */
+function TaxSelect({ api, current, fillDefault }: { api: ApiClient; current: Product | null; fillDefault: boolean }) {
+  const q = useTaxRates(api);
+  const { methods } = useFormScope();
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!fillDefault || filled.current || !q.data) return;
+    filled.current = true;
+    const def = q.data.find((t) => t.isDefault);
+    if (def && !methods.getValues('defaultTaxRateId')) methods.setValue('defaultTaxRateId', def.id, { shouldDirty: false });
+  }, [fillDefault, q.data, methods]);
+  return (
+    <LookupSelect
+      name="defaultTaxRateId"
+      label="기본 세율"
+      region="product-tax-rate"
+      query={q}
+      toOption={taxRateOption}
+      noun="세율 목록"
+      placeholder="없음"
+      currentLabel={current?.defaultTaxRate ? taxRateLabel({ code: current.defaultTaxRateCode ?? '', rate: current.defaultTaxRate }) : undefined}
+    />
+  );
+}
+
+/** 이 화면에서 바꿀 수 없는 값 — 라벨 + 값(입력 칸이 아니다) */
+function ReadOnly({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="p-field" data-readonly-field={label}>
       <span className="p-label">{label}</span>
       <div>{value}</div>
-      <span className="p-hint">이 화면에서는 바꿀 수 없습니다.</span>
+      <span className="p-hint">{hint}</span>
     </div>
   );
 }
