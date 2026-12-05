@@ -54,6 +54,7 @@ export const FAKE_USERS: Record<RoleKey, CurrentUser> = {
       PERM.contactRead,
       PERM.contactCreate,
       PERM.catalogRead,
+      PERM.catalogManage,
       PERM.adminUserManage,
       PERM.adminRoleManage,
       PERM.adminCompanyManage,
