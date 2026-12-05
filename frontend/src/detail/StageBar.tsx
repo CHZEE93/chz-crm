@@ -40,6 +40,15 @@ export interface StageClosed {
   closedAt?: string | null;
   /** 실패 사유 등 */
   reason?: string | null;
+  /** 진행 단계 표시: 기본 `done`(모두 ✓). 어디까지 갔는지 모르는 종결(Lead 부적격)은 `plain`(표시 없음) */
+  steps?: 'done' | 'plain';
+}
+
+/** 끝 단계(성공)를 누를 수 있게 하는 Lead(V2-FE)용 확장 — 눌러도 이동하지 않고 호출부가 전환 화면을 연다 */
+export interface StageEndAction {
+  onPress: () => void;
+  /** 있으면 누를 수 없다(`aria-disabled` + 이 사유) */
+  disabledReason?: string | null;
 }
 
 export interface StageBarProps {
@@ -57,6 +66,16 @@ export interface StageBarProps {
   trailing?: ReactNode;
   /** `성공` 단계에 붙는 글자 */
   wonNote?: string;
+  /**
+   * 이전(완료) 단계를 누르면: `reason` = 사유 입력(기본, 영업기회) · `none` = 누를 수 없다(`aria-disabled`, Lead는 역행 규칙이 없다).
+   */
+  backward?: 'reason' | 'none';
+  /** 이 단계로는 이동할 수 없다는 사유(단계 id → 문구). 건너뛰기 불가(Lead 신규 → 적격) 등 — `aria-disabled` + 설명 */
+  blocked?: Readonly<Record<string, string>>;
+  /** 끝 단계를 누를 수 있게(Lead 전환 화면 열기). 없으면 눌 수 없는 끝 단계(영업기회 `성공`) */
+  endAction?: StageEndAction;
+  /** 종결 표시 이름(기본 `성공`·`실패`) — Lead는 `전환`·`부적격` */
+  closedNames?: { won: string; lost: string };
 }
 
 /** 이 단계의 이동 방향 — 현재보다 앞이면 `backward`(이전 단계) */
@@ -65,7 +84,7 @@ export function directionOf(stages: readonly StageDef[], currentId: string, toId
   return open.findIndex((s) => s.id === toId) < open.findIndex((s) => s.id === currentId) ? 'backward' : 'forward';
 }
 
-export function StageBar({ stages, currentId, closed, onRequestMove, busy, locked, trailing, wonNote = '견적 수락 시' }: StageBarProps) {
+export function StageBar({ stages, currentId, closed, onRequestMove, busy, locked, trailing, wonNote = '견적 수락 시', backward = 'reason', blocked, endAction, closedNames = { won: '성공', lost: '실패' } }: StageBarProps) {
   const inert = busy || locked;
   const open = [...stages].filter((s) => s.category === 'OPEN').sort((a, b) => a.order - b.order);
   const won = [...stages].filter((s) => s.category === 'WON').sort((a, b) => a.order - b.order)[0];
@@ -79,13 +98,15 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, locke
     const detail = [closed.closedAt, isWon ? null : closed.reason].filter(Boolean).join(' · ');
     return (
       <div className="c-pathrow" data-slot="stage-bar">
-        <ol className="c-path c-closed" aria-label={`단계 진행 (종결: ${isWon ? '성공' : '실패'})`}>
+        <ol className="c-path c-closed" aria-label={`단계 진행 (종결: ${isWon ? closedNames.won : closedNames.lost})`}>
           {open.map((s) => (
             <li key={s.id}>
-              <span className="c-step c-done" data-stage-id={s.id}>
-                <span className="c-ic" aria-hidden="true">
-                  ✓
-                </span>
+              <span className={closed.steps === 'plain' ? 'c-step' : 'c-step c-done'} data-stage-id={s.id}>
+                {closed.steps !== 'plain' && (
+                  <span className="c-ic" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
                 {s.label}
               </span>
             </li>
@@ -95,7 +116,7 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, locke
               <span className="c-ic" aria-hidden="true">
                 {isWon ? '✓' : '✕'}
               </span>
-              {isWon ? (won?.label ?? '성공') : '실패'}
+              {isWon ? (won?.label ?? closedNames.won) : closedNames.lost}
               {detail && <small> {detail}</small>}
             </span>
           </li>
@@ -124,6 +145,30 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, locke
     <div className="c-pathrow" data-slot="stage-bar" data-focus-region="">
       <ol className="c-path" aria-label={`단계 진행 (현재: ${current?.label ?? '—'})`} ref={listRef} onKeyDown={onKeyDown} aria-busy={busy || undefined}>
         {items.map(({ stage: s, end }, idx) => {
+          if (end && endAction) {
+            // Lead: 끝 단계 = 전환. 누르면 이동하지 않고 전환 화면을 연다(적격일 때만 — 아니면 사유와 함께 `aria-disabled`)
+            const off = inert || !!endAction.disabledReason;
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className="c-step c-end c-end-open"
+                  aria-disabled={off || undefined}
+                  tabIndex={rovingId === s.id ? 0 : -1}
+                  data-stage-id={s.id}
+                  data-focus-key={`step-${s.id}`}
+                  onFocus={() => setRoving(s.id)}
+                  title={endAction.disabledReason ?? undefined}
+                  aria-label={endAction.disabledReason ? `${s.label} — ${endAction.disabledReason}` : `${s.label} — 전환 화면 열기`}
+                  onClick={() => {
+                    if (!off) endAction.onPress();
+                  }}
+                >
+                  {s.label}
+                </button>
+              </li>
+            );
+          }
           if (end) {
             return (
               <li key={s.id}>
@@ -158,6 +203,8 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, locke
               </li>
             );
           }
+          // 눌러도 이동할 수 없는 단계: 역행 불가(Lead) · 건너뛰기 불가 등 호출부가 준 사유
+          const blockedWhy = blocked?.[s.id] ?? (done && backward === 'none' ? '이전 단계로는 돌아갈 수 없습니다.' : null);
           return (
             <li key={s.id}>
               <button
@@ -166,11 +213,16 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, locke
                 tabIndex={tab}
                 data-stage-id={s.id}
                 data-focus-key={`step-${s.id}`}
-                aria-disabled={inert || undefined}
-                aria-label={`${s.label}${done ? ' (완료) — 이 단계로 되돌리기, 사유 필요' : ' — 이 단계로 이동'}`}
+                aria-disabled={inert || blockedWhy ? true : undefined}
+                title={blockedWhy ?? undefined}
+                aria-label={
+                  blockedWhy
+                    ? `${s.label}${done ? ' (완료)' : ''} — ${blockedWhy}`
+                    : `${s.label}${done ? ' (완료) — 이 단계로 되돌리기, 사유 필요' : ' — 이 단계로 이동'}`
+                }
                 onFocus={() => setRoving(s.id)}
                 onClick={() => {
-                  if (inert || !current) return;
+                  if (inert || !current || blockedWhy) return;
                   onRequestMove({ to: s, from: current, direction: done ? 'backward' : 'forward' });
                 }}
               >

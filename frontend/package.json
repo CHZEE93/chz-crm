@@ -27,6 +27,8 @@
     "contrast-all": "node scripts/contrast-all.mjs",
     "theme-check": "node scripts/theme-check.mjs",
     "customer-check": "node scripts/customer-check.mjs",
+    "lead-check": "node scripts/lead-check.mjs",
+    "live-lead-flow": "node scripts/live-lead-flow.mjs",
     "opportunity-check": "node scripts/opportunity-check.mjs",
     "live-opportunity-flow": "node scripts/live-opportunity-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",

@@ -624,3 +624,13 @@ a.p-btn { text-decoration: none; }
 }
 .c-pathrow .c-lostnote { color: var(--p-text); }
 .c-hist-chg { white-space: normal; }
+
+/* ---------- Lead 화면 (V2-FE) — 색은 토큰만 ---------- */
+.p-app .c-newdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--p-danger); vertical-align: middle; }
+.p-app .c-convert-ctx { display: grid; gap: 8px; }
+.p-app .c-convert-ctx p { margin: 0; }
+.p-app .c-convert-section { display: grid; gap: 12px; }
+.p-app .c-convert-section + .c-convert-section { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--p-line); }
+.p-app .c-convert-result dd a { font-weight: 600; }
+.p-app .c-step.c-end.c-end-open:not([aria-disabled="true"]) { cursor: pointer; border-style: solid; font-weight: 600; }
+.p-app .c-step[aria-disabled="true"]:not(.c-end) { cursor: not-allowed; }

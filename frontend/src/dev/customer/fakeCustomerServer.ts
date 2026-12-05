@@ -190,7 +190,26 @@ interface Cached {
   headers: Record<string, string>;
 }
 
-export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: number } = {}): FakeCustomerServer {
+/** 확장 처리기가 쓰는 도구 — Lead 가짜 응답 계층(V2-FE)이 같은 멱등·CSRF·기록·실패 주입·고객 데이터를 그대로 쓰게 한다 */
+export interface FakeExtendCtx {
+  role: () => ViewerRole;
+  accounts: FakeAccount[];
+  contacts: FakeContact[];
+  json: (status: number, body: unknown, headers?: Record<string, string>) => Response;
+  problem: (status: number, code: string, extra?: Record<string, unknown>, headers?: Record<string, string>) => Response;
+  validation: (errors: { field: string; code: string; message?: string }[]) => Response;
+  notFound: () => Response;
+  etag: (v: number) => Record<string, string>;
+  ifMatch: (h: Headers, version: number) => Response | null;
+  page: <T>(rows: T[], q: URLSearchParams) => { items: T[]; page: number; pageSize: number; total: number };
+  sortRows: <T>(rows: T[], sort: string | null, allowed: string[], get: (r: T, k: string) => string) => T[];
+  memberRef: (id: unknown) => { id: string; name: string } | null;
+  /** 기본 처리기(고객사·담당자·조회)를 직접 부른다 — 멱등·기록을 거치지 않는다(내부 호출) */
+  call: (method: string, path: string, q: URLSearchParams, headers: Headers, body: unknown) => Promise<Response>;
+}
+export type FakeExtraHandler = (method: string, path: string, q: URLSearchParams, headers: Headers, body: unknown) => Response | null | Promise<Response | null>;
+
+export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: number; extend?: (ctx: FakeExtendCtx) => FakeExtraHandler } = {}): FakeCustomerServer {
   const { accounts, contacts } = seed();
   let role: ViewerRole = opts.role ?? 'rep';
   let latency = opts.latencyMs ?? 0;
@@ -403,8 +422,13 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
   };
 
   // ---------------------------------------------------------------- 라우터
+  let extension: FakeExtraHandler | null = null;
   async function handle(method: string, path: string, q: URLSearchParams, headers: Headers, body: unknown): Promise<Response> {
     let m: RegExpExecArray | null;
+    if (extension) {
+      const r = await extension(method, path, q, headers, body);
+      if (r) return r;
+    }
 
     // ---- 고객사
     if (method === 'GET' && path === '/accounts') {
@@ -638,6 +662,32 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       return json(200, { items: CLASS_VALUES });
     }
     return problem(404, 'NOT_FOUND', { detail: `fake: ${method} ${path}` });
+  }
+
+  if (opts.extend) {
+    extension = opts.extend({
+      role: () => role,
+      accounts,
+      contacts,
+      json,
+      problem,
+      validation,
+      notFound,
+      etag,
+      ifMatch,
+      page,
+      sortRows,
+      memberRef,
+      call: async (method, path, q, headers, body) => {
+        const saved = extension;
+        extension = null; // 내부 호출이 확장 처리기로 되돌아가지 않게
+        try {
+          return await handle(method, path, q, headers, body);
+        } finally {
+          extension = saved;
+        }
+      },
+    });
   }
 
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
