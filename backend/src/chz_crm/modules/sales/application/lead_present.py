@@ -29,16 +29,15 @@ from chz_crm.modules.sales.domain.lead_states import (
     rejection,
 )
 from chz_crm.modules.sales.infrastructure.lead_models import Lead
+from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 
 
-def _code_refs(session: Session, ids: Sequence[UUID | None]) -> dict[UUID, customer.CodeRef]:
+def _code_refs(session: Session, ids: Sequence[UUID | None]) -> dict[UUID, CodeRef]:
     refs = iam.code_values(session, [i for i in ids if i is not None])
-    return {k: customer.CodeRef(id=v.id, code=v.code, label=v.label) for k, v in refs.items()}
+    return {k: CodeRef(id=v.id, code=v.code, label=v.label) for k, v in refs.items()}
 
 
-def _item_fields(
-    lead: Lead, owners: dict[UUID, str], codes: dict[UUID, customer.CodeRef]
-) -> dict[str, Any]:
+def _item_fields(lead: Lead, owners: dict[UUID, str], codes: dict[UUID, CodeRef]) -> dict[str, Any]:
     return {
         "id": lead.id,
         "company_name": lead.company_name,
@@ -47,7 +46,7 @@ def _item_fields(
         "phone": lead.phone,
         "source": codes.get(lead.source_code) if lead.source_code else None,
         "status": lead.status,
-        "owner": customer.UserRef(id=lead.owner_user_id, name=owners.get(lead.owner_user_id)),
+        "owner": UserRef(id=lead.owner_user_id, name=owners.get(lead.owner_user_id)),
         "created_at": lead.created_at,
         "updated_at": lead.updated_at,
         "version": lead.version,
@@ -65,16 +64,14 @@ def lead_items(
     return [LeadItem(**_item_fields(lead, owners, codes)) for lead in leads]
 
 
-def lead_actions(authorization: iam.Authorization, lead: Lead) -> list[customer.AvailableAction]:
+def lead_actions(authorization: iam.Authorization, lead: Lead) -> list[AvailableAction]:
     owner = lead.owner_user_id
-    actions: list[customer.AvailableAction] = []
+    actions: list[AvailableAction] = []
 
     def add(action: str, permission: str, blocked_by: str | None) -> None:
         if row_level(authorization, permission, owner):
             actions.append(
-                customer.AvailableAction(
-                    action=action, enabled=blocked_by is None, reason_code=blocked_by
-                )
+                AvailableAction(action=action, enabled=blocked_by is None, reason_code=blocked_by)
             )
 
     closed = None if is_open(lead.status) else INVALID_TRANSITION
@@ -102,7 +99,7 @@ def conversion_out(
     if lead.converted_contact_id is not None:
         linked = customer.readable_contact(session, authorization, lead.converted_contact_id)
         if linked is not None:
-            contact = customer.ContactRefOut(id=linked.id, name=linked.name)
+            contact = customer.ContactRef(id=linked.id, name=linked.name)
     return LeadConversionOut(
         converted_at=lead.converted_at,
         account=account,

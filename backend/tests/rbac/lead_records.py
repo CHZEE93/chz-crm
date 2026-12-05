@@ -15,7 +15,6 @@ from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeVal
 from chz_crm.modules.sales.infrastructure.lead_models import Lead
 from chz_crm.shared.model import new_id
 from chz_crm.shared.tenancy import TenantContext
-from tests.lead import opportunity_double
 from tests.rbac.world import Record, World
 
 LEAD = "lead"
@@ -52,7 +51,6 @@ def insert_lead(world: World, company_id: UUID, owner_user_id: UUID, status: str
 
 def seed(world: World, owners: list[tuple[UUID, UUID]]) -> None:
     """(기업, 소유자)마다 Lead NEW·DISQUALIFIED."""
-    opportunity_double.install()
     world.makers[LEAD] = insert_lead
     for company_id, owner in owners:
         for status in ("NEW", "DISQUALIFIED"):

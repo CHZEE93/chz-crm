@@ -16,10 +16,9 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer.application import accounts, contacts
-from chz_crm.modules.customer.application import errors as err
 from chz_crm.modules.customer.application.access import ACCOUNT_SCOPE, CONTACT_SCOPE
 from chz_crm.modules.customer.application.dto import AccountCreateIn, ContactCreateIn
-from chz_crm.modules.customer.infrastructure.models import ACTIVE, Account, Contact
+from chz_crm.modules.customer.infrastructure.models import Account, Contact
 from chz_crm.modules.customer.public import AccountRef, LinkedContact, NewAccount, NewContact
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.errors import ApiError
@@ -115,15 +114,3 @@ def create_contact(
         )
     )
     return _contact_ref(contacts.create_contact(session, authorization, body))
-
-
-def lock_linkable_contact(session: Session, *, account_id: UUID, contact_id: UUID) -> LinkedContact:
-    """`account FOR SHARE`를 잡은 뒤 부른다.
-
-    담당자가 그 고객의 **활성** 담당자가 아니면 409 `CONTACT_NOT_IN_ACCOUNT`, 없으면 404."""
-    contact = session.get(Contact, contact_id, populate_existing=True)
-    if contact is None:
-        raise iam.not_found()
-    if contact.account_id != account_id or contact.status != ACTIVE:
-        raise err.contact_not_in_account()
-    return _contact_ref(contact)

@@ -315,6 +315,9 @@ def build_router() -> APIRouter:
                 allocate_account_number=lambda: iam.preallocate_number(
                     database, tenant=ctx.tenant, doc_type=iam.DocType.CUSTOMER, now=ctx.now
                 ),
+                allocate_opportunity_number=lambda: iam.preallocate_number(
+                    database, tenant=ctx.tenant, doc_type=iam.DocType.OPPORTUNITY, now=ctx.now
+                ),
             )
             return _result(ctx, lead)
 

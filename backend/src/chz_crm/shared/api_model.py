@@ -16,6 +16,7 @@ class RenameIn(ApiRequest):                  # 요청: camelCase만 받는다, �
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -59,3 +60,22 @@ class VersionedModel(ApiModel):
     """집계 루트 응답(단건·목록 항목 공용). `version`은 `If-Match`에 그대로 쓴다 (api §4·§7)."""
 
     version: int
+
+
+class AvailableAction(ApiModel):
+    """api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드."""
+
+    action: str
+    enabled: bool
+    reason_code: str | None
+
+
+class UserRef(ApiModel):
+    id: UUID
+    name: str | None
+
+
+class CodeRef(ApiModel):
+    id: UUID
+    code: str
+    label: str

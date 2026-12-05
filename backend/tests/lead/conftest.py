@@ -1,6 +1,6 @@
 """V2 Lead 테스트 공용: 2개 기업(시드 함수) × 역할별 사용자(실제 로그인) — 고객 테스트와 같은 세계 구성.
 
-영업기회 생성은 V3 병합 전까지 테스트 대역(`opportunity_double`)이다.
+전환은 실제 영업기회(V3 `sales.public.create_opportunity`)를 만든다.
 """
 
 from __future__ import annotations
@@ -15,12 +15,10 @@ from sqlalchemy.engine import URL
 
 from chz_crm.modules.customer.infrastructure.models import Account, Contact
 from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
+from chz_crm.modules.sales.infrastructure.opportunity_models import Opportunity
 from chz_crm.shared.audit import AuditLog
 from chz_crm.shared.model import new_id
 from tests.customer.conftest import Env, User, build_env, if_match
-from tests.lead import opportunity_double
-
-opportunity_double.install()
 
 LEADS = "/api/v1/leads"
 
@@ -101,16 +99,37 @@ def convert_body(**overrides: Any) -> dict[str, Any]:
     return body
 
 
-def counts(env: Env, company: str) -> tuple[int, int]:
-    """그 기업의 (고객 수, 담당자 수) — 관리자 컨텍스트로 직접 센다."""
+def counts(env: Env, company: str) -> tuple[int, int, int]:
+    """그 기업의 (고객 수, 담당자 수, 영업기회 수) — 관리자 컨텍스트로 직접 센다."""
     admin = env.user(company, "admin")
 
-    def fn(s: Any) -> tuple[int, int]:
+    def fn(s: Any) -> tuple[int, int, int]:
         accounts = s.scalar(select(func.count()).select_from(Account))
         contacts = s.scalar(select(func.count()).select_from(Contact))
-        return int(accounts), int(contacts)
+        opportunities = s.scalar(select(func.count()).select_from(Opportunity))
+        return int(accounts), int(contacts), int(opportunities)
 
-    result: tuple[int, int] = env.run_as(admin.tenant, fn)
+    result: tuple[int, int, int] = env.run_as(admin.tenant, fn)
+    return result
+
+
+def opportunity_row(env: Env, company: str, opportunity_id: str) -> dict[str, Any]:
+    """영업기회 행의 값(전환 결과 확인용)."""
+    admin = env.user(company, "admin")
+
+    def fn(s: Any) -> dict[str, Any]:
+        o = s.get(Opportunity, UUID(opportunity_id))
+        return {
+            "account_id": str(o.account_id),
+            "primary_contact_id": str(o.primary_contact_id),
+            "owner_user_id": o.owner_user_id,
+            "source_lead_id": str(o.source_lead_id),
+            "expected_amount": o.expected_amount,
+            "status": o.status,
+            "name": o.name,
+        }
+
+    result: dict[str, Any] = env.run_as(admin.tenant, fn)
     return result
 
 

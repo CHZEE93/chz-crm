@@ -1,7 +1,7 @@
 """V2 Lead 감사 시나리오 (tests/f06/audit_coverage.py가 등록한다). 실제 application 서비스 경로로 실행한다.
 
 행위자는 시나리오 기업의 구성원(ADMIN + SALES_MANAGER 권한 — 재개·이관 포함), 이관의 새 소유자는
-`ScenarioContext.peer_user_id`. 전환의 영업기회는 V3 병합 전까지 테스트 대역(`opportunity_double`)이 만든다.
+`ScenarioContext.peer_user_id`.
 """
 
 from __future__ import annotations
@@ -23,12 +23,9 @@ from chz_crm.modules.sales.application.lead_dto import (
 )
 from chz_crm.shared.model import new_id
 from tests.customer.audit_scenarios import authorization
-from tests.lead import opportunity_double
 
 if TYPE_CHECKING:
     from tests.f06.audit_coverage import ScenarioContext
-
-opportunity_double.install()
 
 
 def _number() -> str:
@@ -116,7 +113,35 @@ def disqualified(ctx: ScenarioContext) -> UUID:
     return lead_id
 
 
+def _ensure_pipeline(ctx: ScenarioContext) -> None:
+    """감사 틀의 기업은 기준 정보 시드가 없다 — 기회 생성에 필요한 기본 파이프라인·단계를 만든다."""
+    from chz_crm.modules.sales.domain.pipeline_data import DEFAULT_PIPELINE_NAME, STAGES
+    from chz_crm.modules.sales.infrastructure.models import Pipeline, PipelineStage
+
+    def fn(s: Any) -> None:
+        if s.scalar(select(Pipeline.id).where(Pipeline.is_default.is_(True))) is not None:
+            return
+        pipeline = Pipeline(name=DEFAULT_PIPELINE_NAME, is_default=True, is_active=True)
+        s.add(pipeline)
+        s.flush()
+        for stage in STAGES:
+            s.add(
+                PipelineStage(
+                    pipeline_id=pipeline.id,
+                    stage_key=stage.stage_key,
+                    label=stage.label,
+                    sort_order=stage.sort_order,
+                    category=stage.category,
+                    allows_quote_send=stage.allows_quote_send,
+                )
+            )
+        s.flush()
+
+    ctx.uow().run(fn)
+
+
 def convert(ctx: ScenarioContext, lead_id: UUID) -> None:
+    _ensure_pipeline(ctx)
     auth = authorization(ctx)
     body = LeadConvertIn.model_validate(
         {
@@ -129,7 +154,13 @@ def convert(ctx: ScenarioContext, lead_id: UUID) -> None:
     def fn(s: Any) -> None:
         prepared = lead_conversion.prepare(s, auth, lead_id, body)
         lead_conversion.convert(
-            s, auth, prepared, body, now=ctx.uow().now, allocate_account_number=_number
+            s,
+            auth,
+            prepared,
+            body,
+            now=ctx.uow().now,
+            allocate_account_number=_number,
+            allocate_opportunity_number=_number,
         )
 
     ctx.uow().run(fn)
