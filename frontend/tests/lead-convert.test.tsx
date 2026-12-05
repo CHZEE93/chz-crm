@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * V2-FE Lead 전환 — 고객(새·기존) × 담당자(새·기존) 조합, 멱등 키(같은 입력 재시도 = 같은 키), 중복 고객 409 → `기존 고객 연결로 바꾸기`,
- * ALREADY_CONVERTED, 422 필드 매핑, 412, 전환 뒤 읽기 전용. 영업기회 부분은 V3 계약 미확정(ConvertOpportunity.tsx) — 요청 모양만 확인한다.
+ * ALREADY_CONVERTED, 422 필드 매핑, 412, 전환 뒤 읽기 전용. 영업기회 부분(ConvertOpportunity.tsx, 계약 4cc1511)은 요청 모양·null 결과 표시를 확인한다.
  * 응답은 계약 기준 가짜 응답 계층(실서버 대조 아님).
  */
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -398,10 +398,12 @@ describe('전환 — 전환된 Lead 화면', () => {
   it('권한 범위 밖 전환 결과(null)는 `확인할 수 있는 권한이 없습니다.`', async () => {
     const server = createFakeLeadServer();
     server.leads.find((l) => l.id === 'l-0235')!.conversion!.accountId = 'a-0300'; // 남의 보관 고객 — 영업 담당자에게는 보이지 않는다
+    server.leads.find((l) => l.id === 'l-0235')!.conversion!.opportunity = null; // 영업기회도 조회 권한 밖(null)
     renderLead('/leads/l-0235', { server });
     await leadLoaded('우진어패럴');
     const card = (await waitFor(() => document.querySelector<HTMLElement>('[data-state-region="lead-conversion"]')!)) as HTMLElement;
     expect(card.textContent).toContain('확인할 수 있는 권한이 없습니다.');
+    expect(card.querySelector('[data-slot="conversion-opportunity-hidden"]')).toBeTruthy();
     expect(region('lead-conversion')).toBeTruthy();
   });
 });
@@ -443,6 +445,7 @@ describe('전환 요청 변환(순수 함수)', () => {
     expect(mapConvertField('account.accountId')).toBe('existingAccount');
     expect(mapConvertField('opportunity.expectedAmount.amount')).toBe('opportunityAmount');
     expect(mapOpportunityField('opportunity.name')).toBe('opportunityName');
+    expect(mapConvertField('opportunity.expectedAmount.currency')).toBe('opportunityAmount');
     expect(mapConvertField('nothing')).toBeNull();
   });
 });

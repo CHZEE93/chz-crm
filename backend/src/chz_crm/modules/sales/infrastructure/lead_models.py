@@ -4,8 +4,8 @@
   `DISQUALIFIED → CONTACTING`(영업 관리자 + 사유). 전이표는 `domain.lead_states`에 고정한다.
 - 상태와 함께 채워져야 하는 값은 CHECK로 묶는다: 부적격 사유(DISQUALIFIED일 때만), 전환 결과(CONVERTED일 때만).
 - 전환 결과 연결: `converted_account_id → account`, `(converted_account_id, converted_contact_id) →
-  contact(account_id, id)`(담당자는 전환 고객 소속만, V-20). `converted_opportunity_id → opportunity`의 FK는
-  영업기회 테이블(V3)이 생긴 뒤 마이그레이션에서 붙인다.
+  contact(account_id, id)`(담당자는 전환 고객 소속만, V-20), `converted_opportunity_id → opportunity`.
+  opportunity ↔ lead가 서로를 가리키므로(`opportunity.source_lead_id`) 이 FK는 `use_alter`로 둔다.
 - 업무 멱등(rules §7): `conversion_input_hash`(정규화 입력 해시) + `conversion_result`(첫 요청에서 확정한 결과·기본값).
 - 물리 삭제 없음: 런타임 역할의 lead DELETE 권한을 회수한다(마이그레이션).
 """
@@ -28,7 +28,7 @@ DISQUALIFY_REASON_CODE_SET = "DISQUALIFY_REASON"
 #: 유입 경로 코드셋 (iam F-08 시드)
 LEAD_SOURCE_CODE_SET = "LEAD_SOURCE"
 #: 전환 담당자 복합 FK 이름 (담당자는 전환 고객 소속)
-CONVERTED_CONTACT_FK = "fk_lead_company_id_converted_account_id_converted_contact_id_contact"
+CONVERTED_CONTACT_FK = "fk_lead_converted_contact_contact"
 
 
 class Lead(CompanyScoped, Versioned, Base):
@@ -43,6 +43,12 @@ class Lead(CompanyScoped, Versioned, Base):
             ["company_id", "converted_account_id", "converted_contact_id"],
             ["contact.company_id", "contact.account_id", "contact.id"],
             name=CONVERTED_CONTACT_FK,
+        ),
+        ForeignKeyConstraint(
+            ["company_id", "converted_opportunity_id"],
+            ["opportunity.company_id", "opportunity.id"],
+            name="fk_lead_company_id_converted_opportunity_id_opportunity",
+            use_alter=True,
         ),
         CheckConstraint(
             "status IN ('NEW', 'CONTACTING', 'QUALIFIED', 'CONVERTED', 'DISQUALIFIED')",
@@ -59,7 +65,7 @@ class Lead(CompanyScoped, Versioned, Base):
         CheckConstraint(
             "status <> 'CONVERTED' OR (conversion_input_hash IS NOT NULL AND "
             "conversion_result IS NOT NULL AND converted_account_id IS NOT NULL AND "
-            "converted_contact_id IS NOT NULL)",
+            "converted_contact_id IS NOT NULL AND converted_opportunity_id IS NOT NULL)",
             name="conversion_complete",
         ),
     )
@@ -80,7 +86,7 @@ class Lead(CompanyScoped, Versioned, Base):
     conversion_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     converted_account_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     converted_contact_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
-    #: FK는 영업기회 테이블(V3) 병합 뒤 마이그레이션에서 붙인다
+    #: 전환으로 만든 영업기회
     converted_opportunity_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     owner_user_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)

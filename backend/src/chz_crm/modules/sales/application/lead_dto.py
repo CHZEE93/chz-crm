@@ -1,9 +1,9 @@
 """Lead API 요청·응답 모델 (api-conventions §2·§3·§5, dm §3.2 "Lead"). JSON은 camelCase.
 
 - 상태·소유자는 PATCH로 바꾸지 않는다(행위 엔드포인트). Lead에는 요약(SUMMARY) 응답이 없다.
-- 참조 요약 모델(`UserRef`·`CodeRef`·`AccountRefOut`·`ContactRefOut`·`AvailableAction`)은 고객 API와 같은
+- 참조 요약 모델(`UserRef`·`CodeRef`·`AccountRefOut`·`ContactRef`·`AvailableAction`)은 고객 API와 같은
   스키마를 쓴다(`customer.public` 재노출) — OpenAPI 컴포넌트가 하나로 유지된다.
-- **전환 입력·결과의 영업기회 부분은 V3(영업기회) 계약을 병합한 뒤 확정한다**(미확정 표시).
+- 전환 입력의 영업기회 부분은 V3 기회 등록(`OpportunityCreateIn`)과 같은 필드·규칙(금액 `Money`, 기준 통화만).
 """
 
 from __future__ import annotations
@@ -16,7 +16,14 @@ from pydantic import Field
 
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.sales.domain.lead_states import LeadStatus
-from chz_crm.shared.api_model import ApiModel, ApiRequest, VersionedModel
+from chz_crm.shared.api_model import (
+    ApiModel,
+    ApiRequest,
+    AvailableAction,
+    CodeRef,
+    UserRef,
+    VersionedModel,
+)
 from chz_crm.shared.decimals import Money
 
 LeadStatusValue = Literal["NEW", "CONTACTING", "QUALIFIED", "CONVERTED", "DISQUALIFIED"]
@@ -108,7 +115,7 @@ class ConvertNewContact(ApiRequest):
 
 
 class ConvertOpportunity(ApiRequest):
-    """새 영업기회 (**미확정**: V3 영업기회 계약 병합 뒤 확정)."""
+    """새 영업기회. 시작 단계는 기본 파이프라인의 첫 진행 단계, 대표 담당자는 전환 담당자, 원본 Lead가 연결된다."""
 
     name: str = Field(min_length=1, max_length=200)
     #: 없으면 Lead 소유자(첫 요청에서 확정·저장). 영업 담당자는 본인만
@@ -135,7 +142,7 @@ class LeadConvertIn(ApiRequest):
 
 
 class OpportunityRefOut(ApiModel):
-    """영업기회 참조 요약 (**미확정**: V3 계약 병합 뒤 확정)."""
+    """영업기회 참조 요약 `{ id, name, opportunityNumber }` (api §5)."""
 
     id: UUID
     name: str
@@ -147,7 +154,7 @@ class LeadConversionOut(ApiModel):
 
     converted_at: datetime
     account: customer.AccountRefOut | None
-    contact: customer.ContactRefOut | None
+    contact: customer.ContactRef | None
     opportunity: OpportunityRefOut | None
 
 
@@ -159,9 +166,9 @@ class LeadItem(VersionedModel):
     contact_name: str | None
     email: str | None
     phone: str | None
-    source: customer.CodeRef | None
+    source: CodeRef | None
     status: LeadStatusValue
-    owner: customer.UserRef
+    owner: UserRef
     created_at: datetime
     updated_at: datetime
 
@@ -176,8 +183,8 @@ class LeadRelatedCounts(ApiModel):
 class LeadDetail(LeadItem):
     """단건. 응답 헤더 `ETag`."""
 
-    disqualify_reason: customer.CodeRef | None
+    disqualify_reason: CodeRef | None
     disqualify_note: str | None
     conversion: LeadConversionOut | None
     related_counts: LeadRelatedCounts
-    available_actions: list[customer.AvailableAction]
+    available_actions: list[AvailableAction]

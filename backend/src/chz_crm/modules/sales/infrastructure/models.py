@@ -1,4 +1,4 @@
-"""sales 모델 (F-08: 파이프라인·단계, data-model §3.2). 영업기회 등은 PHASE 3."""
+"""sales 모델 (F-08: 파이프라인·단계, data-model §3.2). 영업기회는 `opportunity_models`(V3)."""
 
 from __future__ import annotations
 
@@ -37,6 +37,8 @@ class PipelineStage(CompanyScoped, Base):
     __company_table_args__ = (
         company_fk("pipeline_id", "pipeline"),
         UniqueConstraint("company_id", "pipeline_id", "stage_key"),
+        # opportunity (company_id, stage_id, status) 복합 FK 대상 (V-20, rules §10. V3 0014)
+        UniqueConstraint("company_id", "id", "category"),
         CheckConstraint(
             "stage_key IN ('QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST')",
             name="stage_key",

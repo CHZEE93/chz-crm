@@ -122,7 +122,7 @@ class _Errors:
             raise err.validation_errors(self.items)
 
 
-def text(raw: str | None) -> str | None:
+def clean(raw: str | None) -> str | None:
     """앞뒤 공백 정리. 비면 None."""
     if raw is None:
         return None
@@ -131,14 +131,14 @@ def text(raw: str | None) -> str | None:
 
 
 def _email(errors: _Errors, raw: str | None) -> str | None:
-    value = text(raw)
+    value = clean(raw)
     if value is not None and not _EMAIL.match(value):
         errors.add("email", "INVALID_FORMAT", "이메일 형식이 아닙니다.")
     return value
 
 
 def _phone(errors: _Errors, raw: str | None) -> str | None:
-    value = text(raw)
+    value = clean(raw)
     if value is not None and not _PHONE.match(value):
         errors.add("phone", "INVALID_FORMAT", "전화번호에 쓸 수 없는 문자가 있습니다.")
     return value
@@ -162,7 +162,7 @@ def _code(
 
 def create_lead(session: Session, authorization: iam.Authorization, body: LeadCreateIn) -> Lead:
     errors = _Errors()
-    company_name = text(body.company_name)
+    company_name = clean(body.company_name)
     if company_name is None:
         errors.add("companyName", "REQUIRED", "필수 항목입니다.")
     email = _email(errors, body.email)
@@ -177,7 +177,7 @@ def create_lead(session: Session, authorization: iam.Authorization, body: LeadCr
     iam.lock_assignable_member(session, company_id=authorization.company_id, user_id=owner)
     lead = Lead(
         company_name=company_name,
-        contact_name=text(body.contact_name),
+        contact_name=clean(body.contact_name),
         email=email,
         phone=phone,
         source_code=body.source_code,
@@ -202,12 +202,12 @@ def update_lead(session: Session, lead: Lead, body: LeadPatchIn) -> Lead:
     errors = _Errors()
     changes: dict[str, Any] = {}
     if "company_name" in sent:
-        name = text(body.company_name)
+        name = clean(body.company_name)
         if name is None:
             errors.add("companyName", "REQUIRED", "필수 항목입니다.")
         changes["company_name"] = name
     if "contact_name" in sent:
-        changes["contact_name"] = text(body.contact_name)
+        changes["contact_name"] = clean(body.contact_name)
     if "email" in sent:
         changes["email"] = _email(errors, body.email)
     if "phone" in sent:
@@ -256,7 +256,7 @@ def disqualify(session: Session, lead: Lead, body: LeadDisqualifyIn) -> Lead:
     _check(lead, LeadAction.DISQUALIFY)
     errors = _Errors()
     ref = _code(session, errors, "reasonCode", DISQUALIFY_REASON_CODE_SET, body.reason_code)
-    note = text(body.note)
+    note = clean(body.note)
     if ref is not None and note is None and ref.requires_note:
         errors.add("note", "NOTE_REQUIRED", "이 사유는 메모를 입력해야 합니다.")
     errors.raise_if_any()
@@ -276,7 +276,7 @@ def disqualify(session: Session, lead: Lead, body: LeadDisqualifyIn) -> Lead:
 def reopen(session: Session, lead: Lead, body: LeadReopenIn) -> Lead:
     """DISQUALIFIED → CONTACTING(영업 관리자, 사유 필수). 부적격 사유·메모는 지우고 감사에 남긴다."""
     _check(lead, LeadAction.REOPEN)
-    reason = text(body.reason)
+    reason = clean(body.reason)
     if reason is None:
         raise err.validation_error("reason", "REASON_REQUIRED", "재개 사유를 입력해 주세요.")
     lead.status = LeadStatus.CONTACTING.value

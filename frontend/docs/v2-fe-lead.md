@@ -16,7 +16,7 @@
 | 등록·수정 | `src/lead/LeadForm.tsx` | FE-03e `useAppForm`·`ModalForm`. 소유자(등록)·출처는 조회 계층(`lookups`) 재사용 |
 | 부적격·재개 | `src/lead/LeadActionDialogs.tsx` | 사유*(코드값)+비고(`requiresNote`면 필수) / 재개 사유* |
 | 이관 | `src/customer/TransferDialog.tsx` | V1-FE-b의 모달을 `kind: 'lead'`로 확장(§5) |
-| 전환 | `src/lead/ConvertDialog.tsx`, `ConvertOpportunity.tsx` | wide 모달. 영업기회 부분만 `ConvertOpportunity.tsx` 한 곳(**V3 계약 확정 뒤 재확인**) |
+| 전환 | `src/lead/ConvertDialog.tsx`, `ConvertOpportunity.tsx` | wide 모달. 영업기회 부분만 `ConvertOpportunity.tsx` 한 곳(계약 4cc1511 확정) |
 | 진행 바 확장 | `src/detail/StageBar.tsx` | 선택 prop 추가(§5) |
 | 경로 | `src/lead/index.ts`, `src/app/routes.tsx` | `LEAD_SCREENS` — 자리 표시 화면을 실제 화면으로 교체 |
 | 가짜 응답 계층 | `src/dev/lead/fakeLeadServer.ts` (+ `src/dev/customer/fakeCustomerServer.ts`의 확장 처리기) | Lead 상태 머신·`availableActions`·If-Match·멱등 키·전환(새 고객·담당자 내부 호출) |
@@ -38,7 +38,7 @@
 - **계약 우선**: `contactName`은 선택(screen-spec §3.1 `이름*`과 다름) → 필수는 회사만, 상세 제목도 회사명. 전환의 담당자 `연락 수단*`(§3.2)도 계약상 선택 → 전화·이메일 선택.
 - 뺀 것(계약에 필드·엔드포인트 없음): Lead 번호(`L-0231`)·`관심 내용`·최근 활동·변경 이력·`중복 후보`·`Task` 관련 패널·`활동 기록` 버튼과 `활동`·`변경 이력` 탭(활동·Task·감사는 해당 단위) · 목록 `내 것|전체` 세그먼트(→ `소유자 ⌄`로 대신) · 전환 모달의 `최근 활동` 요약.
 - `relatedCounts`(`activities`·`openTasks`)는 지금 항상 `null`이라 쓰지 않는다.
-- 영업기회 부분(`ConvertOpportunity`·`OpportunityRefOut`)은 V3 계약 미확정 — `ConvertOpportunity.tsx` 한 곳.
+- 영업기회 부분(`ConvertOpportunity`·`OpportunityRefOut`)은 계약 4cc1511에서 확정 — `ConvertOpportunity.tsx` 한 곳(통화는 기업 기준 통화 고정 표시, 결과가 `null`이면 `확인할 수 있는 권한이 없습니다.`).
 - 새 권한·새 오류 코드 없음(문서 반영 필요 없음).
 
 ## 4. 결정 목록 (근거 있는 작은 결정은 직접 정했다)

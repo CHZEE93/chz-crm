@@ -31,7 +31,7 @@ class CodeValueRef:
     code: str
     label: str
     is_active: bool
-    #: 메모 필수 코드(예: 부적격·손실 사유 `OTHER`). 없으면 422 `NOTE_REQUIRED`
+    #: 이 코드를 고르면 메모가 필수(손실 사유 `OTHER` 등, F-08 `requires_note`)
     requires_note: bool = False
 
 

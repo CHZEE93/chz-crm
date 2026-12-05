@@ -37,3 +37,21 @@ class LeadCodeUsageGuard:
             code=iam.CODE_IN_USE,
             message=f"Lead {label}로 사용 중인 코드는 비활성화만 할 수 있습니다.",
         )
+
+
+class SalesCodeUsageGuard:
+    """sales 모듈의 코드 사용 가드 묶음(훅 자리 하나에 모듈당 구현 하나): Lead 코드 + 손실 사유(V3)."""
+
+    def __init__(self, *guards: iam.CodeUsageGuard) -> None:
+        self._guards = guards
+
+    def check(
+        self, session: Session, *, code_set_code: str, code_value_id: UUID
+    ) -> HookRejection | None:
+        for guard in self._guards:
+            rejection = guard.check(
+                session, code_set_code=code_set_code, code_value_id=code_value_id
+            )
+            if rejection is not None:
+                return rejection
+        return None

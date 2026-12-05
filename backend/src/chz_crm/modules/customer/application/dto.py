@@ -13,7 +13,14 @@ from uuid import UUID
 
 from pydantic import Field
 
-from chz_crm.shared.api_model import ApiModel, ApiRequest, AvailableAction, VersionedModel
+from chz_crm.shared.api_model import (
+    ApiModel,
+    ApiRequest,
+    AvailableAction,
+    CodeRef,
+    UserRef,
+    VersionedModel,
+)
 
 #: 관할·식별자 유형 열거값 — `domain.normalization.REGISTRATION_TYPES`와 같아야 한다(테스트로 확인)
 Jurisdiction = Literal["KR"]
@@ -26,17 +33,6 @@ DuplicateSignal = Literal["REGISTRATION_NO", "NAME", "WEBSITE_DOMAIN", "PHONE"]
 MAX_ADDRESSES = 20
 
 # ---------------------------------------------------------------- 공통 참조 요약
-
-
-class UserRef(ApiModel):
-    id: UUID
-    name: str | None
-
-
-class CodeRef(ApiModel):
-    id: UUID
-    code: str
-    label: str
 
 
 class ContactRef(ApiModel):

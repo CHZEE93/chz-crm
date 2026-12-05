@@ -15,7 +15,8 @@ Lead CONVERTED + 결과 연결 + 감사. 어느 단계든 실패하면 예외 �
 - 고객·담당자 생성·재사용은 `customer.public`만 쓴다(중복 규칙·감사·채번 그대로). 재사용 대상의 값은 바꾸지 않는다.
 - 기본값(소유자)은 첫 요청에서 확정해 `conversion_result`에 저장한다. 입력 해시는 **보낸 입력**으로 계산하므로
   같은 입력의 재요청은 기본값을 다시 계산하지 않는다(rules §7).
-- **영업기회 생성은 V3(영업기회) 계약 병합 뒤 연결한다.** 그때까지 `create_opportunity`는 자리만 있다(호출하면 실패).
+- 영업기회는 `sales.public.create_opportunity`(V3)로 만든다 — 기회명·금액·담당자 검증과 감사 `opportunity.create`.
+  권한(`opportunity.create`·소유자 범위)과 잠금 순서는 이 모듈이 지킨다.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -31,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
+from chz_crm.modules.sales import public as sales
 from chz_crm.modules.sales.application import lead_errors as err
 from chz_crm.modules.sales.application import leads
 from chz_crm.modules.sales.application.lead_access import row_level
@@ -42,65 +44,31 @@ from chz_crm.modules.sales.application.lead_dto import (
     LeadConvertIn,
     OpportunityRefOut,
 )
+from chz_crm.modules.sales.application.opportunities import company_currency
 from chz_crm.modules.sales.domain.lead_states import LeadAction, LeadStatus, rejection
 from chz_crm.modules.sales.infrastructure.lead_models import Lead
 from chz_crm.shared.audit import AuditContext, record_audit
-from chz_crm.shared.decimals import Money
 from chz_crm.shared.errors import ApiError, RelatedRef
 from chz_crm.shared.hashing import input_hash
 
 INACTIVE_ASSIGNEE = "INACTIVE_ASSIGNEE"
 
-# ---------------------------------------------------------------- 영업기회 자리 (V3 병합 뒤 연결)
-
-
-@dataclass(frozen=True)
-class OpportunityDraft:
-    """전환이 만드는 영업기회 입력. 단계는 기본 파이프라인의 첫 진행 단계(V3가 정한다)."""
-
-    name: str
-    account_id: UUID
-    primary_contact_id: UUID
-    owner_user_id: UUID
-    expected_amount: Money | None
-    expected_close_date: date | None
-    source_lead_id: UUID
-
-
-@dataclass(frozen=True)
-class CreatedOpportunity:
-    id: UUID
-    name: str
-    opportunity_number: str
-
-
-OpportunityFactory = Callable[[Session, iam.Authorization, OpportunityDraft], CreatedOpportunity]
-
-
-def _opportunity_not_linked(
-    session: Session, authorization: iam.Authorization, draft: OpportunityDraft
-) -> CreatedOpportunity:
-    raise RuntimeError("영업기회 생성은 V3(영업기회) 계약을 병합한 뒤 연결한다")
-
-
-#: 전환이 부르는 영업기회 생성 함수. V3 병합 뒤 sales 영업기회 생성 함수로 바꾼다(테스트는 대역을 넣는다).
-create_opportunity: OpportunityFactory = _opportunity_not_linked
+# ---------------------------------------------------------------- 영업기회 (V3 `sales.public`)
 
 
 def readable_opportunity(
     session: Session, authorization: iam.Authorization, lead: Lead
 ) -> OpportunityRefOut | None:
-    """전환 결과의 영업기회 참조(조회자 범위 밖이면 None). V3 병합 뒤 영업기회 스코프로 확인한다."""
-    if lead.converted_opportunity_id is None or not authorization.has("opportunity.read"):
+    """전환 결과의 영업기회 참조. 조회자의 `opportunity.read` 범위 밖이면 None(존재를 드러내지 않는다)."""
+    oid = lead.converted_opportunity_id
+    if oid is None or not authorization.has("opportunity.read"):
         return None
-    stored = (lead.conversion_result or {}).get("opportunity") or {}
-    if not stored:
+    if not sales.is_opportunity_visible(session, authorization, oid):
         return None
-    return OpportunityRefOut(
-        id=lead.converted_opportunity_id,
-        name=stored["name"],
-        opportunity_number=stored["opportunityNumber"],
-    )
+    ref = sales.opportunity_refs(session, [oid]).get(oid)
+    if ref is None:
+        return None
+    return OpportunityRefOut(id=ref.id, name=ref.name, opportunity_number=ref.opportunity_number)
 
 
 # ---------------------------------------------------------------- 정규화 입력·해시 (rules §7)
@@ -276,10 +244,9 @@ def _contact(
     if isinstance(spec, ConvertExistingContact):
         if customer.readable_contact(session, authorization, spec.contact_id) is None:
             raise iam.not_found()
-        linked = customer.lock_linkable_contact(
-            session, account_id=account_id, contact_id=spec.contact_id
-        )
-        return linked.id, "EXISTING"
+        # 고객 `account FOR SHARE` 뒤에 확인한다 — 그 고객 소속 활성 담당자만(409 CONTACT_NOT_IN_ACCOUNT)
+        customer.check_linkable_contact(session, account_id=account_id, contact_id=spec.contact_id)
+        return spec.contact_id, "EXISTING"
     with _field_prefix("contact"):
         created = customer.create_contact(
             session,
@@ -306,6 +273,17 @@ def _contact_not_in_new_account() -> ApiError:
     )
 
 
+def _check_currency(session: Session, body: LeadConvertIn) -> None:
+    """예상금액은 기업 기준 통화만(V3 기회 등록과 같은 규칙). 고객·담당자를 만들기 전에 거부한다."""
+    amount = body.opportunity.expected_amount
+    if amount is not None and amount.currency != company_currency(session):
+        raise err.validation_error(
+            "opportunity.expectedAmount.currency",
+            "INVALID_CHOICE",
+            "기업 기준 통화만 쓸 수 있습니다.",
+        )
+
+
 def convert(
     session: Session,
     authorization: iam.Authorization,
@@ -314,6 +292,7 @@ def convert(
     *,
     now: datetime,
     allocate_account_number: Callable[[], str],
+    allocate_opportunity_number: Callable[[], str],
 ) -> Lead:
     lead = prepared.lead
     code = rejection(LeadAction.CONVERT, lead.status)
@@ -334,34 +313,32 @@ def convert(
         body.contact, ConvertExistingContact
     ):
         raise _contact_not_in_new_account()
+    _check_currency(session, body)
 
     account_id, account_mode = _account(
         session, authorization, body, owner, allocate_account_number
     )
     contact_id, contact_mode = _contact(session, authorization, body, account_id, owner)
     spec = body.opportunity
-    opportunity = create_opportunity(
+    opportunity = sales.create_opportunity(
         session,
-        authorization,
-        OpportunityDraft(
-            name=spec.name.strip(),
+        sales.NewOpportunity(
             account_id=account_id,
-            primary_contact_id=contact_id,
+            name=spec.name,
             owner_user_id=owner,
-            expected_amount=spec.expected_amount,
+            primary_contact_id=contact_id,
+            expected_amount=spec.expected_amount.amount if spec.expected_amount else None,
             expected_close_date=spec.expected_close_date,
             source_lead_id=lead.id,
         ),
+        allocate_number=allocate_opportunity_number,
+        field_prefix="opportunity.",
     )
 
     result: dict[str, Any] = {
         "account": {"id": str(account_id), "mode": account_mode},
         "contact": {"id": str(contact_id), "mode": contact_mode},
-        "opportunity": {
-            "id": str(opportunity.id),
-            "name": opportunity.name,
-            "opportunityNumber": opportunity.opportunity_number,
-        },
+        "opportunity": {"id": str(opportunity.id), "number": opportunity.opportunity_number},
         # 첫 요청에서 확정한 기본값 (rules §7) — 재요청 때 다시 계산하지 않는다
         "resolved": {
             "opportunityOwnerUserId": str(owner),

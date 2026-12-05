@@ -16,6 +16,7 @@ from chz_crm.modules.iam.infrastructure import reference_models as iam_reference
 from chz_crm.modules.integration.infrastructure import models as integration_models
 from chz_crm.modules.sales.infrastructure import lead_models as sales_lead_models
 from chz_crm.modules.sales.infrastructure import models as sales_models
+from chz_crm.modules.sales.infrastructure import opportunity_models as sales_opportunity_models
 from chz_crm.shared import audit as audit_log_models
 from chz_crm.shared import idempotency as idempotency_models
 from chz_crm.shared.db import Base
@@ -34,5 +35,6 @@ __all__ = [
     "integration_models",
     "sales_lead_models",
     "sales_models",
+    "sales_opportunity_models",
     "target_metadata",
 ]

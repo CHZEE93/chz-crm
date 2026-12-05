@@ -19,6 +19,7 @@ from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.lookups import router as lookup_router
 from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.modules.sales.api.lead_routes import build_router as build_lead_router
+from chz_crm.modules.sales.api.opportunity_routes import build_router as build_opportunity_router
 from chz_crm.ops import health
 from chz_crm.shared.clock import Clock, SystemClock
 from chz_crm.shared.concurrency import install_concurrency_handlers
@@ -62,6 +63,7 @@ AUTHENTICATED_ROUTES: dict[tuple[str, str], str] = {
     ("GET", f"{API_PREFIX}/lookups/code-sets/{{code_set}}/values"): "공통 코드 활성 값(모든 역할)",
     ("GET", f"{API_PREFIX}/lookups/units-of-measure"): "판매 단위(모든 역할)",
     ("GET", f"{API_PREFIX}/lookups/tax-rates"): "활성 세율(모든 역할)",
+    ("GET", f"{API_PREFIX}/pipeline-stages"): "파이프라인 단계 조회(모든 역할, V3 stageId)",
 }
 
 
@@ -128,6 +130,7 @@ def create_app(
     app.include_router(
         lookup_router, prefix=API_PREFIX
     )  # V1-BE-b 입력 폼 조회 (구성원·코드·단위·세율)
+    app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     # F-05: 모든 라우트는 권한 선언 또는 위 명시 목록 중 하나. 없으면 시작하지 않는다.
     iam.check_route_access(app, public=public_routes(docs_on), authenticated=AUTHENTICATED_ROUTES)
     return app

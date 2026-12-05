@@ -4,14 +4,15 @@
 - 상태와 함께 채워져야 하는 값(부적격 사유·전환 결과)은 CHECK로 묶는다.
 - 전환 담당자 복합 FK `lead(company_id, converted_account_id, converted_contact_id) → contact(company_id,
   account_id, id)` — 전환 담당자는 전환 고객 소속만(V-20).
-- `converted_opportunity_id → opportunity` FK는 영업기회 테이블(V3)이 생긴 뒤 별도 마이그레이션에서
-  부트스트랩 관리자로 붙인다(기존 RLS 테이블에 FK 추가, rules §11).
+- 전환 기회 FK `lead.converted_opportunity_id → opportunity`(V3 0014가 만든 테이블)는 `create_table`에서 함께.
+- 원본 Lead FK `opportunity.source_lead_id → lead`: opportunity는 이미 있는 RLS 테이블이므로 `SET ROLE` 없이
+  부트스트랩 관리자로 추가한다(RESET ROLE 뒤, rules §11). opportunity ↔ lead가 서로를 가리킨다.
 - 물리 삭제 금지(dm §1.1): 런타임 역할의 lead DELETE·TRUNCATE 권한을 회수한다.
 
-병합 주의: 앞 Task(V3 등)가 먼저 병합되면 `down_revision`을 그 head로 다시 잇는다.
+병합 순서 V3 → V2: V3의 0014(opportunity) 뒤에 잇는다.
 
-Revision ID: 0014
-Revises: 0013
+Revision ID: 0015
+Revises: 0014
 Create Date: 2026-12-05
 """
 
@@ -24,8 +25,8 @@ from sqlalchemy.dialects import postgresql
 from chz_crm.shared.db_roles import RUNTIME_ROLES
 from chz_crm.shared.migration_ops import enable_tenant_rls, run_as_owner
 
-revision: str = "0014"
-down_revision: str | None = "0013"
+revision: str = "0015"
+down_revision: str | None = "0014"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -96,7 +97,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["company_id", "converted_account_id", "converted_contact_id"],
             ["contact.company_id", "contact.account_id", "contact.id"],
-            name="fk_lead_company_id_converted_account_id_converted_contact_id_contact",
+            name="fk_lead_converted_contact_contact",
+        ),
+        sa.ForeignKeyConstraint(
+            ["company_id", "converted_opportunity_id"],
+            ["opportunity.company_id", "opportunity.id"],
+            name="fk_lead_company_id_converted_opportunity_id_opportunity",
         ),
         sa.CheckConstraint(
             "status IN ('NEW', 'CONTACTING', 'QUALIFIED', 'CONVERTED', 'DISQUALIFIED')",
@@ -115,7 +121,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "status <> 'CONVERTED' OR (conversion_input_hash IS NOT NULL AND "
             "conversion_result IS NOT NULL AND converted_account_id IS NOT NULL AND "
-            "converted_contact_id IS NOT NULL)",
+            "converted_contact_id IS NOT NULL AND converted_opportunity_id IS NOT NULL)",
             name="ck_lead_conversion_complete",
         ),
     )
@@ -132,6 +138,16 @@ def upgrade() -> None:
     # 물리 삭제 금지 (dm §1.1 삭제 정책)
     roles = ", ".join(RUNTIME_ROLES)
     op.execute(f"REVOKE DELETE, TRUNCATE ON lead FROM {roles}")
+
+    # 기존 RLS 테이블(opportunity)에 FK를 추가하는 문장은 부트스트랩 관리자로(rules §11)
+    op.execute("RESET ROLE")
+    op.create_foreign_key(
+        "fk_opportunity_company_id_source_lead_id_lead",
+        "opportunity",
+        "lead",
+        ["company_id", "source_lead_id"],
+        ["company_id", "id"],
+    )
 
 
 def downgrade() -> None:

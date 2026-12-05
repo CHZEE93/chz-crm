@@ -7,7 +7,7 @@
  * (권한 없는 행위는 목록에서 빠지고, 상태 때문에 못 하면 enabled:false + INVALID_STATE_TRANSITION · LEAD_STEP_SKIPPED), 강한 ETag·If-Match(412),
  * 영업 담당자는 자기 소유 Lead만, 이관은 영업 관리자·운영 관리자만, 전환의 Idempotency-Key 필수(400)·같은 입력 재요청은 첫 결과·다른 입력은 409 ALREADY_CONVERTED,
  * 사유·비고 검증(422 `REASON_REQUIRED`·`NOTE_REQUIRED`). 가상 데이터만 쓴다.
- * 영업기회 응답은 V3 계약 확정 전이라 `OP-<번호>` 참조만 만든다.
+ * 영업기회는 `OP-<번호>` 참조(OpportunityRefOut)만 만든다 — 조회 권한 밖이면 null.
  */
 import type { AvailableAction, CodeValueOut, LeadDetail, LeadItem } from '../../api/generated';
 import { createFakeCustomerServer, type FakeCustomerServer, type FakeExtendCtx, type FakeExtraHandler, type ViewerRole } from '../customer/fakeCustomerServer';
@@ -31,7 +31,7 @@ export interface FakeLead {
   version: number;
   createdAt: string;
   updatedAt: string;
-  conversion: { convertedAt: string; accountId: string; contactId: string; opportunity: { id: string; name: string; opportunityNumber: string }; fingerprint: string } | null;
+  conversion: { convertedAt: string; accountId: string; contactId: string; opportunity: { id: string; name: string; opportunityNumber: string } | null; fingerprint: string } | null;
 }
 
 export interface FakeLeadServer extends FakeCustomerServer {

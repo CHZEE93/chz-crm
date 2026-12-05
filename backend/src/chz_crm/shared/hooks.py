@@ -15,7 +15,8 @@
 2. **구현 (하류)**: Protocol을 만족하는 클래스를 만든다. 하류는 상류 `public`만 import한다.
 3. **등록 (composition root, `chz_crm.composition`)**: 선언 목록에 넣고 구현을 등록한다.
    필수(`required=True`) 훅에 구현이 하나도 없으면 `HookRegistry.validate()`가 `MissingHookError`를 내고
-   앱이 시작되지 않는다(`chz_crm.main.create_app`).
+   앱이 시작되지 않는다(`chz_crm.main.create_app`). `required_providers`(필수 구현 모듈 목록)가 있으면 목록의
+   모듈이 모두 등록해야 한다(rules §4 "필수 판정" 확장, V3).
 4. **호출 (상류 application)**: 자기 트랜잭션의 세션을 그대로 넘긴다. 훅은 새 트랜잭션·커넥션을 열지 않는다.
    `run_guards`가 거부 사유를 모아 돌려주고, 거부가 있으면 상류가 요청을 거부한다(트랜잭션은 상류가 끝낸다).
 
@@ -54,6 +55,14 @@ class HookPoint(Generic[H]):  # noqa: UP046 - 불변 타입 매개변수가 필�
     protocol: type[Any]
     #: True면 구현이 하나 이상 등록되어야 앱이 시작된다.
     required: bool = False
+    #: 필수 구현 모듈 목록(rules §4 "필수 판정" 확장, V3). 비어 있지 않으면 목록의 모듈이 **모두** 구현을 등록해야
+    #: 앱이 시작된다(`required=True`와 함께 쓴다). 구현 모듈이 생길 때마다 그 Task가 목록에 더한다
+    #: (예: `AccountArchiveGuard` = V3 `sales`, V6가 `quotation`을 더한다).
+    required_providers: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.required_providers and not self.required:
+            raise ValueError(f"{self.name}: required_providers는 required=True와 함께 쓴다")
 
     def __repr__(self) -> str:
         return f"HookPoint({self.name!r}, required={self.required})"
@@ -66,9 +75,20 @@ class HookRegistrationError(Exception):
 class MissingHookError(Exception):
     """필수 훅에 등록된 구현이 없다. 앱 시작을 막는다."""
 
-    def __init__(self, missing: Iterable[HookPoint[Any]]) -> None:
+    def __init__(
+        self,
+        missing: Iterable[HookPoint[Any]],
+        missing_providers: Mapping[str, tuple[str, ...]] | None = None,
+    ) -> None:
         self.missing = tuple(missing)
-        names = ", ".join(p.name for p in self.missing)
+        #: 훅 이름 → 등록하지 않은 필수 구현 모듈
+        self.missing_providers = dict(missing_providers or {})
+        names = ", ".join(
+            f"{p.name}({', '.join(self.missing_providers[p.name])})"
+            if p.name in self.missing_providers
+            else p.name
+            for p in self.missing
+        )
         super().__init__(f"필수 동기 훅이 등록되지 않았다: {names} (rules §4, chz_crm.composition)")
 
 
@@ -124,14 +144,27 @@ class HookRegistry:
     def providers(self, point: HookPoint[Any]) -> tuple[str, ...]:
         return tuple(r.provider for r in self._registrations.get(id(point), ()))
 
+    def missing_providers(self, point: HookPoint[Any]) -> tuple[str, ...]:
+        """필수 구현 모듈 목록 중 아직 등록하지 않은 모듈."""
+        registered = set(self.providers(point))
+        return tuple(p for p in point.required_providers if p not in registered)
+
     def missing_required(self) -> tuple[HookPoint[Any], ...]:
-        return tuple(p for p in self.points if p.required and not self._registrations[id(p)])
+        """구현이 하나도 없거나 필수 구현 모듈 중 하나라도 빠진 필수 훅."""
+        return tuple(
+            p
+            for p in self.points
+            if p.required and (not self._registrations[id(p)] or self.missing_providers(p))
+        )
 
     def validate(self) -> None:
         """필수 훅이 모두 등록되었는지 확인한다. 앱 시작 시 composition root가 부른다."""
         missing = self.missing_required()
         if missing:
-            raise MissingHookError(missing)
+            raise MissingHookError(
+                missing,
+                {p.name: self.missing_providers(p) for p in missing if self.missing_providers(p)},
+            )
 
     def run_guards[H](
         self, point: HookPoint[H], call: Callable[[H], HookRejection | None]
