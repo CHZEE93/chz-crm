@@ -9,12 +9,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 export const TOAST_MS = 4000;
 
-type Show = (message: string) => void;
+/** `tone: 'error'`는 낙관적 갱신 실패 등(screen-spec §10 오류 토스트 변형) — 글자 앞 ⚠로 색에만 기대지 않는다 */
+export type ToastOptions = { tone?: 'error' };
+type Show = (message: string, opts?: ToastOptions) => void;
 const ToastContext = createContext<Show | null>(null);
 
 export function ToastProvider({ children, duration = TOAST_MS }: { children: ReactNode; duration?: number }) {
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
-  const show = useCallback<Show>((message) => setToast((t) => ({ id: (t?.id ?? 0) + 1, message })), []);
+  const [toast, setToast] = useState<{ id: number; message: string; tone?: 'error' } | null>(null);
+  const show = useCallback<Show>((message, opts) => setToast((t) => ({ id: (t?.id ?? 0) + 1, message, tone: opts?.tone })), []);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), duration);
@@ -24,9 +26,10 @@ export function ToastProvider({ children, duration = TOAST_MS }: { children: Rea
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="c-toast-live" role="status" aria-live="polite" data-state-region="toast" data-state={toast ? 'success' : undefined}>
+      <div className="c-toast-live" role="status" aria-live="polite" data-state-region="toast" data-state={toast ? (toast.tone === 'error' ? 'error' : 'success') : undefined}>
         {toast && (
-          <div className="p-toast" key={toast.id}>
+          <div className="p-toast" key={toast.id} data-tone={toast.tone}>
+            {toast.tone === 'error' && <span aria-hidden="true">⚠ </span>}
             <span>{toast.message}</span>
           </div>
         )}

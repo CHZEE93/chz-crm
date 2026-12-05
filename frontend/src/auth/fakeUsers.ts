@@ -15,6 +15,8 @@ const SALES_COMMON = [
   PERM.leadCreate,
   PERM.opportunityRead,
   PERM.opportunityCreate,
+  PERM.opportunityChangeStage,
+  PERM.opportunityLose,
   PERM.accountRead,
   PERM.accountCreate,
   PERM.contactRead,

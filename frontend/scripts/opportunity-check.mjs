@@ -11,6 +11,7 @@
 //     페이지 가로 스크롤 없음, 콘솔 오류·경고 0. Kanban의 가로 스크롤은 컨테이너(.c-board) 안에만 있다
 //  2. 그려진 값 기준 대비 전수(4.5:1, 승인 예외만 남는지) — 위 화면 전부 + 열린 레이어
 //  3. 닫은 뒤 초점 복귀(등록·수정·실패 처리·이관·단계 이동 창)
+//  3b. Kanban 열이 가용 폭을 채움(오른쪽 여백 0, 1920 포함) + 단계 이동(드래그 전진·역행(사유 취소/확인)·같은 열·성공 열 없음, `⋯` 메뉴 키보드, 실패 처리, 오류 원위치, 390·1024 메뉴 이동)
 //  4. 키보드만으로: 등록 → 다음 단계 → 이전 단계(사유) → 실패 → 재개, Kanban 카드 탐색(↑↓←→) → 상세 → 브레드크럼 복귀(같은 카드 초점)
 // 실패가 하나라도 있으면 종료 코드 1.
 import { chromium } from '@playwright/test';
@@ -27,7 +28,7 @@ const OUT = path.join(FRONTEND_DIR, 'docs/opportunity-check');
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-const WIDTHS = [1440, 1100, 1024, 390];
+const WIDTHS = [1440, 1100, 1024, 390, 1920];
 const THEMES = ['light', 'dark'];
 const failures = [];
 const fail = (m) => failures.push(m);
@@ -64,6 +65,7 @@ async function newPage(browser, fake, theme, width, consoleMsgs, label, { role =
   });
   const page = await ctx.newPage();
   page.on('console', (m) => {
+    if (label.endsWith('/move') && /status of 412/.test(m.text())) return; // 이동 단계가 일부러 낸 412(원위치 확인) — 브라우저가 자원 오류로 적는다
     if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`${label} [${m.type()}] ${m.text()}`);
   });
   page.on('pageerror', (e) => consoleMsgs.push(`${label} [pageerror] ${e.message}`));
@@ -125,6 +127,7 @@ async function main() {
   const focus = [];
   const keyboard = [];
   const board = [];
+  const moves = [];
 
   try {
     // ------------------------------------------------------------ 1·2. 폭 × 테마 × 화면
@@ -150,12 +153,20 @@ async function main() {
           if (s.id === 'kanban') {
             const m = await page.evaluate(() => {
               const b = document.querySelector('.c-board');
-              return { boardScroll: b.scrollWidth > b.clientWidth, stacked: getComputedStyle(b).flexDirection === 'column' };
+              const cols = [...b.querySelectorAll('.c-kcol')];
+              const br = b.getBoundingClientRect();
+              const last = cols[cols.length - 1].getBoundingClientRect();
+              const ws = cols.map((c) => Math.round(c.getBoundingClientRect().width));
+              const amt = b.querySelector('.c-kamt');
+              const cardR = amt?.closest('.c-kcard')?.getBoundingClientRect();
+              return { boardScroll: b.scrollWidth > b.clientWidth, stacked: getComputedStyle(b).flexDirection === 'column', gap: Math.round(br.right - last.right), ws, amtGap: amt && cardR ? Math.round(cardR.right - amt.getBoundingClientRect().right) : null };
             });
             board.push({ theme, width, ...m });
+            if (!m.stacked && !m.boardScroll && m.gap > 20) fail(`${label} Kanban: 오른쪽 빈 여백 ${m.gap}px`);
+            if (m.amtGap !== null && m.amtGap > 14) fail(`${label} Kanban: 금액이 카드 오른쪽에 붙지 않음(${m.amtGap}px)`);
           }
           await scan(page, theme, `${s.name} @${width}`, contrast);
-          if (width === 1440 || width === 390) await shot(page, `${s.id}-${theme}-${width}`);
+          if (width === 1440 || width === 390 || (width === 1920 && s.id === 'kanban')) await shot(page, `${s.id}-${theme}-${width}`);
         }
 
         // 등록 모달
@@ -437,6 +448,158 @@ async function main() {
       await k.ctx.close();
     }
 
+    // ------------------------------------------------------------ 5. Kanban 단계 이동(V3-FE-b): 드래그 · `⋯` 메뉴(키보드) · 좁은 폭
+    for (const theme of THEMES) {
+      const label = `${theme}/move`;
+      const steps = [];
+      let ok = true;
+      const k = await newPage(browser, fake, theme, 1440, consoleMsgs, label);
+      const step = async (name, fn) => {
+        try {
+          await fn();
+          steps.push(`${name} ✓`);
+        } catch (e) {
+          ok = false;
+          steps.push(`${name} ✗(${esc(e.message).slice(0, 110)})`);
+          fail(`${label} Kanban 이동 ${name}: ${e.message}`);
+        }
+      };
+      const p = k.page;
+      const cardCol = (id) => p.evaluate((i) => document.querySelector(`.c-kcard[data-card-id="${i}"]`)?.closest('.c-kcol')?.getAttribute('data-stage-id') ?? null, id);
+      const toast = () => p.locator('.p-toast').first().textContent();
+      const menuReady = () => p.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem' && !document.activeElement.disabled, null, { timeout: 4000 });
+      await open(p, base, '/opportunities?view=kanban', '[data-card-link]');
+      await p.waitForFunction(() => !document.querySelector('[data-state-region="kanban-column"][data-state="loading"]'));
+      await step('끄는 중 표시(흐림·열 강조·열 머리 문구)', async () => {
+        const card = p.locator('.c-kcard[data-card-id="op-0413"]');
+        const target = p.locator('.c-kcol[data-stage-id="s-prop"]');
+        await card.hover();
+        await p.mouse.down();
+        const tb = await target.boundingBox();
+        await p.mouse.move(tb.x + tb.width / 2, tb.y + 200, { steps: 8 });
+        await p.waitForSelector('.c-kcol[data-drop="over"]', { timeout: 3000 });
+        const st = await p.evaluate(() => ({ dim: getComputedStyle(document.querySelector('.c-kcard[data-card-id="op-0413"]')).opacity, head: document.querySelector('.c-kcol[data-drop="over"] .c-kdrop')?.textContent, same: document.querySelectorAll('.c-kcol[data-drop="same"]').length }));
+        if (Number(st.dim) >= 1 || !st.head?.includes('여기로 이동') || st.same !== 1) throw new Error(JSON.stringify(st));
+        await shot(p, `move-dragging-${theme}-1440`);
+        await p.mouse.up();
+        await p.waitForSelector('.p-toast');
+      });
+      await step('전진 드래그 → 이동 + 토스트 + 열 합계 갱신', async () => {
+        await p.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-prop"] .c-kcard[data-card-id="op-0413"]'), null, { timeout: 5000 });
+        if (!(await toast()).includes("'설비 교체 건' 기회를 '제안' 단계로 이동했습니다.")) throw new Error(`토스트: ${await toast()}`);
+        await p.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-prop"] .c-kn')?.textContent === '2건', null, { timeout: 5000 });
+        await shot(p, `move-forward-drag-${theme}-1440`);
+      });
+      await step('역행 드래그 → 사유 다이얼로그 → 취소하면 원위치', async () => {
+        await p.locator('.c-kcard[data-card-id="op-0414"]').dragTo(p.locator('.c-kcol[data-stage-id="s-prop"]'));
+        await p.getByRole('dialog').waitFor();
+        await shot(p, `move-backward-drag-${theme}-1440`);
+        await p.getByRole('dialog').getByRole('button', { name: '취소' }).click();
+        await p.getByRole('dialog').waitFor({ state: 'detached' });
+        if ((await cardCol('op-0414')) !== 's-nego') throw new Error('원위치 아님');
+        const a = await active(p);
+        if (a.key !== 'card-menu-op-0414') throw new Error(`초점 ${a.desc}`);
+      });
+      await step('역행 드래그 → 사유 입력 → 확인하면 이동', async () => {
+        await p.locator('.c-kcard[data-card-id="op-0414"]').dragTo(p.locator('.c-kcol[data-stage-id="s-qual"]'));
+        await p.getByRole('dialog').waitFor();
+        await p.getByRole('dialog').getByRole('textbox').fill('고객 일정 지연으로 재검토');
+        await p.getByRole('dialog').getByRole('button', { name: '이동' }).click();
+        await p.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-qual"] .c-kcard[data-card-id="op-0414"]'), null, { timeout: 5000 });
+        await p.getByRole('dialog').waitFor({ state: 'detached' });
+        const a = await active(p);
+        if (a.key !== 'card-menu-op-0414') throw new Error(`초점 ${a.desc}`);
+      });
+      await step('성공 열은 없다(놓을 곳 없음) · 같은 열은 무동작', async () => {
+        const n = await p.locator('.c-kcol').count();
+        const labels = await p.locator('.c-kcol-h .c-kl1').allTextContents();
+        if (n !== 3 || labels.some((t) => t.includes('성공'))) throw new Error(`열 ${n}: ${labels.join(',')}`);
+        await p.locator('.c-kcard[data-card-id="op-0416"]').dragTo(p.locator('.c-kcol[data-stage-id="s-qual"]'));
+        await p.waitForTimeout(400);
+        if ((await cardCol('op-0416')) !== 's-qual') throw new Error('같은 열에서 움직임');
+      });
+      await step('키보드: `⋯` 메뉴 → 항목 → 이동 → 초점이 같은 카드 메뉴 버튼', async () => {
+        await p.locator('button[aria-label="연간 공급 이동 메뉴"]').focus();
+        await p.locator('button[aria-label="연간 공급 이동 메뉴"]').press('Enter');
+        // 위 단계에서 연간 공급은 자격 확인으로 옮겨졌으므로 제안(앞→뒤 = 전진)으로 이동
+        await menuReady();
+        await shot(p, `move-menu-${theme}-1440`);
+        await p.getByRole('menuitem', { name: /'제안'.으.로 이동/ }).focus();
+        await p.keyboard.press('Enter');
+        await p.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-prop"] .c-kcard[data-card-id="op-0414"]'), null, { timeout: 5000 });
+        await p.waitForFunction(() => document.activeElement?.getAttribute('data-focus-key') === 'card-menu-op-0414', null, { timeout: 3000 });
+      });
+      await step('키보드: 역행 항목 → 사유 다이얼로그 → Esc → 초점 복귀', async () => {
+        await p.locator('button[aria-label="연간 공급 이동 메뉴"]').focus();
+        await p.keyboard.press('Enter');
+        await menuReady();
+        await p.getByRole('menuitem', { name: /'자격 확인'.으.로 이동/ }).focus();
+        await p.keyboard.press('Enter');
+        await p.getByRole('dialog').waitFor();
+        await p.keyboard.press('Escape');
+        await p.getByRole('dialog').waitFor({ state: 'detached' });
+        const a = await active(p);
+        if (a.key !== 'card-menu-op-0414') throw new Error(`초점 ${a.desc}`);
+      });
+      await step('키보드: 컨텍스트 메뉴 키(Shift+F10)로 열기', async () => {
+        await p.locator('[data-card-link][data-card-id="op-0416"]').focus();
+        await p.keyboard.press('Shift+F10');
+        await p.getByRole('menu', { name: '파일럿 도입 이동' }).waitFor();
+        await p.keyboard.press('Escape');
+      });
+      await step('키보드: `실패 처리` → 사유 모달 → 실패', async () => {
+        await p.locator('button[aria-label="설비 교체 건 이동 메뉴"]').focus();
+        await p.keyboard.press('Enter');
+        await menuReady();
+        const lose = p.getByRole('menuitem', { name: '실패 처리' });
+        await lose.focus();
+        await shot(p, `move-menu-lose-${theme}-1440`);
+        await p.keyboard.press('Enter');
+        const dlg = p.getByRole('dialog');
+        await dlg.waitFor();
+        await dlg.getByRole('combobox', { name: /실패 사유/ }).selectOption({ index: 1 });
+        await shot(p, `move-lose-dialog-${theme}-1440`);
+        await dlg.getByRole('button', { name: '실패 처리' }).click();
+        await p.waitForFunction(() => !document.querySelector('.c-kcard[data-card-id="op-0413"]'), null, { timeout: 5000 });
+      });
+      await step('오류: 서버가 거부하면(412) 원위치 + 오류 토스트', async () => {
+        k.server.failNext({ match: /actions\/change-stage$/, status: 412, code: 'VERSION_CONFLICT' });
+        await p.locator('.c-kcard[data-card-id="op-0416"]').dragTo(p.locator('.c-kcol[data-stage-id="s-prop"]'));
+        await p.waitForFunction(() => document.querySelector('.p-toast[data-tone="error"]'), null, { timeout: 5000 });
+        if (!(await toast()).includes('다른 사용자가 먼저 수정했습니다')) throw new Error(await toast());
+        await p.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-qual"] .c-kcard[data-card-id="op-0416"]'), null, { timeout: 5000 });
+        await shot(p, `move-error-${theme}-1440`);
+      });
+      moves.push({ theme, name: '1440 드래그·메뉴', ok, steps });
+      await k.ctx.close();
+
+      // 좁은 폭: 열 세로 쌓기에서도 메뉴 이동이 동작한다
+      for (const w of [390, 1024]) {
+        const n = await newPage(browser, fake, theme, w, consoleMsgs, `${label}/${w}`);
+        const sn = [];
+        let nok = true;
+        try {
+          await open(n.page, base, '/opportunities?view=kanban', '[data-card-link]');
+          await n.page.waitForFunction(() => !document.querySelector('[data-state-region="kanban-column"][data-state="loading"]'));
+          await n.page.locator('button[aria-label="설비 교체 건 이동 메뉴"]').click();
+          const item = n.page.getByRole('menuitem', { name: /'제안'.으.로 이동/ });
+          await item.waitFor();
+          await n.page.waitForFunction(() => [...document.querySelectorAll('[role="menuitem"]')].some((x) => !x.disabled));
+          if (w === 390) await shot(n.page, `move-menu-${theme}-390`);
+          await item.click();
+          await n.page.waitForFunction(() => document.querySelector('.c-kcol[data-stage-id="s-prop"] .c-kcard[data-card-id="op-0413"]'), null, { timeout: 5000 });
+          if (await hScroll(n.page)) throw new Error('페이지 가로 스크롤');
+          sn.push(`${w}: 메뉴로 이동 ✓`);
+        } catch (e) {
+          nok = false;
+          sn.push(`${w}: ✗(${esc(e.message).slice(0, 100)})`);
+          fail(`${label}/${w} 메뉴 이동: ${e.message}`);
+        }
+        moves.push({ theme, name: `${w} 메뉴`, ok: nok, steps: sn });
+        await n.ctx.close();
+      }
+    }
+
     // ------------------------------------------------------------ 결과 문서
     const below = contrast.filter((c) => c.ratio === null || c.ratio < c.need);
     const realFail = below.filter((c) => !c.exception);
@@ -447,8 +610,10 @@ async function main() {
     if (failures.length) L.push('## 실패', '', ...failures.map((f) => `- ${esc(f)}`), '');
     L.push('## 폭 × 테마 × 화면 — 페이지 가로 스크롤', '', '| 테마 | 폭 | 화면 | 가로 스크롤 |', '|---|---|---|---|');
     for (const r of layout) L.push(`| ${r.theme} | ${r.width} | ${r.screen} | ${r.hScroll ? '**있음**' : '없음'} |`);
-    L.push('', '## Kanban 컨테이너(.c-board) — 가로 스크롤은 컨테이너 안에만 / 720 미만은 세로로 쌓임', '', '| 테마 | 폭 | 보드 안 가로 스크롤 | 열 세로 쌓기 |', '|---|---|---|---|');
-    for (const b of board) L.push(`| ${b.theme} | ${b.width} | ${b.boardScroll ? '있음' : '없음'} | ${b.stacked ? '예' : '아니오'} |`);
+    L.push('', '## Kanban 컨테이너(.c-board) — 가로 스크롤은 컨테이너 안에만 / 720 미만은 세로로 쌓임', '', '| 테마 | 폭 | 보드 안 가로 스크롤 | 열 세로 쌓기 | 열 폭 | 오른쪽 여백 | 금액-카드 오른쪽 |', '|---|---|---|---|---|---|---|');
+    for (const b of board) L.push(`| ${b.theme} | ${b.width} | ${b.boardScroll ? '있음' : '없음'} | ${b.stacked ? '예' : '아니오'} | ${b.ws.join('/')} | ${b.gap}px | ${b.amtGap ?? '-'}px |`);
+    L.push('', '## Kanban 단계 이동(드래그·`⋯` 메뉴·키보드) — 가짜 응답 계층 기준', '');
+    for (const m of moves) L.push(`- ${m.theme} ${m.name}: ${m.ok ? '통과' : '**실패**'} — ${m.steps.join(' → ')}`);
     L.push('', '## 닫은 뒤 초점 복귀', '', '| 테마 | 대상 | 방법 | 초점 | 기대(data-focus-key) | 결과 |', '|---|---|---|---|---|---|');
     for (const f of focus) L.push(`| ${f.theme} | ${esc(f.name)} | ${esc(f.how)} | ${esc(f.active)} | ${esc(f.expected)} | ${f.ok ? '통과' : '**실패**'} |`);
     L.push('', '## 키보드만으로: 등록 → 다음 단계 → 이전 단계(사유) → 실패 → 재개 / Kanban 탐색·복귀', '');

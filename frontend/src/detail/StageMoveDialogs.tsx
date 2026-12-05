@@ -11,6 +11,7 @@
  *   - 이전 단계: 제목 `이전 단계로 되돌립니다.` + `역행 사유`(필수) → `이동` — 입력이 있으므로 딤 클릭으로는 닫히지 않는다
  */
 import { ConfirmDialog } from '../forms/modal';
+import type { FocusTarget } from '../ui/focus';
 import type { StageMoveRequest } from './StageBar';
 
 export const MOVE_TEXT = {
@@ -30,9 +31,11 @@ export interface StageMoveDialogsProps {
   /** 확인 — 이전 단계면 `reason`이 있다 */
   onConfirm: (req: StageMoveRequest, input: { reason?: string }) => void;
   onCancel: () => void;
+  /** 닫은 뒤 초점을 돌려줄 곳(기본: 창이 열리기 직전의 초점) — 드래그로 열린 창처럼 열기 직전 초점이 의미 없을 때 */
+  returnFocus?: FocusTarget | null;
 }
 
-export function StageMoveDialogs({ request, busy, error, onConfirm, onCancel }: StageMoveDialogsProps) {
+export function StageMoveDialogs({ request, busy, error, onConfirm, onCancel, returnFocus }: StageMoveDialogsProps) {
   if (!request) return null;
   const actions = { confirm: 'move-confirm', cancel: 'move-cancel' };
   if (request.direction === 'forward') {
@@ -45,6 +48,7 @@ export function StageMoveDialogs({ request, busy, error, onConfirm, onCancel }: 
         busy={busy}
         error={error}
         actions={actions}
+        returnFocus={returnFocus}
         onConfirm={() => onConfirm(request, {})}
         onCancel={onCancel}
       />
@@ -61,6 +65,7 @@ export function StageMoveDialogs({ request, busy, error, onConfirm, onCancel }: 
       busy={busy}
       error={error}
       actions={actions}
+      returnFocus={returnFocus}
       onConfirm={(i) => onConfirm(request, { reason: i.reason })}
       onCancel={onCancel}
     />

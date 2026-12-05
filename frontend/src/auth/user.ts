@@ -79,6 +79,8 @@ export const PERM = {
   leadCreate: 'lead.create',
   opportunityRead: 'opportunity.read',
   opportunityCreate: 'opportunity.create',
+  opportunityChangeStage: 'opportunity.change_stage',
+  opportunityLose: 'opportunity.lose',
   accountRead: 'account.read',
   accountCreate: 'account.create',
   contactRead: 'contact.read',
