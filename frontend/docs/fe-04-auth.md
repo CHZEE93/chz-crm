@@ -77,12 +77,12 @@
 | 4 | api §9: 로그인 출처 확인 언급 없음 | 로그인 POST는 `Origin`(없으면 `Referer`)이 허용 출처(`CRM_AUTH_ALLOWED_ORIGINS`, 비면 요청 자신의 출처)와 다르면 403 `CSRF_FAILED`(백엔드 주석: "근거 없음 — 보수적으로 거부") | 개발 프록시는 `changeOrigin`을 끈다. 문서 보강 필요 |
 | 5 | api §9: "세션 쿠키(HttpOnly, Secure, SameSite=Lax)" | 그대로 — 단 Secure라 개발에서는 `http://localhost`로만 쿠키가 남는다 | README에 적음 |
 | 6 | api §9: 단계 목록·설정 요약 | `currencyMinorUnit`은 `null` 가능 | 타입 `number | null`로 받음. 값 정규화는 쓰는 화면(PHASE 3) |
-| 7 | 문서 시드 계정 없음 | 고정 시드 계정은 **없다**. `seed_admin`이 환경 변수로 받은 이메일·비밀번호(12자 이상)로 ADMIN 하나를 만든다 | README에 절차. "계정 미확인"이 아니라 "고정 계정 없음"(저장소에 비밀번호를 두지 않는 방침) |
+| 7 | 문서 시드 계정 없음 | 고정 시드 계정은 **없다**. `python -m chz_crm.provisioning admin`이 환경 변수로 받은 이메일·비밀번호(12자 이상)로 기업·기준 정보·역할 4종과 ADMIN 하나를 만든다(개발 사용자는 `provisioning dev-users`) | README에 절차. "계정 미확인"이 아니라 "고정 계정 없음"(저장소에 비밀번호를 두지 않는 방침) |
 | 8 | — | 영업 담당자·관리자·연동 운영자로 로그인해 볼 시드 사용자가 없다(사용자 관리 화면은 PHASE 3) | 역할별 메뉴는 문서 권한표로 만든 `/auth/me` 응답으로 시험(`tests/auth.test.tsx`). 실서버로는 ADMIN만 확인 |
 
 ## 5. 가짜 사용자 개발 전용화
 
-- 가짜 사용자 데이터(`fakeUsers.ts`)와 전환 장치(`AvatarMenu`의 `DevUserSwitch`)·오프라인 세션(`devOffline.ts`)·`window.__chzDevApi`는 모두 `import.meta.env.DEV || MODE === 'devtools'` 조건식(+ 오프라인은 `VITE_CRM_FAKE_AUTH=1`) 뒤에만 있다. 운영 빌드에서 상수로 접혀 번들에서 빠진다.
+- 가짜 사용자 데이터(`fakeUsers.ts`)와 전환 장치(`AvatarMenu`의 `DevUserSwitch` — 실제 세션 아래에서는 렌더도 `setUser`도 없다: `RequireAuth`가 `UserProvider allowSwitch`를 오프라인 개발 세션(`AuthSession.offline`)일 때만 켠다. 판별은 "개발 빌드인가"가 아니라 "실제 세션인가"다. 실제 세션에서는 개발 빌드에 `다른 역할로 보려면 로그아웃 후 해당 계정으로 로그인하세요.` 안내만 보인다)·오프라인 세션(`devOffline.ts`)·`window.__chzDevApi`는 모두 `import.meta.env.DEV || MODE === 'devtools'` 조건식(+ 오프라인은 `VITE_CRM_FAKE_AUTH=1`) 뒤에만 있다. 운영 빌드에서 상수로 접혀 번들에서 빠진다.
 - 운영 사용자 경로: `main.tsx`는 가짜 사용자를 가져오지 않는다 — `AuthProvider`(`/auth/me`)만.
 - **빌드 검사**(`scripts/check-dev-only.mjs`, `npm run build` 마지막 단계): dist에 가짜 사용자 식별자(`fake-sales-rep`·`fake-admin` …)·이름(`지은솔` …)·`데모 기업(가상)`·`개발용 · 가짜 사용자`·`data-dev-only`·`__chzDevApi`·`오프라인 개발 세션`이 없는지, 그리고 실제 세션 경로(`/auth/me`·`/auth/login`·`/auth/logout`)가 **있는지** 본다(가짜 사용자만 지운 빈 앱 방지).
 - **검사가 잡는지 확인한 것**: (a) `tests/dev-only-check.test.ts` — 위반 번들을 만들어 종료 코드 1·해당 문자열 출력(마커 6종 + 세션 경로 누락), (b) 실제로 `AvatarMenu.tsx`의 `SHOW_DEV_TOOLS`를 `true`로 고정하고 운영 빌드해 검사를 돌리니 `data-dev-only`·`개발용 · 가짜 사용자`·`fake-*`·이름 12건이 걸려 종료 코드 1 → 되돌림.

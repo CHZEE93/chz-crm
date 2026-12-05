@@ -5,7 +5,7 @@
  * 네트워크는 fetch 대역(백엔드 없음). 실제 백엔드 대조는 tests/live-backend.test.ts(ci.sh live).
  */
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { createMemoryRouter, type RouteObject } from 'react-router';
@@ -633,15 +633,16 @@ describe('로그아웃', () => {
 
 // ---------------------------------------------------------------- 개발 전용 전환 장치
 
-describe('가짜 사용자 전환은 개발 모드 전용', () => {
-  it('개발 모드(vitest)에서는 아바타 메뉴에 전환 장치가 있고 운영 사용자 상태를 바꾸지 않는다(세션 값이 다시 오면 이긴다)', async () => {
+describe('가짜 사용자 전환은 실제 세션 아래에 없다', () => {
+  it('실제 세션(AuthProvider·/auth/me)에서는 전환 컨트롤이 없고 사용자·메뉴는 /auth/me 값 그대로다', async () => {
     const user = userEvent.setup();
     setup('/accounts', () => json(meFor('SALES_REP')));
     await screen.findByRole('navigation', { name: '주 메뉴' });
+    const before = navLabels();
     await user.click(screen.getByRole('button', { name: /사용자 메뉴/ }));
-    expect(screen.getByLabelText('개발용 · 가짜 사용자')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('개발용 · 가짜 사용자'), { target: { value: 'ADMIN' } });
-    expect(within(nav()).getByRole('button', { name: '관리' })).toBeTruthy();
-    expect(navLabels()).toContain('사용자');
+    expect(screen.queryByLabelText('개발용 · 가짜 사용자')).toBeNull();
+    expect(screen.getByText('다른 역할로 보려면 로그아웃 후 해당 계정으로 로그인하세요.')).toBeTruthy();
+    expect(navLabels()).toEqual(before);
+    expect(within(nav()).queryByRole('button', { name: '관리' })).toBeNull();
   });
 });

@@ -41,9 +41,9 @@ export function RequireAuth() {
   if (auth.status === 'unauthenticated' || !auth.session) {
     return <Navigate to="/login" replace state={auth.loggedOut ? undefined : { from: `${location.pathname}${location.search}${location.hash}` }} />;
   }
-  const { user, settings, stages } = auth.session;
+  const { user, settings, stages, offline } = auth.session;
   return (
-    <UserProvider initialUser={user} settings={settings} stages={stages}>
+    <UserProvider initialUser={user} settings={settings} stages={stages} allowSwitch={offline === true}>
       <Outlet />
       <SessionExpiredModal />
     </UserProvider>
