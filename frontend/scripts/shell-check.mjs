@@ -22,7 +22,8 @@ mkdirSync(OUT, { recursive: true });
 const WIDTHS = [1920, 1440, 1439, 1281, 1280, 721, 720];
 const SHOT_WIDTHS = new Set([1920, 1440, 1281, 1280, 720]);
 // 브레드크럼 자리(FE-03a2): 상세 자리 표시 경로에서 폭·테마별로 재고 찍는다
-const CRUMB_PAGE = '/opportunities/OP-0412';
+// 영업기회 상세는 V3-FE에서 실제 화면이 되어 자리 표시가 남은 Lead 상세로 같은 틀을 잰다
+const CRUMB_PAGE = '/leads/L-0412';
 const CRUMB_SHOT_WIDTHS = new Set([1440, 1281, 1280, 720]);
 const THEMES = ['light', 'dark'];
 const PAGE = '/accounts'; // 고객 묶음 펼침이 있는 화면(FE-03d: 상단바 화면별 버튼은 없앴다 — 목록 머리 주 버튼이 대신한다)
@@ -193,7 +194,7 @@ async function main() {
         crumbs.push({ theme, width, '내비 폭': String(Math.round(await page.evaluate(() => document.querySelector('.p-nav').getBoundingClientRect().width))), ...cm });
         if (CRUMB_SHOT_WIDTHS.has(width)) await page.screenshot({ path: path.join(SHOTS, `shell-crumb-${width}-${theme}.png`) });
         if (width === 1440 || width === 1280 || width === 720) contrast.push(...(await scanScreen(page, theme, `브레드크럼(${CRUMB_PAGE}, ${width})`)));
-        await page.goto(new URL('/opportunities', base).href, { waitUntil: 'networkidle' });
+        await page.goto(new URL('/leads', base).href, { waitUntil: 'networkidle' });
         const listCrumb = await page.evaluate(() => !!document.querySelector('nav[aria-label="위치"], [data-slot="record-nav"]'));
         crumbs[crumbs.length - 1]['목록 경로에 없음'] = String(!listCrumb);
 
@@ -294,7 +295,7 @@ async function main() {
   }
   for (const c of crumbs) {
     const ok =
-      c['브레드크럼'] === '영업기회›OP-0412' &&
+      c['브레드크럼'] === 'Lead›L-0412' &&
       c['본문 첫 내용(레코드 헤더 첫 줄)'] === 'true' &&
       c['링크 = --c-text-link'] === 'true' &&
       c['현재 항목 = --p-text'] === 'true' &&
@@ -326,7 +327,7 @@ async function main() {
     '',
     `## 브레드크럼 자리 (${CRUMB_PAGE}, FE-03a2)`,
     '',
-    '기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `영업기회 › OP-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/opportunities)에는 없음.',
+    '기대: 본문 첫 내용(레코드 헤더 첫 줄, FE-03c)으로 `Lead › L-0412`(목록 링크 = --c-text-link, 현재 항목 = --p-text), 이전·다음 비활성 2개, 목록 경로(/leads)에는 없음.',
     '',
     `| ${Object.keys(crumbs[0]).join(' | ')} |`,
     `|${Object.keys(crumbs[0]).map(() => '---').join('|')}|`,

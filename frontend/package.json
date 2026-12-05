@@ -27,6 +27,8 @@
     "contrast-all": "node scripts/contrast-all.mjs",
     "theme-check": "node scripts/theme-check.mjs",
     "customer-check": "node scripts/customer-check.mjs",
+    "opportunity-check": "node scripts/opportunity-check.mjs",
+    "live-opportunity-flow": "node scripts/live-opportunity-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "live-customer-lookups-flow": "node scripts/live-customer-lookups-flow.mjs",
     "catalog-check": "node scripts/catalog-check.mjs",

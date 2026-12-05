@@ -51,6 +51,8 @@ export interface StageBarProps {
   onRequestMove: (req: StageMoveRequest) => void;
   /** 이동을 서버가 처리하는 동안 누르지 못하게 */
   busy?: boolean;
+  /** 이 사용자가 단계를 옮길 수 없다(권한·행위 비활성) — 누르지 못하게 `aria-disabled`. `aria-busy`는 아니다 */
+  locked?: boolean;
   /** 바 오른쪽 끝 자리(위험 행위 `실패 처리`) */
   trailing?: ReactNode;
   /** `성공` 단계에 붙는 글자 */
@@ -63,7 +65,8 @@ export function directionOf(stages: readonly StageDef[], currentId: string, toId
   return open.findIndex((s) => s.id === toId) < open.findIndex((s) => s.id === currentId) ? 'backward' : 'forward';
 }
 
-export function StageBar({ stages, currentId, closed, onRequestMove, busy, trailing, wonNote = '견적 수락 시' }: StageBarProps) {
+export function StageBar({ stages, currentId, closed, onRequestMove, busy, locked, trailing, wonNote = '견적 수락 시' }: StageBarProps) {
+  const inert = busy || locked;
   const open = [...stages].filter((s) => s.category === 'OPEN').sort((a, b) => a.order - b.order);
   const won = [...stages].filter((s) => s.category === 'WON').sort((a, b) => a.order - b.order)[0];
   const current = open.find((s) => s.id === currentId);
@@ -163,11 +166,11 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, trail
                 tabIndex={tab}
                 data-stage-id={s.id}
                 data-focus-key={`step-${s.id}`}
-                aria-disabled={busy || undefined}
+                aria-disabled={inert || undefined}
                 aria-label={`${s.label}${done ? ' (완료) — 이 단계로 되돌리기, 사유 필요' : ' — 이 단계로 이동'}`}
                 onFocus={() => setRoving(s.id)}
                 onClick={() => {
-                  if (busy || !current) return;
+                  if (inert || !current) return;
                   onRequestMove({ to: s, from: current, direction: done ? 'backward' : 'forward' });
                 }}
               >
