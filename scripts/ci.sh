@@ -228,7 +228,7 @@ live_stage() {
   live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }
   live_wait "api 헬스 200" live_health_ok || { live_cmd logs --tail 40 api >&2 || true; return 1; }
 
-  echo "[live] 4. 프론트 실서버 대조 테스트 ($LIVE_TEST_FILE $LIVE_TEST_FILE2, CRM_LIVE_API=$LIVE_API_URL)"
+  echo "[live] 4. 프론트 실서버 대조 테스트 ($LIVE_TEST_FILE, CRM_LIVE_API=$LIVE_API_URL)"
   # 건너뛴 테스트·통과 수 부족도 실패: vitest JSON 결과로 판정한다(건너뛰기 조건이 다시 켜지면 잡힌다).
   # shellcheck disable=SC2016  # $… 는 컨테이너 안 sh에서 펼친다
   # FE-04: 시드 관리자로 로그인 대조. 비밀번호는 프로세스 인자에 싣지 않고 환경 변수로만 넘긴다(출력하지 않는다).
