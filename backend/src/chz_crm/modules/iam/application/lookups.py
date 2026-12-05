@@ -25,6 +25,8 @@ class CodeValueRef:
     code: str
     label: str
     is_active: bool
+    #: 메모 필수 코드(예: 부적격·손실 사유 `OTHER`). 없으면 422 `NOTE_REQUIRED`
+    requires_note: bool = False
 
 
 def member_display_names(
@@ -53,6 +55,7 @@ def code_values(session: Session, ids: Iterable[UUID]) -> dict[UUID, CodeValueRe
             code=value.code,
             label=value.label,
             is_active=value.is_active,
+            requires_note=value.requires_note,
         )
         for value, set_code in rows
     }

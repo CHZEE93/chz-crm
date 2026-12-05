@@ -58,6 +58,8 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     registry.register(iam.SECURITY_EVENT_RECORDER, writer, provider="audit")
     # V1: 고객 분류(ACCOUNT_CLASS)가 Account에 쓰이면 코드값 삭제 거부(F-08 선택 훅)
     registry.register(iam.CODE_USAGE_GUARD, customer.code_usage_guard(), provider="customer")
+    # V2: Lead 유입 경로(LEAD_SOURCE)·부적격 사유(DISQUALIFY_REASON)가 Lead에 쓰이면 코드값 삭제 거부
+    registry.register(iam.CODE_USAGE_GUARD, sales.lead_code_usage_guard(), provider="sales")
 
 
 def build_hook_registry(settings: Settings | None = None) -> HookRegistry:

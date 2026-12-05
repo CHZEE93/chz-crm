@@ -707,6 +707,139 @@ export type ContactSummary = {
     name: string;
 };
 
+/**
+ * ConvertExistingAccount
+ *
+ * 기존 고객 재사용. 조회 범위(요약 포함) 안의 활성 고객만. 기존 값은 바꾸지 않는다.
+ */
+export type ConvertExistingAccount = {
+    /**
+     * Accountid
+     */
+    accountId: string;
+    /**
+     * Mode
+     */
+    mode: 'EXISTING';
+};
+
+/**
+ * ConvertExistingContact
+ *
+ * 기존 담당자 재사용. 전환 고객 소속의 **활성** 담당자만(아니면 409 `CONTACT_NOT_IN_ACCOUNT`).
+ */
+export type ConvertExistingContact = {
+    /**
+     * Contactid
+     */
+    contactId: string;
+    /**
+     * Mode
+     */
+    mode: 'EXISTING';
+};
+
+/**
+ * ConvertNewAccount
+ *
+ * 새 고객 생성. 고객 등록(`POST /accounts`)과 같은 규칙(중복 확인·사유·소유자 지정 권한).
+ */
+export type ConvertNewAccount = {
+    /**
+     * Classificationcode
+     */
+    classificationCode?: string | null;
+    /**
+     * Duplicateoverridereason
+     */
+    duplicateOverrideReason?: string | null;
+    /**
+     * Jurisdiction
+     */
+    jurisdiction?: 'KR' | null;
+    /**
+     * Mode
+     */
+    mode: 'NEW';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owneruserid
+     */
+    ownerUserId?: string | null;
+    /**
+     * Phone
+     */
+    phone?: string | null;
+    /**
+     * Registrationno
+     */
+    registrationNo?: string | null;
+    /**
+     * Registrationtype
+     */
+    registrationType?: 'BRN' | null;
+    /**
+     * Websitedomain
+     */
+    websiteDomain?: string | null;
+};
+
+/**
+ * ConvertNewContact
+ *
+ * 새 담당자 생성(전환 고객 아래). `POST /contacts`와 같은 규칙.
+ */
+export type ConvertNewContact = {
+    /**
+     * Businessemail
+     */
+    businessEmail?: string | null;
+    /**
+     * Businessphone
+     */
+    businessPhone?: string | null;
+    /**
+     * Jobtitle
+     */
+    jobTitle?: string | null;
+    /**
+     * Mode
+     */
+    mode: 'NEW';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owneruserid
+     */
+    ownerUserId?: string | null;
+};
+
+/**
+ * ConvertOpportunity
+ *
+ * 새 영업기회 (**미확정**: V3 영업기회 계약 병합 뒤 확정).
+ */
+export type ConvertOpportunity = {
+    expectedAmount?: Money | null;
+    /**
+     * Expectedclosedate
+     */
+    expectedCloseDate?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Owneruserid
+     */
+    ownerUserId?: string | null;
+};
+
 export type DuplicateAccountProblem = Problem & {
     /**
      * DUPLICATE_ACCOUNT일 때만 있다
@@ -775,6 +908,259 @@ export type HealthResponse = {
 };
 
 /**
+ * LeadConversionOut
+ *
+ * 전환 결과. 조회자 권한 범위 밖의 결과는 `null`(존재 노출 방지).
+ */
+export type LeadConversionOut = {
+    account: AccountRefOut | null;
+    contact: ContactRef | null;
+    /**
+     * Convertedat
+     */
+    convertedAt: string;
+    opportunity: OpportunityRefOut | null;
+};
+
+/**
+ * LeadConvertIn
+ *
+ * 적격(QUALIFIED) Lead 전환. 고객·담당자는 재사용(`EXISTING`) 또는 생성(`NEW`), 영업기회는 항상 생성.
+ *
+ * 같은 정규화 입력의 재요청은 첫 결과(200), 다른 입력은 409 `ALREADY_CONVERTED`(새 기록 없음).
+ */
+export type LeadConvertIn = {
+    /**
+     * Account
+     */
+    account: ({
+        mode: 'EXISTING';
+    } & ConvertExistingAccount) | ({
+        mode: 'NEW';
+    } & ConvertNewAccount);
+    /**
+     * Contact
+     */
+    contact: ({
+        mode: 'EXISTING';
+    } & ConvertExistingContact) | ({
+        mode: 'NEW';
+    } & ConvertNewContact);
+    opportunity: ConvertOpportunity;
+};
+
+/**
+ * LeadCreateIn
+ */
+export type LeadCreateIn = {
+    /**
+     * Companyname
+     */
+    companyName: string;
+    /**
+     * Contactname
+     */
+    contactName?: string | null;
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Owneruserid
+     */
+    ownerUserId?: string | null;
+    /**
+     * Phone
+     */
+    phone?: string | null;
+    /**
+     * Sourcecode
+     */
+    sourceCode?: string | null;
+};
+
+/**
+ * LeadDetail
+ *
+ * 단건. 응답 헤더 `ETag`.
+ */
+export type LeadDetail = {
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
+    /**
+     * Companyname
+     */
+    companyName: string;
+    /**
+     * Contactname
+     */
+    contactName: string | null;
+    conversion: LeadConversionOut | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Disqualifynote
+     */
+    disqualifyNote: string | null;
+    disqualifyReason: CodeRef | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    owner: UserRef;
+    /**
+     * Phone
+     */
+    phone: string | null;
+    relatedCounts: LeadRelatedCounts;
+    source: CodeRef | null;
+    /**
+     * Status
+     */
+    status: 'NEW' | 'CONTACTING' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED';
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * LeadDisqualifyIn
+ */
+export type LeadDisqualifyIn = {
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Reasoncode
+     */
+    reasonCode: string;
+};
+
+/**
+ * LeadItem
+ *
+ * 목록 항목.
+ */
+export type LeadItem = {
+    /**
+     * Companyname
+     */
+    companyName: string;
+    /**
+     * Contactname
+     */
+    contactName: string | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    owner: UserRef;
+    /**
+     * Phone
+     */
+    phone: string | null;
+    source: CodeRef | null;
+    /**
+     * Status
+     */
+    status: 'NEW' | 'CONTACTING' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED';
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * LeadPatchIn
+ *
+ * 보낸 필드만 바꾼다. `null`은 값 지우기(`companyName`은 지울 수 없다). 열린 Lead만(아니면 409).
+ */
+export type LeadPatchIn = {
+    /**
+     * Companyname
+     */
+    companyName?: string | null;
+    /**
+     * Contactname
+     */
+    contactName?: string | null;
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Phone
+     */
+    phone?: string | null;
+    /**
+     * Sourcecode
+     */
+    sourceCode?: string | null;
+};
+
+/**
+ * LeadRelatedCounts
+ *
+ * 탭 건수(api §5). 활동·Task 모듈(V4) 전에는 셀 수 없다 → `null`.
+ */
+export type LeadRelatedCounts = {
+    /**
+     * Activities
+     */
+    activities: number | null;
+    /**
+     * Opentasks
+     */
+    openTasks: number | null;
+};
+
+/**
+ * LeadReopenIn
+ */
+export type LeadReopenIn = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * LeadTransferIn
+ */
+export type LeadTransferIn = {
+    /**
+     * Owneruserid
+     */
+    ownerUserId: string;
+};
+
+/**
  * LoginIn
  */
 export type LoginIn = {
@@ -839,6 +1225,68 @@ export type MeUserOut = {
      * Id
      */
     id: string;
+};
+
+/**
+ * Money
+ *
+ * 금액 + 통화 (api §5 "금액에는 통화 코드 동반"). 자릿수는 통화의 minor unit 고정.
+ *
+ * 필드 순서가 중요하다: `currency`를 먼저 검증해야 `amount`의 자릿수를 안다.
+ */
+export type Money = {
+    /**
+     * Amount
+     *
+     * 통화 소수 자릿수 고정 Decimal 문자열(KRW 0, USD 2). JSON number 불가.
+     */
+    amount: string;
+    /**
+     * Currency
+     */
+    currency: string;
+};
+
+/**
+ * OpportunityRefOut
+ *
+ * 영업기회 참조 요약 (**미확정**: V3 계약 병합 뒤 확정).
+ */
+export type OpportunityRefOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Opportunitynumber
+     */
+    opportunityNumber: string;
+};
+
+/**
+ * Page[LeadItem]
+ */
+export type PageLeadItem = {
+    /**
+     * Items
+     */
+    items: Array<LeadItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -2322,6 +2770,745 @@ export type HealthApiV1HealthGetResponses = {
 };
 
 export type HealthApiV1HealthGetResponse = HealthApiV1HealthGetResponses[keyof HealthApiV1HealthGetResponses];
+
+export type ListLeadsApiV1LeadsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 페이지 번호(1부터).
+         */
+        page?: number;
+        /**
+         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
+         */
+        pageSize?: number;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: companyName, createdAt, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * status 일치. 같은 키를 반복하면 IN.
+         */
+        status?: Array<'NEW' | 'CONTACTING' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED'>;
+        /**
+         * status ne.
+         */
+        'status[ne]'?: 'NEW' | 'CONTACTING' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED';
+        /**
+         * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'status[in]'?: string;
+        /**
+         * ownerUserId 일치. 같은 키를 반복하면 IN.
+         */
+        ownerUserId?: Array<string>;
+        /**
+         * ownerUserId ne.
+         */
+        'ownerUserId[ne]'?: string;
+        /**
+         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'ownerUserId[in]'?: string;
+        /**
+         * sourceCode 일치. 같은 키를 반복하면 IN.
+         */
+        sourceCode?: Array<string>;
+        /**
+         * sourceCode ne.
+         */
+        'sourceCode[ne]'?: string;
+        /**
+         * sourceCode IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'sourceCode[in]'?: string;
+        /**
+         * sourceCode이 null인지.
+         */
+        'sourceCode[isNull]'?: boolean;
+        /**
+         * createdAt 일치. 같은 키를 반복하면 IN.
+         */
+        createdAt?: Array<string>;
+        /**
+         * createdAt ne.
+         */
+        'createdAt[ne]'?: string;
+        /**
+         * createdAt gt.
+         */
+        'createdAt[gt]'?: string;
+        /**
+         * createdAt gte.
+         */
+        'createdAt[gte]'?: string;
+        /**
+         * createdAt lt.
+         */
+        'createdAt[lt]'?: string;
+        /**
+         * createdAt lte.
+         */
+        'createdAt[lte]'?: string;
+        /**
+         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'createdAt[in]'?: string;
+        /**
+         * updatedAt 일치. 같은 키를 반복하면 IN.
+         */
+        updatedAt?: Array<string>;
+        /**
+         * updatedAt ne.
+         */
+        'updatedAt[ne]'?: string;
+        /**
+         * updatedAt gt.
+         */
+        'updatedAt[gt]'?: string;
+        /**
+         * updatedAt gte.
+         */
+        'updatedAt[gte]'?: string;
+        /**
+         * updatedAt lt.
+         */
+        'updatedAt[lt]'?: string;
+        /**
+         * updatedAt lte.
+         */
+        'updatedAt[lte]'?: string;
+        /**
+         * updatedAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'updatedAt[in]'?: string;
+    };
+    url: '/api/v1/leads';
+};
+
+export type ListLeadsApiV1LeadsGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListLeadsApiV1LeadsGetError = ListLeadsApiV1LeadsGetErrors[keyof ListLeadsApiV1LeadsGetErrors];
+
+export type ListLeadsApiV1LeadsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageLeadItem;
+};
+
+export type ListLeadsApiV1LeadsGetResponse = ListLeadsApiV1LeadsGetResponses[keyof ListLeadsApiV1LeadsGetResponses];
+
+export type CreateLeadApiV1LeadsPostData = {
+    body: LeadCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/leads';
+};
+
+export type CreateLeadApiV1LeadsPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateLeadApiV1LeadsPostError = CreateLeadApiV1LeadsPostErrors[keyof CreateLeadApiV1LeadsPostErrors];
+
+export type CreateLeadApiV1LeadsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: LeadDetail;
+};
+
+export type CreateLeadApiV1LeadsPostResponse = CreateLeadApiV1LeadsPostResponses[keyof CreateLeadApiV1LeadsPostResponses];
+
+export type GetLeadApiV1LeadsLeadIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}';
+};
+
+export type GetLeadApiV1LeadsLeadIdGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetLeadApiV1LeadsLeadIdGetError = GetLeadApiV1LeadsLeadIdGetErrors[keyof GetLeadApiV1LeadsLeadIdGetErrors];
+
+export type GetLeadApiV1LeadsLeadIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type GetLeadApiV1LeadsLeadIdGetResponse = GetLeadApiV1LeadsLeadIdGetResponses[keyof GetLeadApiV1LeadsLeadIdGetResponses];
+
+export type UpdateLeadApiV1LeadsLeadIdPatchData = {
+    body: LeadPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}';
+};
+
+export type UpdateLeadApiV1LeadsLeadIdPatchErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateLeadApiV1LeadsLeadIdPatchError = UpdateLeadApiV1LeadsLeadIdPatchErrors[keyof UpdateLeadApiV1LeadsLeadIdPatchErrors];
+
+export type UpdateLeadApiV1LeadsLeadIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type UpdateLeadApiV1LeadsLeadIdPatchResponse = UpdateLeadApiV1LeadsLeadIdPatchResponses[keyof UpdateLeadApiV1LeadsLeadIdPatchResponses];
+
+export type ConvertApiV1LeadsLeadIdActionsConvertPostData = {
+    body: LeadConvertIn;
+    headers: {
+        /**
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key': string;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/convert';
+};
+
+export type ConvertApiV1LeadsLeadIdActionsConvertPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부: ALREADY_CONVERTED(related에 권한 안의 결과), INVALID_STATE_TRANSITION, CONTACT_NOT_IN_ACCOUNT, ACCOUNT_ARCHIVED, INACTIVE_ASSIGNEE, DUPLICATE_ACCOUNT(candidates 포함), DUPLICATE_REQUIRES_ADMIN, IDEMPOTENCY_IN_PROGRESS, …
+     */
+    409: DuplicateAccountProblem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ConvertApiV1LeadsLeadIdActionsConvertPostError = ConvertApiV1LeadsLeadIdActionsConvertPostErrors[keyof ConvertApiV1LeadsLeadIdActionsConvertPostErrors];
+
+export type ConvertApiV1LeadsLeadIdActionsConvertPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type ConvertApiV1LeadsLeadIdActionsConvertPostResponse = ConvertApiV1LeadsLeadIdActionsConvertPostResponses[keyof ConvertApiV1LeadsLeadIdActionsConvertPostResponses];
+
+export type DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostData = {
+    body: LeadDisqualifyIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/disqualify';
+};
+
+export type DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostError = DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostErrors[keyof DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostErrors];
+
+export type DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostResponse = DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostResponses[keyof DisqualifyApiV1LeadsLeadIdActionsDisqualifyPostResponses];
+
+export type QualifyApiV1LeadsLeadIdActionsQualifyPostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/qualify';
+};
+
+export type QualifyApiV1LeadsLeadIdActionsQualifyPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type QualifyApiV1LeadsLeadIdActionsQualifyPostError = QualifyApiV1LeadsLeadIdActionsQualifyPostErrors[keyof QualifyApiV1LeadsLeadIdActionsQualifyPostErrors];
+
+export type QualifyApiV1LeadsLeadIdActionsQualifyPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type QualifyApiV1LeadsLeadIdActionsQualifyPostResponse = QualifyApiV1LeadsLeadIdActionsQualifyPostResponses[keyof QualifyApiV1LeadsLeadIdActionsQualifyPostResponses];
+
+export type ReopenApiV1LeadsLeadIdActionsReopenPostData = {
+    body: LeadReopenIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/reopen';
+};
+
+export type ReopenApiV1LeadsLeadIdActionsReopenPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ReopenApiV1LeadsLeadIdActionsReopenPostError = ReopenApiV1LeadsLeadIdActionsReopenPostErrors[keyof ReopenApiV1LeadsLeadIdActionsReopenPostErrors];
+
+export type ReopenApiV1LeadsLeadIdActionsReopenPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type ReopenApiV1LeadsLeadIdActionsReopenPostResponse = ReopenApiV1LeadsLeadIdActionsReopenPostResponses[keyof ReopenApiV1LeadsLeadIdActionsReopenPostResponses];
+
+export type StartContactApiV1LeadsLeadIdActionsStartContactPostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/start-contact';
+};
+
+export type StartContactApiV1LeadsLeadIdActionsStartContactPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type StartContactApiV1LeadsLeadIdActionsStartContactPostError = StartContactApiV1LeadsLeadIdActionsStartContactPostErrors[keyof StartContactApiV1LeadsLeadIdActionsStartContactPostErrors];
+
+export type StartContactApiV1LeadsLeadIdActionsStartContactPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type StartContactApiV1LeadsLeadIdActionsStartContactPostResponse = StartContactApiV1LeadsLeadIdActionsStartContactPostResponses[keyof StartContactApiV1LeadsLeadIdActionsStartContactPostResponses];
+
+export type TransferApiV1LeadsLeadIdActionsTransferPostData = {
+    body: LeadTransferIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Lead Id
+         */
+        lead_id: string;
+    };
+    query?: never;
+    url: '/api/v1/leads/{lead_id}/actions/transfer';
+};
+
+export type TransferApiV1LeadsLeadIdActionsTransferPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type TransferApiV1LeadsLeadIdActionsTransferPostError = TransferApiV1LeadsLeadIdActionsTransferPostErrors[keyof TransferApiV1LeadsLeadIdActionsTransferPostErrors];
+
+export type TransferApiV1LeadsLeadIdActionsTransferPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LeadDetail;
+};
+
+export type TransferApiV1LeadsLeadIdActionsTransferPostResponse = TransferApiV1LeadsLeadIdActionsTransferPostResponses[keyof TransferApiV1LeadsLeadIdActionsTransferPostResponses];
 
 export type ListProductsApiV1ProductsGetData = {
     body?: never;

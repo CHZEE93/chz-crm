@@ -31,7 +31,7 @@ from chz_crm.modules.iam.infrastructure.models import ACTIVE
 from chz_crm.modules.iam.infrastructure.rbac_models import MembershipRole, Role, RolePermission
 from chz_crm.modules.iam.public import RevokeReason, revoke_membership_sessions
 from chz_crm.shared.errors import ApiError
-from chz_crm.shared.locking import LockMode, lock_row
+from chz_crm.shared.locking import LockMode, lock_row, lock_rows
 from chz_crm.shared.migration_ops import assume_owner_role
 from chz_crm.shared.tenancy import set_db_company_context
 
@@ -210,4 +210,24 @@ def lock_assignable_member(session: Session, *, company_id: UUID, user_id: UUID)
         raise inactive_assignee()
     locked = lock_row(session, type(membership), membership.id, LockMode.SHARE)
     if locked is None or locked.status != ACTIVE:
+        raise inactive_assignee()
+
+
+def lock_assignable_members(
+    session: Session, *, company_id: UUID, user_ids: Iterable[UUID]
+) -> None:
+    """여러 사용자를 한 트랜잭션에서 지정할 때(Lead 전환: 고객·담당자·기회 소유자) `lock_assignable_member`를
+    한 번에 한다. membership 행을 `id` 오름차순으로 함께 잠근다(rules §3.1 같은 테이블 여러 행 규칙).
+    하나라도 활성이 아니면 409 `INACTIVE_ASSIGNEE`."""
+    memberships = []
+    for user_id in sorted(set(user_ids)):
+        membership = repo.get_membership(session, company_id=company_id, user_id=user_id)
+        if membership is None or membership.status != ACTIVE:
+            raise inactive_assignee()
+        memberships.append(membership)
+    if not memberships:
+        return
+    model = type(memberships[0])
+    locked = lock_rows(session, model, [m.id for m in memberships], LockMode.SHARE)
+    if len(locked) != len(memberships) or any(m.status != ACTIVE for m in locked):
         raise inactive_assignee()

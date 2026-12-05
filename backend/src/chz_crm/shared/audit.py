@@ -174,6 +174,27 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     AuditAction("contact.create", "contact", "담당자 생성", owner_module="customer"),
     AuditAction("contact.update", "contact", "담당자 수정", owner_module="customer"),
     AuditAction("contact.transfer", "contact", "담당자 소유자 이관", owner_module="customer"),
+    # V2 Lead (C-03). 상태 전이는 changes의 status [이전, 이후] + 사유(context.reason)로 남는다
+    AuditAction("lead.create", "lead", "Lead 생성", owner_module="sales"),
+    AuditAction("lead.update", "lead", "Lead 수정", owner_module="sales"),
+    AuditAction(
+        "lead.start_contact", "lead", "Lead 접촉 시작(NEW → CONTACTING)", owner_module="sales"
+    ),
+    AuditAction("lead.qualify", "lead", "Lead 적격(CONTACTING → QUALIFIED)", owner_module="sales"),
+    AuditAction("lead.disqualify", "lead", "Lead 부적격 종료(사유·메모)", owner_module="sales"),
+    AuditAction(
+        "lead.reopen",
+        "lead",
+        "부적격 Lead 재개(DISQUALIFIED → CONTACTING, 사유)",
+        owner_module="sales",
+    ),
+    AuditAction(
+        "lead.convert",
+        "lead",
+        "Lead 전환(고객·담당자·영업기회 결과와 확정한 기본값)",
+        owner_module="sales",
+    ),
+    AuditAction("lead.transfer", "lead", "Lead 소유자 이관", owner_module="sales"),
     # V5 카탈로그 (E1)
     AuditAction("product.create", "product", "상품 생성", owner_module="catalog"),
     AuditAction("product.update", "product", "상품 수정", owner_module="catalog"),

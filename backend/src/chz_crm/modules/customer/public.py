@@ -15,12 +15,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.customer.application.dto import (
+    AccountRefOut,
+    AvailableAction,
+    CodeRef,
+    UserRef,
+)
+from chz_crm.modules.customer.application.dto import ContactRef as ContactRefOut
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.hooks import HookPoint, HookRejection
 
@@ -64,6 +72,98 @@ def lock_linkable_account(session: Session, account_id: UUID) -> AccountRef:
     return linking.lock_linkable_account(session, account_id)
 
 
+# ---------------------------------------------------------------- Lead 전환(sales)용 (V2 C-03)
+# 생성은 고객·담당자 등록과 같은 서비스를 거친다(중복 규칙·소유자 지정 권한·감사·채번 그대로).
+
+#: 관할·식별자 유형 열거값 (고객 등록 API와 같은 값)
+Jurisdiction = Literal["KR"]
+RegistrationTypeCode = Literal["BRN"]
+
+
+@dataclass(frozen=True)
+class LinkedContact:
+    id: UUID
+    account_id: UUID
+    name: str
+    status: str
+
+
+@dataclass(frozen=True)
+class NewAccount:
+    """새 고객 입력(고객 등록 API `POST /accounts`의 필드와 같은 규칙). 소유자가 없으면 호출자 본인."""
+
+    name: str
+    owner_user_id: UUID | None = None
+    classification_code: UUID | None = None
+    jurisdiction: str | None = None
+    registration_type: str | None = None
+    registration_no: str | None = None
+    website_domain: str | None = None
+    phone: str | None = None
+    duplicate_override_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class NewContact:
+    """새 담당자 입력(`POST /contacts`와 같은 규칙). 소유자가 없으면 호출자 본인."""
+
+    name: str
+    business_email: str | None = None
+    business_phone: str | None = None
+    job_title: str | None = None
+    owner_user_id: UUID | None = None
+
+
+def readable_account(
+    session: Session, authorization: iam.Authorization, account_id: UUID
+) -> AccountRef | None:
+    """호출자의 고객 조회 범위(요약 포함) 안이면 참조, 아니면 None(없음·다른 기업·범위 밖을 구분하지 않는다)."""
+    from chz_crm.modules.customer.application import conversion
+
+    return conversion.readable_account(session, authorization, account_id)
+
+
+def readable_contact(
+    session: Session, authorization: iam.Authorization, contact_id: UUID
+) -> LinkedContact | None:
+    """호출자의 담당자 조회 범위(요약 포함) 안이면 참조, 아니면 None."""
+    from chz_crm.modules.customer.application import conversion
+
+    return conversion.readable_contact(session, authorization, contact_id)
+
+
+def create_account(
+    session: Session,
+    authorization: iam.Authorization,
+    new: NewAccount,
+    *,
+    allocate_number: Callable[[], str],
+) -> AccountRef:
+    """고객 생성(등록 API와 같은 서비스). 확정 키 중복 409 `DUPLICATE_ACCOUNT`·`DUPLICATE_REQUIRES_ADMIN`,
+    약한 후보는 사유 필수(422 `REASON_REQUIRED`), 남의 소유 지정은 403, 비활성 소유자 409 `INACTIVE_ASSIGNEE`.
+    소유자 `company_membership FOR SHARE`를 잡는다 — 잠금 순서상 호출자가 그 행을 먼저 잡아 두어야 한다."""
+    from chz_crm.modules.customer.application import conversion
+
+    return conversion.create_account(session, authorization, new, allocate_number=allocate_number)
+
+
+def create_contact(
+    session: Session, authorization: iam.Authorization, *, account_id: UUID, new: NewContact
+) -> LinkedContact:
+    """담당자 생성(등록 API와 같은 서비스). 고객은 조회 범위 안의 활성 고객(`account FOR SHARE`)."""
+    from chz_crm.modules.customer.application import conversion
+
+    return conversion.create_contact(session, authorization, account_id=account_id, new=new)
+
+
+def lock_linkable_contact(session: Session, *, account_id: UUID, contact_id: UUID) -> LinkedContact:
+    """기존 담당자를 새 연결(Lead 전환 등)에 쓴다. `lock_linkable_account`로 고객을 잠근 **뒤** 부른다.
+    그 고객의 활성 담당자가 아니면 409 `CONTACT_NOT_IN_ACCOUNT`, 없음 404. 조회 범위는 호출자가 따로 확인한다."""
+    from chz_crm.modules.customer.application import conversion
+
+    return conversion.lock_linkable_contact(session, account_id=account_id, contact_id=contact_id)
+
+
 def code_usage_guard() -> iam.CodeUsageGuard:
     """iam `CODE_USAGE_GUARD` 구현(고객 분류 `ACCOUNT_CLASS`). composition이 `customer`로 등록한다."""
     from chz_crm.modules.customer.application.code_usage import AccountCodeUsageGuard
@@ -75,6 +175,21 @@ __all__ = [
     "ACCOUNT_ARCHIVE_GUARD",
     "AccountArchiveGuard",
     "AccountRef",
+    "AccountRefOut",
+    "AvailableAction",
+    "CodeRef",
+    "ContactRefOut",
+    "Jurisdiction",
+    "LinkedContact",
+    "NewAccount",
+    "NewContact",
+    "RegistrationTypeCode",
+    "UserRef",
     "code_usage_guard",
+    "create_account",
+    "create_contact",
     "lock_linkable_account",
+    "lock_linkable_contact",
+    "readable_account",
+    "readable_contact",
 ]

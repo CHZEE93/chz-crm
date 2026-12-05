@@ -13,7 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection
 
-from chz_crm.modules.iam.public import CompanyReferenceProvider
+from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
 
 
 def seed_company_pipeline(
@@ -34,4 +34,11 @@ def stage_reference_provider() -> CompanyReferenceProvider:
     return StageReference()
 
 
-__all__ = ["seed_company_pipeline", "stage_reference_provider"]
+def lead_code_usage_guard() -> CodeUsageGuard:
+    """iam `CODE_USAGE_GUARD` 구현(Lead의 유입 경로·부적격 사유 코드). composition이 `sales`로 등록한다."""
+    from chz_crm.modules.sales.application.lead_code_usage import LeadCodeUsageGuard
+
+    return LeadCodeUsageGuard()
+
+
+__all__ = ["lead_code_usage_guard", "seed_company_pipeline", "stage_reference_provider"]
