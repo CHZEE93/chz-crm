@@ -323,3 +323,40 @@ def test_lead_codes_in_use_cannot_be_deleted(env: Env) -> None:
             lambda s: iam.delete_code_value(s, hooks, code_value_id=UUID(source)),
         )
     assert exc.value.code == iam.CODE_IN_USE
+
+
+def test_sales_code_guard_checks_lead_codes_and_loss_reasons(env: Env) -> None:
+    """sales의 CODE_USAGE_GUARD 구현은 하나(모듈당 하나)다 — Lead 코드와 손실 사유(V3)를 모두 검사한다."""
+    from uuid import UUID
+
+    from chz_crm.modules.sales import public as sales
+
+    manager = env.user("A", "manager")
+    guard = sales.code_usage_guard()
+    source = code_id(env, "A", "LEAD_SOURCE", "REFERRAL")
+    reason = code_id(env, "A", "DISQUALIFY_REASON", "DUPLICATE")
+    loss = code_id(env, "A", "LOSS_REASON", "TIMING")
+
+    def check(code_set: str, value: str) -> bool:
+        def fn(s: Any) -> bool:
+            rejection = guard.check(s, code_set_code=code_set, code_value_id=UUID(value))
+            return rejection is not None
+
+        result: bool = env.run_as(manager.tenant, fn)
+        return result
+
+    assert not check("LEAD_SOURCE", source) and not check("LOSS_REASON", loss)
+    create_lead(manager, sourceCode=source)
+    act(manager, create_lead(manager), "disqualify", {"reasonCode": reason})
+    lead = act(manager, qualified_lead(manager), "convert", convert_body(), key()).json()
+    opportunity_id = lead["conversion"]["opportunity"]["id"]
+    opportunity = manager.get(f"/api/v1/opportunities/{opportunity_id}").json()
+    lost = manager.post(
+        f"/api/v1/opportunities/{opportunity_id}/actions/lose",
+        json={"lossReasonCode": loss},
+        headers=if_match(opportunity["version"]),
+    )
+    assert lost.status_code == 200, lost.text
+    assert check("LEAD_SOURCE", source)
+    assert check("DISQUALIFY_REASON", reason)
+    assert check("LOSS_REASON", loss)
