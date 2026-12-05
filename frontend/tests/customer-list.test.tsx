@@ -57,12 +57,12 @@ describe('고객사 목록 — 조건 ↔ URL', () => {
     await waitFor(() => expect(lastList(server, '/accounts').query.get('sort')).toBe('accountNumber'));
   });
 
-  it('열: 고객 코드·표시명·분류·소유자·활성·수정일(계약 정렬 키만 정렬 가능), 분류 필터는 두지 않는다', async () => {
+  it('열: 고객 코드·표시명·분류·소유자·활성·수정일(계약 정렬 키만 정렬 가능), `분류 ⌄` 필터가 있다', async () => {
     renderCustomer('/accounts');
     await rowsLoaded();
     const heads = [...document.querySelectorAll('.c-gridbody thead th')].map((th) => th.textContent!.replace(/[↑↓↕]/g, '').trim());
     expect(heads).toEqual(['고객 코드', '표시명', '분류', '소유자', '활성', '수정일']);
-    expect(screen.queryByRole('button', { name: /분류/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: '분류' })).toBeTruthy();
   });
 });
 

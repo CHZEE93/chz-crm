@@ -50,7 +50,7 @@ describe('고객사 등록 폼 — 필수·저장', () => {
     const { server, d } = await openNewAccount(user);
     expect(submit(d).disabled).toBe(true);
     expect(d.textContent).toContain('필수 항목(표시명)을 입력해주세요.');
-    expect(within(d).getByText('지은솔')).toBeTruthy(); // 소유자* = 요청자(계약의 ownerUserId는 선택)
+    expect((await within(d).findByLabelText('소유자') as HTMLSelectElement).value).toBe('u-eunsol'); // 소유자* 기본값 = 로그인 사용자
     await fill(user, within(d).getByLabelText('표시명'), '세림테크');
     expect(submit(d).disabled).toBe(false);
     await user.click(submit(d));

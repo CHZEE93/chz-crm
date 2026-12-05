@@ -2,10 +2,10 @@
  * 고객사·담당자 목록 정의·열 (V1-FE). 열·필터·정렬은 계약(`ListAccounts`·`ListContacts` query)이 지원하는 범위에서 screen-spec §6을 따른다.
  *
  *   정렬   고객사 accountNumber·createdAt·name·updatedAt / 담당자 createdAt·name·updatedAt  (계약 허용값 — 허용 밖은 400 INVALID_SORT)
- *   필터   고객사 status(ACTIVE|ARCHIVED) / 담당자 status(ACTIVE|INACTIVE)
+ *   필터   고객사 status(ACTIVE|ARCHIVED)·classification(코드값 id — URL `?classification=<id>`, 서버 `classificationCode`) / 담당자 status(ACTIVE|INACTIVE)
  *   검색   고객사 `q` = 고객 코드·표시명·도메인, 담당자 `q` = 이름·업무 이메일 (서버 처리)
  *
- * 계약에 없어 화면에 두지 않은 것: `분류 ⌄` 필터(분류 코드 목록을 주는 API가 없다), `최근 활동일` 열·정렬(활동 모듈 전 — `lastActivityAt` 없음, 수정일로 대신).
+ * 계약에 없어 화면에 두지 않은 것: `최근 활동일` 열·정렬(활동 모듈 전 — `lastActivityAt` 없음, 수정일로 대신).
  */
 import type { GridColumn } from '../list/DataGrid';
 import type { ListDefinition } from '../list/listDef';
@@ -29,9 +29,13 @@ export const ACCOUNT_STATUS: readonly (SegmentOption & { api: 'ACTIVE' | 'ARCHIV
   { value: 'archived', label: '보관', api: 'ARCHIVED' },
 ];
 
-type AccountFilter = 'status';
+type AccountFilter = 'status' | 'classification';
 const accountState: ListStateDef<AccountFilter> = {
-  filters: { status: { values: ACCOUNT_STATUS.map((s) => s.value), default: 'active' } },
+  filters: {
+    status: { values: ACCOUNT_STATUS.map((s) => s.value), default: 'active' },
+    // 코드값 id는 서버가 정한다 — 허용 목록을 못 박지 않고 URL에 그대로 둔다(`''` = 전체)
+    classification: { values: null, default: '' },
+  },
   sort: { default: 'name', keys: ['accountNumber', 'name', 'updatedAt'] },
 };
 
@@ -42,7 +46,10 @@ export const accountList: ListDefinition<AccountRow, AccountFilter> = {
   state: accountState,
   toParams: (s) => ({
     ...baseListParams(accountState, s),
-    filters: { status: ACCOUNT_STATUS.find((x) => x.value === s.filters.status)!.api },
+    filters: {
+      status: ACCOUNT_STATUS.find((x) => x.value === s.filters.status)!.api,
+      ...(s.filters.classification ? { classificationCode: s.filters.classification } : {}),
+    },
   }),
   getId: (a) => a.id,
   getLabel: (a) => a.name,

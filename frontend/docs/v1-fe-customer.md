@@ -1,5 +1,6 @@
 # V1-FE 고객사·담당자 화면 기록
 
+- **V1-FE-b 후속(소유자 선택·이관, 분류, 담당자 비활성화·재활성) 반영: §10** — 이 문서의 §2.1 첫 두 행·§9 둘째 항목은 §10에서 해소됐다
 - 작성 2026-12-05 · Frontend (V1-FE) · 브랜치 `task/V1-FE-customer` (기준: `task/V1-BE-customer`의 계약 커밋 `070e76d`)
 - 기준: `docs/ux/screen-spec-draft.md` §1·§6·§10·§11·§14.2 · `docs/ux/crm-layout-principles.md` · `docs/architecture/api-conventions.md` §3.1·§4·§5·§6.2 · `docs/requirements/functional-requirements.md` A1~A4 · 계약 `backend/openapi/openapi.json`·`frontend/src/api/generated`(070e76d)
 - 공통 컴포넌트 사용법: [`fe-03c-list-view.md`](fe-03c-list-view.md) · [`fe-03d-record-detail.md`](fe-03d-record-detail.md) · [`fe-03e-forms-modals.md`](fe-03e-forms-modals.md) · [`fe-03b-api-client.md`](fe-03b-api-client.md) · [`fe-04-auth.md`](fe-04-auth.md)
@@ -30,8 +31,8 @@
 
 | 문서의 요구 | 계약의 상황 | 화면 처리 |
 |---|---|---|
-| `소유자 이관`(⋯), 등록 폼 `소유자*` 선택 | 사용자(소유자 후보) 목록 API가 없다. `/auth/me`는 본인뿐. | **이관 UI를 그리지 않았다.** API 함수(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`)는 구현. 등록 폼의 소유자는 본인으로 고정 표시(`ownerUserId` 생략 → 서버가 요청자로) — 선택 불가. 소유자 후보 API가 생기면 `ComboboxField`로 폼·이관 창을 붙인다 — **PM 결정(2026-12-05): Backend가 구성원 조회 API를 추가한 뒤 후속 단위에서 연결** |
-| 분류 선택(폼), `분류 ⌄` 필터 | 분류는 `classificationCode`지만 코드 목록을 주는 API가 없다(공통 코드 조회 없음). | 폼·필터에 두지 않았다. 목록 열·상세 칩에는 응답의 `classification.label`을 표시 — **PM 결정: Backend가 공통 코드 조회 API를 추가한 뒤 후속에서 연결** |
+| ~~`소유자 이관`(⋯), 등록 폼 `소유자*` 선택~~ **→ V1-FE-b에서 연결(§10)** | (당시) 사용자(소유자 후보) 목록 API가 없다. `/auth/me`는 본인뿐. | **이관 UI를 그리지 않았다.** API 함수(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`)는 구현. 등록 폼의 소유자는 본인으로 고정 표시(`ownerUserId` 생략 → 서버가 요청자로) — 선택 불가. 소유자 후보 API가 생기면 `ComboboxField`로 폼·이관 창을 붙인다 — **PM 결정(2026-12-05): Backend가 구성원 조회 API를 추가한 뒤 후속 단위에서 연결** |
+| ~~분류 선택(폼), `분류 ⌄` 필터~~ **→ V1-FE-b에서 연결(§10)** | (당시) 분류는 `classificationCode`지만 코드 목록을 주는 API가 없다(공통 코드 조회 없음). | 폼·필터에 두지 않았다. 목록 열·상세 칩에는 응답의 `classification.label`을 표시 — **PM 결정: Backend가 공통 코드 조회 API를 추가한 뒤 후속에서 연결** |
 | 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전). 정렬 허용값은 `accountNumber·createdAt·name·updatedAt`. | `수정일`(`updatedAt`)로 대체 — **PM 결정: 최근 활동일은 V4(활동 단위)에서** |
 | 관련 패널 `진행 중 영업기회 요약`, 탭 `영업기회·견적·활동·변경 이력` | `relatedCounts`의 해당 값이 `null`(모듈 전). | 해당 단위에서 추가(빈 탭을 미리 두지 않음) |
 | 요약 보기 안내의 소유자 이름(`편집은 소유자(지은솔)만…`) | `AccountSummary`에 소유자 이름이 없다. | `편집은 소유자만 할 수 있습니다.`(과업 문구) |
@@ -185,7 +186,76 @@ P3-0b 병합 뒤 rebase하면 `ACCOUNT_LOCKED` 1건이 해소된다. 부하 문�
 ## 9. 다음 작업에 넘길 것
 
 - **영업기회가 생기면**: `ACCOUNT_HAS_OPEN_WORK` + `related[]` 실서버 대조(`live-backend`에 추가).
-- **Backend가 구성원 조회·공통 코드 조회 API를 추가하면(PM 결정, 후속)**: 등록 폼 소유자 선택·분류 칸·`분류 ⌄` 필터, `소유자 이관` 창(`prepareAccountAction(…,'transfer')`·`prepareContactTransfer`는 이미 있음).
+- ~~Backend가 구성원 조회·공통 코드 조회 API를 추가하면: 소유자 선택·분류·이관~~ → **V1-FE-b에서 연결(§10)**.
 - **영업기회·견적·활동 단위**: 고객사 상세에 탭(`영업기회`·`견적`·`활동`·`변경 이력`)과 관련 패널 `진행 중 영업기회 요약` 추가. `ACCOUNT_HAS_OPEN_WORK`의 `related[].type` → 경로 매핑(`relatedPath`)을 서버 값에 맞춘다.
 - **상단 `목록 맥락`**: 고객사 목록에서 연 상세는 FE-03c 규칙대로 이전·다음이 동작한다. 담당자 탭에서 연 담당자 상세는 목록 맥락 없이(이전·다음 비활성) 열린다.
 - QA: §4의 `data-state-region` 이름을 test-plan의 상태 식별 표에 반영(Architect/QA 몫).
+
+## 10. V1-FE-b 후속 — 소유자 선택·이관, 분류, 담당자 비활성화·재활성
+
+- 작성 2026-12-05 · Frontend (V1-FE-b) · 브랜치 `task/V1-FE-b-lookups` (기준: 계약 커밋 `379156b` + develop 병합 `f46ab24` + 계약 변경 `e87e3b9` 병합 `c78e96e`)
+- 계약 원천: `backend/openapi/openapi.json`·`frontend/src/api/generated` (`check:api` 일치). Backend 핸들러는 구현 진행 중인 커밋이라 화면·시험은 **계약 기준 가짜 응답 계층**(`fakeCustomerServer.ts`에 조회·이관·비활성화·분류 필터 추가)으로 했고 **실서버 대조는 하지 않았다**. 초안: `tests/live-customer-lookups.test.ts`(건너뜀 — 대조 항목 목록).
+
+### 10.1 연결된 것
+
+| 영역 | 파일 | 내용 |
+|---|---|---|
+| 조회 API·캐시(공용) | `src/lookups/queries.ts` | `GET /lookups/assignable-members`·`/lookups/code-sets/{code_set}/values`를 FE-03b 클라이언트로 감쌈. TanStack Query, 키 `['lookups', …]`(업무 데이터 무효화에 휩쓸리지 않음), **staleTime 5분**·창 초점 재조회 끔 → 화면·모달마다 다시 부르지 않는다(시험: 목록 + 등록 폼을 열어도 코드값·구성원 각 1회). 상품의 단위·세율 등은 같은 파일에 같은 모양으로 더한다(이번엔 구성원·코드값만). 코드셋 이름 `ACCOUNT_CLASS`(계약 설명·Backend 상수) |
+| 선택 칸(공용) | `src/lookups/LookupSelect.tsx` | 기존 `SelectField`를 그대로 쓰고 조회 상태만 더함: 불러오는 중 = 비활성 칸 + `불러오는 중…` · **오류 = 칸 대신 오류 문구(원인 + 요청 참조) + `다시 시도`**(폼의 다른 입력·현재 값 유지) · 성공 = `SelectField`(현재 값이 목록에 없으면 그 값도 남김 — 사용 중지된 분류 등, `exclude`로 이관의 현재 소유자를 뺌) |
+| 소유자 선택 | `AccountForm.tsx`, `ContactForm.tsx` | 등록 폼의 `소유자*`가 선택 칸으로(**기본값 = 로그인 사용자**, 선택지 `이름 · 역할`). 계약의 등록 요청(`AccountCreateIn`·`ContactCreateIn`)에 `ownerUserId`가 있어 연결. 본인을 그대로 두면 `ownerUserId`를 생략(서버가 요청자로) — 다른 구성원을 고르면 보낸다. 조회가 실패해도 본인으로 등록 가능. 수정 폼에는 소유자 칸 없음(이관은 따로) |
+| 소유자 이관 | `TransferDialog.tsx` + 두 상세 | `⋯` → `소유자 이관`(`availableActions`의 `transfer`가 있을 때만 — 보관 고객은 `enabled:false` + `보관된 고객입니다.`). 모달: 현재 소유자 표시 + `새 소유자*`(현재 소유자는 선택지에서 제외) → `이관` → `POST …/actions/transfer` `{ownerUserId}` + If-Match + 새 멱등 키. 성공 토스트 `<이름>의 소유자를 <새 소유자>(으)로 이관했습니다.`·초점은 `⋯`로. 412 = 입력 유지 + `최신 내용 불러오기`(새 버전으로 다시) · 409 `INACTIVE_ASSIGNEE`·403 = 모달 배너. 구성원 조회가 실패하거나 불러오는 중이면 `이관` 비활성 + 사유 한 줄 |
+| 이관 뒤 SUMMARY 전환 | `detailParts.tsx` (`TransferredNotice`·`useTransferredFocus`) | 이관한 뒤 접근 수준이 SUMMARY가 되면(영업 담당자가 자기 고객을 넘긴 경우) 상세가 요약 보기로 바뀌고 안내 `소유자를 이관해 이제 요약 보기로 열립니다.`(role=status) + 초점이 제목으로(연 `⋯`가 사라졌으므로). 계약상 이관은 영업 관리자만이라 실제로는 드물다 — 가짜 서버의 `setRepCanTransfer`로만 시험 |
+| 분류 선택 | `AccountForm.tsx` | 등록·수정 폼의 `분류`(`placeholder 선택 안 함`) — 선택지는 코드값 **label**, 보내는 값은 코드값 `id`(`classificationCode`). 수정은 바뀌었을 때만 PATCH(비우면 `null`). 412 안내에 분류 포함 |
+| 분류 필터 | `ClassificationFilter.tsx`, `lists.tsx` | 목록 `분류 ⌄`(`전체` + label). **조건 ↔ URL**: `?classification=<코드값 id>`(기본 `''`은 URL에 쓰지 않음, 상태 필터와 함께 걸림) ↔ 서버 `classificationCode`. 목록에 없는 id는 `알 수 없는 분류`로 남김. 조회 실패 = 필터 자리에 `분류 불러오기 실패 · 다시 시도`(목록은 계속 사용). 분류 표시(목록 열·상세 칩·개요)는 처음부터 `classification.label` |
+| 담당자 비활성화·재활성 | `ContactActionDialog.tsx`, `ContactDetailPage.tsx` | `⋯` → `비활성화`(위험 표기)·`재활성`(`availableActions` 기준). 사유* 다이얼로그(여러 줄, 공백뿐이면 확인 비활성, 422 `REASON_REQUIRED` = 사유 칸 아래 서버 문구) → `POST …/actions/deactivate|reactivate` `{reason}` + If-Match + 새 멱등 키. 412 = 창 안 배너 + `최신 내용 불러오기`. 성공 토스트. **업무 전이라 `되돌리기` 없음**(재활성은 별도 행위 — 영업 관리자) |
+| 비활성 담당자 표현 | 같은 파일 | 회색 `비활성` 칩(V1-FE의 보관 고객과 같은 방식) + `수정` 비활성(`aria-disabled`) + 사유 `비활성 담당자는 수정할 수 없습니다.` — 서버가 `update`를 `enabled:false, reasonCode: INVALID_STATE_TRANSITION`으로 주는데 그 일반 문구(`다른 변경으로 상태가 바뀌어…`)가 사용자에게 의미 없어 화면 문구로 대체(보관 고객이면 `보관된 고객입니다.` 그대로) |
+| 상태에 안 맞는 행위는 그리지 않음 | 같은 파일 | V1-FE 규칙 유지: 활성 담당자의 `재활성`, 비활성 담당자의 `비활성화`는 목록에 있어도 그리지 않는다. 영업 담당자가 자기 담당자를 비활성화하면 남는 행위가 없어 `⋯`가 사라지는데, 이때 초점은 같은 헤더 액션 영역의 `수정`으로(`settleActionsFocus`) |
+| 담당자 목록 상태 필터 | `lists.tsx` | `활성 | 비활성`은 V1-FE에서 이미 연결(`status=ACTIVE|INACTIVE`) — 이번 작업은 변경 없음, 시험으로만 확인 |
+
+### 10.2 여전히 빠진 것
+
+| 항목 | 이유 |
+|---|---|
+| `requiresNote`인 코드값의 비고 입력 | 계약에 비고를 보낼 필드가 없다(`AccountCreateIn`·`AccountPatchIn`에 없음) → 분류는 **선택만** 받고 비고 칸은 두지 않았다(`requiresNote`가 참이어도 저장된다 — Backend가 요구하는지 확인 필요) |
+| 이관 사유 | 계약의 `TransferIn`은 `ownerUserId`뿐 — 사유 칸을 두지 않았다 |
+| 담당자 목록의 분류·소유자 필터, 고객사 목록의 소유자 필터 | 이번 범위 밖(계약에는 `ownerUserId` 필터가 있다) |
+| 최근 활동일·영업기회·견적·활동 탭 | V1-FE §2.1 그대로(해당 단위에서) |
+| **실서버 대조** | **미실행**(Backend 최종 HEAD 알림 뒤 코디네이터가 별도 작업으로) |
+
+### 10.3 문서와 계약의 차이 · 정한 것
+
+1. 분류 필터의 URL 값은 코드가 아니라 **코드값 id(uuid)** — 계약 `classificationCode`가 uuid 필터라서. 링크는 같은 기업 안에서만 의미가 있다. `FilterDef.values`에 `null`(서버가 정하는 값 — `OPEN_VALUE` 모양만 받음)을 더했다(§10.5).
+2. 계약의 이관 권한은 영업 관리자뿐이고 담당자 비활성화는 `자기 소유(담당자)·기업 전체(관리자)`, 재활성은 관리자다 — 화면은 권한 이름이 아니라 `availableActions`만으로 판단한다.
+3. `e87e3b9`로 `lookup.read` 권한이 없어지고 조회 4종은 로그인만으로 읽힌다 — 화면은 권한으로 조회·선택 칸을 가리지 않는다(처음부터 가리지 않았고 `permissionCatalog.ts`·`PERM`도 건드리지 않았다). 새 권한 `contact.deactivate`·`contact.reactivate`는 `/auth/me`에만 나오며 확정 목록에 없어 **버튼은 `ContactDetail.availableActions`만으로** 정한다.
+4. 담당자 `update`의 비활성 사유는 서버 코드 `INVALID_STATE_TRANSITION`뿐이라 화면 문구로 대체(§10.1).
+5. screen-spec §6의 이관 모달에 사유가 있다면 계약(`TransferIn`)과 다르다 — 계약을 따랐다(사유 없음).
+
+### 10.4 화면 상태·영역 이름 (`data-state-region`) — QA에 알림 대상
+
+| 영역 | 이름 | 상태 값 |
+|---|---|---|
+| 소유자 선택 칸(등록 폼·이관 모달) | `owner-select` | loading · error · ready |
+| 분류 선택 칸(등록·수정 폼) | `classification-select` | loading · error · ready |
+| 목록 `분류 ⌄` 필터 | `classification-filter` | loading · error (성공이면 속성 없음 — 메뉴 버튼) |
+| 이관·비활성화 창 | (영역 속성 없음) | 창 안 배너·사유 칸 오류는 FE-03e 공통 |
+| 이관 직후 요약 보기 안내 | `data-slot="transferred-notice"` | — |
+
+오류 문구: `소유자 목록을 불러오지 못했습니다.` / `분류 목록을 불러오지 못했습니다.` + 원인 + 요청 참조 + `다시 시도`.
+
+### 10.5 설계 이탈 · 건드린 공통 파일
+
+설계 이탈: **없음**. 공통·공유 파일을 작게 고친 곳:
+- `src/list/listState.ts` — `FilterDef.values`에 `null`(서버가 정하는 값, `OPEN_VALUE = /^[A-Za-z0-9_-]{1,64}$/`) 허용. 기존 필터 동작은 그대로.
+- `scripts/mock-auth.mjs` — 브라우저 확인용 사용자 id를 가짜 구성원 목록과 같은 값(`u-eunsol`·`u-manager`·`u-admin`)으로(소유자 기본값이 선택지와 겹치게).
+- 새 폴더 `src/lookups/`(공용 조회). `src/forms`·`src/ui`·`src/detail`·`src/api`·`permissionCatalog.ts`·`scripts/ci.sh`·`openapi`·`backend`는 건드리지 않았다.
+
+### 10.6 확인 결과 (직접 실행한 것)
+
+| 확인 | 명령 | 결과 |
+|---|---|---|
+| 테스트 | `npm test` | 로컬(Windows, 병합 `e87e3b9` 전): 30파일 중 27 통과·3 건너뜀(live-backend·live-customer-rep·live-customer-lookups 초안), 테스트 662개 중 **634 통과·28 건너뜀·실패 0** |
+| 새 시험 | `tests/customer-lookups.test.tsx` 32개 — 소유자 선택(기본값·선택지·실패 시 다시 시도·입력 유지)·이관(권한·보관 고객 enabled:false·412·409·조회 실패·SUMMARY 전환·담당자 이관)·분류(폼 선택·수정·실패/404·필터 ↔ URL·label·캐시 1회)·담당자 비활성화/재활성(사유 필수·422 매핑·412·enabled:false 사유·권한별 노출·대표 담당자 해제) | 통과 |
+| 고친 기존 시험 | `customer-forms`(소유자 칸 기본값), `customer-list`(분류 필터가 생김) | 통과 |
+| 브라우저 | `npm run customer-check` | **통과** — 라이트·다크 × 1440·1100·1024·390 × (분류 필터 메뉴·필터 적용·등록 모달(소유자·분류)·담당자 비활성화 창·비활성 담당자 상세·소유자 이관 모달 + V1-FE 기존 화면): 페이지 가로 스크롤 0, 콘솔 오류·경고 0, 대비 예외 아닌 미달 0. 닫은 뒤 초점 복귀 이관 Esc·취소·완료·비활성화 취소·완료(`⋯` 사라짐 → `수정`) 두 테마 통과. 키보드만으로 이관(`⋯` → 항목 → 새 소유자 ↓ → 이관 Enter)·비활성화(`⋯` → 사유 → Enter) 두 테마 통과. 결과 [`customer-check/summary.md`](customer-check/summary.md)·[`contrast.md`](customer-check/contrast.md), 스크린샷 `screenshots/v1fe-{classification-filter,account-form-owner-class,contact-deactivate,contact-inactive,transfer-modal,keyboard-transfer,keyboard-deactivated}-*.png` |
+| 빌드·린트·타입·계약·대비 | `npm run build` · `lint` · `typecheck` · `check:api` · `check:contrast` | 통과 · 통과 · 통과 · 일치 · 통과(조합 124건: 통과 95·예외 29·실패 0) |
+| 실서버 대조 | — | **미실행** |

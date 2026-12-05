@@ -11,11 +11,13 @@ const FULL = {
   ADMIN: ['account.read', 'account.create', 'contact.read', 'contact.create', 'catalog.read', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
   INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
 };
+// 고객사·담당자 확인(customer-check)의 가짜 구성원 목록과 같은 id — 소유자 기본값이 선택지와 겹치게
+const ID = { SALES_REP: 'u-eunsol', SALES_MANAGER: 'u-manager', ADMIN: 'u-admin' };
 const NAME = { SALES_REP: '지은솔', SALES_MANAGER: '한도윤', ADMIN: '서하린', INTEGRATION_OPERATOR: '문재희' };
 
 export function meFor(role = 'SALES_REP', csrfToken = 'check-csrf-1') {
   return {
-    user: { id: `check-${role}`, email: `${role.toLowerCase()}@example.invalid`, displayName: NAME[role] },
+    user: { id: ID[role] ?? `check-${role}`, email: `${role.toLowerCase()}@example.invalid`, displayName: NAME[role] },
     company: COMPANY,
     roles: [role],
     permissions: FULL[role].map((permission) => ({ permission, scope: 'COMPANY', accessLevel: 'FULL' })),

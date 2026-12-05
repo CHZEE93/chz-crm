@@ -1,7 +1,7 @@
 /**
  * 고객사·담당자 목록 화면 (V1-FE) — FE-03c 목록 뷰 공통 컴포넌트 조립.
  *
- *   /accounts   `고객사 N건` · 주 버튼 `＋ 신규 고객사`(account.create 권한이 있을 때) · `활성 | 보관` · 검색 · 정렬 · 페이지
+ *   /accounts   `고객사 N건` · 주 버튼 `＋ 신규 고객사`(account.create 권한이 있을 때) · `활성 | 보관` · `분류 ⌄`(코드값 조회) · 검색 · 정렬 · 페이지
  *   /contacts   `담당자 N건` · 주 버튼 `＋ 신규 담당자`(contact.create) · `활성 | 비활성` · 검색
  * 행 클릭 = 상세 페이지. 다른 담당자 소유(SUMMARY) 행에는 회색 `요약 보기` 칩. 상태 영역 이름: `account-list`·`contact-list`(검색 결과 없음·빈 화면·오류·로딩).
  */
@@ -14,6 +14,7 @@ import { FilterBar, ListHead, Pager, RefreshButton, SearchInput, SegmentFilter }
 import { useListView } from '../list/useListView';
 import { LiveAnnouncer } from '../ui/states';
 import { AccountFormModal } from './AccountForm';
+import { ClassificationFilter } from './ClassificationFilter';
 import { ContactFormModal } from './ContactForm';
 import { useApi } from './api';
 import { ACCOUNT_STATUS, CONTACT_STATUS, accountColumns, accountList, contactColumns, contactList } from './lists';
@@ -50,6 +51,7 @@ export function AccountListPage() {
         />
         <FilterBar>
           <SegmentFilter name="status" label="활성 여부" options={ACCOUNT_STATUS} value={v.state.filters.status} onChange={(x) => v.setFilter('status', x)} />
+          <ClassificationFilter value={v.state.filters.classification} onChange={(x) => v.setFilter('classification', x)} />
           <SearchInput value={v.state.q} onCommit={v.setQ} label="고객사 검색" placeholder="고객 코드, 표시명, 도메인으로 검색" />
           <span className="c-spacer" />
           <RefreshButton onRefresh={v.refresh} />
