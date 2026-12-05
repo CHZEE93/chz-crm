@@ -89,8 +89,9 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(SCREENS.length).toBe(SITEMAP.length);
   });
 
-  // 고객사·담당자(V1-FE)·Lead(V2-FE)·상품(V5-FE)은 실제 화면이다 — 자리 표시가 아니라 tests/customer-*.test.tsx·lead-*.test.tsx·catalog.test.tsx가 다룬다
-  const REAL = new Set(['/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/leads', '/leads/L-1']);
+  // 고객사·담당자(V1-FE)·상품(V5-FE)은 실제 화면이다 — 자리 표시가 아니라 tests/customer-*.test.tsx·catalog.test.tsx가 다룬다
+  // 영업기회(V3-FE)·Lead(V2-FE)도 실제 화면 — tests/opportunity-*.test.tsx·lead-*.test.tsx가 다룬다
+  const REAL = new Set(['/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/opportunities?view=kanban', '/opportunities/O-1', '/leads', '/leads/L-1']);
   it.each(SITEMAP.filter(([p]) => p !== '/settings' && !REAL.has(p) && !p.startsWith('/products')))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
@@ -337,14 +338,14 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
   const crumbNav = () => screen.queryByRole('navigation', { name: '위치' });
 
   it('상세 경로: 본문 맨 위에 목록 링크 › 현재 항목(aria-current=page)', () => {
-    renderAt('/opportunities/OP-0412');
+    renderAt('/leads/L-0412'); // 영업기회 상세는 실제 화면(V3-FE) — 자리 표시가 남은 Lead 상세로 같은 틀을 확인한다
     const n = crumbNav()!;
     expect(n.className).toBe('c-crumb');
-    const link = within(n).getByRole('link', { name: '영업기회' });
-    expect(link.getAttribute('href')).toBe('/opportunities');
+    const link = within(n).getByRole('link', { name: 'Lead' });
+    expect(link.getAttribute('href')).toBe('/leads');
     const current = n.querySelector('[aria-current="page"]')!;
-    expect(current.textContent).toBe('OP-0412');
-    expect(n.textContent).toBe('영업기회›OP-0412');
+    expect(current.textContent).toBe('L-0412');
+    expect(n.textContent).toBe('Lead›L-0412');
     // FE-03c: 줄은 레코드 헤더 첫 줄(.c-rec > .c-rh.c-first)이다 — 본문의 첫 내용이고, 그 아래 화면 자리 표시가 온다.
     // 헤더가 첫 줄뿐이라 c-last도 붙는다. FE-03a2의 임시 흰 바탕(.p-body > .c-crumbrow)은 더 이상 맞지 않는다.
     const body = document.querySelector('main.p-body')!;
@@ -359,11 +360,11 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
   });
 
   it('이전·다음은 목록 맥락 연결 전(FE-03c)이라 비활성 버튼 두 개, 위치 숫자 없음', () => {
-    renderAt('/opportunities/OP-0412');
+    renderAt('/leads/L-0412');
     const rn = document.querySelector('[data-slot="record-nav"]')!;
     expect(rn.className).toBe('c-recnav');
-    const prev = within(rn as HTMLElement).getByRole('button', { name: '이전 영업기회 없음' });
-    const next = within(rn as HTMLElement).getByRole('button', { name: '다음 영업기회 없음' });
+    const prev = within(rn as HTMLElement).getByRole('button', { name: '이전 Lead 없음' });
+    const next = within(rn as HTMLElement).getByRole('button', { name: '다음 Lead 없음' });
     expect((prev as HTMLButtonElement).disabled).toBe(true);
     expect((next as HTMLButtonElement).disabled).toBe(true);
     expect(prev.className).toBe('p-btn icon');

@@ -89,6 +89,13 @@ describe('소유자 선택 — 등록 폼', () => {
     expect((within(d).getByLabelText('표시명') as HTMLInputElement).value).toBe('세림테크');
   });
 
+  it('화면 문구에 마크다운 기호(백틱)가 그대로 보이지 않는다: 등록 폼 도움말', async () => {
+    const { d } = await newAccountForm();
+    await within(d).findByLabelText('소유자');
+    expect(d.textContent).toContain('등록 뒤에는 소유자 이관으로 바꿉니다.');
+    expect(d.textContent).not.toContain(String.fromCharCode(96));
+  });
+
   it('수정 폼에는 소유자 칸이 없다(이관은 따로)', async () => {
     renderCustomer('/accounts/a-0031');
     await loaded('세림전자');

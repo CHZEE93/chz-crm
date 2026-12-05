@@ -14,6 +14,7 @@ const SALES_COMMON = [
   PERM.leadRead,
   PERM.leadCreate,
   PERM.opportunityRead,
+  PERM.opportunityCreate,
   PERM.accountRead,
   PERM.accountCreate,
   PERM.contactRead,

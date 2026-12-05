@@ -60,6 +60,8 @@ export interface StageBarProps {
   onRequestMove: (req: StageMoveRequest) => void;
   /** 이동을 서버가 처리하는 동안 누르지 못하게 */
   busy?: boolean;
+  /** 이 사용자가 단계를 옮길 수 없다(권한·행위 비활성) — 누르지 못하게 `aria-disabled`. `aria-busy`는 아니다 */
+  locked?: boolean;
   /** 바 오른쪽 끝 자리(위험 행위 `실패 처리`) */
   trailing?: ReactNode;
   /** `성공` 단계에 붙는 글자 */
@@ -82,7 +84,8 @@ export function directionOf(stages: readonly StageDef[], currentId: string, toId
   return open.findIndex((s) => s.id === toId) < open.findIndex((s) => s.id === currentId) ? 'backward' : 'forward';
 }
 
-export function StageBar({ stages, currentId, closed, onRequestMove, busy, trailing, wonNote = '견적 수락 시', backward = 'reason', blocked, endAction, closedNames = { won: '성공', lost: '실패' } }: StageBarProps) {
+export function StageBar({ stages, currentId, closed, onRequestMove, busy, locked, trailing, wonNote = '견적 수락 시', backward = 'reason', blocked, endAction, closedNames = { won: '성공', lost: '실패' } }: StageBarProps) {
+  const inert = busy || locked;
   const open = [...stages].filter((s) => s.category === 'OPEN').sort((a, b) => a.order - b.order);
   const won = [...stages].filter((s) => s.category === 'WON').sort((a, b) => a.order - b.order)[0];
   const current = open.find((s) => s.id === currentId);
@@ -144,7 +147,7 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, trail
         {items.map(({ stage: s, end }, idx) => {
           if (end && endAction) {
             // Lead: 끝 단계 = 전환. 누르면 이동하지 않고 전환 화면을 연다(적격일 때만 — 아니면 사유와 함께 `aria-disabled`)
-            const off = busy || !!endAction.disabledReason;
+            const off = inert || !!endAction.disabledReason;
             return (
               <li key={s.id}>
                 <button
@@ -210,7 +213,7 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, trail
                 tabIndex={tab}
                 data-stage-id={s.id}
                 data-focus-key={`step-${s.id}`}
-                aria-disabled={busy || blockedWhy ? true : undefined}
+                aria-disabled={inert || blockedWhy ? true : undefined}
                 title={blockedWhy ?? undefined}
                 aria-label={
                   blockedWhy
@@ -219,7 +222,7 @@ export function StageBar({ stages, currentId, closed, onRequestMove, busy, trail
                 }
                 onFocus={() => setRoving(s.id)}
                 onClick={() => {
-                  if (busy || !current || blockedWhy) return;
+                  if (inert || !current || blockedWhy) return;
                   onRequestMove({ to: s, from: current, direction: done ? 'backward' : 'forward' });
                 }}
               >
