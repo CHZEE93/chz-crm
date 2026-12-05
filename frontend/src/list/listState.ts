@@ -15,8 +15,8 @@ import type { ListParams } from '../api/list';
 export const LIST_PAGE_SIZE = 50;
 
 export interface FilterDef {
-  /** 허용 값. `''`(빈 문자열)을 넣으면 "선택 없음"을 뜻한다 */
-  values: readonly string[];
+  /** 허용 값. `''`(빈 문자열)을 넣으면 "선택 없음"을 뜻한다. `null` = 서버가 정하는 값(코드값 id 등) — 목록을 못 박지 않고 `OPEN_VALUE` 모양이면 받는다 */
+  values: readonly string[] | null;
   default: string;
 }
 
@@ -53,6 +53,10 @@ export function formatSort(s: SortValue): string {
   return `${s.desc ? '-' : ''}${s.key}`;
 }
 
+/** `values: null` 필터가 받는 값 모양(uuid·코드 등 — 길이·문자만 제한) */
+export const OPEN_VALUE = /^[A-Za-z0-9_-]{1,64}$/;
+const isAllowed = (f: FilterDef, v: string) => (f.values ? f.values.includes(v) : OPEN_VALUE.test(v));
+
 const RESERVED = ['q', 'sort', 'page'] as const;
 
 function ownKeys(def: ListStateDef): string[] {
@@ -71,7 +75,7 @@ export function parseListState<F extends string>(def: ListStateDef<F>, sp: URLSe
   const filters = { ...base.filters } as Record<F, string>;
   for (const k of Object.keys(def.filters) as F[]) {
     const v = sp.get(k);
-    if (v !== null && def.filters[k].values.includes(v)) filters[k] = v;
+    if (v !== null && isAllowed(def.filters[k], v)) filters[k] = v;
   }
   const sortRaw = sp.get('sort');
   const sort = sortRaw && def.sort.keys.includes(parseSort(sortRaw).key) ? sortRaw : base.sort;
