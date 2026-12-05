@@ -27,6 +27,10 @@ class CodeValueSeed:
     code: str
     label: str
     requires_note: bool = False
+    #: 앞 시드 판의 표시명. 기존 행의 표시명이 이 값 그대로면(관리자가 바꾸지 않았으면) 재시드가 `label`로 고친다
+    previous_label: str | None = None
+    #: 앞 시드 판의 정렬 순서. 기존 행이 이 값 그대로면 재시드가 새 순서로 고친다
+    previous_sort_order: int | None = None
 
 
 @dataclass(frozen=True)
@@ -35,20 +39,28 @@ class CodeSetSeed:
     name: str
     is_system: bool
     values: tuple[CodeValueSeed, ...]
+    #: 더 이상 시드하지 않는 앞 판의 코드. 재시드가 **비활성화**한다(삭제하지 않는다 — 사용 중일 수 있고 과거 표시를
+    #: 보존한다. 시스템 코드값도 활성 변경은 허용된다).
+    retired: tuple[str, ...] = ()
 
 
+#: 정렬 순서는 값 순서 × 10 (`reference_seed`).
 CODE_SETS: tuple[CodeSetSeed, ...] = (
+    # 손실 사유 6종 — 요구사항 B4·QA 인수 기준 B 표기 (V3 PM 결정). 기타만 메모 필수.
+    # F-08 첫 판(가격·경쟁사 선정·예산 없음·시기 불일치·기타)에서 NO_BUDGET·TIMING은 비활성화한다.
     CodeSetSeed(
         "LOSS_REASON",
         "손실 사유",
         True,
         (
-            CodeValueSeed("PRICE", "가격"),
-            CodeValueSeed("COMPETITOR", "경쟁사 선정"),
-            CodeValueSeed("NO_BUDGET", "예산 없음"),
-            CodeValueSeed("TIMING", "시기 불일치"),
-            CodeValueSeed("OTHER", "기타", requires_note=True),
+            CodeValueSeed("PRICE", "예산/가격", previous_label="가격"),
+            CodeValueSeed("COMPETITOR", "경쟁사", previous_label="경쟁사 선정"),
+            CodeValueSeed("HOLD", "프로젝트 보류·취소"),
+            CodeValueSeed("MISMATCH", "요구 불일치"),
+            CodeValueSeed("NO_RESPONSE", "무응답"),
+            CodeValueSeed("OTHER", "기타", requires_note=True, previous_sort_order=50),
         ),
+        retired=("NO_BUDGET", "TIMING"),
     ),
     CodeSetSeed(
         "DISQUALIFY_REASON",

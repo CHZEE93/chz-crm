@@ -61,7 +61,7 @@ def ensure_reference(ctx: ScenarioContext) -> None:
             code_set = CodeSet(code="LOSS_REASON", name="손실 사유", is_system=True)
             s.add(code_set)
             s.flush()
-            s.add(CodeValue(code_set_id=code_set.id, code="PRICE", label="가격"))
+            s.add(CodeValue(code_set_id=code_set.id, code="PRICE", label="예산/가격"))
         s.flush()
 
     ctx.uow().run(fn)

@@ -578,7 +578,7 @@ def test_loss_reason_usage_guard_counts_current_and_history(env: Env) -> None:
     manager = env.user("A", "manager")
     guard = sales.loss_reason_code_usage_guard()
     reason = UUID(code_id(env, manager, "LOSS_REASON", "COMPETITOR"))
-    unused = UUID(code_id(env, manager, "LOSS_REASON", "TIMING"))
+    unused = UUID(code_id(env, manager, "LOSS_REASON", "HOLD"))
 
     def check(code: UUID, code_set: str = "LOSS_REASON") -> Any:
         return env.run_as(
