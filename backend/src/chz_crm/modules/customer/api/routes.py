@@ -96,8 +96,10 @@ def _hooks(request: Request) -> HookRegistry:
     return hooks
 
 
-def _account_result(ctx: CommandContext, account: Any, *, status: int = 200) -> CommandResult:
-    body = present.account_detail(ctx.session, _auth(ctx), account, iam.AccessLevel.FULL)
+def _account_result(
+    ctx: CommandContext, account: Any, *, status: int = 200, hooks: HookRegistry | None = None
+) -> CommandResult:
+    body = present.account_detail(ctx.session, _auth(ctx), account, iam.AccessLevel.FULL, hooks)
     location = f"/api/v1{ACCOUNTS}/{account.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -191,6 +193,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_account(
+        request: Request,
         account_id: UUID,
         auth: Annotated[iam.Authorization, Depends(ACCOUNT_READ)],
         uow: UnitOfWorkDep,
@@ -199,7 +202,7 @@ def build_router() -> APIRouter:
 
         def fn(s: Any) -> Any:
             account, level = account_service.get_account(s, account_id, auth)
-            return present.account_detail(s, auth, account, level)
+            return present.account_detail(s, auth, account, level, _hooks(request))
 
         return _detail_response(uow.run(fn))
 
@@ -229,7 +232,7 @@ def build_router() -> APIRouter:
                     database, tenant=ctx.tenant, doc_type=iam.DocType.CUSTOMER, now=ctx.now
                 ),
             )
-            return _account_result(ctx, account, status=201)
+            return _account_result(ctx, account, status=201, hooks=_hooks(request))
 
         return runner.run(Command(authorize=ACCOUNT_CREATE.authorize, execute=execute))
 
@@ -240,7 +243,10 @@ def build_router() -> APIRouter:
         responses={**problem_responses(400, 401, 403, 404, 412, 422, 428), **_DUPLICATE_409},
     )
     def update_account(
-        account_id: UUID, body: AccountPatchIn, runner: VersionedCommandRunnerDep
+        request: Request,
+        account_id: UUID,
+        body: AccountPatchIn,
+        runner: VersionedCommandRunnerDep,
     ) -> Response:
         """고객 수정(보낸 필드만, `null`은 지우기).
 
@@ -254,7 +260,7 @@ def build_router() -> APIRouter:
 
         def execute(ctx: CommandContext) -> CommandResult:
             account = account_service.update_account(ctx.session, _auth(ctx), ctx.target, body)
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -286,7 +292,7 @@ def build_router() -> APIRouter:
             account = account_service.archive_account(
                 ctx.session, hooks, _auth(ctx), ctx.target, ctx.now
             )
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -303,7 +309,9 @@ def build_router() -> APIRouter:
         dependencies=[Depends(ACCOUNT_REACTIVATE.declared)],
         responses=problem_responses(400, 401, 403, 404, 409, 412, 428),
     )
-    def reactivate_account(account_id: UUID, runner: VersionedCommandRunnerDep) -> Response:
+    def reactivate_account(
+        request: Request, account_id: UUID, runner: VersionedCommandRunnerDep
+    ) -> Response:
         """보관 고객 재활성화(ARCHIVED → ACTIVE, 운영 관리자)."""
 
         def scope(ctx: CommandContext) -> None:
@@ -312,7 +320,8 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _account_result(ctx, account_service.reactivate_account(ctx.session, ctx.target))
+            account = account_service.reactivate_account(ctx.session, ctx.target)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
@@ -330,7 +339,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
     )
     def transfer_account(
-        account_id: UUID, body: TransferIn, runner: VersionedCommandRunnerDep
+        request: Request, account_id: UUID, body: TransferIn, runner: VersionedCommandRunnerDep
     ) -> Response:
         """소유자 이관(영업 관리자). 새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`)."""
 
@@ -341,7 +350,7 @@ def build_router() -> APIRouter:
 
         def execute(ctx: CommandContext) -> CommandResult:
             account = account_service.transfer_account(ctx.session, ctx.target, body.owner_user_id)
-            return _account_result(ctx, account)
+            return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
             Command(
