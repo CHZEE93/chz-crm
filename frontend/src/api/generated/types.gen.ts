@@ -409,6 +409,34 @@ export type AddressOut = {
 };
 
 /**
+ * AssignableMemberList
+ */
+export type AssignableMemberList = {
+    /**
+     * Items
+     */
+    items: Array<AssignableMemberOut>;
+};
+
+/**
+ * AssignableMemberOut
+ */
+export type AssignableMemberOut = {
+    /**
+     * Displayname
+     */
+    displayName: string;
+    /**
+     * Roles
+     */
+    roles: Array<RoleRefOut>;
+    /**
+     * Userid
+     */
+    userId: string;
+};
+
+/**
  * AvailableAction
  *
  * api §3.1. 권한이 없는 행위는 목록에 없다. 상태·규칙 때문에 못 하면 `enabled: false` + 사유 코드.
@@ -458,6 +486,44 @@ export type CodeRef = {
      * Label
      */
     label: string;
+};
+
+/**
+ * CodeValueList
+ */
+export type CodeValueList = {
+    /**
+     * Items
+     */
+    items: Array<CodeValueOut>;
+};
+
+/**
+ * CodeValueOut
+ *
+ * 활성 코드값. 폼은 `id`를 보낸다(예: `classificationCode`).
+ */
+export type CodeValueOut = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Requiresnote
+     */
+    requiresNote: boolean;
+    /**
+     * Sortorder
+     */
+    sortOrder: number;
 };
 
 /**
@@ -1115,13 +1181,13 @@ export type PageOpportunityItem = {
 };
 
 /**
- * Page[ProductOut]
+ * Page[ProductItem]
  */
-export type PageProductOut = {
+export type PageProductItem = {
     /**
      * Items
      */
-    items: Array<ProductOut>;
+    items: Array<ProductItem>;
     /**
      * Page
      */
@@ -1323,9 +1389,85 @@ export type ProductCreateIn = {
 };
 
 /**
+ * ProductItem
+ *
+ * 목록 항목. `availableActions`는 없다 — 행 메뉴는 단건 조회로 연다.
+ */
+export type ProductItem = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Defaulttaxrate
+     */
+    defaultTaxRate: string | null;
+    /**
+     * Defaulttaxratecode
+     */
+    defaultTaxRateCode: string | null;
+    /**
+     * Defaulttaxrateid
+     */
+    defaultTaxRateId: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isactive
+     */
+    isActive: boolean;
+    /**
+     * Issellable
+     */
+    isSellable: boolean;
+    /**
+     * Mastersource
+     */
+    masterSource: 'CRM' | 'ERP';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: 'GOODS' | 'SERVICE';
+    /**
+     * Uomcode
+     */
+    uomCode: string;
+    /**
+     * Uomid
+     */
+    uomId: string;
+    /**
+     * Uomname
+     */
+    uomName: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ProductOut
+ *
+ * 단건·생성·수정·활성/비활성 응답. 현재 사용자가 지금 할 수 있는 행위(`availableActions`, api §3.1).
  */
 export type ProductOut = {
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
     /**
      * Baseprice
      *
@@ -1429,6 +1571,18 @@ export type ProductPatchIn = {
 export type ProductType = 'GOODS' | 'SERVICE';
 
 /**
+ * ReasonIn
+ *
+ * 사유가 필수인 행위(담당자 비활성화·재활성). 비어 있거나 공백뿐이면 422 `REASON_REQUIRED`.
+ */
+export type ReasonIn = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * RelatedRef
  *
  * `related[]` 고정 형식 (api §6). 권한 범위 밖 리소스는 넣지 않는다.
@@ -1460,6 +1614,22 @@ export type ReopenIn = {
      * Targetstageid
      */
     targetStageId?: string | null;
+};
+
+/**
+ * RoleCode
+ */
+export type RoleCode = 'ADMIN' | 'SALES_MANAGER' | 'SALES_REP' | 'INTEGRATION_OPERATOR';
+
+/**
+ * RoleRefOut
+ */
+export type RoleRefOut = {
+    code: RoleCode;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -1599,6 +1769,40 @@ export type StageSummaryOut = {
 };
 
 /**
+ * TaxRateList
+ */
+export type TaxRateList = {
+    /**
+     * Items
+     */
+    items: Array<TaxRateOut>;
+};
+
+/**
+ * TaxRateOut
+ */
+export type TaxRateOut = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isdefault
+     */
+    isDefault: boolean;
+    /**
+     * Rate
+     *
+     * Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).
+     */
+    rate: string;
+};
+
+/**
  * TransferIn
  */
 export type TransferIn = {
@@ -1606,6 +1810,38 @@ export type TransferIn = {
      * Owneruserid
      */
     ownerUserId: string;
+};
+
+/**
+ * UnitOfMeasureList
+ */
+export type UnitOfMeasureList = {
+    /**
+     * Items
+     */
+    items: Array<UnitOfMeasureOut>;
+};
+
+/**
+ * UnitOfMeasureOut
+ */
+export type UnitOfMeasureOut = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Decimalplaces
+     */
+    decimalPlaces: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -2683,6 +2919,150 @@ export type UpdateContactApiV1ContactsContactIdPatchResponses = {
 
 export type UpdateContactApiV1ContactsContactIdPatchResponse = UpdateContactApiV1ContactsContactIdPatchResponses[keyof UpdateContactApiV1ContactsContactIdPatchResponses];
 
+export type DeactivateContactApiV1ContactsContactIdActionsDeactivatePostData = {
+    body: ReasonIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Contact Id
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contact_id}/actions/deactivate';
+};
+
+export type DeactivateContactApiV1ContactsContactIdActionsDeactivatePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type DeactivateContactApiV1ContactsContactIdActionsDeactivatePostError = DeactivateContactApiV1ContactsContactIdActionsDeactivatePostErrors[keyof DeactivateContactApiV1ContactsContactIdActionsDeactivatePostErrors];
+
+export type DeactivateContactApiV1ContactsContactIdActionsDeactivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContactDetail;
+};
+
+export type DeactivateContactApiV1ContactsContactIdActionsDeactivatePostResponse = DeactivateContactApiV1ContactsContactIdActionsDeactivatePostResponses[keyof DeactivateContactApiV1ContactsContactIdActionsDeactivatePostResponses];
+
+export type ReactivateContactApiV1ContactsContactIdActionsReactivatePostData = {
+    body: ReasonIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Contact Id
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/api/v1/contacts/{contact_id}/actions/reactivate';
+};
+
+export type ReactivateContactApiV1ContactsContactIdActionsReactivatePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ReactivateContactApiV1ContactsContactIdActionsReactivatePostError = ReactivateContactApiV1ContactsContactIdActionsReactivatePostErrors[keyof ReactivateContactApiV1ContactsContactIdActionsReactivatePostErrors];
+
+export type ReactivateContactApiV1ContactsContactIdActionsReactivatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContactDetail;
+};
+
+export type ReactivateContactApiV1ContactsContactIdActionsReactivatePostResponse = ReactivateContactApiV1ContactsContactIdActionsReactivatePostResponses[keyof ReactivateContactApiV1ContactsContactIdActionsReactivatePostResponses];
+
 export type TransferContactApiV1ContactsContactIdActionsTransferPostData = {
     body: TransferIn;
     headers?: {
@@ -2779,6 +3159,119 @@ export type HealthApiV1HealthGetResponses = {
 };
 
 export type HealthApiV1HealthGetResponse = HealthApiV1HealthGetResponses[keyof HealthApiV1HealthGetResponses];
+
+export type ListAssignableMembersApiV1LookupsAssignableMembersGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/lookups/assignable-members';
+};
+
+export type ListAssignableMembersApiV1LookupsAssignableMembersGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+};
+
+export type ListAssignableMembersApiV1LookupsAssignableMembersGetError = ListAssignableMembersApiV1LookupsAssignableMembersGetErrors[keyof ListAssignableMembersApiV1LookupsAssignableMembersGetErrors];
+
+export type ListAssignableMembersApiV1LookupsAssignableMembersGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignableMemberList;
+};
+
+export type ListAssignableMembersApiV1LookupsAssignableMembersGetResponse = ListAssignableMembersApiV1LookupsAssignableMembersGetResponses[keyof ListAssignableMembersApiV1LookupsAssignableMembersGetResponses];
+
+export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Code Set
+         */
+        code_set: string;
+    };
+    query?: never;
+    url: '/api/v1/lookups/code-sets/{code_set}/values';
+};
+
+export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetError = ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetErrors[keyof ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetErrors];
+
+export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CodeValueList;
+};
+
+export type ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetResponse = ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetResponses[keyof ListCodeValuesApiV1LookupsCodeSetsCodeSetValuesGetResponses];
+
+export type ListTaxRatesApiV1LookupsTaxRatesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/lookups/tax-rates';
+};
+
+export type ListTaxRatesApiV1LookupsTaxRatesGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+};
+
+export type ListTaxRatesApiV1LookupsTaxRatesGetError = ListTaxRatesApiV1LookupsTaxRatesGetErrors[keyof ListTaxRatesApiV1LookupsTaxRatesGetErrors];
+
+export type ListTaxRatesApiV1LookupsTaxRatesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaxRateList;
+};
+
+export type ListTaxRatesApiV1LookupsTaxRatesGetResponse = ListTaxRatesApiV1LookupsTaxRatesGetResponses[keyof ListTaxRatesApiV1LookupsTaxRatesGetResponses];
+
+export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/lookups/units-of-measure';
+};
+
+export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+};
+
+export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetError = ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors[keyof ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetErrors];
+
+export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnitOfMeasureList;
+};
+
+export type ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetResponse = ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetResponses[keyof ListUnitsOfMeasureApiV1LookupsUnitsOfMeasureGetResponses];
 
 export type ListOpportunitiesApiV1OpportunitiesGetData = {
     body?: never;
@@ -3919,7 +4412,7 @@ export type ListProductsApiV1ProductsGetResponses = {
     /**
      * Successful Response
      */
-    200: PageProductOut;
+    200: PageProductItem;
 };
 
 export type ListProductsApiV1ProductsGetResponse = ListProductsApiV1ProductsGetResponses[keyof ListProductsApiV1ProductsGetResponses];

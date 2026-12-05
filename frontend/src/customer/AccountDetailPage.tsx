@@ -1,7 +1,7 @@
 /**
  * 고객사 상세 (`/accounts/:id`, screen-spec §6, V1-FE) — FE-03d 레코드 상세 틀.
  *
- *   헤더   표시명 · 분류 칩 · 활성/보관 칩 · 액션(주 버튼 없음, 보조 `수정`, `⋯`에 `＋ 담당자 추가`·`보관`·`재활성화`) — 보일지·누를 수 있을지는 서버 `availableActions`가 정한다
+ *   헤더   표시명 · 분류 칩 · 활성/보관 칩 · 액션(주 버튼 없음, 보조 `수정`, `⋯`에 `＋ 담당자 추가`·`소유자 이관`·`보관`·`재활성화`) — 보일지·누를 수 있을지는 서버 `availableActions`가 정한다
  *   탭     `개요`(기본 정보·주소) · `담당자`(이 고객의 담당자 + 추가). 영업기회·견적·활동·변경 이력 탭은 해당 단위에서 추가한다(빈 탭을 미리 두지 않는다)
  *   패널   주요 담당자
  *   요약   `accessLevel: SUMMARY` — 코드·표시명·활성 + 담당자 이름·업무 이메일·업무 전화만, 편집 액션 없음, 칩 `요약 보기` + `편집은 소유자만 할 수 있습니다.`
@@ -23,16 +23,18 @@ import { EmptyContent, ErrorContent, LoadingBox, StateRegion } from '../ui/state
 import { useToast } from '../ui/toast';
 import { AccountActionDialog } from './ActionDialogs';
 import { AccountFormModal } from './AccountForm';
+import { TransferDialog } from './TransferDialog';
 import { ContactFormModal } from './ContactForm';
 import { contactPath, prepareUpdateAccount, useApi, type AccountDetail, type AccountSummary, type AccountView, type ContactRow } from './api';
-import { Defs, DetailLoadFrame, SummaryNotice } from './detailParts';
+import { Defs, DetailLoadFrame, SummaryNotice, TransferredNotice, useTransferredFocus } from './detailParts';
 import { DASH, SummaryChip, accountList, dayIn } from './lists';
 import { useCompanySettings } from '../auth/UserContext';
 
-/** 이 화면이 낼 수 있는 행위(서버 이름 = `availableActions[].action`). 이관(`transfer`)은 소유자 후보 API가 없어 이번 단위에서 그리지 않는다 */
+/** 이 화면이 낼 수 있는 행위(서버 이름 = `availableActions[].action`) */
 export const ACCOUNT_SPECS: readonly ActionSpec[] = [
   { action: 'update', label: '수정', placement: 'secondary' },
   { action: 'add-contact', label: '＋ 담당자 추가', placement: 'more' },
+  { action: 'transfer', label: '소유자 이관', placement: 'more' },
   { action: 'archive', label: '보관', placement: 'more', danger: true },
   { action: 'reactivate', label: '재활성화', placement: 'more' },
 ];
@@ -54,18 +56,21 @@ export function AccountDetailPage() {
   const r = useRecordNav(accountList, api, id);
   const d = q.data?.data;
   const label = d ? `${d.accountNumber} ${d.name}` : id;
+  /** 이 화면에서 소유자를 이관했다 — 이관 뒤 요약 보기로 바뀌면 그 사실을 알리고 초점을 제목으로 */
+  const [transferred, setTransferred] = useState(false);
   const crumbs = [{ label: '고객사', to: r.listTo }, { label }];
   const recordNav = { noun: '고객사', state: r.nav, notice: r.notice };
   if (!d) return <DetailLoadFrame q={q} region="account-detail" noun="고객사" crumbs={crumbs} recordNav={recordNav} listTo={r.listTo} />;
-  if (d.accessLevel === 'SUMMARY') return <SummaryView d={d} crumbs={crumbs} recordNav={recordNav} />;
-  return <FullView d={d} crumbs={crumbs} recordNav={recordNav} />;
+  if (d.accessLevel === 'SUMMARY') return <SummaryView d={d} crumbs={crumbs} recordNav={recordNav} transferred={transferred} />;
+  return <FullView d={d} crumbs={crumbs} recordNav={recordNav} onTransferred={() => setTransferred(true)} />;
 }
 
 type HeaderProps = { crumbs: { label: string; to?: string }[]; recordNav: React.ComponentProps<typeof RecordHeader>['recordNav'] };
 
 // ---------------------------------------------------------------- 요약 보기
 
-function SummaryView({ d, crumbs, recordNav }: HeaderProps & { d: AccountSummary }) {
+function SummaryView({ d, crumbs, recordNav, transferred }: HeaderProps & { d: AccountSummary; transferred: boolean }) {
+  useTransferredFocus(transferred);
   return (
     <div className="c-page" data-access-level="SUMMARY">
       <RecordHeader
@@ -80,6 +85,7 @@ function SummaryView({ d, crumbs, recordNav }: HeaderProps & { d: AccountSummary
         }
         actions={<SummaryNotice />}
         fields={[{ label: '고객 코드', value: d.accountNumber }]}
+        error={transferred ? <TransferredNotice /> : undefined}
       >
         <RecordColumns
           mainLabel="고객사 내용"
@@ -93,9 +99,9 @@ function SummaryView({ d, crumbs, recordNav }: HeaderProps & { d: AccountSummary
 
 // ---------------------------------------------------------------- 전체 보기
 
-type Layer = 'edit' | 'contact' | 'archive' | 'reactivate';
+type Layer = 'edit' | 'contact' | 'archive' | 'reactivate' | 'transfer';
 
-function FullView({ d, crumbs, recordNav }: HeaderProps & { d: AccountDetail }) {
+function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: AccountDetail; onTransferred: () => void }) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -117,6 +123,7 @@ function FullView({ d, crumbs, recordNav }: HeaderProps & { d: AccountDetail }) 
     else if (a.action === 'add-contact') flow.open('contact');
     else if (a.action === 'archive') flow.open('archive');
     else if (a.action === 'reactivate') flow.open('reactivate');
+    else if (a.action === 'transfer') flow.open('transfer');
   };
 
   const setPrimary = async (c: ContactRow) => {
@@ -223,6 +230,17 @@ function FullView({ d, crumbs, recordNav }: HeaderProps & { d: AccountDetail }) 
 
       {flow.key === 'edit' && <AccountFormModal account={d} returnFocus={flow.returnFocus} onClose={flow.close} onSaved={flow.close} />}
       {flow.key === 'contact' && <ContactFormModal account={{ id: d.id, name: d.name }} returnFocus={flow.returnFocus} onClose={flow.close} onSaved={flow.close} />}
+      {flow.key === 'transfer' && (
+        <TransferDialog
+          target={{ kind: 'account', detail: d }}
+          returnFocus={flow.returnFocus}
+          onClose={flow.close}
+          onDone={() => {
+            onTransferred();
+            flow.close();
+          }}
+        />
+      )}
       {(flow.key === 'archive' || flow.key === 'reactivate') && <AccountActionDialog account={d} verb={flow.key} returnFocus={flow.returnFocus} onClose={flow.close} onDone={flow.close} />}
     </div>
   );

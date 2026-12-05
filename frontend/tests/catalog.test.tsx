@@ -39,6 +39,7 @@ function product(n: number, over: Partial<Product> = {}): Product {
     defaultTaxRate: null,
     isActive: true,
     isSellable: true,
+    availableActions: [],
     masterSource: 'CRM',
     ...over,
   };

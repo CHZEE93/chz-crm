@@ -20,7 +20,7 @@ from chz_crm.modules.catalog.application import product_service as svc
 from chz_crm.modules.catalog.application.product_service import PRODUCT_LIST
 from chz_crm.modules.catalog.domain.product import ProductType
 from chz_crm.modules.iam import public as iam
-from chz_crm.shared.api_model import ApiRequest, VersionedModel
+from chz_crm.shared.api_model import ApiRequest, AvailableAction, VersionedModel
 from chz_crm.shared.command import (
     Command,
     CommandContext,
@@ -46,7 +46,9 @@ CATALOG_MANAGE = iam.Permission("catalog.manage")
 _TRIMMED = r"^\S(.*\S)?$"
 
 
-class ProductOut(VersionedModel):
+class ProductItem(VersionedModel):
+    """목록 항목. `availableActions`는 없다 — 행 메뉴는 단건 조회로 연다."""
+
     id: UUID
     code: str
     name: str
@@ -61,6 +63,12 @@ class ProductOut(VersionedModel):
     is_active: bool
     is_sellable: bool
     master_source: Literal["CRM", "ERP"]
+
+
+class ProductOut(ProductItem):
+    """단건·생성·수정·활성/비활성 응답. 현재 사용자가 지금 할 수 있는 행위(`availableActions`, api §3.1)."""
+
+    available_actions: list[AvailableAction]
 
 
 class ProductCreateIn(ApiRequest):
@@ -89,17 +97,17 @@ class ProductPatchIn(ApiRequest):
 _NOT_NULL = ("code", "name", "type", "uom_id", "base_price", "is_sellable")
 
 
-def present_all(session: Session, products: Sequence[Any]) -> list[ProductOut]:
+def present_items(session: Session, products: Sequence[Any]) -> list[ProductItem]:
     uoms = iam.unit_of_measure_refs(session, {p.uom_id for p in products})
     rates = iam.tax_rate_refs(
         session, {p.default_tax_rate_id for p in products if p.default_tax_rate_id}
     )
-    out: list[ProductOut] = []
+    out: list[ProductItem] = []
     for p in products:
         uom = uoms[p.uom_id]
         rate = rates.get(p.default_tax_rate_id) if p.default_tax_rate_id else None
         out.append(
-            ProductOut(
+            ProductItem(
                 id=p.id,
                 code=p.code,
                 name=p.name,
@@ -120,12 +128,51 @@ def present_all(session: Session, products: Sequence[Any]) -> list[ProductOut]:
     return out
 
 
+def _may_manage(authorization: iam.Authorization) -> bool:
+    return any(
+        g.access_level is iam.AccessLevel.FULL for g in authorization.grants_for("catalog.manage")
+    )
+
+
+def product_actions(authorization: iam.Authorization, product: Any) -> list[AvailableAction]:
+    """api §3.1: `catalog.manage`가 없으면 행위가 없다. 이미 그 상태면 `INVALID_STATE_TRANSITION`으로 비활성."""
+    if not _may_manage(authorization):
+        return []
+    active = bool(product.is_active)
+    return [
+        AvailableAction(action="update", enabled=True, reason_code=None),
+        AvailableAction(
+            action="activate",
+            enabled=not active,
+            reason_code="INVALID_STATE_TRANSITION" if active else None,
+        ),
+        AvailableAction(
+            action="deactivate",
+            enabled=active,
+            reason_code=None if active else "INVALID_STATE_TRANSITION",
+        ),
+    ]
+
+
+def present_detail(session: Session, authorization: iam.Authorization, product: Any) -> ProductOut:
+    item = present_items(session, [product])[0]
+    return ProductOut(
+        **{name: getattr(item, name) for name in ProductItem.model_fields},
+        available_actions=product_actions(authorization, product),
+    )
+
+
+def _auth(ctx: CommandContext) -> iam.Authorization:
+    authorization: iam.Authorization = ctx.data[iam.AUTHORIZATION_CONTEXT_KEY]
+    return authorization
+
+
 def build_router() -> APIRouter:
     router = APIRouter(prefix=PREFIX, tags=["catalog"])
 
     @router.get(
         "",
-        response_model=Page[ProductOut],
+        response_model=Page[ProductItem],
         openapi_extra=PRODUCT_LIST.openapi_extra(),
         responses=problem_responses(400, 403),
     )
@@ -133,10 +180,10 @@ def build_router() -> APIRouter:
         _auth: Annotated[iam.Authorization, Depends(CATALOG_READ)],
         query: Annotated[ListQuery, Depends(PRODUCT_LIST.parse_request)],
         uow: UnitOfWorkDep,
-    ) -> Page[ProductOut]:
-        def fn(s: Session) -> tuple[list[ProductOut], int]:
+    ) -> Page[ProductItem]:
+        def fn(s: Session) -> tuple[list[ProductItem], int]:
             rows, total = svc.list_products(s, query)
-            return present_all(s, rows), total
+            return present_items(s, rows), total
 
         items, total = uow.run(fn)
         return query.to_page(items, total)
@@ -144,14 +191,14 @@ def build_router() -> APIRouter:
     @router.get("/{product_id}", response_model=ProductOut, responses=problem_responses(403, 404))
     def get_product(
         product_id: UUID,
-        _auth: Annotated[iam.Authorization, Depends(CATALOG_READ)],
+        auth: Annotated[iam.Authorization, Depends(CATALOG_READ)],
         uow: UnitOfWorkDep,
     ) -> Response:
         def fn(s: Session) -> ProductOut:
             product = svc.get_product(s, product_id)
             if product is None:
                 raise ApiError(404, "NOT_FOUND", "Not Found")
-            return present_all(s, [product])[0]
+            return present_detail(s, auth, product)
 
         body = uow.run(fn)
         return versioned_response(body, body.version)
@@ -178,7 +225,7 @@ def build_router() -> APIRouter:
                 ),
             )
             return CommandResult(
-                present_all(ctx.session, [product])[0],
+                present_detail(ctx.session, _auth(ctx), product),
                 status=201,
                 version=product.version,
                 location=f"/api/v1/products/{product.id}",
@@ -208,7 +255,9 @@ def build_router() -> APIRouter:
 
         def execute(ctx: CommandContext) -> CommandResult:
             product = svc.update_product(ctx.session, ctx.target, changes)
-            return CommandResult(present_all(ctx.session, [product])[0], version=product.version)
+            return CommandResult(
+                present_detail(ctx.session, _auth(ctx), product), version=product.version
+            )
 
         return runner.run(
             Command(
@@ -222,7 +271,9 @@ def build_router() -> APIRouter:
     def _action(product_id: UUID, runner: VersionedCommandRunnerDep, *, active: bool) -> Response:
         def execute(ctx: CommandContext) -> CommandResult:
             product = svc.set_active(ctx.session, ctx.target, active=active)
-            return CommandResult(present_all(ctx.session, [product])[0], version=product.version)
+            return CommandResult(
+                present_detail(ctx.session, _auth(ctx), product), version=product.version
+            )
 
         return runner.run(
             Command(

@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.customer.application import errors as err
 from chz_crm.modules.customer.application import inputs
 from chz_crm.modules.customer.application.access import (
     ACCOUNT_SCOPE,
@@ -28,14 +29,16 @@ from chz_crm.modules.customer.application.dto import (
     ContactDuplicateCheckOut,
     ContactPatchIn,
 )
-from chz_crm.modules.customer.application.linking import lock_account_shared
+from chz_crm.modules.customer.application.linking import lock_account_exclusive, lock_account_shared
 from chz_crm.modules.customer.infrastructure.models import (
     ACTIVE,
     CONTACT_STATUSES,
+    INACTIVE,
+    Account,
     Contact,
 )
 from chz_crm.modules.iam import public as iam
-from chz_crm.shared.audit import record_audit
+from chz_crm.shared.audit import AuditContext, record_audit
 from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, SortField
 
 
@@ -169,6 +172,10 @@ def load_for_command(
 
 
 def update_contact(session: Session, contact: Contact, body: ContactPatchIn) -> Contact:
+    if contact.status != ACTIVE:
+        raise err.invalid_transition(
+            "비활성 담당자는 수정할 수 없습니다. 영업 관리자에게 재활성을 요청해 주세요."
+        )
     sent = body.model_fields_set
     errors = inputs.Collector()
     changes: dict[str, Any] = {}
@@ -201,4 +208,61 @@ def transfer_contact(session: Session, contact: Contact, new_owner: UUID) -> Con
         contact.owner_user_id = new_owner
         session.flush()
         record_audit(session, "contact.transfer", contact)
+    return contact
+
+
+# ---------------------------------------------------------------- 비활성화·재활성 (functional-requirements A5)
+
+
+def _required_reason(raw: str) -> str:
+    reason = inputs.text(raw)
+    if reason is None:
+        raise err.validation_error("reason", "REASON_REQUIRED", "사유를 입력해 주세요.")
+    return reason
+
+
+def load_for_deactivate(
+    session: Session, authorization: iam.Authorization, contact_id: UUID
+) -> Contact:
+    """비활성화 대상: 범위 확인(404) → 소속 `account FOR UPDATE`(대표 지정을 해제할 수 있다, T-1; 보관이면 409)
+    → `contact FOR UPDATE`(잠근 뒤 범위 재확인). 잠금 순서는 account → contact."""
+    contact, _ = CONTACT_SCOPE.get(session, contact_id, authorization, "contact.deactivate")
+    lock_account_exclusive(session, contact.account_id)
+    locked, _ = CONTACT_SCOPE.get(
+        session, contact_id, authorization, "contact.deactivate", for_update=True
+    )
+    return locked  # type: ignore[no-any-return]
+
+
+def deactivate_contact(session: Session, contact: Contact, reason: str) -> Contact:
+    """ACTIVE → INACTIVE(사유 필수). 그 담당자가 고객의 대표 담당자면 같은 트랜잭션에서 대표 지정을 해제한다."""
+    text = _required_reason(reason)
+    if contact.status != ACTIVE:
+        raise err.invalid_transition("이미 비활성인 담당자입니다.")
+    contact.status = INACTIVE
+    session.flush()
+    record_audit(session, "contact.deactivate", contact, context=AuditContext(reason=text))
+    account = session.get(Account, contact.account_id)  # load_for_deactivate가 FOR UPDATE로 잠근 행
+    if account is not None and account.primary_contact_id == contact.id:
+        account.primary_contact_id = None
+        session.flush()
+        record_audit(
+            session,
+            "account.update",
+            account,
+            context=AuditContext(
+                reason=text, extra={"cause": "contact.deactivate", "contactId": str(contact.id)}
+            ),
+        )
+    return contact
+
+
+def reactivate_contact(session: Session, contact: Contact, reason: str) -> Contact:
+    """INACTIVE → ACTIVE(사유 필수). 해제된 대표 지정은 되살리지 않는다. 소속 고객이 보관이면 앞 단계에서 409."""
+    text = _required_reason(reason)
+    if contact.status != INACTIVE:
+        raise err.invalid_transition("비활성 담당자만 재활성할 수 있습니다.")
+    contact.status = ACTIVE
+    session.flush()
+    record_audit(session, "contact.reactivate", contact, context=AuditContext(reason=text))
     return contact

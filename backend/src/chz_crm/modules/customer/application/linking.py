@@ -64,3 +64,15 @@ def contact_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, ContactRef
         return {}
     rows = session.scalars(select(Contact).where(Contact.id.in_(wanted))).all()
     return {c.id: ContactRef(id=c.id, name=c.name) for c in rows}
+def lock_account_exclusive(session: Session, account_id: UUID) -> Account:
+    """`account FOR UPDATE`로 잠그고 활성인지 확인한다(없음 404, 보관 409 `ACCOUNT_ARCHIVED`).
+
+    Account 행을 **갱신하는** 경로(담당자 비활성화가 대표 담당자 지정을 해제 — T-1)용. 대표 지정·변경도 같은
+    `account FOR UPDATE`를 잡으므로 비활성화와 직렬화되어 비활성 담당자가 대표로 남지 않는다.
+    """
+    account = lock_row(session, Account, account_id, LockMode.UPDATE)
+    if account is None:
+        raise iam.not_found()
+    if account.status != ACTIVE:
+        raise err.account_archived()
+    return account
