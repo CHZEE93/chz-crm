@@ -261,7 +261,7 @@ export function AccountFormModal({ account, onClose, returnFocus, onSaved }: Acc
           query={members}
           toOption={(m) => ({ value: m.userId, label: memberLabel(m) })}
           currentLabel={user.name}
-          hint="기본값은 등록하는 나입니다. 등록 뒤에는 `소유자 이관`으로 바꿉니다."
+          hint="기본값은 등록하는 나입니다. 등록 뒤에는 소유자 이관으로 바꿉니다."
         />
       )}
       <LookupSelect

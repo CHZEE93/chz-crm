@@ -110,13 +110,15 @@ USED_PROBLEM_CODES: set[str] = {
     "ACCOUNT_HAS_OPEN_WORK",
     "ACCOUNT_ARCHIVED",
     "CONTACT_NOT_IN_ACCOUNT",
+    # V2 Lead (C-03)
+    "ALREADY_CONVERTED",
+    "LEAD_STEP_SKIPPED",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
 #: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
 UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
     {
-        "ALREADY_CONVERTED",
         "ALREADY_ACCEPTED",
         "OPEN_QUOTATION_EXISTS",
         "SECOND_QUOTATION_LINEAGE",
@@ -125,7 +127,6 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
         "NOT_LATEST_REVISION",
         "SELF_DECISION_FORBIDDEN",
         "STAGE_NOT_ALLOWED",
-        "LEAD_STEP_SKIPPED",
         "TASK_CLOSED",
         "INTEGRATION_NOT_RETRYABLE",
     }
@@ -147,18 +148,19 @@ USED_NEXT_ACTIONS: set[str] = {
     "RESOLVE_OPEN_WORK",
     "CHOOSE_ACTIVE_ACCOUNT",
     "CHOOSE_CONTACT",
+    # V2 Lead
+    "OPEN_RESULT",
+    "START_CONTACT",
 }
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
 UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
     {
-        "OPEN_RESULT",
         "WITHDRAW_QUOTATION",
         "OPEN_EXISTING",
         "REVISE",
         "OPEN_LATEST",
         "CHANGE_STAGE",
-        "START_CONTACT",
         "CREATE_FOLLOW_UP",
     }
 )

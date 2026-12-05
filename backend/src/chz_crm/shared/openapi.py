@@ -19,6 +19,7 @@ from pydantic.json_schema import models_json_schema
 from chz_crm.shared.concurrency import version_conflict_schema
 from chz_crm.shared.error_codes import FIELD_CODES, NEXT_ACTIONS, PROBLEM_CODES
 from chz_crm.shared.errors import PROBLEM_JSON, Problem
+from chz_crm.shared.idempotency import IDEMPOTENCY_KEY_HEADER, KEY_MAX_LENGTH
 
 _DESCRIPTIONS: dict[int, str] = {
     400: "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)",
@@ -70,6 +71,35 @@ def problem_extension(
     }
 
 
+#: 라우트 `openapi_extra`에 붙이는 표시: 이 명령은 `Idempotency-Key`가 **필수**다
+#: (api §8: Lead 전환·견적 수락·연동 재시도).
+#: 헤더 파라미터를 `required: true`로 바꾼다. 실제 검사(없으면 400 `IDEMPOTENCY_KEY_REQUIRED`)는 명령 실행기
+#: (`IdempotencyMode.REQUIRED`)가 한다 — FastAPI의 필수 헤더(없으면 422)를 쓰지 않는 이유.
+IDEMPOTENCY_KEY_REQUIRED_MARK = "x-crm-idempotency-key-required"
+
+
+def idempotency_key_required() -> dict[str, Any]:
+    """라우트 `openapi_extra=`용: `Idempotency-Key` 헤더를 필수로 선언한다."""
+    return {IDEMPOTENCY_KEY_REQUIRED_MARK: True}
+
+
+def _require_idempotency_key(operation: dict[str, Any]) -> None:
+    if not operation.pop(IDEMPOTENCY_KEY_REQUIRED_MARK, False):
+        return
+    params = [
+        p
+        for p in operation.get("parameters", [])
+        if p.get("in") == "header" and p.get("name") == IDEMPOTENCY_KEY_HEADER
+    ]
+    if not params:
+        raise ValueError(
+            "Idempotency-Key 필수 표시가 있는데 헤더 파라미터가 없다(명령 실행기 의존성)"
+        )
+    for param in params:
+        param["required"] = True
+        param["schema"] = {"type": "string", "minLength": 1, "maxLength": KEY_MAX_LENGTH}
+
+
 def _extension_schema(ext: dict[str, Any]) -> dict[str, Any]:
     extra: dict[str, Any] = {"type": "object", "properties": ext["properties"]}
     if ext["required"]:
@@ -106,6 +136,7 @@ def customize_openapi(schema: dict[str, Any]) -> dict[str, Any]:
         for operation in path_item.values():
             if not isinstance(operation, dict) or "responses" not in operation:
                 continue
+            _require_idempotency_key(operation)
             for status_text, response in operation["responses"].items():
                 if not status_text.isdigit() or int(status_text) < 400:
                     continue

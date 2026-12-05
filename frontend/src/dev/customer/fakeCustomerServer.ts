@@ -298,8 +298,8 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
     const blockedBy = (stateWrong: boolean) => (archived ? 'ACCOUNT_ARCHIVED' : stateWrong ? 'INVALID_STATE_TRANSITION' : null);
     if (full(c.owner)) add('update', blockedBy(inactive));
     if (canTransfer()) add('transfer', archived ? 'ACCOUNT_ARCHIVED' : null);
-    if (full(c.owner)) add('deactivate', blockedBy(inactive)); // 담당자: 자기 소유, 관리자: 기업 전체
-    if (role !== 'rep') add('reactivate', blockedBy(!inactive)); // 관리자
+    if (role !== 'admin' && full(c.owner)) add('deactivate', blockedBy(inactive)); // 영업 담당자: 자기 소유, 영업 관리자: 기업 전체(운영 관리자 제외)
+    if (role === 'manager') add('reactivate', blockedBy(!inactive)); // 영업 관리자만(실서버 대조: 운영 관리자 ADMIN은 비활성화·재활성 권한 없음)
     return { ...contactItem(c), relatedCounts: { activities: null }, availableActions: actions };
   };
 
@@ -608,7 +608,7 @@ export function createFakeCustomerServer(opts: { role?: ViewerRole; latencyMs?: 
       const c = contacts.find((x) => x.id === decodeURIComponent(m![1]!));
       if (!c || !contactVisible(c)) return notFound();
       const verb = m[2];
-      if (verb === 'deactivate' ? !full(c.owner) : role === 'rep') return problem(403, 'FORBIDDEN');
+      if (verb === 'deactivate' ? role === 'admin' || !full(c.owner) : role !== 'manager') return problem(403, 'FORBIDDEN');
       const pre = ifMatch(headers, c.version);
       if (pre) return pre;
       const reason = String((body as { reason?: string } | undefined)?.reason ?? '').trim();
