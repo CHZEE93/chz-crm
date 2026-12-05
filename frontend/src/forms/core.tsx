@@ -15,9 +15,16 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormProvider, get, useForm, useWatch, type FieldValues, type Path, type UseFormReturn } from 'react-hook-form';
 import { parseFieldPath } from '../api/calculate';
-import type { ApiResponse, Submission } from '../api/client';
+import type { ApiResponse } from '../api/client';
 import { describeError, message, type ErrorAction, type ErrorDisplay, type FieldMessage } from '../api/errorCatalog';
 import { isApiError } from '../api/problem';
+
+/** 보내기 한 번 — FE-03b `Submission`(POST)과 PATCH용 대역(`catalog/products.ts`)이 같은 모양으로 맞는다 */
+export interface Submission<T> {
+  send(): Promise<ApiResponse<T>>;
+  resend(): Promise<ApiResponse<T>>;
+  readonly canResend: boolean;
+}
 
 // ---------------------------------------------------------------- 경로
 
@@ -92,6 +99,8 @@ export interface AppFormOptions<V extends FieldValues, T> {
   onNextAction?: (action: ErrorAction, error: unknown) => void;
   /** 서버 필드 경로 → 폼 필드 이름. null이면 필드 없음(배너). 기본: `toFormPath` */
   mapField?: (serverPath: string) => string | null;
+  /** 이 화면에서만 쓸 다음 조치 버튼 이름(서버 `nextAction` → 문구). 공용 매핑표의 기본 문구는 그대로 둔다 */
+  nextActionLabels?: Record<string, string>;
 }
 
 export interface AppForm<V extends FieldValues> {
@@ -115,6 +124,8 @@ export interface AppForm<V extends FieldValues> {
   reload: () => Promise<void>;
   /** 409 다음 조치 */
   nextAction: (a: ErrorAction) => void;
+  /** 화면이 지정한 다음 조치 버튼 이름(없으면 공용 기본 문구) */
+  nextActionLabels?: Record<string, string>;
   dismissProblem: () => void;
   registry: FieldRegistry;
 }
@@ -316,6 +327,7 @@ export function useAppForm<V extends FieldValues, T = unknown>(options: AppFormO
     retry,
     reload,
     nextAction,
+    nextActionLabels: options.nextActionLabels,
     dismissProblem,
     registry,
   };

@@ -242,7 +242,11 @@ describe('세션 부트스트랩', () => {
 
   it('실패(500): 오류와 다시 시도 — 누르면 다시 받는다', async () => {
     let n = 0;
-    setup('/accounts', () => (++n === 1 ? problem(500, 'INTERNAL_ERROR') : json(meFor('SALES_REP'))));
+    // /accounts는 실제 화면(V1-FE)이라 `/auth/me` 밖의 요청(목록 조회)도 온다 — 세션 확인 횟수만 센다
+    setup('/accounts', (req) => {
+      if (path(req) !== '/api/v1/auth/me') return json({ items: [], page: 1, pageSize: 50, total: 0 });
+      return ++n === 1 ? problem(500, 'INTERNAL_ERROR') : json(meFor('SALES_REP'));
+    });
     await screen.findByText('서버에 연결하지 못했습니다.');
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await screen.findByRole('navigation', { name: '주 메뉴' });

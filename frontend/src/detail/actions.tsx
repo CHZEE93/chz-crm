@@ -120,6 +120,7 @@ export function HeaderActions({ actions, onAction, lead, moreLabel = '더보기'
   const items: MenuItem[] = actions.more.map((a) => ({
     label: a.label,
     disabled: !a.enabled,
+    danger: a.danger,
     hint: a.reason ?? undefined,
     onSelect: () => onAction(a),
   }));

@@ -11,6 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MENU, activeMenuKey, flattenMenu, visibleMenu } from '../src/app/menu';
 import { DEV_ROUTES, ScreenErrorBoundary, buildRoutes } from '../src/app/routes';
 import { SCREENS } from '../src/app/screens';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createApiClient } from '../src/api/client';
+import { createQueryClient } from '../src/api/query';
+import { ApiProvider } from '../src/customer/api';
 import { UserProvider } from '../src/auth/UserContext';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
@@ -20,12 +24,18 @@ import { RecordNav } from '../src/shell/Crumbs';
 
 const ALL: CurrentUser = { ...FAKE_USERS.SALES_MANAGER, id: 'all', permissions: Object.values(PERM) };
 
+const PENDING_API = createApiClient({ fetch: () => new Promise<Response>(() => {}) });
+
 function renderAt(path: string, user: CurrentUser = ALL, routes: RouteObject[] = buildRoutes([], undefined, { auth: false })) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const utils = render(
-    <UserProvider initialUser={user}>
-      <RouterProvider router={router} />
-    </UserProvider>,
+    <QueryClientProvider client={createQueryClient()}>
+      <ApiProvider value={PENDING_API}>
+        <UserProvider initialUser={user}>
+          <RouterProvider router={router} />
+        </UserProvider>
+      </ApiProvider>
+    </QueryClientProvider>,
   );
   return { router, ...utils };
 }
@@ -60,6 +70,7 @@ const SITEMAP: [string, string][] = [
   ['/quotes/Q-1?rev=2', '견적'],
   ['/quotes/approvals', '견적 승인함'],
   ['/products', '상품'],
+  ['/products/00000000-0000-4000-8000-000000000001', '상품'],
   ['/admin/users', '사용자'],
   ['/admin/roles', '역할·권한'],
   ['/admin/company', '기업 설정'],
@@ -78,7 +89,9 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(SCREENS.length).toBe(SITEMAP.length);
   });
 
-  it.each(SITEMAP.filter(([p]) => p !== '/settings'))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
+  // 고객사·담당자(V1-FE)·상품(V5-FE)은 실제 화면이다 — 자리 표시가 아니라 tests/customer-*.test.tsx·catalog.test.tsx가 다룬다
+  const REAL = new Set(['/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1']);
+  it.each(SITEMAP.filter(([p]) => p !== '/settings' && !REAL.has(p) && !p.startsWith('/products')))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
     // 셸에는 토스트 라이브 영역(role=status, data-state-region="toast")도 늘 있다(FE-03c) — 화면 영역으로 찾는다
@@ -101,13 +114,25 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
     expect(screen.getByRole('alert').textContent).toContain(MSG.notFound);
   });
 
+  it('메뉴의 고객(고객사·담당자)과 상품은 자리 표시가 아니라 실제 화면에 연결된다(V1-FE·V5-FE 병합)', () => {
+    const links = flattenMenu(visibleMenu(ALL)).filter((l) => ['/accounts', '/contacts', '/products'].includes(l.to));
+    expect(links.map((l) => l.to)).toEqual(['/accounts', '/contacts', '/products']);
+    for (const l of links) {
+      renderAt(l.to);
+      expect(document.querySelector('[data-state-region="page"]')?.textContent ?? '').not.toContain(MSG.preparing);
+      expect(document.querySelector('.c-gridcard')).toBeTruthy(); // 목록 화면(FE-03c 목록 뷰)
+      cleanup();
+    }
+  });
+
   it('상단바: 화면별 아웃라인 버튼 자리가 없다(FE-03d — 목록 머리 주 버튼과 겹쳤다), 통합 검색·알림은 그대로', () => {
     renderAt('/accounts');
-    expect(screen.queryByRole('button', { name: /신규 고객사/ })).toBeNull();
+    // 고객사 목록(V1-FE)은 실제 화면이라 목록 머리 주 버튼 `＋ 신규 고객사`가 있다 — 상단바에는 없어야 한다
+    expect(screen.getByRole('button', { name: /신규 고객사/ }).closest('.p-top')).toBeNull();
     expect(document.querySelector('.p-top .p-btn')).toBeNull();
     expect(document.querySelector('[data-slot="page-action"]')).toBeNull();
     cleanup();
-    renderAt('/products');
+    renderAt('/settings');
     expect(document.querySelector('[data-slot="page-action"]')).toBeNull();
     expect(screen.getByRole('textbox', { name: '통합 검색' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '알림' })).toBeTruthy();
@@ -169,7 +194,7 @@ describe('역할별 메뉴 (ui-sitemap §2.3, 가짜 사용자)', () => {
   });
 
   it('개발용 가짜 사용자 전환(아바타 메뉴)으로 메뉴가 바뀐다', () => {
-    renderAt('/products', FAKE_USERS.SALES_REP);
+    renderAt('/settings', FAKE_USERS.SALES_REP);
     fireEvent.click(screen.getByRole('button', { name: /사용자 메뉴/ }));
     fireEvent.change(screen.getByLabelText('개발용 · 가짜 사용자'), { target: { value: 'INTEGRATION_OPERATOR' } });
     expect(within(nav()).queryByRole('link', { name: '홈' })).toBeNull();

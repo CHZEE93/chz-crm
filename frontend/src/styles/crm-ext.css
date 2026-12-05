@@ -292,6 +292,8 @@
 .c-segnav a[aria-disabled="true"] { color: var(--p-text-3); cursor: not-allowed; }
 /* aria-disabled 버튼(이유 툴팁을 보여야 해서 disabled 대신): 스킬 비활성 입력과 같은 흐린 글자(비활성 컨트롤 예외) — 목업과 같음 */
 .p-app .p-btn[aria-disabled="true"] { color: var(--p-text-3); cursor: not-allowed; background: var(--p-surface); }
+/* disabled 일반 버튼(스킬은 Primary만 흐리게 한다) — 저장을 막을 때 `등록 후 담당자 추가` 같은 보조 버튼도 같이 흐려 보이게(V1-FE) */
+.p-app .p-btn:disabled:not(.primary):not(.strong) { color: var(--p-text-3); cursor: not-allowed; background: var(--p-surface); }
 a.p-btn { text-decoration: none; }
 .c-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--p-line); border-top-color: var(--p-primary); animation: c-spin .8s linear infinite; flex: none; }
 @keyframes c-spin { to { transform: rotate(360deg); } }
@@ -565,3 +567,19 @@ a.p-btn { text-decoration: none; }
 .c-login-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .c-login-actions .c-f-hint { flex: 1; min-width: 0; }
 .c-login-retry { margin: 0; }
+
+/* ---------- 고객사·담당자 화면 (V1-FE) — 색은 토큰만 ---------- */
+.c-form-group { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 12px; }
+.c-form-group > .c-form-sub-h { padding: 0; }
+.c-field-label { font-size: 12px; font-weight: 600; }
+.c-static-value { padding: 6px 0; }
+.c-dup { display: grid; gap: 6px; margin-top: -4px; }
+.c-dup p { margin: 0; }
+.c-dup-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.c-dup-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 8px; background: var(--p-surface-box); border-radius: var(--p-r-ctl); }
+.c-dup-name { font-weight: 600; }
+.c-address-row { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); }
+.c-address-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.c-latest-note { margin: 0; padding: 8px 10px; background: var(--p-surface-box); border-radius: var(--p-r-ctl); }
+.p-app .c-summary-note { color: var(--p-text); }
+.c-related-list { margin-top: 8px; }
