@@ -94,7 +94,7 @@
 ### 7.1 연결된 것
 
 - **등록**: 목록 머리 `＋ 신규 상품`(`catalog.manage`일 때만 — 목록 항목에는 availableActions가 없어 권한으로 판단) → 등록 모달(코드·명칭·유형·판매 단위*·기본 세율·기준가·판매 가능) → 성공 시 상세로 이동 + 토스트 `'<명칭>' 상품을 등록했습니다.` 코드 중복은 기존대로 422 필드 오류가 코드 입력 아래에 나온다.
-- **선택지 조회**: `src/lookups/catalog.ts`(신규 파일 — 기존 `queries.ts`·`LookupSelect.tsx`는 수정하지 않았다). `GET /lookups/units-of-measure`(전체)·`GET /lookups/tax-rates`(활성만, 기본 세율 먼저)를 `queries.ts`와 같은 방식(5분 신선, 창 초점 재조회 끔)으로 부르고, 판매 단위는 `이름 (코드)`, 세율은 `코드 10.0000%`(rate 문자열 그대로, 서식만)로 보인다. 등록의 기본 세율 기본값은 `isDefault` 세율(한 번만 채우고 사용자가 고른 값은 덮지 않는다). 조회 실패 시 선택 칸에 오류 + `다시 시도`, 다른 입력은 유지(`LookupSelect` 공용 동작).
+- **선택지 조회**: `src/lookups/catalog.ts`(신규 파일 — 기존 `queries.ts`·`LookupSelect.tsx`는 수정하지 않았다). `GET /lookups/units-of-measure`(전체)·`GET /lookups/tax-rates`(활성만, 기본 세율 먼저)를 `queries.ts`와 같은 방식(5분 신선, 창 초점 재조회 끔)으로 부르고, 판매 단위는 `이름 (코드)`, 세율은 `코드 10%`(rate 문자열 그대로, 뒤 0만 뺀 표시: 10.0000 → 10%, 10.5000 → 10.5%)로 보인다. 등록의 기본 세율 기본값은 `isDefault` 세율(한 번만 채우고 사용자가 고른 값은 덮지 않는다). 조회 실패 시 선택 칸에 오류 + `다시 시도`, 다른 입력은 유지(`LookupSelect` 공용 동작).
 - **availableActions**: 상세 버튼을 서버의 `availableActions`(update · activate · deactivate)로 그린다. `enabled:false`는 비활성 + 사유(공통 `resolveActions`). 임시 계산 `productActions`와 `ProductChoices`는 삭제했다.
 
 ### 7.2 수정 폼의 단위·세율 (계약 근거)
@@ -104,7 +104,7 @@
 ### 7.3 계약 차이 해소 · 남은 것
 
 - 해소: §3의 1번(`availableActions` 없음 → `ProductOut`에 있음), 2번(조회 API 없음 → `/lookups/*` 있음). 화면 영역 이름은 `product-list`·`product-detail` 그대로이며 screen-spec §9.5를 이 구조로 고쳤다(v1.1.2).
-- 남은 것: 상세 탭(변경 이력·견적 사용 이력)은 데이터가 계약에 없어 그대로 없다. 세율 표시는 서버 rate 자릿수 그대로(예: `10.0000%`) — 자릿수 정리가 필요하면 화면 정의서에서 정한다.
+- 남은 것: 상세 탭(변경 이력·견적 사용 이력)은 데이터가 계약에 없어 그대로 없다. 세율 표시는 문자열의 뒤 0만 뺀다(`formatTaxRate`, 계산 없음). 판매 단위가 하나도 없으면 안내 + 저장 막힘(`판매 단위가 없어 저장할 수 없습니다.`).
 
 ### 7.4 확인 결과
 

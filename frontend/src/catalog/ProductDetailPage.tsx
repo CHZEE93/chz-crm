@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api as defaultApi, type ApiClient } from '../api';
 import { formatDecimal } from '../api/decimal';
+import { formatTaxRate } from '../lookups/catalog';
 import { describeError } from '../api/errorCatalog';
 import { isApiErrorOf } from '../api/problem';
 import { detailQuery, refetchAfterVersionConflict } from '../api/query';
@@ -129,7 +130,7 @@ function Loaded({ p, api, crumbs, recordNav }: { p: ProductDetail; api: ApiClien
           { label: '유형', value: TYPE_LABEL[p.type] },
           { label: '판매 단위', value: `${p.uomName} (${p.uomCode})` },
           { label: '기준가', value: formatDecimal(p.basePrice, { scale: 4 }) },
-          { label: '기본 세율', value: p.defaultTaxRate === null ? '없음' : `${formatDecimal(p.defaultTaxRate, { scale: 2 })}%` },
+          { label: '기본 세율', value: p.defaultTaxRate === null ? '없음' : formatTaxRate(p.defaultTaxRate) },
           { label: '판매 가능', value: p.isSellable ? '가능' : '불가' },
           { label: '원본', value: p.masterSource, hideSm: true },
         ]}
@@ -153,7 +154,7 @@ function Loaded({ p, api, crumbs, recordNav }: { p: ProductDetail; api: ApiClien
             <dt>기준가</dt>
             <dd>{formatDecimal(p.basePrice, { scale: 4 })}</dd>
             <dt>기본 세율</dt>
-            <dd>{p.defaultTaxRate === null ? '없음' : `${p.defaultTaxRateCode ?? ''} ${formatDecimal(p.defaultTaxRate, { scale: 2 })}%`.trim()}</dd>
+            <dd>{p.defaultTaxRate === null ? '없음' : `${p.defaultTaxRateCode ?? ''} ${formatTaxRate(p.defaultTaxRate)}`.trim()}</dd>
             <dt>판매 가능</dt>
             <dd>{p.isSellable ? '가능' : '불가'}</dd>
             <dt>상태</dt>

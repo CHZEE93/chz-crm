@@ -50,9 +50,15 @@ export function uomOption(u: UnitOfMeasureOut): Option {
   return { value: u.id, label: `${u.name} (${u.code})` };
 }
 
-/** 세율 → 선택지 `코드 10.00%` (rate는 문자열 그대로, 서식만) */
+/** 세율 표시: 문자열 그대로 뒤 0만 뺀다(`10.0000` → `10%`, `10.5000` → `10.5%`). 숫자로 바꾸지 않는다 */
+export function formatTaxRate(rate: string): string {
+  const out = formatDecimal(rate, { scale: 0, grouping: false });
+  return (/^-?\d+\.\d+$/.test(out) ? out.replace(/\.?0+$/, '') : out) + '%';
+}
+
+/** 세율 → 선택지 `코드 10%` */
 export function taxRateLabel(t: Pick<TaxRateOut, 'code' | 'rate'>): string {
-  return `${t.code} ${formatDecimal(t.rate, { scale: 2 })}%`;
+  return `${t.code} ${formatTaxRate(t.rate)}`;
 }
 
 export function taxRateOption(t: TaxRateOut): Option {

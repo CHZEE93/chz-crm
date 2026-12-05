@@ -13,6 +13,8 @@ import { createServer } from 'vite';
 
 const FRONTEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(FRONTEND_DIR, 'docs/catalog-check');
+const SHOTS = path.join(FRONTEND_DIR, 'docs/screenshots');
+mkdirSync(SHOTS, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
 const API = process.env.CRM_DEV_API ?? 'http://127.0.0.1:8000';
@@ -20,6 +22,7 @@ process.env.CRM_DEV_API = API;
 const ADMIN = process.env.CRM_LIVE_ADMIN_EMAIL;
 const REP = process.env.CRM_LIVE_REP_EMAIL;
 const PASS = process.env.CRM_LIVE_USER_PASSWORD;
+const REP_PASS = process.env.CRM_LIVE_REP_PASSWORD ?? PASS; // 영업 담당자 비밀번호가 다르면 따로 준다
 const PORT = Number(process.env.CRM_FLOW_PORT ?? 5199);
 if (!ADMIN || !REP || !PASS) throw new Error('CRM_LIVE_ADMIN_EMAIL·CRM_LIVE_REP_EMAIL·CRM_LIVE_USER_PASSWORD가 필요하다');
 
@@ -34,10 +37,10 @@ const tag = Date.now().toString(36);
 const CODE_A = `PX-${tag}-A`;
 const CODE_B = `PX-${tag}-B`;
 
-async function login(page, base, email) {
+async function login(page, base, email, password = PASS) {
   await page.goto(`${base}/login`, { waitUntil: 'networkidle' });
   await page.getByLabel('이메일').fill(email);
-  await page.getByLabel('비밀번호').fill(PASS);
+  await page.getByLabel('비밀번호').fill(password);
   await page.getByRole('button', { name: '로그인' }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
 }
@@ -57,6 +60,7 @@ async function register(page, base, code, name, price, dupFirst) {
   await dlg.getByRole('textbox', { name: /명칭/ }).fill(name);
   await dlg.getByRole('combobox', { name: /판매 단위/ }).selectOption({ index: 1 });
   await dlg.getByRole('textbox', { name: /기준가/ }).fill(price);
+  if (dupFirst) await page.screenshot({ path: path.join(SHOTS, 'live-flow-create-light-1440.png') });
   await dlg.getByRole('button', { name: '저장' }).click();
   if (dupFirst) {
     await page.waitForSelector('[aria-invalid="true"]');
@@ -66,10 +70,12 @@ async function register(page, base, code, name, price, dupFirst) {
       return { msg: id ? document.getElementById(id)?.textContent : null, focused: document.activeElement === el };
     });
     check(msg.msg?.includes('이미 사용 중인 상품 코드입니다.') && msg.focused, `등록 코드 중복: 실서버 422 → 코드 칸 아래 "${msg.msg}", 초점 코드 칸 ${msg.focused}`);
+    await page.screenshot({ path: path.join(SHOTS, 'live-flow-duplicate-light-1440.png') });
     await dlg.getByRole('textbox', { name: /코드/ }).fill(code);
     await dlg.getByRole('button', { name: '저장' }).click();
   }
   await page.waitForSelector(`.c-rh-title h2:has-text("${code}")`);
+  if (dupFirst) await page.screenshot({ path: path.join(SHOTS, 'live-flow-detail-light-1440.png') });
   check(new URL(page.url()).pathname.startsWith('/products/'), `등록 성공(실서버 POST 201) → 상세 ${code}`);
 }
 
@@ -91,6 +97,8 @@ async function main() {
 
     await login(page, base, ADMIN);
     ok('운영 관리자 로그인(UI) 성공');
+    await page.goto(`${base}/products`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /신규 상품/ }).waitFor();
     check((await page.locator('button:has-text("신규 상품")').count()) === 1, '목록에 신규 상품 버튼(운영 관리자)');
     await register(page, base, CODE_B, '프록시 대조 상품 B', '2000');
     await register(page, base, CODE_A, '프록시 대조 상품 A', '1000', CODE_B);
@@ -152,7 +160,7 @@ async function main() {
     rp.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[reader ${m.type()}] ${m.text()}`);
     });
-    await login(rp, base, REP);
+    await login(rp, base, REP, REP_PASS);
     await rp.goto(`${base}/products/${page.url().split('/').pop()}`, { waitUntil: 'networkidle' });
     await rp.waitForSelector('.c-rh-title h2');
     const btns = await rp.locator('.c-actions button').count();

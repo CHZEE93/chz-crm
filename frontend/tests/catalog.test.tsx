@@ -14,6 +14,7 @@ import { buildRoutes } from '../src/app/routes';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
 import { PERM, type CurrentUser } from '../src/auth/user';
 import { UserProvider } from '../src/auth/UserContext';
+import { formatTaxRate } from '../src/lookups/catalog';
 import { productList, type Product, type ProductDetail } from '../src/catalog/products';
 import { json, problem } from './helpers/fakeFetch';
 
@@ -62,7 +63,7 @@ interface Call {
 function fakeServer(initial: Product[] = [product(1), product(2), product(3, { isActive: false }), product(4, { masterSource: 'ERP' })]) {
   const rows = initial.map((p) => ({ ...p }));
   const calls: Call[] = [];
-  const mode = { listFail: false, lookupFail: false, getStatus: 0, patchFail: null as null | 'conflict' | 'duplicate' };
+  const mode = { listFail: false, lookupFail: false, noUnits: false, getStatus: 0, patchFail: null as null | 'conflict' | 'duplicate' };
   const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://x');
     const method = init?.method ?? 'GET';
@@ -70,6 +71,7 @@ function fakeServer(initial: Product[] = [product(1), product(2), product(3, { i
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     const path = url.pathname.replace('/api/v1', '');
     calls.push({ method, path, query: url.searchParams, headers, body });
+    if (path === '/lookups/units-of-measure' && mode.noUnits) return json({ items: [] });
     if (path === '/lookups/units-of-measure') return mode.lookupFail ? problem(500, 'INTERNAL_ERROR') : json({ items: [{ id: ID(9), code: 'EA', name: '개', decimalPlaces: 0 }, { id: ID(7), code: 'BOX', name: '박스', decimalPlaces: 0 }] });
     if (path === '/lookups/tax-rates') return mode.lookupFail ? problem(500, 'INTERNAL_ERROR') : json({ items: [{ id: ID(8), code: 'VAT10', rate: '10.0000', isDefault: true }, { id: ID(6), code: 'ZERO', rate: '0.0000', isDefault: false }] });
     const one = /^\/products\/([^/]+)(?:\/actions\/(activate|deactivate))?$/.exec(path);
@@ -451,7 +453,26 @@ describe('상품 등록(목록의 신규 상품 → 모달)', () => {
     await waitFor(() => expect(tax.value).toBe(ID(8)));
     const uom = within(dlg).getByRole('combobox', { name: /판매 단위/ });
     expect(within(uom).getByRole('option', { name: '개 (EA)' })).toBeTruthy();
-    expect(within(tax).getByRole('option', { name: 'VAT10 10.0000%' })).toBeTruthy();
+    expect(within(tax).getByRole('option', { name: 'VAT10 10%' })).toBeTruthy();
+  });
+
+  it('판매 단위 선택지가 하나도 없으면: 안내가 보이고 저장은 막힌다', async () => {
+    server.mode.noUnits = true;
+    const { user, dlg } = await openCreate();
+    await waitFor(() => expect(dlg.querySelector('[data-state-region="product-uom"][data-state="empty"]')).toBeTruthy());
+    expect(within(dlg).getByText(/등록된 판매 단위가 없어/)).toBeTruthy();
+    await user.type(within(dlg).getByRole('textbox', { name: /코드/ }), 'P-1');
+    await user.type(within(dlg).getByRole('textbox', { name: /명칭/ }), '이름');
+    await user.type(within(dlg).getByRole('textbox', { name: /기준가/ }), '10');
+    expect(within(dlg).getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(true);
+    expect(within(dlg).getByText(/판매 단위가 없어 저장할 수 없습니다/)).toBeTruthy();
+  });
+
+  it('세율 표시: 문자열 뒤 0만 뺀다(10.0000 → 10%, 10.5000 → 10.5%, 0.0000 → 0%)', () => {
+    expect(formatTaxRate('10.0000')).toBe('10%');
+    expect(formatTaxRate('10.5000')).toBe('10.5%');
+    expect(formatTaxRate('0.0000')).toBe('0%');
+    expect(formatTaxRate('10')).toBe('10%');
   });
 
   it('조회 실패: 선택 칸에 오류 + 다시 시도, 다른 입력 유지, 다시 시도하면 복구', async () => {

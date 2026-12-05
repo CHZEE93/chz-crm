@@ -98,6 +98,9 @@ export function ProductFormModal(props: Props) {
     },
   });
 
+  // 판매 단위는 필수 — 선택지가 하나도 없으면 선택 칸이 안내로 바뀌어 필수 검사가 닿지 않으므로 여기서 저장을 막는다(같은 조회 캐시를 공유)
+  const units = useUnitsOfMeasure(api);
+  const noUnits = !edit && units.isSuccess && units.data.length === 0;
   const title = edit ? '상품을 수정합니다.' : '상품을 등록합니다.';
   return (
     <ModalForm
@@ -107,7 +110,7 @@ export function ProductFormModal(props: Props) {
       pendingLabel="저장 중…"
       onClose={onClose}
       returnFocus={returnFocus}
-      blockedReason={edit && !form.dirty ? '변경한 내용이 없습니다.' : null}
+      blockedReason={noUnits ? '판매 단위가 없어 저장할 수 없습니다.' : edit && !form.dirty ? '변경한 내용이 없습니다.' : null}
       intro={locked ? <span className="p-hint">{ERP_LOCK_REASON}</span> : undefined}
     >
       <TextField name="code" label="코드" required maxLength={50} disabled={locked} autoFocus hint="기업 안에서 겹치지 않는 값입니다." />
@@ -137,6 +140,7 @@ function UomSelect({ api, current }: { api: ApiClient; current: Product | null }
       toOption={uomOption}
       noun="판매 단위 목록"
       required
+      emptyText="등록된 판매 단위가 없어 상품을 등록할 수 없습니다. 기준 정보를 확인해주세요."
       placeholder="선택해주세요"
       currentLabel={current ? `${current.uomName} (${current.uomCode})` : undefined}
     />
