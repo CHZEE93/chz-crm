@@ -328,8 +328,8 @@ def test_archive_guard_rejects_with_related_work(test_db_url: Any) -> None:
 
     def with_guard() -> HookRegistry:
         registry = original()
-        # 실제 sales 가드(V3)는 이미 등록됨 — 테스트 대역은 다른 하류(견적 자리)로 등록한다
-        registry.register(customer.ACCOUNT_ARCHIVE_GUARD, _OpenWorkGuard(), provider="quotation")
+        # 실제 sales·quotation 가드는 이미 등록됨 — 테스트 대역은 다른 제공자 이름으로 등록한다
+        registry.register(customer.ACCOUNT_ARCHIVE_GUARD, _OpenWorkGuard(), provider="test")
         return registry
 
     rbac_conftest.build_hook_registry = with_guard  # type: ignore[assignment]

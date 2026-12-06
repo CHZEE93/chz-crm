@@ -77,6 +77,10 @@ def _lead_link(lead: Lead) -> LeadLink:
     )
 
 
+def opportunity_link_of(o: Opportunity) -> OpportunityLink:
+    return _opportunity_link(o)
+
+
 def _opportunity_link(o: Opportunity) -> OpportunityLink:
     return OpportunityLink(
         id=o.id,

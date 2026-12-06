@@ -120,17 +120,19 @@ USED_PROBLEM_CODES: set[str] = {
     "SECOND_QUOTATION_LINEAGE",
     "QUOTATION_NOT_EDITABLE",
     "NOT_LATEST_REVISION",
+    # V6 견적 상태 전이 (C-09)
+    "OPEN_QUOTATION_EXISTS",
+    "QUOTATION_EXPIRED",
+    "SELF_DECISION_FORBIDDEN",
+    "STAGE_NOT_ALLOWED",
+    # V6 견적 수락 (C-10)
+    "ALREADY_ACCEPTED",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
 #: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
 UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
     {
-        "ALREADY_ACCEPTED",
-        "OPEN_QUOTATION_EXISTS",
-        "QUOTATION_EXPIRED",
-        "SELF_DECISION_FORBIDDEN",
-        "STAGE_NOT_ALLOWED",
         "INTEGRATION_NOT_RETRYABLE",
     }
 )
@@ -161,15 +163,12 @@ USED_NEXT_ACTIONS: set[str] = {
     "OPEN_EXISTING",
     "REVISE",
     "OPEN_LATEST",
+    "WITHDRAW_QUOTATION",
+    "CHANGE_STAGE",
 }
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
-UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
-    {
-        "WITHDRAW_QUOTATION",
-        "CHANGE_STAGE",
-    }
-)
+UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset()
 
 NEXT_ACTIONS: set[str] = set(USED_NEXT_ACTIONS) | set(UNUSED_DOCUMENTED_NEXT_ACTIONS)
 

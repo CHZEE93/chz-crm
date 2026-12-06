@@ -7,10 +7,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from chz_crm.modules.sales.domain.opportunity_rules import RuleViolation
-from chz_crm.shared.errors import ApiError, FieldError
+from chz_crm.shared.errors import ApiError, FieldError, RelatedRef
 
 
 def validation_errors(items: Iterable[tuple[str, str, str]]) -> ApiError:
@@ -32,6 +32,18 @@ def validation_error(field: str, code: str, message: str) -> ApiError:
 def invalid_transition(detail: str) -> ApiError:
     return ApiError(
         409, "INVALID_STATE_TRANSITION", "Conflict", detail=detail, next_action="RELOAD"
+    )
+
+
+def open_quotation_exists(related: Iterable[Mapping[str, str]]) -> ApiError:
+    """Lost 전 유효 미결 견적(PENDING_APPROVAL·APPROVED·SENT)이 있고 `withdrawQuotation`이 없다(DE B4, api §6.2)."""
+    return ApiError(
+        409,
+        "OPEN_QUOTATION_EXISTS",
+        "Conflict",
+        detail="진행 중인 견적이 있습니다. 견적을 함께 철회하거나 먼저 정리해 주세요.",
+        next_action="WITHDRAW_QUOTATION",
+        related=[RelatedRef(type=r["type"], id=r["id"], label=r["label"]) for r in related],
     )
 
 

@@ -22,6 +22,7 @@ from chz_crm.shared.api_model import (
     ApiRequest,
     AvailableAction,
     CodeRef,
+    IntegrationSummary,
     UserRef,
     VersionedModel,
     raw_text,
@@ -183,6 +184,8 @@ class OpportunityDetail(OpportunityItem):
     #: Lost 메모
     close_note: str | None
     won_quotation_revision_id: UUID | None
+    #: 수락(Won)으로 생긴 ERP 수주 요청 요약(api §5 `integration`). Won이 아니면 null (V6 C-10)
+    integration: IntegrationSummary | None
     #: Lead 전환으로 만들어졌으면 원본 Lead
     source_lead_id: UUID | None
     related_counts: OpportunityRelatedCounts

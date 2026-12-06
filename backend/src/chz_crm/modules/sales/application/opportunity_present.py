@@ -35,7 +35,7 @@ from chz_crm.modules.sales.infrastructure.opportunity_models import (
     OpportunityStageHistory,
 )
 from chz_crm.modules.sales.public import OPPORTUNITY_RELATED_COUNTER, RELATED_ACTION_PROVIDER
-from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
+from chz_crm.shared.api_model import AvailableAction, CodeRef, IntegrationSummary, UserRef
 from chz_crm.shared.decimals import Money
 from chz_crm.shared.hooks import HookRegistry
 
@@ -198,6 +198,7 @@ def opportunity_detail(
         closed_owner=refs.user(o.closed_owner_user_id) if o.closed_owner_user_id else None,
         close_note=o.close_note,
         won_quotation_revision_id=o.won_quotation_revision_id,
+        integration=integration_summary(session, o, hooks),
         source_lead_id=o.source_lead_id,
         # 활동·Task(V4)·견적(V6) 모듈이 `OPPORTUNITY_RELATED_COUNTER`로 채운다. 등록이 없으면 null
         related_counts=OpportunityRelatedCounts(
@@ -210,6 +211,21 @@ def opportunity_detail(
             *related_actions(session, authorization, o, hooks),
         ],
     )
+
+
+def integration_summary(
+    session: Session, o: Opportunity, hooks: HookRegistry | None
+) -> IntegrationSummary | None:
+    """Won 기회의 수락 개정 수주 요청 요약(`OPPORTUNITY_INTEGRATION_SUMMARY`, 연동이 구현 — V6 C-10)."""
+    from chz_crm.modules.sales.public import OPPORTUNITY_INTEGRATION_SUMMARY
+
+    if hooks is None or o.won_quotation_revision_id is None:
+        return None
+    for provider in hooks.implementations(OPPORTUNITY_INTEGRATION_SUMMARY):
+        found = provider.summary(session, source_revision_id=o.won_quotation_revision_id)
+        if found is not None:
+            return found
+    return None
 
 
 def related_actions(

@@ -9,7 +9,9 @@
   - 상태 전이 `POST /quotations/{id}/revisions/{revNo}/actions/{submit|approve|reject|send|decline|withdraw}` (C-09):
     `If-Match` = **개정** `version`(필수), 응답은 개정 단건(`ETag` = 개정 `version`). 계보 `version`도 1 오른다.
     만료된 최신 개정(PENDING_APPROVAL·APPROVED·SENT, `now >= expiresAt`)에 오면 만료를 1회 기록·커밋하고
-    409 `QUOTATION_EXPIRED`(멱등 키에 묶지 않는다, rules §5 방식 A·§7 T-3). 수락(accept)은 C-10.
+    409 `QUOTATION_EXPIRED`(멱등 키에 묶지 않는다, rules §5 방식 A·§7 T-3).
+  - 수락 `…/actions/accept`(C-10): `Idempotency-Key` **필수**, 업무 멱등(`acceptance_input_hash`),
+    수락·Won·수주 요청 한 트랜잭션.
 - 계산 미리보기 `POST /quotations/calculate`: 저장 없음, 인증 → CSRF → 권한(`quotation.create`). 항상 200 + `errors[]`
   (본문이 JSON이 아니면 400). `Idempotency-Key`·`If-Match`를 받지 않는다.
 """
@@ -19,11 +21,11 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.quotation.application import present, transitions
+from chz_crm.modules.quotation.application import acceptance, present, transitions
 from chz_crm.modules.quotation.application import quotations as service
 from chz_crm.modules.quotation.application.access import (
     QUOTATION_ACCEPT,
@@ -35,6 +37,7 @@ from chz_crm.modules.quotation.application.access import (
     QUOTATION_WITHDRAW,
 )
 from chz_crm.modules.quotation.application.dto import (
+    QuotationAcceptIn,
     QuotationCalculateIn,
     QuotationCalculateOut,
     QuotationCreateIn,
@@ -57,11 +60,12 @@ from chz_crm.shared.command import (
     CommandResult,
     CommandRunner,
     CommandRunnerDep,
+    IdempotencyMode,
     VersionedCommandRunnerDep,
 )
 from chz_crm.shared.concurrency import versioned_response
 from chz_crm.shared.listing import ListQuery, Page
-from chz_crm.shared.openapi import problem_responses
+from chz_crm.shared.openapi import idempotency_key_required, problem_responses
 from chz_crm.shared.uow import Rejected, UnitOfWorkDep
 
 QUOTATIONS = "/quotations"
@@ -74,7 +78,7 @@ def _auth(ctx: CommandContext) -> iam.Authorization:
 
 
 def _detail_result(ctx: CommandContext, quotation: Any, *, status: int = 200) -> CommandResult:
-    body = present.quotation_detail(ctx.session, _auth(ctx), quotation)
+    body = present.quotation_detail(ctx.session, _auth(ctx), quotation, ctx.hooks)
     location = f"/api/v1{QUOTATIONS}/{quotation.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -110,7 +114,11 @@ def build_router() -> APIRouter:
         query: Annotated[ListQuery, Depends(service.QUOTATION_LIST.parse_request)],
         uow: UnitOfWorkDep,
     ) -> JSONResponse:
-        """견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`."""
+        """견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`.
+
+        `status` = 저장 상태, `effectiveStatus` = 유효 상태(만료 반영 — 항목의 `effectiveStatus`와 같은 규칙, 서버 시각
+        기준). 승인함은 `effectiveStatus=PENDING_APPROVAL&sort=submittedAt`. `submittedAt` 정렬(최신 개정의 제출 시각)은
+        미제출(null)이 오름차순에서 마지막, 내림차순에서 처음이다."""
 
         def fn(s: Any) -> dict[str, Any]:
             rows, total = service.list_quotations(s, query, auth)
@@ -125,6 +133,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_quotation(
+        request: Request,
         quotation_id: UUID,
         auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
         uow: UnitOfWorkDep,
@@ -132,7 +141,8 @@ def build_router() -> APIRouter:
         """견적 계보 단건(`ETag` = 계보 `version`): 머리 정보·참조·최신 개정(행·합계)·개정 목록·`availableActions`."""
 
         def fn(s: Any) -> QuotationDetail:
-            return present.quotation_detail(s, auth, service.get_quotation(s, quotation_id, auth))
+            quotation = service.get_quotation(s, quotation_id, auth)
+            return present.quotation_detail(s, auth, quotation, request.app.state.hooks)
 
         body = uow.run(fn)
         return versioned_response(body, body.version)
@@ -353,6 +363,35 @@ def build_router() -> APIRouter:
 
     transition_errors = problem_responses(400, 401, 403, 404, 409, 412, 422, 428)
 
+    def accept_command(
+        runner: CommandRunner, quotation_id: UUID, revision_no: int, body: QuotationAcceptIn
+    ) -> Response:
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = acceptance.load_for_accept(
+                ctx.session, _auth(ctx), quotation_id, revision_no
+            )
+
+        def business_idempotency(ctx: CommandContext) -> CommandResult | None:
+            replayed = acceptance.replay(ctx.session, _auth(ctx), ctx.target, body)
+            return _revision_result(ctx, replayed) if replayed is not None else None
+
+        def execute(ctx: CommandContext) -> CommandResult | Rejected:
+            result = acceptance.accept(ctx.session, _auth(ctx), ctx.target, body, hooks=ctx.hooks)
+            if isinstance(result, Rejected):
+                return result
+            return _revision_result(ctx, result)
+
+        return runner.run(
+            Command(
+                authorize=QUOTATION_ACCEPT.authorize,
+                scope=scope,
+                business_idempotency=business_idempotency,
+                current_version=lambda ctx: ctx.target.revision.version,
+                execute=execute,
+                idempotency=IdempotencyMode.REQUIRED,
+            )
+        )
+
     @router.post(
         f"{REVISION}/actions/submit",
         response_model=QuotationRevisionDetail,
@@ -415,6 +454,30 @@ def build_router() -> APIRouter:
         """발송 기록(APPROVED → SENT). 영업기회 단계가 발송 허용(`allowsQuoteSend`, 제안·협상)이 아니면 409
         `STAGE_NOT_ALLOWED`. 만료 409 `QUOTATION_EXPIRED`. `sentAt` 범위 밖 422 `OUT_OF_RANGE`."""
         return transition(runner, quotation_id, revision_no, transitions.SEND, QUOTATION_SEND, body)
+
+    @router.post(
+        f"{REVISION}/actions/accept",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_ACCEPT.declared)],
+        responses=transition_errors,
+        openapi_extra=idempotency_key_required(),
+    )
+    def accept(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationAcceptIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """고객 수락 기록(SENT → ACCEPTED, C-10). `Idempotency-Key` **필수**(없으면 400 `IDEMPOTENCY_KEY_REQUIRED`).
+
+        한 트랜잭션: 개정 ACCEPTED + 계보 `acceptedRevisionId` + 영업기회 WON(`wonAmount` = 공급가액 합) + ERP 수주 요청
+        생성(PENDING, 상업 스냅샷 고정) + 이벤트 `crm.quotation.accepted`. 하나라도 실패하면 모두 롤백.
+        증빙 오류는 모두 한 번에 422(`contactId` `INVALID_CHOICE`, `channelNote` `REQUIRED`, `customerAcceptedAt`
+        `ACCEPTED_AT_OUT_OF_RANGE`, `evidenceRef` `EVIDENCE_REF_REQUIRED`·`INVALID_FORMAT`). 이미 수락된 개정: 같은
+        입력이면 첫 결과 200(새 기록 없음), 다른 입력이면 409 `ALREADY_ACCEPTED`(`related`에 견적). 만료 409
+        `QUOTATION_EXPIRED`(만료 기록 커밋), 최신 아님 409 `NOT_LATEST_REVISION`, SENT 아님·종결 기회 409
+        `INVALID_STATE_TRANSITION`."""
+        return accept_command(runner, quotation_id, revision_no, body)
 
     @router.post(
         f"{REVISION}/actions/decline",

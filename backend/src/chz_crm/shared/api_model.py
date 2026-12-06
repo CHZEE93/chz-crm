@@ -16,7 +16,7 @@ class RenameIn(ApiRequest):                  # 요청: camelCase만 받는다, �
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -86,6 +86,25 @@ class AvailableAction(ApiModel):
     action: str
     enabled: bool
     reason_code: str | None
+
+
+IntegrationRequestStatus = Literal[
+    "PENDING", "PROCESSING", "SUCCEEDED", "RETRYABLE_FAILURE", "ACTION_REQUIRED"
+]
+
+
+class IntegrationSummary(ApiModel):
+    """견적·기회 응답의 연동 요청 요약(api §5 `integration`, integration-contract §5.0 "사용자 화면").
+
+    영업 역할은 연동 요청 리소스 권한이 없으므로 상태만 요약해 싣는다. 상세(시도·오류·매핑)는 연동 운영자 화면."""
+
+    status: IntegrationRequestStatus
+    #: ACTION_REQUIRED의 원인 코드(예: `UNMAPPED_ITEM`, `RETRY_EXHAUSTED`). 그 밖에는 null
+    action_code: str | None
+    #: ERP 주문 참조(SUCCEEDED 뒤)
+    external_order_ref: str | None
+    #: Mock ERP 결과면 true("모의 주문" 표시)
+    is_mock: bool
 
 
 class UserRef(ApiModel):

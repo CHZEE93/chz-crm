@@ -14,14 +14,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -49,8 +49,10 @@ from chz_crm.modules.quotation.application.lines import (
 from chz_crm.modules.quotation.domain.pricing import ROUNDING_MODE, TAX_CALC_MODE
 from chz_crm.modules.quotation.infrastructure.models import (
     DRAFT,
-    REVISABLE_STATUSES,
+    EXPIRED,
+    EXPIRING_STATUSES,
     REVISION_STATUSES,
+    SENT,
     Quotation,
     QuotationLine,
     QuotationRevision,
@@ -77,8 +79,38 @@ def _search(q: str) -> Any:
     return or_(Quotation.quote_number.ilike(_like(q), escape="\\"))
 
 
+def effective_status_expression(now: datetime) -> Any:
+    """목록 SQL의 유효 상태 — `present.effective_status`와 같은 규칙(저장 상태가 PENDING_APPROVAL·APPROVED·SENT이고
+    `now >= expires_at`이면 EXPIRED). `now`는 요청의 앱 Clock 값을 바인드한다(SQL `now()` 금지, rules §6)."""
+    return case(
+        (
+            and_(
+                Quotation.latest_status.in_(EXPIRING_STATUSES),
+                Quotation.latest_expires_at <= now,
+            ),
+            EXPIRED,
+        ),
+        else_=Quotation.latest_status,
+    )
+
+
+#: 목록 정렬 `submittedAt`: 최신 개정의 제출 시각(상관 서브쿼리 — 계보에 파생 컬럼을 두지 않는다)
+_LATEST_SUBMITTED_AT = (
+    select(QuotationRevision.submitted_at)
+    .where(
+        QuotationRevision.quotation_id == Quotation.id,
+        QuotationRevision.revision_no == Quotation.latest_revision_no,
+    )
+    .correlate(Quotation)
+    .scalar_subquery()
+)
+EFFECTIVE_STATUS_FILTER = "effectiveStatus"
+
 #: 견적 목록 선언 — 목록·고객/기회 상세 견적 탭(`accountId`·`opportunityId`, api §4 관련 패널 필터)이 같이 쓴다.
 #: 검색: 견적 번호. 동률은 id ASC(파서가 붙인다).
+#: - `effectiveStatus` 필터: 유효 상태(만료 반영). 선언의 컬럼은 자리표시이고 `list_quotations`가 요청 Clock으로
+#:   만든 식(`effective_status_expression`)으로 바꿔 끼운다. `status`는 저장 상태 그대로.
+#: - `submittedAt` 정렬: 최신 개정의 제출 시각. 미제출(null)은 오름차순에서 마지막, 내림차순에서 처음(PostgreSQL 기본).
 QUOTATION_LIST = ListSpec(
     id_column=Quotation.id,
     filters={
@@ -86,6 +118,9 @@ QUOTATION_LIST = ListSpec(
         "opportunityId": FilterField(Quotation.opportunity_id, FieldType.UUID),
         "ownerUserId": FilterField(Quotation.owner_user_id, FieldType.UUID),
         "status": FilterField(Quotation.latest_status, FieldType.ENUM, choices=REVISION_STATUSES),
+        EFFECTIVE_STATUS_FILTER: FilterField(
+            Quotation.latest_status, FieldType.ENUM, choices=REVISION_STATUSES
+        ),
         "quoteNumber": FilterField(Quotation.quote_number, FieldType.STRING),
         "expiresAt": FilterField(Quotation.latest_expires_at, FieldType.DATETIME),
         "createdAt": FilterField(Quotation.created_at, FieldType.DATETIME),
@@ -96,6 +131,7 @@ QUOTATION_LIST = ListSpec(
         "expiresAt": SortField(Quotation.latest_expires_at, FieldType.DATETIME),
         "latestSubtotal": SortField(Quotation.latest_subtotal, FieldType.DECIMAL),
         "latestGrandTotal": SortField(Quotation.latest_grand_total, FieldType.DECIMAL),
+        "submittedAt": SortField(_LATEST_SUBMITTED_AT, FieldType.DATETIME, nullable=True),
         "createdAt": SortField(Quotation.created_at, FieldType.DATETIME),
         "updatedAt": SortField(Quotation.updated_at, FieldType.DATETIME),
     },
@@ -245,10 +281,25 @@ def _require_valid(check: LineCheck, extra: Sequence[tuple[str, str, str]] = ())
 # ---------------------------------------------------------------- 조회
 
 
+def with_effective_status(query: ListQuery, now: datetime) -> ListQuery:
+    """`effectiveStatus` 필터 조건의 컬럼을 이 요청 시각의 유효 상태 식으로 바꾼다(연산자·값은 파서 결과 그대로)."""
+    expression = effective_status_expression(now)
+    filters = tuple(
+        replace(cond, field=replace(cond.field, column=expression))
+        if cond.name == EFFECTIVE_STATUS_FILTER
+        else cond
+        for cond in query.filters
+    )
+    return replace(query, filters=filters)
+
+
 def list_quotations(
     session: Session, query: ListQuery, authorization: iam.Authorization
 ) -> tuple[list[Quotation], int]:
-    rows, total = QUOTATION_SCOPE.list_page(session, query, authorization)
+    now, _ = _now_actor(session)
+    rows, total = QUOTATION_SCOPE.list_page(
+        session, with_effective_status(query, now), authorization
+    )
     return [obj for obj, _ in rows], total
 
 
@@ -524,16 +575,17 @@ def load_revision_for_edit(
     revision_no: int,
     *,
     lock_account: bool = False,
+    permission: str = "quotation.create",
 ) -> RevisionTarget:
-    """편집 대상: 행위 권한 범위(범위 밖 404) → (담당자 변경) account FOR SHARE → opportunity FOR SHARE →
+    """편집·전이 대상: 행위 권한 범위(범위 밖 404) → (담당자 변경) account FOR SHARE → opportunity FOR SHARE →
     quotation FOR UPDATE → 잠근 뒤 범위 재확인 → quotation_revision FOR UPDATE."""
-    found, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, "quotation.create")
+    found, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, permission)
     if lock_account:
         customer.lock_linkable_account(session, found.account_id)
     link = sales.lock_opportunity_shared(session, found.opportunity_id)
     if lock_row(session, Quotation, quotation_id, LockMode.UPDATE) is None:
         raise iam.not_found()
-    quotation, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, "quotation.create")
+    quotation, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, permission)
     revision = find_revision(session, quotation.id, revision_no)
     locked = lock_row(session, QuotationRevision, revision.id, LockMode.UPDATE)
     if locked is None:  # pragma: no cover - 같은 트랜잭션에서 방금 읽었다
@@ -658,7 +710,14 @@ def load_quotation_for_revise(
 
 
 def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotation:
-    """최신 개정(REJECTED·WITHDRAWN·DECLINED·EXPIRED)을 복사해 새 DRAFT. 행·세율·유효일·거래 조건을 그대로 복사한다."""
+    """최신 개정을 복사해 새 DRAFT. 행·세율·유효일·거래 조건을 그대로 복사한다.
+
+    원본: 종결(REJECTED·WITHDRAWN·DECLINED·EXPIRED) 그대로, SENT는 즉시 개정(같은 트랜잭션에서 WITHDRAWN, 사유 =
+    `reason`), 만료본(PENDING_APPROVAL·APPROVED·SENT, `now >= expires_at`)은 만료를 기록한 뒤 복사한다. 원본 종결을
+    먼저 flush한 뒤 새 개정을 삽입한다(부분 유일 인덱스, rules §11). 판정은 `transition_rules.revise_reason`."""
+    from chz_crm.modules.quotation.application import transition_rules as rules
+    from chz_crm.modules.quotation.application import transitions
+
     quotation = target.quotation
     reason = _text(body.reason)
     if reason is None:
@@ -679,10 +738,24 @@ def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotati
         raise err.opportunity_closed()
     source = find_revision(session, quotation.id, body.from_revision_no)
     source = lock_row(session, QuotationRevision, source.id, LockMode.UPDATE) or source
-    if source.status not in REVISABLE_STATUSES:
+    now, actor = _now_actor(session)
+    facts = transitions.facts_of(
+        quotation,
+        source,
+        opportunity_open=True,
+        stage_allows_send=True,
+        actor=actor,
+        now=now,
+    )
+    if rules.revise_reason(facts) is not None:
         raise err.not_revisable(source.status)
 
-    # (C-09: SENT 즉시 개정·만료 기록은 여기서 원본을 먼저 종결하고 flush한 뒤 삽입한다 — rules §11)
+    # 원본을 먼저 종결하고 flush한 뒤 새 개정을 삽입한다(부분 유일 인덱스가 걸린 연속 변경, rules §11)
+    original_status = source.status
+    if rules.needs_expiry_record(source.status, source.expires_at, now):
+        transitions.record_expiry(session, quotation, source)
+    elif source.status == SENT:
+        transitions.withdraw(session, quotation, source, reason, extra={"immediateRevision": True})
     session.flush()
     copied = revision_lines(session, source.id)
     revision = _new_revision(
@@ -727,7 +800,7 @@ def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotati
             extra={
                 "fromRevisionNo": source.revision_no,
                 "revisionNo": revision.revision_no,
-                "sourceStatus": source.status,
+                "sourceStatus": original_status,
             },
         ),
     )

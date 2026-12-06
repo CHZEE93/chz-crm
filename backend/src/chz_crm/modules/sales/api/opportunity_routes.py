@@ -303,7 +303,12 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _result(ctx, service.lose(ctx.session, ctx.target, body))
+            return _result(
+                ctx,
+                service.lose(
+                    ctx.session, ctx.target, body, hooks=ctx.hooks, authorization=_auth(ctx)
+                ),
+            )
 
         return runner.run(
             Command(
@@ -366,7 +371,10 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _result(ctx, service.transfer(ctx.session, ctx.target, body.owner_user_id))
+            return _result(
+                ctx,
+                service.transfer(ctx.session, ctx.target, body.owner_user_id, hooks=ctx.hooks),
+            )
 
         return runner.run(
             Command(
