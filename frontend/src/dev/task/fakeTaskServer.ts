@@ -164,7 +164,8 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
     if (pageSize > 200) return problem(400, 'PAGE_SIZE_EXCEEDED');
     const sort = q.get('sort') ?? 'dueAt';
     for (const k of sort.split(',')) if (!['createdAt', 'dueAt', 'title'].includes(k.replace(/^-/, ''))) return problem(400, 'INVALID_SORT');
-    // 실서버 대조(2a1fedd): dueBucket을 status=OPEN 없이 보내도 400이 아니라 200이다(문서는 OPEN만이라 하나 거부하지 않음) — 화면은 열린 Task에서만 보낸다
+    // Backend 4a2ff3a: dueBucket은 열린 Task로 한정한다 — status를 OPEN이 아닌 값과 함께 주면 400 INVALID_FILTER, status 없이 주면 열린 Task만
+    if (q.get('dueBucket') && q.getAll('status').some((s) => s !== 'OPEN')) return problem(400, 'INVALID_FILTER', { detail: 'dueBucket은 열린 Task에만 쓸 수 있습니다.' });
     let rows = visible();
     const st = q.getAll('status');
     if (st.length) rows = rows.filter((t) => st.includes(t.status));
@@ -175,7 +176,7 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
       if (want) rows = rows.filter((t) => pick(t) === want);
     }
     const bucket = q.get('dueBucket');
-    if (bucket) rows = rows.filter((t) => t.dueBucket === bucket);
+    if (bucket) rows = rows.filter((t) => t.status === 'OPEN' && t.dueBucket === bucket);
     const text = q.get('q')?.trim();
     if (text) rows = rows.filter((t) => t.title.includes(text));
     const key = sort.replace(/^-/, '') as 'createdAt' | 'dueAt' | 'title';
@@ -257,7 +258,7 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
         t.dueBucket = null;
         break;
       case 'cancel':
-        if (!String(body?.reason ?? '').trim()) return validation([{ field: 'reason', code: body?.reason === undefined ? 'REQUIRED' : 'REASON_REQUIRED' }]); // 실서버 대조: 키 없음 = REQUIRED, 공백 = REASON_REQUIRED
+        if (!String(body?.reason ?? '').trim()) return validation([{ field: 'reason', code: 'REASON_REQUIRED' }]); // Backend 4a2ff3a: 키 없음·null·빈 문자열·공백 모두 REASON_REQUIRED
         t.status = 'CANCELLED';
         t.cancelReason = String(body.reason).trim();
         t.isOverdue = false;

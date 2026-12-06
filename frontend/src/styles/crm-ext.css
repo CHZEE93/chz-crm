@@ -698,3 +698,22 @@ a.p-btn { text-decoration: none; }
 /* 열린 Task 패널·Task 목록의 연결 필터 칩 (활동·Task 결합) */
 .c-recfilter { display: inline-flex; align-items: center; gap: 6px; }
 .p-app button.p-link[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; text-decoration: none; }
+
+/* ---------- 한글 줄바꿈 ----------
+ * 한글은 단어(공백) 단위로 줄을 바꾼다(`진행 중인 대 / 상을` 방지). 긴 영숫자(요청 참조·코드·URL)는 칸을 넘지 않게 어디서든 끊는다.
+ * keep-all은 앱 전체, overflow-wrap:anywhere는 본문·배너·토스트·도움말·모달·서랍에만 준다(표 칸에 주면 최소 폭이 줄어 열이 눌린다). 벤더 pallet.css는 건드리지 않는다. */
+.p-app { word-break: keep-all; }
+.p-app p,
+.p-app .p-hint,
+.p-app .p-banner-err,
+.p-app .c-banner-body,
+.p-app .c-err-text,
+.p-app .p-toast,
+.p-app .p-empty,
+.p-app .p-modal-b,
+.p-app .p-modal-h h2,
+.p-app .c-confirm-body,
+.p-app .c-drawer-b,
+.p-app .c-drawer-h h2,
+.p-app .c-closed-target,
+.p-app .c-ref-code { overflow-wrap: anywhere; }

@@ -8,7 +8,7 @@
  * 담당자 상세에는 Task 연결이 계약에 없어 이 묶음이 없다. 상태 영역: `record-open-tasks`.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { listQuery } from '../api/query';
 import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
@@ -80,11 +80,39 @@ export function OpenTasksPanel({ target }: { target: OpenTasksTarget }) {
   const canCreate = canAny(user, [PERM.taskCreate]);
   const canAll = canAny(user, [PERM.taskReassign]);
   const blocked = taskBlockReason(target);
-  const items = q.data?.data.items ?? [];
+  const items = useMemo(() => q.data?.data.items ?? [], [q.data]);
   const total = q.data?.data.total;
   const count = target.openTasks ?? total;
   const kind = q.isPending ? 'loading' : q.isError && !q.data ? 'error' : items.length === 0 ? 'empty' : undefined;
   const refresh = () => Promise.all(TASK_REFRESH_KEYS.map((k) => qc.invalidateQueries({ queryKey: [...k] })));
+
+  // 서랍에서 완료·취소해 항목이 패널에서 사라지면: 초점은 다음 항목, 없으면 `＋ Task`(있으면) — 서랍을 연 때의 순서로 다음을 정하고,
+  // 서랍이 닫혔고 목록이 갱신된 첫 커밋에서 한 번만 옮긴다(닫힘·재조회 순서에 기대지 않는다, 시간 지연 없음)
+  const order = useRef<string[]>([]);
+  const settle = useRef<{ id: string; nextId: string | null } | null>(null);
+  const openTask = (id: string) => {
+    order.current = items.map((t) => t.id);
+    setOpenId(id);
+  };
+  const closeDrawer = () => {
+    if (openId) {
+      const i = order.current.indexOf(openId);
+      settle.current = { id: openId, nextId: order.current[i + 1] ?? null };
+    }
+    setOpenId(null);
+  };
+  useLayoutEffect(() => {
+    const s = settle.current;
+    if (!s || openId) return;
+    if (items.some((t) => t.id === s.id)) {
+      if (!q.isFetching) settle.current = null; // 그대로 남아 있다 — 서랍의 복귀(연 항목)가 맞다
+      return;
+    }
+    settle.current = null;
+    const key = s.nextId ? `open-task-${s.nextId}` : 'act-add-task';
+    const el = [...document.querySelectorAll<HTMLElement>('[data-focus-key]')].find((n) => n.getAttribute('data-focus-key') === key && n.getAttribute('aria-disabled') !== 'true');
+    (el ?? document.querySelector<HTMLElement>('[data-slot="open-tasks"] a[data-action="all-tasks"]'))?.focus();
+  }, [openId, items, q.isFetching]);
 
   const add = canCreate && (
     <button
@@ -120,7 +148,7 @@ export function OpenTasksPanel({ target }: { target: OpenTasksTarget }) {
             <EmptyContent title={PANEL_TEXT.empty} icon={false} />
           ) : (
             items.map((t) => (
-              <TaskRow key={t.id} title={t.title} due={formatDue(t, tz)} late={t.isOverdue || t.dueBucket === 'OVERDUE'} today={t.dueBucket === 'TODAY'} onOpen={() => setOpenId(t.id)} focusKey={`open-task-${t.id}`} />
+              <TaskRow key={t.id} title={t.title} due={formatDue(t, tz)} late={t.isOverdue || t.dueBucket === 'OVERDUE'} today={t.dueBucket === 'TODAY'} onOpen={() => openTask(t.id)} focusKey={`open-task-${t.id}`} />
             ))
           )}
           {kind !== 'loading' && kind !== 'error' && (
@@ -130,7 +158,7 @@ export function OpenTasksPanel({ target }: { target: OpenTasksTarget }) {
           )}
         </div>
       </RelatedSection>
-      {openId && <TaskDrawer key={openId} id={openId} onClose={() => setOpenId(null)} onOpenTask={setOpenId} />}
+      {openId && <TaskDrawer key={openId} id={openId} onClose={closeDrawer} onOpenTask={(id) => setOpenId(id)} />}
       {flow.key === 'create' && (
         <TaskFormModal
           mode="create"

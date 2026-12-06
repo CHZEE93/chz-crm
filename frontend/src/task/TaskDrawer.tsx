@@ -19,6 +19,8 @@ import { Drawer } from '../detail/Drawer';
 import { HeaderError, InfoBanner } from '../detail/parts';
 import { useApi } from '../customer/api';
 import { useModalFlow } from '../forms';
+import { focusableIn } from '../ui/focus';
+import { useSettleFocus } from '../ui/useSettleFocus';
 import { ErrorContent, LoadingBox } from '../ui/states';
 import { useToast } from '../ui/toast';
 import { CancelTaskDialog, ChangeDueDialog, CompleteTaskDialog, ReassignTaskDialog } from './TaskDialogs';
@@ -74,12 +76,29 @@ export function TaskDrawer({ id, onClose, onOpenTask }: { id: string; onClose: (
   return <Loaded t={t} onClose={onClose} onOpenTask={onOpenTask} />;
 }
 
+/**
+ * 완료·`Task 취소`가 성공하면 서랍의 행위 버튼이 모두 비활성이 된다 — 초점은 다음에 할 수 있는 행위로(남은 활성 행위, 없으면 `후속 Task 만들기`), 그것도 없으면 서랍 제목.
+ * 초점을 받을 수 없는 요소(비활성 버튼·종결 칩)에는 두지 않는다. 공통 경로 `ui/useSettleFocus` + `useModalFlow().closeSettled`.
+ */
+export function drawerNextTarget(): HTMLElement | null {
+  // 종결된 Task(안내 줄에 `후속 Task 만들기`가 있다)는 푸터에 할 수 있는 행위가 없다 — `⋯`는 비활성 항목뿐이라 초점 대상이 아니다
+  const follow = document.querySelector<HTMLElement>('.c-drawer [data-action="follow-up"]');
+  if (follow) return follow;
+  const footer = document.querySelector<HTMLElement>('.c-drawer-f');
+  const action = footer ? focusableIn(footer).find((el) => el.getAttribute('aria-disabled') !== 'true') : undefined;
+  if (action) return action;
+  const title = document.querySelector<HTMLElement>('.c-drawer-h h2');
+  title?.setAttribute('tabindex', '-1');
+  return title;
+}
+
 function Loaded({ t, onClose, onOpenTask }: { t: TaskDetail; onClose: () => void; onOpenTask: (id: string) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const user = useCurrentUser();
   const timezone = useCompanySettings()?.timezone;
   const flow = useModalFlow<Flow>();
+  const settle = useSettleFocus({ open: flow.key !== null, version: t.version, find: drawerNextTarget });
   const [headerError, setHeaderError] = useState<unknown>(null);
 
   const refresh = () => Promise.all(TASK_REFRESH_KEYS.map((k) => qc.invalidateQueries({ queryKey: [...k] })));
@@ -90,6 +109,13 @@ function Loaded({ t, onClose, onOpenTask }: { t: TaskDetail; onClose: () => void
   const target = { id: t.id, title: t.title, version: t.version };
   const done = () => {
     flow.close();
+    setHeaderError(null);
+    void refresh();
+  };
+  /** 완료·`Task 취소` 성공 — 버튼이 비활성이 되므로 초점은 공통 경로가 정한다 */
+  const doneSettled = () => {
+    settle();
+    flow.closeSettled();
     setHeaderError(null);
     void refresh();
   };
@@ -207,8 +233,8 @@ function Loaded({ t, onClose, onOpenTask }: { t: TaskDetail; onClose: () => void
         )}
       </Drawer>
 
-      {flow.key === 'complete' && <CompleteTaskDialog target={target} returnFocus={flow.returnFocus} onClose={flow.close} onTaskClosed={closedConflict} offerFollowUp onDone={(_saved, { followUp: next }) => { void refresh(); setHeaderError(null); if (next) flow.replace('follow'); else flow.close(); }} />}
-      {flow.key === 'cancel' && <CancelTaskDialog target={target} returnFocus={flow.returnFocus} onClose={flow.close} onDone={done} onTaskClosed={closedConflict} />}
+      {flow.key === 'complete' && <CompleteTaskDialog target={target} returnFocus={flow.returnFocus} onClose={flow.close} onTaskClosed={closedConflict} offerFollowUp onDone={(_saved, { followUp: next }) => { if (next) { void refresh(); setHeaderError(null); flow.replace('follow'); } else doneSettled(); }} />}
+      {flow.key === 'cancel' && <CancelTaskDialog target={target} returnFocus={flow.returnFocus} onClose={flow.close} onDone={doneSettled} onTaskClosed={closedConflict} />}
       {flow.key === 'due' && <ChangeDueDialog target={target} task={t} returnFocus={flow.returnFocus} onClose={flow.close} onDone={done} onTaskClosed={closedConflict} />}
       {flow.key === 'reassign' && <ReassignTaskDialog target={target} owner={t.owner} returnFocus={flow.returnFocus} onClose={flow.close} onDone={done} onTaskClosed={closedConflict} />}
       {flow.key === 'edit' && (

@@ -93,7 +93,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(m.availableActions.map((a) => a.action).sort()).toEqual(['cancel', 'change-due', 'complete', 'reassign', 'update']);
   });
 
-  it('목록: Page 형태(page·pageSize·total)·status·ownerUserId·dueBucket·q 필터·정렬, dueBucket 단독은 200, 허용 밖 정렬 400, 200 초과 400', async () => {
+  it('목록: Page 형태(page·pageSize·total)·status·ownerUserId·dueBucket·q 필터·정렬, dueBucket 단독 200·비열림 status와는 400, 허용 밖 정렬 400, 200 초과 400', async () => {
     const p = await list(rep, { q: tag, sort: 'dueAt' });
     expect(Object.keys(p).sort()).toEqual(['items', 'page', 'pageSize', 'total']);
     expect(p.items.map((i) => i.id)).toEqual([t1.id, t2.id]); // 기한 오름차순
@@ -107,8 +107,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await list(rep, { q: tag, opportunityId: opp.id })).items.map((i) => i.id)).toEqual([t1.id]);
     expect((await list(rep, { q: tag, leadId: lead.id })).items.map((i) => i.id)).toEqual([t2.id]);
     expect((await list(rep, { q: tag, pageSize: '1', page: '2', sort: 'dueAt' })).items.map((i) => i.id)).toEqual([t2.id]);
-    // 문서는 dueBucket을 status=OPEN과 함께만 쓴다고 하나 서버는 거부하지 않는다(200) — 화면은 열린 Task에서만 보낸다
+    // dueBucket은 열린 Task로 한정한다: status 없이는 열린 Task만(200), 열림이 아닌 status와 함께면 400 INVALID_FILTER(Backend 4a2ff3a)
     expect((await rep.api.get('/tasks', { query: { dueBucket: 'OVERDUE' } })).status).toBe(200);
+    expect((await failure(rep.api.get('/tasks', { query: { dueBucket: 'OVERDUE', status: 'DONE' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_FILTER' });
     expect((await failure(rep.api.get('/tasks', { query: { sort: 'owner' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
     expect((await failure(rep.api.get('/tasks', { query: { pageSize: '500' } }))).problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
   });
@@ -171,12 +172,14 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await list(rep, { q: tag, status: 'OPEN' })).items.map((i) => i.id)).not.toContain(t1.id);
   });
 
-  it('취소: 사유 누락 422(field reason — 키 없음 REQUIRED, 공백 REASON_REQUIRED) → 사유가 있으면 CANCELLED + cancelReason, 종결 뒤 TASK_CLOSED', async () => {
+  it('취소: 사유 누락·null·빈 문자열·공백 모두 422 reason:REASON_REQUIRED → 사유가 있으면 CANCELLED + cancelReason, 종결 뒤 TASK_CLOSED', async () => {
     const e = await failure(act(rep, t2, 'cancel', {}));
     expect(e.problem.status).toBe(422);
-    expect(fieldsOf(e)).toEqual(['reason:REQUIRED']); // 사유 키가 없으면 REQUIRED
+    expect(fieldsOf(e)).toEqual(['reason:REASON_REQUIRED']); // 키 누락
+    expect(fieldsOf(await failure(act(rep, t2, 'cancel', { reason: null })))).toEqual(['reason:REASON_REQUIRED']); // null
+    expect(fieldsOf(await failure(act(rep, t2, 'cancel', { reason: '' })))).toEqual(['reason:REASON_REQUIRED']); // 빈 문자열
     const blank = await failure(act(rep, t2, 'cancel', { reason: '   ' }));
-    expect(fieldsOf(blank)).toEqual(['reason:REASON_REQUIRED']); // 공백뿐이면 REASON_REQUIRED(문서·계약과 같다) — 화면은 둘 다 필드 경로로 사유 칸에 붙인다
+    expect(fieldsOf(blank)).toEqual(['reason:REASON_REQUIRED']); // 공백 — 어느 경우든 REASON_REQUIRED 하나(화면은 필드 경로로 사유 칸에 붙인다)
     const c = await act(rep, t2, 'cancel', { reason: '고객 요청으로 중단' });
     expect(c.data).toMatchObject({ status: 'CANCELLED', cancelReason: '고객 요청으로 중단', isOverdue: false, dueBucket: null });
     expect((await failure(act(rep, c.data, 'change-due', { dueDate: '2099-01-01' }))).problem).toMatchObject({ status: 409, code: 'TASK_CLOSED' });

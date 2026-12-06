@@ -254,3 +254,40 @@ describe('개발 모드(StrictMode)에서도 미리 채운 연결이 남는다',
     expect((within(d).getByRole('combobox', { name: /연결할 고객사/ }) as HTMLInputElement).value).toBe('세림전자');
   });
 });
+
+describe('서랍에서 완료·취소해 항목이 패널에서 사라질 때의 초점(공통 경로, 시간 지연 없음)', () => {
+  async function completeFirst(server: ReturnType<typeof newServer>) {
+    const u = user();
+    await open('/opportunities/op-0412', 'opportunity', { server });
+    await u.click(within(panel()).getByRole('button', { name: '견적 회신 확인' }));
+    await u.click(await drawerBtn('완료 처리'));
+    const dlg = await screen.findByRole('dialog', { name: /완료 처리합니다/ });
+    await u.click(within(dlg).getByRole('button', { name: '완료 처리' }));
+    await waitFor(() => expect(document.querySelector('.c-drawer [data-action="follow-up"]')).toBeTruthy()); // 종결 표시
+    await u.keyboard('{Escape}'); // 서랍을 닫는다 — 이때부터 패널의 규칙
+    return u;
+  }
+  it('다음 항목이 있으면 다음 항목의 제목으로', async () => {
+    const server = newServer({ base: 'opportunity' });
+    server.taskServer.tasks.push({ ...server.taskServer.tasks[0]!, id: 't-next', title: '두 번째 Task', dueDate: '2099-01-01', dueAt: '2099-01-01T15:00:00Z', isOverdue: false, dueBucket: 'LATER' });
+    await completeFirst(server);
+    await waitFor(() => expect(rows()).toEqual(['두 번째 Task']));
+    await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute('data-focus-key')).toBe('open-task-t-next'));
+  });
+  it('다음 항목이 없으면 패널의 ＋ Task로', async () => {
+    await completeFirst(newServer({ base: 'opportunity' }));
+    await waitFor(() => expect(rows()).toEqual([]));
+    await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute('data-focus-key')).toBe('act-add-task'));
+  });
+  it('서랍 안에서는: 완료 뒤 초점이 후속 Task 만들기로(다음에 할 수 있는 행위), 비활성 버튼에는 두지 않는다', async () => {
+    const u = user();
+    await open('/opportunities/op-0412', 'opportunity');
+    await u.click(within(panel()).getByRole('button', { name: '견적 회신 확인' }));
+    await u.click(await drawerBtn('Task 취소'));
+    const dlg = await screen.findByRole('dialog', { name: /Task를 취소합니다/ });
+    await u.type(within(dlg).getByLabelText('취소 사유'), '중단');
+    await u.click(within(dlg).getByRole('button', { name: 'Task 취소' }));
+    await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute('data-action')).toBe('follow-up'));
+    expect(document.activeElement!.getAttribute('aria-disabled')).toBeNull();
+  });
+});

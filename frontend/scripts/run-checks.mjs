@@ -28,6 +28,8 @@ export const CHECKS = [
   'catalog-check',
   'lead-check',
   'opportunity-check',
+  'activity-check',
+  'task-check',
 ];
 
 function fail(msg) {

@@ -291,3 +291,19 @@ describe('연결 대상 필터(레코드 상세의 전체 보기)', () => {
     expect(p.filters).toEqual({ status: 'OPEN', ownerUserId: 'me', opportunityId: 'op-1', accountId: 'a-1' });
   });
 });
+
+describe('기한 묶음은 열린 Task에서만 보낸다(Backend 4a2ff3a: 열림이 아닌 status와 함께면 400 INVALID_FILTER)', () => {
+  it('URL에 due=overdue가 남아 있어도 status=done이면 dueBucket을 보내지 않는다', async () => {
+    const { server } = renderTasks('/tasks?status=done&due=overdue');
+    await rowsLoaded();
+    const reqs = gets(server, /^\/tasks$/);
+    expect(reqs.length).toBeGreaterThan(0);
+    for (const r of reqs) expect(r.query.has('dueBucket')).toBe(false);
+    expect(reqs.at(-1)!.query.get('status')).toBe('DONE');
+  });
+  it('열림이면 보낸다', async () => {
+    const { server } = renderTasks('/tasks?status=open&due=overdue');
+    await rowsLoaded();
+    expect(gets(server, /^\/tasks$/).at(-1)!.query.get('dueBucket')).toBe('OVERDUE');
+  });
+});
