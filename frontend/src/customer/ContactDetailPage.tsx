@@ -22,7 +22,8 @@ import { ContactActionDialog } from './ContactActionDialog';
 import { ContactFormModal } from './ContactForm';
 import { TransferDialog } from './TransferDialog';
 import { accountPath, useApi, type ContactDetail, type ContactSummary, type ContactView } from './api';
-import { Defs, DetailLoadFrame, SummaryNotice, TransferredNotice, settleActionsFocus, useTransferredFocus } from './detailParts';
+import { useSettleFocus } from '../ui/useSettleFocus';
+import { Defs, DetailLoadFrame, SummaryNotice, TransferredNotice, useTransferredFocus } from './detailParts';
 import { useState } from 'react';
 import { DASH, SummaryChip, contactList, dayIn } from './lists';
 
@@ -99,6 +100,7 @@ function SummaryView({ d, crumbs, recordNav, transferred }: HeaderProps & { d: C
 function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: ContactDetail; onTransferred: () => void }) {
   const tz = useCompanySettings()?.timezone;
   const flow = useModalFlow<'edit' | 'transfer' | 'deactivate' | 'reactivate'>();
+  const settle = useSettleFocus({ open: flow.key !== null, version: d.version });
   const inactive = d.status === 'INACTIVE';
   const specs = CONTACT_SPECS.filter((s) => (s.action === 'deactivate' ? !inactive : s.action === 'reactivate' ? inactive : true));
   const actions = resolveActions(specs, d.availableActions);
@@ -161,7 +163,7 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Co
       </RecordHeader>
       {flow.key === 'edit' && <ContactFormModal contact={d} returnFocus={flow.returnFocus} onClose={flow.close} onSaved={flow.close} />}
       {flow.key === 'transfer' && <TransferDialog target={{ kind: 'contact', detail: d }} returnFocus={flow.returnFocus} onClose={flow.close} onDone={() => { onTransferred(); flow.close(); }} />}
-      {(flow.key === 'deactivate' || flow.key === 'reactivate') && <ContactActionDialog contact={d} verb={flow.key} returnFocus={flow.returnFocus} onClose={flow.close} onDone={() => { flow.close(); settleActionsFocus(); }} />}
+      {(flow.key === 'deactivate' || flow.key === 'reactivate') && <ContactActionDialog contact={d} verb={flow.key} returnFocus={flow.returnFocus} onClose={flow.close} onDone={() => { settle(); flow.closeSettled(); }} />}
     </div>
   );
 }
