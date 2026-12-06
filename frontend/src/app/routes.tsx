@@ -43,6 +43,7 @@ import { ACTIVITY_SCREENS } from '../activity';
 import { CUSTOMER_SCREENS } from '../customer';
 import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
+import { QUOTATION_SCREENS } from '../quotation';
 import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
@@ -72,8 +73,9 @@ function ScreenPage() {
   if (screen.path === 'products/:id') return <ProductDetailPage />;
   // V4-FE-b Task 목록(서랍 상세)
   if (screen.path === 'tasks') return <TaskListPage />;
+  // V6-FE-a 견적(목록·문서 화면) — 승인함은 자리 표시 유지
   // V3-FE 영업기회 · V2-FE Lead
-  const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path] ?? ACTIVITY_SCREENS[screen.path];
+  const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path] ?? ACTIVITY_SCREENS[screen.path] ?? QUOTATION_SCREENS[screen.path];
   if (Real) return <Real />;
   const placeholder = <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 화면은 이후 작업에서 만듭니다.` : undefined} />;
   if (!screen.crumbs) return placeholder;

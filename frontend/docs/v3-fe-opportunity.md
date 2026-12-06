@@ -33,7 +33,7 @@
 | 성공(Won) 처리 | `win` 행위 없음 — 견적 수락의 결과 | 버튼 없음. 진행 바의 `성공`은 `견적 수락 시`로 표시만(`aria-disabled`) |
 | 목록 열·정렬 `최근 활동일` | `lastActivityAt` 없음(활동 모듈 전) | `수정일`(`updatedAt`)로 대체 — 고객사 목록과 같은 처리 |
 | 목록 `예상 수주일 ⌄` 기간 필터 | 계약에 `expectedCloseDate[gte\|lte]`는 있으나 이번 범위에 넣지 않음 | 두지 않음(후속) |
-| 행 `⋯` `단계 이동`·카드 메뉴의 `'협상'(으)로 이동`·`실패 처리` | 목록 항목(`OpportunityItem`)에 `availableActions`가 없다(api §3.1은 단일 리소스에만) | **Kanban 카드는 V3-FE-b에서 해결**: 메뉴를 열거나 드래그를 시작할 때 단건을 조회해 그 `availableActions`로 판단한다(§12). 테이블 행 `⋯`는 아직 없다(후속) |
+| 행 `⋯` `단계 이동`·카드 메뉴의 `'협상'(으)로 이동`·`실패 처리` | 목록 항목(`OpportunityItem`)에 `availableActions`가 없다(api §3.1은 단일 리소스에만) | **Kanban 카드는 V3-FE-b에서 해결**: 메뉴를 열거나 드래그를 시작할 때 단건을 조회해 그 `availableActions`로 판단한다(§12). **테이블 행 `⋯`는 V3-FE-d에서 해결**(§13) |
 | Kanban 드래그 이동 | V3-FE에서는 범위 밖이었다 | **V3-FE-b에서 구현**(§12) |
 | 상세 헤더 `활동 기록`·`고객 수락 기록`, 탭 `활동`·`견적`, 관련 패널 Task·견적 | 활동·견적·Task 단위 | 해당 단위에서 추가(빈 탭을 미리 두지 않음) |
 | 상세의 `원본 Lead` 표시 | `sourceLeadId`는 있으나 Lead 화면이 다른 브랜치(V2-FE) | 표시하지 않음 |
@@ -106,7 +106,7 @@
 
 1. `실패 처리` 위치 = 바 끝, `재개` = 헤더(§2.2-1).
 2. 상태에 안 맞는 행위는 그리지 않는다(§2.2-4).
-3. (V3-FE) Kanban 카드·테이블 행에 `⋯` 이동 메뉴를 두지 않는다 → Kanban 카드는 V3-FE-b에서 두었다(§12). 테이블 행은 그대로 없다.
+3. (V3-FE) Kanban 카드·테이블 행에 `⋯` 이동 메뉴를 두지 않는다 → Kanban 카드는 V3-FE-b에서 두었다(§12). 테이블 행은 V3-FE-d에서 두었다(§13).
 4. Kanban 이전·다음 없음(§2.2-3).
 5. 단계 이력은 최신이 위(서버는 오름차순).
 6. `내 것 | 전체`의 기본은 `전체`(영업 담당자는 어차피 자기 소유만 보인다). `내 것`과 담당자 선택이 함께 있으면 담당자가 우선.
@@ -195,5 +195,14 @@ Backend 최종 HEAD 알림 뒤 별도 작업으로: 목록 필터(`status`·`sta
 - 접근성: 이동 결과는 토스트(라이브 영역). 다이얼로그를 닫으면 초점이 그 카드(이동했으면 새 위치의 같은 카드)의 메뉴 버튼으로 돌아온다(드래그로 열린 창도 같다). 메뉴로 옮긴 뒤에도 초점은 같은 카드의 메뉴 버튼. `prefers-reduced-motion`이면 강조 애니메이션 없음. 끄는 중 표시는 색만으로 하지 않는다(열 머리 `↓ 놓을 수 있음`·`↓ 여기로 이동`·`⊘ 현재 단계`, 끌린 카드 흐림, 그림자는 끌려가는 카드에만).
 - 공통 변경(작게): `ui/Menu.tsx` `onOpenChange`·불러오는 동안 메뉴 자체가 초점을 받음, `ui/toast.tsx` 오류 변형(`tone:'error'`), `detail/StageMoveDialogs.tsx` 선택 `returnFocus`, `auth/user.ts` `PERM.opportunityChangeStage`·`opportunityLose`.
 - **서버의 단계 건너뛰기**: 허용한다(실서버: 첫 진행 단계 → 마지막 진행 단계 change-stage 200, 이력에 기록). 화면은 서버가 거부하면 원위치 + 서버 안내로 따른다.
-- 테이블 보기의 행 `⋯` 이동 메뉴는 **붙이지 않았다**(후속): 같은 `move`를 쓸 수 있으나 테이블 행은 항목별 단건 조회·표시 위치(열 구성) 결정이 따로 필요하다.
+- 테이블 보기의 행 `⋯` 이동 메뉴는 V3-FE-b에서는 붙이지 않았고 **V3-FE-d에서 완료**했다(§13).
 - 확인: `tests/opportunity-kanban-move.test.tsx`(18), `npm run opportunity-check`(+1920, 열 오른쪽 여백 0, 이동 단계), 실서버 `npm run live-kanban-move-flow` → [`opportunity-check/live-kanban-move.md`](opportunity-check/live-kanban-move.md)(스크린샷 `screenshots/v3feb-live-*.png`). 읽기만 가능한 역할은 기본 역할에 없어 실서버에서는 확인하지 못했고 Vitest(`READER`)로만 확인했다.
+
+## 13. 테이블 행 `⋯` 단계 이동 + 보관 고객의 빈 활동 탭 문구 (V3-FE-d)
+
+- 브랜치 `task/V3-FE-d-row-move`. 코드: `src/opportunity/useRowMoveMenu.tsx`(행 메뉴 항목·단건 조회), `useStageMove.tsx`(같은 이동 코드 — 세 번째 인자 `{ region }`이 있으면 테이블 행 모드: 초점 키 `more-<id>`와 끝난 뒤 초점 정리), `list/DataGrid.tsx`(`onRowMenuOpenChange`).
+- 행 `⋯`(항상 보임, 버튼 이름 `<기회명> 이동 메뉴`): 항목·규칙·다이얼로그·문구는 Kanban 카드와 같다(전진 = 바로 + 토스트, 역행 = 사유 다이얼로그, `실패 처리` = 사유 모달, 오류 = 오류 토스트). 진행 중 보기의 행에만 있고 성공·실패 보기의 행에는 없다(screen-spec §4).
+- 노출은 권한(`opportunity.change_stage`·`opportunity.lose`)으로, 가능 여부는 메뉴를 열 때 조회·캐시하는 단건 `availableActions`로 판단(그동안 `불러오는 중…`). 불가면 비활성 + 사유. 읽기만 가능한 사용자는 메뉴가 없다. < 720에서도 `⋯` 열은 남는다.
+- 이동 뒤: 목록을 다시 조회해 단계 칸이 서버 값으로 바뀐다. **초점**: 행이 남으면 그 행의 `⋯`, 필터에서 벗어나 사라졌으면 다음 행의 `⋯`, 다음 행이 없으면 목록의 첫 초점 요소. 이동·실패 처리가 끝났고 창이 닫힌 첫 커밋에서 한 번 정한다(setTimeout 없음, 창의 자동 복귀는 끈다).
+- 활동 탭의 빈 상태: `log-activity`가 없거나 `enabled:false`(보관 고객 등)면 `기록된 활동이 없습니다.`만 보이고 `남겨보세요` 권유는 없다(`ActivityTimeline`의 `canLog`). 사유는 버튼 옆에만 보인다. `/activities` 화면은 기록 버튼이 없으므로 권유도 없다. 열린 Task 패널에는 원래 권유 문구가 없다.
+- 확인: `tests/opportunity-row-move.test.tsx`, `tests/activity-tabs.test.tsx`(빈 상태 문구), `npm run opportunity-check`(행 메뉴 키보드), 실서버 `npm run live-row-move-flow`(스크린샷 `screenshots/v3fed-*.png`).

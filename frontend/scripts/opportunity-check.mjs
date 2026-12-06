@@ -11,6 +11,7 @@
 //     페이지 가로 스크롤 없음, 콘솔 오류·경고 0. Kanban의 가로 스크롤은 컨테이너(.c-board) 안에만 있다
 //  2. 그려진 값 기준 대비 전수(4.5:1, 승인 예외만 남는지) — 위 화면 전부 + 열린 레이어
 //  3. 닫은 뒤 초점 복귀(등록·수정·실패 처리·이관·단계 이동 창)
+//  3c. 테이블 행 `⋯` 메뉴(V3-FE-d, 두 테마 × 1440·1100·1024·390): 키보드 이동·역행 사유 취소·실패 처리 + 초점 복귀(그 행·다음 행), 메뉴 열림 대비
 //  3b. Kanban 열이 가용 폭을 채움(오른쪽 여백 0, 1920 포함) + 단계 이동(드래그 전진·역행(사유 취소/확인)·같은 열·성공 열 없음, `⋯` 메뉴 키보드, 실패 처리, 오류 원위치, 390·1024 메뉴 이동)
 //  4. 키보드만으로: 등록 → 다음 단계 → 이전 단계(사유) → 실패 → 재개, Kanban 카드 탐색(↑↓←→) → 상세 → 브레드크럼 복귀(같은 카드 초점)
 // 실패가 하나라도 있으면 종료 코드 1.
@@ -596,6 +597,86 @@ async function main() {
           fail(`${label}/${w} 메뉴 이동: ${e.message}`);
         }
         moves.push({ theme, name: `${w} 메뉴`, ok: nok, steps: sn });
+        await n.ctx.close();
+      }
+    }
+
+    // ------------------------------------------------------------ 5b. 테이블 행 `⋯` 메뉴(V3-FE-d): 키보드 이동 · 초점 복귀 · 두 테마 × 4폭
+    for (const theme of THEMES) {
+      for (const w of [1440, 1100, 1024, 390]) {
+        const label = `${theme}/${w}/rowmenu`;
+        const n = await newPage(browser, fake, theme, w, consoleMsgs, label);
+        const p = n.page;
+        const sn = [];
+        let nok = true;
+        const stepRow = async (name, fn) => {
+          try {
+            await fn();
+            sn.push(`${name} ✓`);
+          } catch (e) {
+            nok = false;
+            sn.push(`${name} ✗(${esc(e.message).slice(0, 110)})`);
+            fail(`${label} 행 메뉴 ${name}: ${e.message}`);
+          }
+        };
+        const menuReadyRow = () => p.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem' && !document.activeElement.disabled, null, { timeout: 4000 });
+        await open(p, base, '/opportunities', '.c-gridbody tr[data-row-id]');
+        await stepRow('`⋯`는 좁은 폭에서도 보인다', async () => {
+          const vis = await p.locator('button[aria-label="설비 교체 건 이동 메뉴"]').isVisible();
+          if (!vis) throw new Error('`⋯` 버튼이 보이지 않음');
+          if (await hScroll(p)) throw new Error('페이지 가로 스크롤');
+        });
+        await stepRow('키보드: `⋯` 열기 → 항목 → 이동 → 초점이 그 행의 `⋯`', async () => {
+          await p.locator('button[aria-label="설비 교체 건 이동 메뉴"]').focus();
+          await p.keyboard.press('Enter');
+          await menuReadyRow();
+          await scan(p, theme, `행 메뉴 열림 @${w}`, contrast);
+          if (w === 1440 || w === 390) await shot(p, `row-menu-${theme}-${w}`);
+          await p.getByRole('menuitem', { name: /'제안'.으.로 이동/ }).focus();
+          await p.keyboard.press('Enter');
+          await p.waitForFunction(() => document.querySelector('tr[data-row-id="op-0413"]')?.textContent?.includes('제안'), null, { timeout: 5000 });
+          await p.waitForFunction(() => document.activeElement?.getAttribute('data-focus-key') === 'more-op-0413', null, { timeout: 3000 });
+          const a = await active(p);
+          focus.push({ theme, name: `행 메뉴 이동 @${w}`, how: '키보드 Enter', active: a.desc, expected: 'more-op-0413', ok: a.key === 'more-op-0413' });
+        });
+        await stepRow('키보드: 역행 → 사유 다이얼로그 → Esc → 초점이 그 행의 `⋯`', async () => {
+          await p.locator('button[aria-label="연간 공급 이동 메뉴"]').focus();
+          await p.keyboard.press('Enter');
+          await menuReadyRow();
+          await p.getByRole('menuitem', { name: /'자격 확인'.으.로 이동/ }).focus();
+          await p.keyboard.press('Enter');
+          await p.getByRole('dialog').waitFor();
+          await p.keyboard.press('Escape');
+          await p.getByRole('dialog').waitFor({ state: 'detached' });
+          const a = await active(p);
+          focus.push({ theme, name: `행 메뉴 역행 취소 @${w}`, how: 'Esc', active: a.desc, expected: 'more-op-0414', ok: a.key === 'more-op-0414' });
+          if (a.key !== 'more-op-0414') throw new Error(`초점 ${a.desc}`);
+        });
+        await stepRow('키보드: `실패 처리` → 사유 모달 → 실패 → 행이 빠지고 초점이 다음 행의 `⋯`', async () => {
+          const nextKey = await p.evaluate(() => {
+            const tr = document.querySelector('tr[data-row-id="op-0414"]');
+            return tr?.nextElementSibling?.querySelector('[data-focus-key^="more-"]')?.getAttribute('data-focus-key') ?? null;
+          });
+          await p.locator('button[aria-label="연간 공급 이동 메뉴"]').focus();
+          await p.keyboard.press('Enter');
+          await menuReadyRow();
+          await p.getByRole('menuitem', { name: '실패 처리' }).focus();
+          await p.keyboard.press('Enter');
+          const dlg = p.getByRole('dialog');
+          await dlg.waitFor();
+          await dlg.getByRole('combobox', { name: /실패 사유/ }).selectOption({ index: 1 });
+          await dlg.getByRole('button', { name: '실패 처리' }).click();
+          await p.waitForFunction(() => !document.querySelector('tr[data-row-id="op-0414"]'), null, { timeout: 5000 });
+          if (!nextKey) throw new Error('다음 행이 없다(시험 데이터 변경?)');
+          await p.waitForFunction((k) => document.activeElement?.getAttribute('data-focus-key') === k, nextKey, { timeout: 3000 });
+          const a = await active(p);
+          focus.push({ theme, name: `행 메뉴 실패 처리 @${w}`, how: '키보드', active: a.desc, expected: nextKey, ok: a.key === nextKey });
+        });
+        if (await hScroll(p)) {
+          nok = false;
+          fail(`${label} 행 메뉴 뒤 페이지 가로 스크롤`);
+        }
+        moves.push({ theme, name: `${w} 테이블 행 메뉴`, ok: nok, steps: sn });
         await n.ctx.close();
       }
     }
