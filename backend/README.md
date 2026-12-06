@@ -292,6 +292,21 @@ customer.ACCOUNT_ARCHIVE_GUARD
 - `ACCOUNT_ARCHIVE_GUARD`는 지금 **선택 훅**이다(구현 모듈이 아직 없음). 기회·견적 Task가 구현을 등록하면서
   rules §4대로 필수(+ 필수 구현 모듈 목록)로 바꾼다. 고객 분류 코드 사용 여부는 iam `CODE_USAGE_GUARD`에 customer가 등록했다.
 
+## 활동·Task (V4, C-05)
+
+- API: `/api/v1/activities`(타임라인 cursor·단건·생성·PATCH), `/api/v1/tasks`(목록·단건·생성·PATCH·
+  `actions/complete|cancel|change-due|reassign`). 활동 유형은 고정 열거 `CALL|EMAIL|VISIT|MEETING|NOTE`(코드셋 아님).
+- 활동 연결은 고객·담당자·Lead·영업기회 중 하나 이상(DB CHECK `num_nonnulls >= 1`). 기회에 연결하면 고객이, 담당자만
+  보내면 담당자의 고객이 채워진다. 연결은 `plan_links`(입력 검증·404)로 확인한 뒤 `lock_links`가 `lead → account →
+  opportunity` 순서로 `FOR SHARE` 잠근다(보관 고객 409 `ACCOUNT_ARCHIVED`). 종결 대상 규칙은 `link_state_rejection` 한 곳:
+  **활동은 허용, 새 Task는 전환 완료·부적격 Lead와 성공·실패 기회에 409 `TASK_TARGET_CLOSED`**(연결 대상 중 하나라도 종결이면 거부).
+- 조회 범위(`activity/application/access.py`, 목록·단건·`relatedCounts`가 같은 스코프 함수): 영업 담당자는 자기 활동 +
+  자기 소유 기회·Lead(와 그 기회의 원본 Lead)에 연결된 활동. 공유 고객은 근거가 아니다. Task는 담당자 기준.
+- Task 기한은 `dueDate`(기업 시간대 다음 날 00:00 = 지연 시작) 또는 `dueAt`. 지연은 저장하지 않고 `now >= due_at`으로 계산한다
+  (`isOverdue`·`dueBucket`, `?dueBucket=` 필터가 같은 UTC 경계). 시계를 옮기는 테스트는 `tests/activity/conftest.py`의 `Rig`.
+- 상류 탭 건수는 선택 훅 `customer.ACCOUNT_RELATED_COUNTER`·`CONTACT_RELATED_COUNTER`, `sales.LEAD_RELATED_COUNTER`·
+  `OPPORTUNITY_RELATED_COUNTER`에 activity가 구현을 등록한다(`CommandContext.hooks`로 응답을 만들 때 합친다).
+
 ## 실행 (저장소 루트에서)
 
 ```sh
