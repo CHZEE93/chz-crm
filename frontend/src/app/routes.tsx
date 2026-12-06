@@ -42,6 +42,7 @@ import { ProductListPage } from '../catalog/ProductListPage';
 import { CUSTOMER_SCREENS } from '../customer';
 import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
+import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
 import { listReturnHref, readListContext } from '../list/listContext';
@@ -68,6 +69,8 @@ function ScreenPage() {
   // V5-FE 상품 카탈로그
   if (screen.path === 'products') return <ProductListPage />;
   if (screen.path === 'products/:id') return <ProductDetailPage />;
+  // V4-FE-b Task 목록(서랍 상세)
+  if (screen.path === 'tasks') return <TaskListPage />;
   // V3-FE 영업기회 · V2-FE Lead
   const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path];
   if (Real) return <Real />;

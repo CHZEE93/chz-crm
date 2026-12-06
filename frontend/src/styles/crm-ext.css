@@ -652,3 +652,18 @@ a.p-btn { text-decoration: none; }
 .p-app .c-convert-result dd a { font-weight: 600; }
 .p-app .c-step.c-end.c-end-open:not([aria-disabled="true"]) { cursor: pointer; border-style: solid; font-weight: 600; }
 .p-app .c-step[aria-disabled="true"]:not(.c-end) { cursor: not-allowed; }
+
+/* V4-FE-b Task: 완료 체크 버튼·기한 칸·서랍 본문 조각 */
+.p-app .c-checkbtn { width: 20px; height: 20px; border: 1.5px solid var(--p-text-2); border-radius: 4px; background: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--p-text); font-size: 12px; line-height: 1; cursor: pointer; }
+.p-app button.c-checkbtn:hover { border-color: var(--p-primary-strong); }
+.p-app button.c-checkbtn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+.p-app span.c-checkbtn { cursor: default; border-color: var(--p-line); }
+.p-app .c-due { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p-app .c-link-item { overflow-wrap: anywhere; }
+.p-app .c-task-chips { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p-app .c-sec-h { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+.p-app .c-memo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-app .c-check-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.p-app .c-drawer-f .c-actions { margin-left: auto; }
+.p-app [data-state-region="task-list"] .p-table td, .p-app [data-state-region="task-list"] .p-table th { white-space: normal; overflow-wrap: anywhere; }
+.p-app [data-state-region="task-list"] .p-table th.c-hide-sm { white-space: nowrap; }

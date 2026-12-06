@@ -35,6 +35,7 @@
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "live-customer-lookups-flow": "node scripts/live-customer-lookups-flow.mjs",
     "catalog-check": "node scripts/catalog-check.mjs",
+    "task-check": "node scripts/task-check.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs"
   },
   "dependencies": {

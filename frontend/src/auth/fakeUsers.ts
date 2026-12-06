@@ -22,6 +22,8 @@ const SALES_COMMON = [
   PERM.contactRead,
   PERM.contactCreate,
   PERM.activityRead,
+  PERM.taskCreate,
+  PERM.taskComplete,
   PERM.quotationRead,
   PERM.quotationCreate,
   PERM.catalogRead,
@@ -42,7 +44,7 @@ export const FAKE_USERS: Record<RoleKey, CurrentUser> = {
     initials: '도윤',
     companyName: COMPANY,
     roles: ['SALES_MANAGER'],
-    permissions: [...SALES_COMMON, PERM.quotationApprove],
+    permissions: [...SALES_COMMON, PERM.quotationApprove, PERM.taskReassign],
   },
   ADMIN: {
     id: 'fake-admin',
