@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 from uuid import UUID
 
@@ -19,6 +18,11 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.sales.application import lead_errors as err
 from chz_crm.modules.sales.application.lead_access import LEAD_SCOPE, row_level
+from chz_crm.modules.sales.application.lead_checks import (
+    check_email,
+    check_phone,
+    clean,
+)
 from chz_crm.modules.sales.application.lead_dto import (
     LeadCreateIn,
     LeadDisqualifyIn,
@@ -106,9 +110,6 @@ def load_for_command(
 
 # ---------------------------------------------------------------- 입력 검증
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_PHONE = re.compile(r"^[0-9+()\-.\s]+$")
-
 
 class _Errors:
     def __init__(self) -> None:
@@ -122,26 +123,12 @@ class _Errors:
             raise err.validation_errors(self.items)
 
 
-def clean(raw: str | None) -> str | None:
-    """앞뒤 공백 정리. 비면 None."""
-    if raw is None:
-        return None
-    value = raw.strip()
-    return value or None
-
-
 def _email(errors: _Errors, raw: str | None) -> str | None:
-    value = clean(raw)
-    if value is not None and not _EMAIL.match(value):
-        errors.add("email", "INVALID_FORMAT", "이메일 형식이 아닙니다.")
-    return value
+    return check_email(errors.items, raw)
 
 
 def _phone(errors: _Errors, raw: str | None) -> str | None:
-    value = clean(raw)
-    if value is not None and not _PHONE.match(value):
-        errors.add("phone", "INVALID_FORMAT", "전화번호에 쓸 수 없는 문자가 있습니다.")
-    return value
+    return check_phone(errors.items, raw)
 
 
 def _code(

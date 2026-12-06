@@ -76,6 +76,19 @@ describe('Lead 등록 폼', () => {
     expect(server.leads.some((l) => l.companyName === '다담상사')).toBe(false);
   });
 
+  it('422 여러 건: 회사 빈값 + 이메일 형식 오류가 각 칸 아래에 한 번에, 상단 2개, 초점은 첫 오류(회사)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { server, d } = await openNew();
+    server.failNext({ match: /POST \/leads$/, status: 422, errors: [{ field: 'companyName', code: 'REQUIRED' }, { field: 'email', code: 'INVALID_FORMAT' }] });
+    await fill(user, within(d).getByLabelText('회사'), '다담상사');
+    await fill(user, within(d).getByLabelText('이메일'), 'x@y.z');
+    await user.click(submit(d));
+    await waitFor(() => expect(d.querySelector('[data-field="companyName"] [data-field-error]')).toBeTruthy());
+    expect(d.querySelector('[data-field="email"] [data-field-error]')).toBeTruthy();
+    expect(d.textContent).toContain('2개 항목을 확인해주세요.');
+    expect(document.activeElement).toBe(within(d).getByLabelText('회사'));
+  });
+
   it('조회(출처) 실패해도 폼은 쓸 수 있고 `다시 시도`로 복구', async () => {
     const user = userEvent.setup({ delay: null });
     const server = createFakeLeadServer();

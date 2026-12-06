@@ -230,16 +230,54 @@ def field_errors(raw_errors: Iterable[Any]) -> list[FieldError]:
     경로는 camelCase(요청 모델 alias) + 배열 인덱스. Pydantic 영문 문구는 내보내지 않는다."""
     out: list[FieldError] = []
     for err in raw_errors:
-        code = business_code(str(err.get("type", "")))
-        out.append(
-            FieldError(
-                field=field_path(err.get("loc", ())), code=code, message=message_for(code, err)
+        error_type = str(err.get("type", ""))
+        loc = err.get("loc", ())
+        if is_reason_field(loc) and error_type in _REASON_MISSING_TYPES:
+            # 사유 필드 누락·빈값은 어디서나 `REASON_REQUIRED`(api §6.3). 공백뿐인 값은 서비스가 같은 코드로 낸다.
+            out.append(
+                FieldError(
+                    field=field_path(loc), code="REASON_REQUIRED", message="사유를 입력해 주세요."
+                )
             )
-        )
+            continue
+        code = business_code(error_type)
+        out.append(FieldError(field=field_path(loc), code=code, message=message_for(code, err)))
     return out
 
 
-async def _validation_handler(_: Request, exc: Exception) -> JSONResponse:
+#: 사유 필드 이름(요청 모델의 camelCase alias). 누락·빈값이면 `REASON_REQUIRED`.
+_REASON_FIELDS = frozenset({"reason", "duplicateOverrideReason"})
+_REASON_MISSING_TYPES = frozenset({"missing", "string_too_short"})
+
+
+def is_reason_field(loc: Sequence[int | str]) -> bool:
+    return bool(loc) and str(loc[-1]) in _REASON_FIELDS
+
+
+def _semantic_errors(request: Request, body: Any) -> list[FieldError]:
+    """요청 본문 모델이 `semantic_errors`를 선언했으면 DB 없는 서비스 검증 결과를 가져온다(모든 오류 한 번에)."""
+    if not isinstance(body, dict):
+        return []
+    route = request.scope.get("route")
+    body_field = getattr(route, "body_field", None)
+    model = getattr(getattr(body_field, "field_info", None), "annotation", None)
+    check = getattr(model, "semantic_errors", None)
+    if not callable(check):
+        return []
+    try:
+        return [FieldError(field=f, code=c, message=m) for f, c, m in check(body)]
+    except Exception:  # 보조 검사 실패가 스키마 오류 응답을 막지 않는다
+        logger.exception("semantic_errors 실패: %s", model)
+        return []
+
+
+def _merge_semantic(errors: list[FieldError], extra: list[FieldError]) -> list[FieldError]:
+    """스키마 오류가 이미 있는 필드는 그대로 두고, 나머지 필드의 서비스 검증 오류를 덧붙인다."""
+    seen = {e.field for e in errors}
+    return errors + [e for e in extra if e.field not in seen]
+
+
+async def _validation_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):  # pragma: no cover - 등록 타입으로만 호출됨
         raise exc
     raw = list(exc.errors())
@@ -253,7 +291,7 @@ async def _validation_handler(_: Request, exc: Exception) -> JSONResponse:
             detail="요청 본문을 JSON으로 해석할 수 없습니다.",
             errors=[FieldError(field="", code="MALFORMED_JSON", message="JSON 형식 오류입니다.")],
         )
-    errors = field_errors(raw)
+    errors = _merge_semantic(field_errors(raw), _semantic_errors(request, exc.body))
     return problem_response(
         422,
         "VALIDATION_ERROR",

@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -23,6 +24,7 @@ from chz_crm.shared.api_model import (
     CodeRef,
     UserRef,
     VersionedModel,
+    raw_text,
 )
 from chz_crm.shared.decimals import Money
 
@@ -62,7 +64,21 @@ class PipelineStageList(ApiModel):
 # ---------------------------------------------------------------- 요청
 
 
+def _blank_name_errors(data: Mapping[str, Any], *, required: bool) -> list[tuple[str, str, str]]:
+    """공백뿐인 기회명(서비스의 `REQUIRED`와 같은 규칙) — 스키마 오류와 한 응답에 모은다."""
+    if not (required or "name" in data):
+        return []
+    name = raw_text(data, "name")
+    if name is None or name.strip():
+        return []
+    return [("name", "REQUIRED", "필수 항목입니다.")]
+
+
 class OpportunityCreateIn(ApiRequest):
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return _blank_name_errors(data, required=True)
+
     #: 활성 고객(보관이면 409 `ACCOUNT_ARCHIVED`). 생성 후 바꿀 수 없다
     account_id: UUID
     name: str = Field(min_length=1, max_length=200)
@@ -77,6 +93,10 @@ class OpportunityCreateIn(ApiRequest):
 
 class OpportunityPatchIn(ApiRequest):
     """보낸 필드만 바꾼다. `null`은 값 지우기(`name`은 지울 수 없다). 진행 중(OPEN)만(아니면 409)."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return _blank_name_errors(data, required=False)
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     primary_contact_id: UUID | None = None

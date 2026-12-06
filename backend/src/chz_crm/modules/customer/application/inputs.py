@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from chz_crm.modules.customer.application.errors import validation_errors
 from chz_crm.modules.customer.domain import normalization as norm
 from chz_crm.modules.customer.domain.normalization import RegistrationNoError
+from chz_crm.shared.api_model import raw_text
 
 _MESSAGES = {
     "REQUIRED": "필수 항목입니다.",
@@ -109,3 +112,35 @@ def text(raw: str | None) -> str | None:
         return None
     value = raw.strip()
     return value or None
+
+
+def semantic_errors(
+    data: Mapping[str, Any],
+    *,
+    require_name: bool,
+    registration_fields: bool = False,
+    domain_field: bool = False,
+    phone_key: str | None = None,
+    email_key: str | None = None,
+) -> list[tuple[str, str, str]]:
+    """요청 본문(camelCase)의 DB 없는 검증 — 스키마 오류와 한 응답에 모은다(`ApiRequest.semantic_errors`).
+
+    서비스(`accounts`·`contacts`)가 쓰는 같은 함수로 판정한다. 등록은 `name` 필수, 수정은 보낸 필드만.
+    등록번호는 3칸이 모두 본문에 있을 때(등록) 판정한다(수정은 저장된 값과 합쳐야 해서 서비스가 낸다).
+    """
+    errors = Collector()
+    name = raw_text(data, "name")
+    if (require_name or "name" in data) and (name is None or not name.strip()):
+        errors.add("name", "REQUIRED")
+    if registration_fields:
+        jurisdiction = raw_text(data, "jurisdiction")
+        type_code = raw_text(data, "registrationType")
+        if jurisdiction in (None, "KR") and type_code in (None, "BRN"):
+            registration(errors, jurisdiction, type_code, raw_text(data, "registrationNo"))
+    if domain_field:
+        domain(errors, raw_text(data, "websiteDomain"))
+    if phone_key is not None:
+        phone(errors, raw_text(data, phone_key), phone_key)
+    if email_key is not None:
+        email(errors, raw_text(data, email_key), email_key)
+    return errors.errors
