@@ -15,7 +15,9 @@ const MARKERS = ['FE-02 확인 페이지', '/dev/check', 'data-dev-only', '개�
   // FE-04: 가짜 사용자 데이터·전환 코드(src/auth/fakeUsers.ts, AvatarMenu DevUserSwitch). 운영 사용자는 /auth/me 응답뿐이다
   'fake-sales-rep', 'fake-sales-manager', 'fake-admin', 'fake-integration-operator', 'fake-user', '데모 기업(가상)', '지은솔', '한도윤', '서하린', '문재희',
   // V1-FE: 고객사·담당자 가짜 응답 계층(src/dev/customer — 시험·브라우저 확인 전용, 앱 번들에 들어가지 않는다)
-  '세림전자', '비공개상사', 'fake.invalid'];
+  '세림전자', '비공개상사', 'fake.invalid',
+  // V6-FE-c: 견적 수락 예시(/dev/accept)와 가짜 응답 계층(src/dev/quotation-accept)
+  '/dev/accept', '__chzDevAcceptServer', '수락 응답 시나리오', '견적 수락 예시', 'SO-2026-0412', 'CNT-2026-114'];
 // 운영 번들에 있어야 하는 것: 실제 세션 경로(없으면 가짜 사용자만 지운 빈 앱일 수 있다)
 const REQUIRED = ['/auth/me', '/auth/login', '/auth/logout'];
 

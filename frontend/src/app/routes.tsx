@@ -193,6 +193,12 @@ export const DEV_SHELL_ROUTES: RouteObject[] =
           lazy: async () => ({ Component: (await import('../dev/forms/DevFormsApp')).DevFormsApp }),
           HydrateFallback: () => null,
         },
+        {
+          path: 'dev/accept',
+          handle: { title: '견적 수락 예시 (개발 전용)' } satisfies RouteHandle,
+          lazy: async () => ({ Component: (await import('../dev/quotation-accept/DevAcceptApp')).DevAcceptApp }),
+          HydrateFallback: () => null,
+        },
       ]
     : [];
 
