@@ -2,6 +2,7 @@
 
 계약: `backend/openapi/openapi.json` ad6bcaa (Backend C-10 계약 커밋). 명세: `docs/ux/screen-spec-draft.md` §7.2~§7.4, `docs/ux/user-flows.md` 흐름 3.
 **실서버 대조 없음** — 수락 핸들러는 ad6bcaa 시점에 미구현(500)이라 가짜 응답 계층(`src/dev/quotation-accept/fakeAcceptServer.ts`)으로만 확인했다.
+**(결합 뒤 갱신)** 수락은 V6-FE-b 결합 브랜치에서 문서 화면·영업기회 상세에 연결했고 실서버(641f104)와 대조했다 — 연결된 자리·방법·대조 결과는 `v6-fe-b-quotation-flow.md`("연결된 곳"·"실서버 대조"). 아래 "연결 방법"은 연결 전의 설명이다.
 
 ## 만든 것 (`src/quotation-accept/`)
 

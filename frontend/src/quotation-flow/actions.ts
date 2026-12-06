@@ -127,6 +127,6 @@ export function buildQuotationActions(ctx: ActionContext): QuotationActions {
 export const UNSAVED_SUBMIT_REASON = '저장되지 않은 변경이 있습니다. 먼저 임시 저장해주세요.';
 export function blockSubmitWhileUnsaved(actions: QuotationActions, unsaved: number): QuotationActions {
   const p = actions.primary;
-  if (unsaved <= 0 || !p || p.action !== 'submit' || !p.enabled) return actions;
+  if (unsaved <= 0 || !p || p.action !== 'submit') return actions; // 서버 사유가 이미 비활성(예: 저장된 품목 0건)이어도 저장하지 않은 입력이 있으면 먼저 저장하라는 안내가 맞다
   return { ...actions, primary: { ...p, enabled: false, reason: UNSAVED_SUBMIT_REASON }, notice: { action: 'submit', text: UNSAVED_SUBMIT_REASON, openOpportunity: false } };
 }

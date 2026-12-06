@@ -226,7 +226,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   it('수락: 멱등 키 필수(없으면 400) · 같은 입력 재시도 = 같은 결과 · 다른 입력 = 409 ALREADY_ACCEPTED · 성공하면 영업기회 성공 + integration PENDING · 422 errors[]', async () => {
     const { opp, q } = await approved(rep, '수락', 'PROPOSAL');
     const sent = await prepareQuotationAction(rep.api, await getRev(q.id, 1), 'send', {}).send();
-    const body = { contactId: contactB.id, channel: 'EMAIL' as const, customerAcceptedAt: new Date(Date.parse(sent.data.sentAt!) + 1000).toISOString(), evidenceRef: `DOC-${tag}-001` };
+    const body = { contactId: contactB.id, channel: 'EMAIL' as const, customerAcceptedAt: sent.data.sentAt!, evidenceRef: `DOC-${tag}-001` };
     // 422 검증: 증빙 누락·기타 채널 사유 누락·타 담당자
     const bad = await failure(prepareAcceptQuotation(rep.api, sent.data, { ...body, evidenceRef: ' ', channel: 'OTHER' }).send());
     expect(bad.problem).toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
@@ -240,9 +240,14 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(first.data.acceptedContact?.id).toBe(contactB.id);
     expect(first.data.acceptedRecordedBy?.id).toBeTruthy();
     // 같은 키·같은 입력 재시도 = 기존 결과
-    const again = await s1.resend();
-    expect(again.status).toBe(200);
-    expect(again.data.version).toBe(first.data.version);
+    // (클라이언트는 성공한 키의 재전송을 막으므로 같은 키·같은 본문을 원시 fetch로 다시 보낸다)
+    const replay = await rep.fetch(`${base}/api/v1/quotations/${q.id}/revisions/1/actions/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'If-Match': s1.ifMatch!, 'Idempotency-Key': s1.key, 'X-CSRF-Token': rep.csrf()! },
+      body: s1.body,
+    });
+    expect(replay.status).toBe(200);
+    expect(((await replay.json()) as QuotationRevisionDetail).version).toBe(first.data.version);
     // 다른 입력 = 409 ALREADY_ACCEPTED
     const other = await failure(prepareAcceptQuotation(rep.api, first.data, { ...body, evidenceRef: `DOC-${tag}-002` }).send());
     expect(other.problem).toMatchObject({ status: 409, code: 'ALREADY_ACCEPTED' });
@@ -252,9 +257,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const lineage = await getQuote(q.id);
     expect(lineage.integration).toMatchObject({ status: 'PENDING' });
     expect(lineage.status).toBe('ACCEPTED');
-    // 수락 증빙은 권한에 따라 비어 온다: 영업 담당자·영업 관리자가 각각 어떻게 보이는지 기록한다
-    const asMgr = await getRev(q.id, 1, mgr);
-    expect(asMgr.acceptanceEvidenceRef === null || asMgr.acceptanceEvidenceRef === `DOC-${tag}-001`).toBe(true);
+    // 수락 증빙 참조는 quotation.evidence.read(영업 담당자 = 본인 소유만 O, 영업 관리자 = 회사 C)가 있을 때만 값이다 — 운영 관리자는 견적 읽기 자체가 없다(403)
+    expect((await getRev(q.id, 1, rep)).acceptanceEvidenceRef).toBe(`DOC-${tag}-001`);
+    expect((await getRev(q.id, 1, mgr)).acceptanceEvidenceRef).toBe(`DOC-${tag}-001`);
+    expect((await failure(admin.api.get(`/quotations/${q.id}/revisions/1`))).problem.status).toBe(403);
   });
 
   it('승인함: effectiveStatus=PENDING_APPROVAL & sort=submittedAt — 제출자·제출 시각이 있고 오름차순, 승인대기만', async () => {

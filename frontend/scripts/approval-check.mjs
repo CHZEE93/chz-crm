@@ -5,7 +5,7 @@
 //
 // 사용: npm run approval-check            결과: docs/approval-check/summary.md, 스크린샷 docs/screenshots/approval-*.png
 //
-// 확인: 라이트·다크 × 1440·1100·1024·390 — 승인함(목록·결과 없음)·견적 전이 예시(승인대기·승인 확인 창·반려 사유 창·발송 비활성 사유·개정 상태 이력)
+// 확인: 라이트·다크 × 1440·1100·1024·390 — 승인함(목록·결과 없음)·견적 전이 예시(승인대기·승인 확인 창·반려 사유 창·발송 비활성 사유)
 //       각각 가로 스크롤 없음, 콘솔 오류·경고 0, 그려진 값 대비 전수(예외 제외 4.5:1).
 //       키보드만으로: 승인함 → 행 링크 → (견적 화면 자리) / 견적 전이 예시에서 반려(사유 입력 → 확인 → 닫힌 뒤 초점이 헤더의 다음 행위), 새로 열어 승인(확인 → 초점).
 // 실패가 하나라도 있으면 종료 코드 1.
@@ -152,12 +152,6 @@ async function main() {
         if (shot) await page.screenshot({ path: path.join(SHOTS, `approval-reject-${theme}-${width}.png`) });
         await page.keyboard.press('Escape');
         await noDialog(page);
-        // 개정·상태 이력(펼침)
-        await page.locator('[data-revision="1"]').getByRole('button', { name: '상태 이력 펼치기' }).click();
-        await page.waitForSelector('[data-revision="1"] tbody tr');
-        const h6 = await hscroll(page, `${label} 상태 이력`);
-        const n6 = await scan(page, `${label} 상태 이력`);
-        if (width === 1440) await page.screenshot({ path: path.join(SHOTS, `approval-history-${theme}-${width}.png`) });
         // 발송 비활성 사유(영업기회 단계)
         await page.goto(dev(base, 'q-6', 'rep'), { waitUntil: 'networkidle' });
         await page.waitForSelector('[data-slot="action-notice"]');
@@ -172,7 +166,7 @@ async function main() {
         const n8 = await scan(page, `${label} 발송 기록 창`);
         if (width === 1440) await page.screenshot({ path: path.join(SHOTS, `approval-send-${theme}-${width}.png`) });
         await ctx.close();
-        rows.push(`| ${theme} | ${width} | ${[h1, h2, h3, h4, h5, h6, h7, h8].some(Boolean) ? '있음' : '없음'} | ${[n1, n2, n3, n4, n5, n6, n7, n8].join('/')} |`);
+        rows.push(`| ${theme} | ${width} | ${[h1, h2, h3, h4, h5, h7, h8].some(Boolean) ? '있음' : '없음'} | ${[n1, n2, n3, n4, n5, n7, n8].join('/')} |`);
       }
     }
 
@@ -240,7 +234,7 @@ async function main() {
 
     writeFileSync(
       path.join(OUT, 'summary.md'),
-      ['# 승인함·견적 전이 브라우저 확인 (V6-FE-b)', '', `실행 ${new Date().toISOString()}`, '', '가짜 응답(계약 fc3849c 기준, 고정 데이터·고정 시계) — 실서버 대조 아님.', '', '| 테마 | 폭 | 가로 스크롤 | 대비 검사 항목 수(승인함/결과 없음/전이 예시/승인 창/반려 창/상태 이력/발송 비활성/발송 창) |', '|---|---|---|---|', ...rows, '', '## 키보드 흐름', '', ...steps.map((s) => `- ${s}`), '', `## 콘솔 오류·경고: ${msgs.length}건`, ...msgs.map((m) => `- ${m}`), '', `## 실패: ${failures.length}건`, ...failures.map((f) => `- ${f}`), ''].join('\n'),
+      ['# 승인함·견적 전이 브라우저 확인 (V6-FE-b)', '', `실행 ${new Date().toISOString()}`, '', '가짜 응답(계약 fc3849c 기준, 고정 데이터·고정 시계) — 실서버 대조 아님.', '', '| 테마 | 폭 | 가로 스크롤 | 대비 검사 항목 수(승인함/결과 없음/전이 예시/승인 창/반려 창/발송 비활성/발송 창) |', '|---|---|---|---|', ...rows, '', '## 키보드 흐름', '', ...steps.map((s) => `- ${s}`), '', `## 콘솔 오류·경고: ${msgs.length}건`, ...msgs.map((m) => `- ${m}`), '', `## 실패: ${failures.length}건`, ...failures.map((f) => `- ${f}`), ''].join('\n'),
     );
     for (const m of msgs) fail(`콘솔: ${m}`);
   } finally {

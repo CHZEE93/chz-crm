@@ -1,6 +1,6 @@
 # V6-FE-b 견적 상태 전이 — 전이 행위·다이얼로그, 승인함, 개정·상태 이력
 
-계약: `backend/openapi/openapi.json` C-09 계약 커밋 fc3849c (Backend 구현 병합 전 — 응답은 가짜 응답 계층, **실서버 대조 미실행**).
+계약: `backend/openapi/openapi.json` Backend 최종 641f104(= a65dfe8, C-09 전이 · C-10 수락 · 승인함 목록 확장 · `QUOTATION_INCOMPLETE`). 이 브랜치가 견적의 **결합 브랜치**다 — 견적 문서 화면(V6-FE-a, `src/quotation/`)·수락(V6-FE-c, `src/quotation-accept/`)과 연결되어 있고, 실서버 대조를 마쳤다(아래 "실서버 대조").
 화면 기준: `docs/ux/screen-spec-draft.md` §7.2(상태별 잠금과 버튼) · §7 탭 · §9.2(승인함) · §10, `docs/ux/user-flows.md` 흐름 3.
 코드: `frontend/src/quotation-flow/`(운영), `frontend/src/dev/quotation/`(개발 전용 — 가짜 응답 계층·예시 화면 `/dev/quotation-flow`).
 
@@ -16,7 +16,21 @@
 | `ApprovalInboxPage.tsx` | 승인함 `/quotes/approvals` (목록 뷰) |
 | `WithdrawOnLose.tsx` | 영업기회 실패 처리의 견적 철회 사유(`OPEN_QUOTATION_EXISTS` 뒤에 칸이 나타남) |
 
-## 연결 방법 (견적 문서 화면, V6-FE-a 병합 뒤)
+## 연결된 곳 (결합 브랜치)
+
+| 자리 | 연결 |
+|---|---|
+| 견적 문서 화면 헤더(`QuotationDetailPage`) | `useQuotationActions` — 전이 버튼·다이얼로그·수락 모달. 순서(§7): 저장되지 않은 변경 n건 → 보조(철회·반려·거절 기록·개정 작성) → `임시 저장` → 주 버튼 → `⋯`. 저장 전 변경이 있으면 `승인 요청`은 먼저 저장을 요구(비활성 + 사유). 최신이 아니면 `최신 개정 열기` |
+| 상태 칩 옆 / 핵심 필드 아래 | `ErpStatusChip` / 비활성 사유 한 줄(`ActionNotice`) + `ErpActionBanner` |
+| `견적서` 탭 맨 아래 | `AcceptanceEvidenceCard`(수락된 개정만) |
+| `개정·상태 이력` 탭 | 문서 화면의 `HistoryItem`에 발송 기록(방법·기록자)·만료 기록(효력·기록 시각)을 더했다(상태 이력·사유는 이미 있었다). FE-b가 따로 만들었던 `RevisionHistory`는 같은 기능이라 지웠다 |
+| 개정 작성 | `quotation-flow`의 `ReviseDialog` 하나(발송됨 = 철회 + 새 초안, 만료본 포함, 사유 필수). 문서 화면의 옛 `ReviseDialog`는 지웠다 |
+| 영업기회 상세 | 헤더 주 버튼 `고객 수락 기록`(서버 `acceptLatestQuotation`) → `AcceptFromOpportunity`(최신 개정을 찾아 같은 `AcceptModal`), 관련 패널 견적 요약에 `ErpStatusChip`, 실패 처리의 견적 철회 사유(`OPEN_QUOTATION_EXISTS` 뒤) |
+| 승인함 → 견적 화면 | 행 링크 `/quotes/:id`, 승인·반려 뒤 승인함에서 빠진다. 메뉴·경로는 `quotation.approve` 권한 |
+
+아래 "연결 방법"은 처음 연결할 때의 설명이며 지금은 위 표대로 이미 연결되어 있다(다른 화면에 같은 조각을 쓸 때 참고).
+
+## 연결 방법 (견적 문서 화면 — 참고)
 
 1. **헤더 오른쪽 액션**: 헤더에서 `<QuotationHeaderActions … />` 하나로 바꾼다(전이 버튼은 이 컴포넌트가 모두 그린다).
 
@@ -75,6 +89,15 @@
 6. **승인 확인 창**: 명세는 `승인`의 확인 창을 따로 정하지 않았다(승인 요청만 확인 창). 오작동·금액 확인을 위해 승인 요청과 같은 확인 창(상단 박스)을 두었다. 불필요하면 `ApprovalConfirmDialog`의 `approve`를 직접 실행으로 바꾼다.
 7. 승인 요청 비활성 사유 `QUOTATION_INCOMPLETE`(6634489, availableActions 사유 전용)는 명세 §7.1 문장 `품목을 1개 이상 추가해주세요.`로 보인다(오류 매핑표 `error.quotationIncomplete`). 이전에 쓰던 `VALIDATION_ERROR` 분기는 없앴다. 실제 제출의 422 `errors[]`는 그대로 창 안 배너에.
 8. `STATUS_LABEL`(상태 표시명)은 이 폴더에 정의했다. V6-FE-a에도 같은 표가 있으면 병합 때 한 곳으로 모은다.
+
+## 실서버 대조 (641f104 = a65dfe8, 자기 compose 프로젝트)
+
+`tests/live-quotation-flow.test.ts` 10건 + 기존 `live-quotation.test.ts`의 기대값을 실제에 맞춤 + 브라우저 `npm run live-quotation-transition-flow`(결과 `docs/quotation-check/live-transition-flow.md`, 스크린샷 `docs/screenshots/quotation-transition-live-*.png`).
+
+확인한 것: 제출(If-Match 개정 version · 412 · 응답으로 개정·계보 version +1 · 상태 이력 · 제출자·제출 시각), 승인·반려(사유 누락 422 `reason:REASON_REQUIRED`, 제출자 본인 `SELF_DECISION_FORBIDDEN` — availableActions 사유와 실제 요청 모두), `QUOTATION_INCOMPLETE`(품목 0건의 availableActions 사유) · 실제 제출은 422 `lines:REQUIRED`, 발송(자격 확인 단계 `STAGE_NOT_ALLOWED` → 제안 단계로 옮기면 가능, `allowsQuoteSend` = 제안·협상, 미래 `sentAt`·31자 `channel` 422), 발송됨에서 `revise`(철회 + 새 초안, 철회 사유), 거절 기록·철회(사유 필수), 영업기회 lose: 미결 견적이 있으면 409 `OPEN_QUOTATION_EXISTS` → `withdrawQuotation`과 함께 한 번에(철회 사유 칸 422 경로 `withdrawQuotation.reason`), 수락(멱등 키 필수, 같은 키·같은 입력 재전송 = 200 같은 결과, 다른 입력 409 `ALREADY_ACCEPTED`, 422 errors[], 성공 시 영업기회 `WON` + `integration.status = PENDING`), 수락 증빙 참조는 `quotation.evidence.read`(영업 담당자 = 본인 소유 · 영업 관리자 = 회사)가 있을 때만 값 — 두 역할 모두 값, 운영 관리자는 견적 읽기 403, 승인함(`effectiveStatus=PENDING_APPROVAL&sort=submittedAt`: 제출자·제출 시각 값, 오름차순, 잘못된 값 400 `INVALID_FILTER`, `[in]`·`[ne]`).
+**화면·시험을 실제에 맞춘 차이**: ① 작성중 개정의 availableActions에도 `submit`(품목 0건 `QUOTATION_INCOMPLETE`)·`withdraw`(enabled)·`send`·`accept`·`decline`·`revise`(상태 불일치)가 내려온다 ② 영업기회 availableActions의 마지막은 `acceptLatestQuotation`(이름으로 찾는다) ③ 실패 처리가 작성중 견적을 자동 철회하므로 종결된 기회의 견적 `update`·`save-lines` 사유는 `QUOTATION_NOT_EDITABLE` ④ 수락 시각은 발송 시각 이상·**현재 이하**(서버 시각) — 발송 직후 +1초는 422.
+**미실행**: `QUOTATION_EXPIRED`(유효기간 경과는 시계를 조작하지 않고는 만들 수 없다 — 가짜 응답·단위 시험으로만), 영업 담당자 사이의 타인 소유 견적 증빙 비공개(두 번째 영업 담당자 시드가 없다).
+실서버 응답이 OpenAPI·문서와 다른 곳은 찾지 못했다.
 
 ## 점검
 
