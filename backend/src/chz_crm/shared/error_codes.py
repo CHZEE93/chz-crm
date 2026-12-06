@@ -127,6 +127,8 @@ USED_PROBLEM_CODES: set[str] = {
     "STAGE_NOT_ALLOWED",
     # V6 견적 수락 (C-10)
     "ALREADY_ACCEPTED",
+    # V6 견적 availableActions 사유 (submit 불가: 라인 0건·필수 누락)
+    "QUOTATION_INCOMPLETE",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).

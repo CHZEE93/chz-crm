@@ -4437,6 +4437,7 @@
               "PAYLOAD_TOO_LARGE",
               "PRECONDITION_REQUIRED",
               "QUOTATION_EXPIRED",
+              "QUOTATION_INCOMPLETE",
               "QUOTATION_NOT_EDITABLE",
               "RATE_LIMITED",
               "SECOND_QUOTATION_LINEAGE",

@@ -16,7 +16,7 @@
 
 판정 순서(첫 사유): 최신 개정 아님 `NOT_LATEST_REVISION` → 만료(유효 상태 EXPIRED) `QUOTATION_EXPIRED` →
 종결 기회 또는 전이표 밖 `INVALID_STATE_TRANSITION` → 자기 결정 `SELF_DECISION_FORBIDDEN` → 발송 단계
-`STAGE_NOT_ALLOWED` → 제출 검증(`VALID_UNTIL_PASSED` → `INACTIVE_PRODUCT` → 그 밖 `VALIDATION_ERROR`).
+`STAGE_NOT_ALLOWED` → 제출 검증(`VALID_UNTIL_PASSED` → `INACTIVE_PRODUCT` → 그 밖 `QUOTATION_INCOMPLETE`).
 DRAFT는 만료 전이가 없다(유효일이 지나면 제출만 422 `VALID_UNTIL_PASSED`).
 """
 
@@ -69,7 +69,7 @@ SELF_DECISION_FORBIDDEN = "SELF_DECISION_FORBIDDEN"
 STAGE_NOT_ALLOWED = "STAGE_NOT_ALLOWED"
 VALID_UNTIL_PASSED = "VALID_UNTIL_PASSED"
 INACTIVE_PRODUCT = "INACTIVE_PRODUCT"
-VALIDATION_ERROR = "VALIDATION_ERROR"
+QUOTATION_INCOMPLETE = "QUOTATION_INCOMPLETE"
 
 
 def is_expired(status: str, expires_at: datetime, now: datetime) -> bool:
@@ -111,7 +111,7 @@ def submit_reason(problems: Sequence[SubmitProblem]) -> str | None:
     for code in (VALID_UNTIL_PASSED, INACTIVE_PRODUCT):
         if code in codes:
             return code
-    return VALIDATION_ERROR
+    return QUOTATION_INCOMPLETE  # 라인 0건·필수 누락·한도 초과 등(범용 VALIDATION_ERROR는 사유로 쓰지 않는다)
 
 
 def block_reason(action: str, facts: Facts) -> str | None:

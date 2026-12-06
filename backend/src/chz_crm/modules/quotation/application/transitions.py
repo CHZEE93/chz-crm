@@ -92,7 +92,14 @@ def submit_problems_of(
                     "비활성이거나 선택할 수 없는 품목입니다. 대체하거나 제거해 주세요.",
                 )
             )
-    pricing = calculate_quotation(
+    pricing = _pricing_of(revision, lines)
+    if pricing.errors:
+        problems.extend(rules.SubmitProblem(e.field, e.code, e.message) for e in pricing.errors)
+    return problems
+
+
+def _pricing_of(revision: QuotationRevision, lines: Sequence[QuotationLine]) -> Any:
+    return calculate_quotation(
         revision.currency,
         [
             LineInput(
@@ -104,21 +111,24 @@ def submit_problems_of(
             for line in lines
         ],
     )
+
+
+def stored_amounts_match(revision: QuotationRevision, lines: Sequence[QuotationLine]) -> bool:
+    """저장 금액 = 재계산값. 서버만 금액을 쓰므로 어긋나면 데이터 무결성 문제다(사용자가 고칠 수 없다).
+
+    사용자 검증 문제가 아니라 `availableActions` 사유에 넣지 않는다. 실제 제출 요청만 500으로 드러낸다.
+    """
+    pricing = _pricing_of(revision, lines)
     if pricing.errors:
-        problems.extend(rules.SubmitProblem(e.field, e.code, e.message) for e in pricing.errors)
-        return problems
+        return True  # 한도 초과 등은 사용자 검증 문제(submit_problems_of)
     stored = [(line.line_net, line.line_tax) for line in lines]
     computed = [(p.line_net, p.line_tax) for p in pricing.lines]
     totals = (revision.subtotal, revision.tax_total, revision.grand_total)
-    if stored != computed or totals != (pricing.subtotal, pricing.tax_total, pricing.grand_total):
-        problems.append(
-            rules.SubmitProblem(
-                "totals",
-                "INVALID_VALUE",
-                "저장된 금액이 다시 계산한 값과 다릅니다. 라인을 다시 저장해 주세요.",
-            )
-        )
-    return problems
+    return stored == computed and totals == (
+        pricing.subtotal,
+        pricing.tax_total,
+        pricing.grand_total,
+    )
 
 
 def facts_of(
@@ -324,6 +334,7 @@ def apply(
     now, actor = _now_actor(session)
     quotation, revision = target.quotation, target.revision
     problems: list[rules.SubmitProblem] = []
+    lines: Sequence[QuotationLine] = []
     if action == SUBMIT:
         lines = revision_lines(session, revision.id)
         products = catalog.product_states(session, [line.product_id for line in lines])
@@ -344,6 +355,11 @@ def apply(
     reason = rules.block_reason(action, facts)
     if reason is not None:
         return refuse(session, target, reason, problems)
+    if action == SUBMIT and not stored_amounts_match(revision, lines):
+        # 설계 이탈 아님: 사용자가 고칠 수 없는 무결성 문제 → 500(롤백). availableActions 사유가 아니다.
+        raise RuntimeError(
+            f"quotation revision {revision.id}: stored amounts differ from recalculation"
+        )
 
     to_status = rules.TRANSITIONS[action][1]
     if action == SUBMIT:
