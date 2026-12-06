@@ -34,7 +34,7 @@ from chz_crm.modules.sales.infrastructure.opportunity_models import (
     Opportunity,
     OpportunityStageHistory,
 )
-from chz_crm.modules.sales.public import OPPORTUNITY_RELATED_COUNTER
+from chz_crm.modules.sales.public import OPPORTUNITY_RELATED_COUNTER, RELATED_ACTION_PROVIDER
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 from chz_crm.shared.decimals import Money
 from chz_crm.shared.hooks import HookRegistry
@@ -205,8 +205,34 @@ def opportunity_detail(
             open_tasks=related.get("open_tasks"),
             quotations=related.get("quotations"),
         ),
-        available_actions=opportunity_actions(authorization, o),
+        available_actions=[
+            *opportunity_actions(authorization, o),
+            *related_actions(session, authorization, o, hooks),
+        ],
     )
+
+
+def related_actions(
+    session: Session,
+    authorization: iam.Authorization,
+    opportunity: Opportunity,
+    hooks: HookRegistry | None,
+) -> list[AvailableAction]:
+    """하류(활동·Task)가 등록한 행위(`RELATED_ACTION_PROVIDER`, api §3.1). 등록이 없으면 비어 있다."""
+    out: list[AvailableAction] = []
+    if hooks is None:
+        return out
+    for provider in hooks.implementations(RELATED_ACTION_PROVIDER):
+        out.extend(
+            provider.opportunity_actions(
+                session,
+                opportunity_id=opportunity.id,
+                account_id=opportunity.account_id,
+                opportunity_status=opportunity.status,
+                authorization=authorization,
+            )
+        )
+    return out
 
 
 def history_entries(

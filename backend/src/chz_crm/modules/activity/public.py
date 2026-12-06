@@ -11,6 +11,8 @@ Activity가 구현을 등록해 채운다 — composition root가 `provider="act
 | `contact_related_counter()` | `customer.CONTACT_RELATED_COUNTER` | 담당자 `relatedCounts.activities` |
 | `lead_related_counter()` | `sales.LEAD_RELATED_COUNTER` | Lead `relatedCounts.activities`·`openTasks` |
 | `opportunity_related_counter()` | `sales.OPPORTUNITY_RELATED_COUNTER` | 기회 `relatedCounts.activities`·`openTasks` |
+| `customer_related_actions()` | `customer.RELATED_ACTION_PROVIDER` | 고객·담당자 `availableActions` 행위 |
+| `sales_related_actions()` | `sales.RELATED_ACTION_PROVIDER` | Lead·기회 `availableActions` 행위 |
 
 활동 유형(`CALL|EMAIL|VISIT|MEETING|NOTE`)은 고정 열거라 코드셋이 아니다 — F-08 코드 사용 훅(`CODE_USAGE_GUARD`)에
 등록할 것이 없다.
@@ -18,7 +20,9 @@ Activity가 구현을 등록해 채운다 — composition root가 `provider="act
 
 from __future__ import annotations
 
+from chz_crm.modules.customer import public as customer
 from chz_crm.modules.customer.public import AccountRelatedCounter, ContactRelatedCounter
+from chz_crm.modules.sales import public as sales
 from chz_crm.modules.sales.public import LeadRelatedCounter, OpportunityRelatedCounter
 
 
@@ -50,9 +54,25 @@ def opportunity_related_counter() -> OpportunityRelatedCounter:
     return OpportunityCounter()
 
 
+def customer_related_actions() -> customer.RelatedActionProvider:
+    """`customer.RELATED_ACTION_PROVIDER` 구현(고객 `log-activity`·`add-task`, 담당자 `log-activity`)."""
+    from chz_crm.modules.activity.application.hooks import RelatedActions
+
+    return RelatedActions()
+
+
+def sales_related_actions() -> sales.RelatedActionProvider:
+    """`sales.RELATED_ACTION_PROVIDER` 구현(Lead·영업기회 `log-activity`·`add-task`)."""
+    from chz_crm.modules.activity.application.hooks import RelatedActions
+
+    return RelatedActions()
+
+
 __all__ = [
     "account_related_counter",
     "contact_related_counter",
+    "customer_related_actions",
     "lead_related_counter",
     "opportunity_related_counter",
+    "sales_related_actions",
 ]

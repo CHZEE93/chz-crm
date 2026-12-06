@@ -29,7 +29,7 @@ from chz_crm.modules.sales.domain.lead_states import (
     rejection,
 )
 from chz_crm.modules.sales.infrastructure.lead_models import Lead
-from chz_crm.modules.sales.public import LEAD_RELATED_COUNTER
+from chz_crm.modules.sales.public import LEAD_RELATED_COUNTER, RELATED_ACTION_PROVIDER
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 from chz_crm.shared.hooks import HookRegistry
 
@@ -144,5 +144,24 @@ def lead_detail(
         related_counts=LeadRelatedCounts(
             activities=related.get("activities"), open_tasks=related.get("open_tasks")
         ),
-        available_actions=lead_actions(authorization, lead),
+        available_actions=[
+            *lead_actions(authorization, lead),
+            *related_actions(session, authorization, lead, hooks),
+        ],
     )
+
+
+def related_actions(
+    session: Session, authorization: iam.Authorization, lead: Lead, hooks: HookRegistry | None
+) -> list[AvailableAction]:
+    """하류(활동·Task)가 등록한 행위(`RELATED_ACTION_PROVIDER`, api §3.1). 등록이 없으면 비어 있다."""
+    out: list[AvailableAction] = []
+    if hooks is None:
+        return out
+    for provider in hooks.implementations(RELATED_ACTION_PROVIDER):
+        out.extend(
+            provider.lead_actions(
+                session, lead_id=lead.id, lead_status=lead.status, authorization=authorization
+            )
+        )
+    return out
