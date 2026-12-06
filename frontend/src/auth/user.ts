@@ -87,6 +87,7 @@ export const PERM = {
   contactCreate: 'contact.create',
   taskRead: 'task.read',
   activityRead: 'activity.read',
+  activityCreate: 'activity.create',
   quotationRead: 'quotation.read',
   quotationCreate: 'quotation.create',
   quotationApprove: 'quotation.approve',

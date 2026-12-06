@@ -34,6 +34,7 @@
     "live-opportunity-flow": "node scripts/live-opportunity-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "live-customer-lookups-flow": "node scripts/live-customer-lookups-flow.mjs",
+    "activity-check": "node scripts/activity-check.mjs",
     "catalog-check": "node scripts/catalog-check.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs"
   },

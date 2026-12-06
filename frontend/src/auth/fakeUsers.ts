@@ -22,6 +22,7 @@ const SALES_COMMON = [
   PERM.contactRead,
   PERM.contactCreate,
   PERM.activityRead,
+  PERM.activityCreate,
   PERM.quotationRead,
   PERM.quotationCreate,
   PERM.catalogRead,

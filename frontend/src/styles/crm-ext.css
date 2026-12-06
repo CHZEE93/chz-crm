@@ -652,3 +652,30 @@ a.p-btn { text-decoration: none; }
 .p-app .c-convert-result dd a { font-weight: 600; }
 .p-app .c-step.c-end.c-end-open:not([aria-disabled="true"]) { cursor: pointer; border-style: solid; font-weight: 600; }
 .p-app .c-step[aria-disabled="true"]:not(.c-end) { cursor: not-allowed; }
+
+/* ---------- 활동 타임라인 (V4-FE-a) — 상세 활동 탭과 /activities 화면이 같은 컴포넌트 ---------- */
+.c-act { display: grid; gap: 4px; min-width: 0; }
+.c-act-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 14px 4px; }
+.c-act-bar .p-seg { max-width: 100%; flex-wrap: wrap; }
+.c-act-body { min-width: 0; }
+.c-act-day + .c-act-day { margin-top: 4px; }
+.c-act-dayh { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 8px 14px 2px; font-size: 12px; font-weight: 700; color: var(--p-text-2); }
+.c-act-dayh small { font-weight: 500; font-size: 12px; }
+.c-act-list { padding-top: 0; }
+.c-act-list li { grid-template-columns: 48px minmax(0, 1fr); }
+.c-act-list li > p { grid-column: 2; }
+.c-act-type { white-space: nowrap; }
+.c-act-title { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--p-text); text-align: left; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.c-act-title:hover { text-decoration: underline; }
+.c-act-sum { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.c-act-links { margin: 0; }
+.c-act-more { display: flex; align-items: center; gap: 8px; padding: 6px 14px 10px; }
+.c-act-bodytext { white-space: pre-wrap; overflow-wrap: anywhere; }
+.c-datefilter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--p-text-2); }
+.c-datefilter .p-input { width: 150px; }
+@media (max-width: 719px) {
+  .c-act-list li { grid-template-columns: minmax(0, 1fr); }
+  .c-act-list li > p { grid-column: 1; }
+  .c-datefilter { flex: 1 1 100%; }
+  .c-datefilter .p-input { flex: 1; width: auto; }
+}

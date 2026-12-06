@@ -11,7 +11,10 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { useCompanySettings } from '../auth/UserContext';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { ActivityTab } from '../activity/ActivityTab';
+import { TabPanel, Tabs, useTabIds, useTabParam, type TabDef } from '../detail/Tabs';
 import { detailQuery } from '../api/query';
 import { HeaderActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
 import { OpenLink, RecordColumns, RelatedPanel, RelatedSection } from '../detail/parts';
@@ -98,6 +101,9 @@ function SummaryView({ d, crumbs, recordNav, transferred }: HeaderProps & { d: C
 
 function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: ContactDetail; onTransferred: () => void }) {
   const tz = useCompanySettings()?.timezone;
+  const idPrefix = useTabIds();
+  const tabs: TabDef[] = [{ id: 'overview', label: '개요' }, ...(canAny(useCurrentUser(), [PERM.activityRead]) ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : [])];
+  const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<'edit' | 'transfer' | 'deactivate' | 'reactivate'>();
   const inactive = d.status === 'INACTIVE';
   const specs = CONTACT_SPECS.filter((s) => (s.action === 'deactivate' ? !inactive : s.action === 'reactivate' ? inactive : true));
@@ -130,6 +136,9 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Co
         <RecordColumns
           mainLabel="담당자 내용"
           main={
+            <>
+            {tabs.length > 1 && <Tabs tabs={tabs} selectedId={tab} onSelect={selectTab} label="담당자 내용" idPrefix={idPrefix} />}
+            <TabPanel idPrefix={idPrefix} id="overview" selected={tab === 'overview'}>
             <section className="p-card" aria-labelledby="h-info">
               <div className="p-card-h">
                 <h2 id="h-info">기본 정보</h2>
@@ -147,6 +156,11 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Co
                 ]}
               />
             </section>
+            </TabPanel>
+            <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
+              <ActivityTab target={{ kind: 'contact', id: d.id, label: d.name, availableActions: d.availableActions }} />
+            </TabPanel>
+            </>
           }
           related={
             <RelatedPanel>

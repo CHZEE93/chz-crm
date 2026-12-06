@@ -16,7 +16,9 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { describeReason } from '../api/errorCatalog';
 import { detailQuery } from '../api/query';
-import { useCompanySettings } from '../auth/UserContext';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { ActivityTab } from '../activity/ActivityTab';
 import { DASH, dayIn } from '../customer/lists';
 import { TransferDialog } from '../customer/TransferDialog';
 import { Defs, DetailLoadFrame } from '../customer/detailParts';
@@ -106,7 +108,8 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
   const toast = useToast();
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
-  const [tab, selectTab] = useTabParam(TABS);
+  const tabs: TabDef[] = [...TABS, ...(canAny(useCurrentUser(), [PERM.activityRead]) ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : [])];
+  const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const [err, setErr] = useState<unknown>(null);
   const [move, setMove] = useState<StageMoveRequest | null>(null);
@@ -217,7 +220,7 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
           mainLabel="Lead 내용"
           main={
             <>
-              <Tabs tabs={TABS} selectedId={tab} onSelect={selectTab} label="Lead 내용" idPrefix={idPrefix} />
+              <Tabs tabs={tabs} selectedId={tab} onSelect={selectTab} label="Lead 내용" idPrefix={idPrefix} />
               <TabPanel idPrefix={idPrefix} id="overview" selected={tab === 'overview'}>
                 {conv && (
                   <section className="p-card" aria-labelledby="h-conv" data-state-region="lead-conversion" data-state="success">
@@ -265,6 +268,9 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
                     ]}
                   />
                 </section>
+              </TabPanel>
+              <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
+                <ActivityTab target={{ kind: 'lead', id: d.id, label: d.companyName, availableActions: d.availableActions }} />
               </TabPanel>
             </>
           }
