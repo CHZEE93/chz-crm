@@ -16,14 +16,17 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { describeReason } from '../api/errorCatalog';
 import { detailQuery } from '../api/query';
-import { useCompanySettings } from '../auth/UserContext';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { ActivityTab } from '../activity/ActivityTab';
+import { OpenTasksPanel } from '../task/OpenTasksPanel';
 import { DASH, dayIn } from '../customer/lists';
 import { TransferDialog } from '../customer/TransferDialog';
 import { Defs, DetailLoadFrame } from '../customer/detailParts';
 import { useSettleFocus } from '../ui/useSettleFocus';
 import { accountPath, contactPath } from '../customer/api';
 import { HeaderActions, PathActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
-import { HeaderError, RecordColumns } from '../detail/parts';
+import { HeaderError, RecordColumns, RelatedPanel } from '../detail/parts';
 import { StageBar, type StageDef, type StageMoveRequest } from '../detail/StageBar';
 import { StageMoveDialogs } from '../detail/StageMoveDialogs';
 import { TabPanel, Tabs, useTabIds, useTabParam, type TabDef } from '../detail/Tabs';
@@ -85,7 +88,9 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
   const toast = useToast();
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
-  const [tab, selectTab] = useTabParam(TABS);
+  const me = useCurrentUser();
+  const tabs: TabDef[] = [...TABS, ...(canAny(me, [PERM.activityRead]) ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : [])];
+  const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const settle = useSettleFocus({ open: flow.key !== null, version: d.version }); // 행위 성공으로 연 버튼이 사라질 때의 초점(ui/useSettleFocus)
   const [err, setErr] = useState<unknown>(null);
@@ -197,7 +202,7 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
           mainLabel="Lead 내용"
           main={
             <>
-              <Tabs tabs={TABS} selectedId={tab} onSelect={selectTab} label="Lead 내용" idPrefix={idPrefix} />
+              <Tabs tabs={tabs} selectedId={tab} onSelect={selectTab} label="Lead 내용" idPrefix={idPrefix} />
               <TabPanel idPrefix={idPrefix} id="overview" selected={tab === 'overview'}>
                 {conv && (
                   <section className="p-card" aria-labelledby="h-conv" data-state-region="lead-conversion" data-state="success">
@@ -246,9 +251,18 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
                   />
                 </section>
               </TabPanel>
+              <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
+                <ActivityTab target={{ kind: 'lead', id: d.id, label: d.companyName, availableActions: d.availableActions }} />
+              </TabPanel>
             </>
           }
-          related={null}
+          related={
+            canAny(me, [PERM.taskRead]) ? (
+              <RelatedPanel>
+                <OpenTasksPanel target={{ kind: 'lead', id: d.id, label: d.companyName, status: d.status, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />
+              </RelatedPanel>
+            ) : null
+          }
         />
       </RecordHeader>
 

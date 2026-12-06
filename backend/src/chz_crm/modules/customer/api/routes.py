@@ -111,7 +111,7 @@ def _account_result(
 
 
 def _contact_result(ctx: CommandContext, contact: Any, *, status: int = 200) -> CommandResult:
-    body = present.contact_detail(ctx.session, _auth(ctx), contact, iam.AccessLevel.FULL)
+    body = present.contact_detail(ctx.session, _auth(ctx), contact, iam.AccessLevel.FULL, ctx.hooks)
     location = f"/api/v1{CONTACTS}/{contact.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -413,13 +413,14 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_contact(
+        request: Request,
         contact_id: UUID,
         auth: Annotated[iam.Authorization, Depends(CONTACT_READ)],
         uow: UnitOfWorkDep,
     ) -> Response:
         def fn(s: Any) -> Any:
             contact, level = contact_service.get_contact(s, contact_id, auth)
-            return present.contact_detail(s, auth, contact, level)
+            return present.contact_detail(s, auth, contact, level, _hooks(request))
 
         return _detail_response(uow.run(fn))
 

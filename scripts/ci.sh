@@ -24,7 +24,7 @@
 # 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
 #   띄운다(db → migrate(alembic upgrade head) → backend/README "시드 절차" 그대로: `provisioning admin`(기업 + 기준 정보 +
 #   역할 + 최초 관리자) → `provisioning dev-users`(역할별 개발 사용자, 재실행 무중복 확인으로 2회) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
-#   (`frontend/tests/live-backend.test.ts`·`live-lead.test.ts`, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
+#   (`frontend/tests/live-*.test.ts` — 파일 목록은 LIVE_TEST_FILE, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
 #   통과 수가 LIVE_MIN_PASSED보다 적으면 실패. 끝나면 그 프로젝트의 컨테이너·네트워크·볼륨을 지운다.
 #
 # 한 단계라도 실패하면 종료 코드 1. 실패해도 나머지 단계(백엔드 → 프론트엔드 → 실서버 대조)는 끝까지 돈다.
@@ -56,9 +56,9 @@ FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
 # Playwright 공식 이미지 — 태그는 frontend/package.json 의 @playwright/test 버전과 같게 유지한다(브라우저 리비전이 버전에 묶인다).
 PLAYWRIGHT_IMAGE="${CRM_CI_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.1-noble}"
 SKIP_SCREEN_CHECKS="${CRM_CI_SKIP_SCREEN_CHECKS:-0}"
-LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts"  # 공백으로 구분한 파일
+LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts tests/live-activity.test.ts tests/live-task.test.ts"  # 공백으로 구분한 파일
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-*.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=73  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts)
+LIVE_MIN_PASSED=103  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts) + 14(V4-FE 활동, tests/live-activity.test.ts) + 14(V4-FE Task, tests/live-task.test.ts) + 2(235b84c 단건 log-activity·add-task — live-activity·live-task 각 1)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
 # shellcheck source=lib/compose.sh

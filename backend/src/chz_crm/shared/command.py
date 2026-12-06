@@ -140,6 +140,8 @@ class CommandContext:
     request: RequestInfo
     #: 재생 경로인지(권한 재검사 단계에서 구분용)
     replay: bool = False
+    #: 앱의 동기 훅 레지스트리(`app.state.hooks`). 응답을 만들 때 하류 건수(`relatedCounts`)를 합치는 데 쓴다(V4)
+    hooks: Any = None
     #: 데이터 범위 단계가 조회·잠근 대상
     target: Any = None
     data: dict[str, Any] = field(default_factory=dict)
@@ -289,7 +291,12 @@ class CommandRunner:
 
     def _context(self, session: Session, tenant: TenantContext, now: datetime) -> CommandContext:
         return CommandContext(
-            session=session, tenant=tenant, now=now, request=self.info, sink=self.trail
+            session=session,
+            tenant=tenant,
+            now=now,
+            request=self.info,
+            sink=self.trail,
+            hooks=getattr(self._request.app.state, "hooks", None),
         )
 
     def _uow_now(self) -> datetime:

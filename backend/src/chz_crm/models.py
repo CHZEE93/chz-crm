@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import MetaData
 
+from chz_crm.modules.activity.infrastructure import models as activity_models
 from chz_crm.modules.audit.infrastructure import models as audit_models
 from chz_crm.modules.catalog.infrastructure import models as catalog_models
 from chz_crm.modules.customer.infrastructure import models as customer_models
@@ -24,6 +25,7 @@ from chz_crm.shared.db import Base
 target_metadata: MetaData = Base.metadata
 
 __all__ = [
+    "activity_models",
     "audit_log_models",
     "audit_models",
     "catalog_models",

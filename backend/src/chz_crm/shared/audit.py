@@ -226,6 +226,17 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     AuditAction("product.update", "product", "상품 수정", owner_module="catalog"),
     AuditAction("product.activate", "product", "상품 활성", owner_module="catalog"),
     AuditAction("product.deactivate", "product", "상품 비활성", owner_module="catalog"),
+    # V4 활동·Task (C-05). Task 상태 전이는 changes의 status [이전, 이후]·기한 변경은 due_at [이전, 이후]로 남는다
+    AuditAction("activity.create", "activity", "활동 기록", owner_module="activity"),
+    AuditAction("activity.update", "activity", "활동 수정", owner_module="activity"),
+    AuditAction("task.create", "task", "Task 생성", owner_module="activity"),
+    AuditAction("task.update", "task", "Task 제목·설명 수정", owner_module="activity"),
+    AuditAction("task.complete", "task", "Task 완료(OPEN → DONE)", owner_module="activity"),
+    AuditAction(
+        "task.cancel", "task", "Task 취소(OPEN → CANCELLED, 사유)", owner_module="activity"
+    ),
+    AuditAction("task.change_due", "task", "Task 기한 변경(이전·새 기한)", owner_module="activity"),
+    AuditAction("task.reassign", "task", "Task 재배정(담당자 변경)", owner_module="activity"),
 )
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)

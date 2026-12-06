@@ -652,3 +652,68 @@ a.p-btn { text-decoration: none; }
 .p-app .c-convert-result dd a { font-weight: 600; }
 .p-app .c-step.c-end.c-end-open:not([aria-disabled="true"]) { cursor: pointer; border-style: solid; font-weight: 600; }
 .p-app .c-step[aria-disabled="true"]:not(.c-end) { cursor: not-allowed; }
+
+/* ---------- 활동 타임라인 (V4-FE-a) — 상세 활동 탭과 /activities 화면이 같은 컴포넌트 ---------- */
+.c-act { display: grid; gap: 4px; min-width: 0; }
+.c-act-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 14px 4px; }
+.c-act-bar .p-seg { max-width: 100%; flex-wrap: wrap; }
+.c-act-body { min-width: 0; }
+.c-act-day + .c-act-day { margin-top: 4px; }
+.c-act-dayh { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 8px 14px 2px; font-size: 12px; font-weight: 700; color: var(--p-text-2); }
+.c-act-dayh small { font-weight: 500; font-size: 12px; }
+.c-act-list { padding-top: 0; }
+.c-act-list li { grid-template-columns: 48px minmax(0, 1fr); }
+.c-act-list li > p { grid-column: 2; }
+.c-act-type { white-space: nowrap; }
+.c-act-title { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--p-text); text-align: left; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.c-act-title:hover { text-decoration: underline; }
+.c-act-sum { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.c-act-links { margin: 0; }
+.c-act-more { display: flex; align-items: center; gap: 8px; padding: 6px 14px 10px; }
+.c-act-bodytext { white-space: pre-wrap; overflow-wrap: anywhere; }
+.c-datefilter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--p-text-2); }
+.c-datefilter .p-input { width: 150px; }
+@media (max-width: 719px) {
+  .c-act-list li { grid-template-columns: minmax(0, 1fr); }
+  .c-act-list li > p { grid-column: 1; }
+  .c-datefilter { flex: 1 1 100%; }
+  .c-datefilter .p-input { flex: 1; width: auto; }
+}
+/* V4-FE-b Task: 완료 체크 버튼·기한 칸·서랍 본문 조각 */
+.p-app .c-checkbtn { width: 20px; height: 20px; border: 1.5px solid var(--p-text-2); border-radius: 4px; background: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--p-text); font-size: 12px; line-height: 1; cursor: pointer; }
+.p-app button.c-checkbtn:hover { border-color: var(--p-primary-strong); }
+.p-app button.c-checkbtn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+.p-app span.c-checkbtn { cursor: default; border-color: var(--p-line); }
+.p-app .c-due { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p-app .c-link-item { overflow-wrap: anywhere; }
+.p-app .c-task-chips { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p-app .c-sec-h { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+.p-app .c-memo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-app .c-combo-opt[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; }
+.p-app .c-check-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.p-app .c-drawer-f .c-actions { margin-left: auto; }
+.p-app [data-state-region="task-list"] .p-table td, .p-app [data-state-region="task-list"] .p-table th { white-space: normal; overflow-wrap: anywhere; }
+.p-app [data-state-region="task-list"] .p-table th.c-hide-sm { white-space: nowrap; }
+
+/* 열린 Task 패널·Task 목록의 연결 필터 칩 (활동·Task 결합) */
+.c-recfilter { display: inline-flex; align-items: center; gap: 6px; }
+.p-app button.p-link[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; text-decoration: none; }
+
+/* ---------- 한글 줄바꿈 ----------
+ * 한글은 단어(공백) 단위로 줄을 바꾼다(`진행 중인 대 / 상을` 방지). 긴 영숫자(요청 참조·코드·URL)는 칸을 넘지 않게 어디서든 끊는다.
+ * keep-all은 앱 전체, overflow-wrap:anywhere는 본문·배너·토스트·도움말·모달·서랍에만 준다(표 칸에 주면 최소 폭이 줄어 열이 눌린다). 벤더 pallet.css는 건드리지 않는다. */
+.p-app { word-break: keep-all; }
+.p-app p,
+.p-app .p-hint,
+.p-app .p-banner-err,
+.p-app .c-banner-body,
+.p-app .c-err-text,
+.p-app .p-toast,
+.p-app .p-empty,
+.p-app .p-modal-b,
+.p-app .p-modal-h h2,
+.p-app .c-confirm-body,
+.p-app .c-drawer-b,
+.p-app .c-drawer-h h2,
+.p-app .c-closed-target,
+.p-app .c-ref-code { overflow-wrap: anywhere; }

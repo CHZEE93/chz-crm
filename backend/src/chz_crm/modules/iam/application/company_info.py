@@ -16,3 +16,11 @@ def base_currency(session: Session, *, company_id: UUID) -> str:
     if code is None:
         raise LookupError(f"기업을 찾을 수 없다: {company_id}")
     return code
+
+
+def timezone(session: Session, *, company_id: UUID) -> str:
+    """기업 시간대(IANA 이름). Task 기한 경계(날짜만 입력 → 다음 날 00:00)의 기준. `base_currency`와 같은 규칙."""
+    name = session.scalar(select(Company.timezone).where(Company.id == company_id))
+    if name is None:
+        raise LookupError(f"기업을 찾을 수 없다: {company_id}")
+    return name

@@ -53,12 +53,14 @@ def test_create_defaults_first_open_stage_and_returns_detail(env: Env) -> None:
     assert body["primaryContact"] == {"id": contact["id"], "name": contact["name"]}
     assert body["owner"]["id"] == str(rep.user_id)
     assert body["closedAt"] is None and body["closedOwner"] is None
-    assert body["relatedCounts"] == {"activities": None, "openTasks": None, "quotations": None}
+    assert body["relatedCounts"] == {"activities": 0, "openTasks": 0, "quotations": None}
     # 영업 담당자: 수정·단계 이동·Lost (재개·이관 권한 없음 → 목록에 없음)
     assert _actions(body) == {
         "update": (True, None),
         "change-stage": (True, None),
         "lose": (True, None),
+        "log-activity": (True, None),  # V4-BE-b
+        "add-task": (True, None),
     }
     got = rep.get(f"{OPPS}/{body['id']}")
     assert got.status_code == 200
@@ -201,6 +203,8 @@ def test_stage_moves_lose_reopen_transfer_and_history(env: Env) -> None:
         "update": (False, "INVALID_STATE_TRANSITION"),
         "change-stage": (False, "INVALID_STATE_TRANSITION"),
         "lose": (False, "INVALID_STATE_TRANSITION"),
+        "log-activity": (True, None),  # V4-BE-b: 종결 기회에도 활동은 사후 기록
+        "add-task": (False, "TASK_TARGET_CLOSED"),
     }
 
     # 재개: 영업 담당자는 권한 없음(403), 관리자는 사유 필수

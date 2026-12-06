@@ -4,6 +4,7 @@
  */
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeOpportunityServer, type FakeOpportunityServer } from '../src/dev/opportunity/fakeOpportunityServer';
 import { buildOpportunityCreate, buildOpportunityPatch, mapOpportunityField, opportunityValuesOf, OpportunityFormModal } from '../src/opportunity/OpportunityForm';
@@ -212,5 +213,22 @@ describe('본문 만들기·필드 매핑(순수 함수)', () => {
     expect(mapOpportunityField('expectedAmount.currency')).toBe('amount');
     expect(mapOpportunityField('expectedCloseDate')).toBe('closeDate');
     expect(mapOpportunityField('name')).toBe('name');
+  });
+});
+
+describe('개발 모드(StrictMode) — 수정 모달을 열어도 담당자 선택이 비워지지 않는다', () => {
+  it('op-0412(담당자 김서연)를 수정으로 열면 담당자 칸에 그 값이 남아 있고, 고객을 바꿀 수 없으니 변경 없음으로 보인다', async () => {
+    const server = createFakeOpportunityServer();
+    const detail = await detailOf(server, 'op-0412');
+    renderOppModal((close) => (
+      <StrictMode>
+        <OpportunityFormModal opportunity={detail} onClose={close} onSaved={close} />
+      </StrictMode>
+    ), { server });
+    const d = await screen.findByRole('dialog', { name: '영업기회를 수정합니다.' });
+    const select = (await within(d).findByLabelText('담당자')) as HTMLSelectElement;
+    await waitFor(() => expect([...select.options].some((o) => o.value === 'c-0001')).toBe(true));
+    expect(select.value).toBe('c-0001');
+    expect(submitBtn(d, '저장').disabled).toBe(true); // 값이 지워졌다면 변경이 있는 것으로 잡힌다
   });
 });

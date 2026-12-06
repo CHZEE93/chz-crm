@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer.application.dto import AccountRefOut, ContactRef
 from chz_crm.modules.iam import public as iam
+from chz_crm.shared.api_model import AvailableAction
 from chz_crm.shared.hooks import HookPoint, HookRejection
 
 
@@ -66,6 +67,56 @@ class AccountRelatedCounter(Protocol):
 #: 선택 훅(V3): 기회(V3)·견적(V6)·활동·Task(V4)가 자기 건수를 등록한다. 등록이 없는 키는 `null`.
 ACCOUNT_RELATED_COUNTER: HookPoint[AccountRelatedCounter] = HookPoint(
     "customer.AccountRelatedCounter", AccountRelatedCounter
+)
+
+
+@runtime_checkable
+class ContactRelatedCounter(Protocol):
+    """담당자 단건 `relatedCounts`의 하류 리소스 건수(api §5, V4). 키는 `activities`. 조회자 범위를 적용한 건수 —
+    `/activities?contactId={id}`와 같다. 읽기 권한이 없으면 `None`."""
+
+    def counts(
+        self, session: Session, *, contact_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]: ...
+
+
+#: 선택 훅(V4): 활동 모듈이 담당자 활동 건수를 등록한다. 등록이 없으면 `null`.
+CONTACT_RELATED_COUNTER: HookPoint[ContactRelatedCounter] = HookPoint(
+    "customer.ContactRelatedCounter", ContactRelatedCounter
+)
+
+
+@runtime_checkable
+class RelatedActionProvider(Protocol):
+    """고객·담당자 단건 `availableActions`에 하류(활동·Task) 행위를 보탠다(api §3.1, V4-BE-b).
+
+    상류가 이미 읽은 사실(상태)을 넘기므로 구현은 추가 조회가 필요 없다. 권한이 없는 행위는 목록에서 빼고, 규칙으로
+    막힌 행위는 `enabled=False`와 사유 코드를 낸다.
+    """
+
+    def account_actions(
+        self,
+        session: Session,
+        *,
+        account_id: UUID,
+        account_status: str,
+        authorization: iam.Authorization,
+    ) -> Sequence[AvailableAction]: ...
+
+    def contact_actions(
+        self,
+        session: Session,
+        *,
+        contact_id: UUID,
+        contact_status: str,
+        account_status: str,
+        authorization: iam.Authorization,
+    ) -> Sequence[AvailableAction]: ...
+
+
+#: 선택 훅(V4-BE-b): 활동 모듈이 `log-activity`·`add-task`를 등록한다. 등록이 없으면 두 행위는 나타나지 않는다.
+RELATED_ACTION_PROVIDER: HookPoint[RelatedActionProvider] = HookPoint(
+    "customer.RelatedActionProvider", RelatedActionProvider
 )
 
 
@@ -211,16 +262,20 @@ def code_usage_guard() -> iam.CodeUsageGuard:
 __all__ = [
     "ACCOUNT_ARCHIVE_GUARD",
     "ACCOUNT_RELATED_COUNTER",
+    "CONTACT_RELATED_COUNTER",
+    "RELATED_ACTION_PROVIDER",
     "AccountArchiveGuard",
     "AccountRef",
     "AccountRefOut",
     "AccountRelatedCounter",
     "ContactRef",
+    "ContactRelatedCounter",
     "Jurisdiction",
     "LinkedContact",
     "NewAccount",
     "NewContact",
     "RegistrationTypeCode",
+    "RelatedActionProvider",
     "account_refs",
     "check_linkable_contact",
     "code_usage_guard",

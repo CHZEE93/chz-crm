@@ -191,12 +191,11 @@ export function OpportunityFormModal({ opportunity, account, onClose, returnFocu
 function ContactSelect({ accountId, current }: { accountId: string; current: { id: string; name: string } | null }) {
   const api = useApi();
   const { methods } = useFormScope();
-  const first = useRef(true);
+  // 이전 값과 비교한다 — `첫 실행 건너뛰기` 플래그는 개발 모드 StrictMode의 이중 실행에서 수정 모달의 담당자 선택을 지운다
+  const prev = useRef(accountId);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (prev.current === accountId) return;
+    prev.current = accountId;
     methods.setValue('primaryContactId', '', { shouldDirty: true });
   }, [accountId, methods]);
   const query = useQuery({

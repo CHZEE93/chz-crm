@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from chz_crm.composition import build_hook_registry
+from chz_crm.modules.activity.api.routes import build_router as build_activity_router
 from chz_crm.modules.catalog.api.routes import build_router as build_catalog_router
 from chz_crm.modules.customer.api.routes import build_router as build_customer_router
 from chz_crm.modules.iam import public as iam
@@ -128,6 +129,7 @@ def create_app(
     app.include_router(build_customer_router(), prefix=API_PREFIX)  # V1 고객·담당자 (C-01·C-02)
     app.include_router(build_lead_router(), prefix=API_PREFIX)  # V2 Lead (C-03)
     app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
+    app.include_router(build_activity_router(), prefix=API_PREFIX)  # V4 활동·Task (C-05)
     app.include_router(
         lookup_router, prefix=API_PREFIX
     )  # V1-BE-b 입력 폼 조회 (구성원·코드·단위·세율)

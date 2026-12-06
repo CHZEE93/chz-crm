@@ -34,12 +34,12 @@ describe('고객사 상세 — 전체 보기(내 고객)', () => {
     expect(screen.getByRole('navigation', { name: '위치' }).textContent).toContain('고객사');
   });
 
-  it('탭은 이번 단위에 데이터가 있는 것만: 개요 · 담당자(건수) — 영업기회·견적·활동·변경 이력 탭 없음', async () => {
+  it('탭은 데이터가 있는 것만: 개요 · 담당자(건수) · 활동(V4-FE-a, 건수는 relatedCounts가 null이라 없다) — 영업기회·견적·변경 이력 탭 없음', async () => {
     renderCustomer('/accounts/a-0031');
     await loaded('세림전자');
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent!.replace(/\s+/g, ' ').trim());
-    expect(tabs).toEqual(['개요', '담당자 2']);
-    for (const absent of ['영업기회', '견적', '활동', '변경 이력']) expect(screen.queryByRole('tab', { name: new RegExp(absent) })).toBeNull();
+    expect(tabs).toEqual(['개요', '담당자 2', '활동']);
+    for (const absent of ['영업기회', '견적', '변경 이력']) expect(screen.queryByRole('tab', { name: new RegExp(absent) })).toBeNull();
   });
 
   it('개요: 기본 정보(등록번호·정규화 번호)·주소 표(기본 칩)', async () => {
@@ -244,7 +244,7 @@ describe('상태 영역 — 불러오는 중·없음·오류', () => {
 });
 
 describe('담당자 상세', () => {
-  it('FULL: 헤더 칩·고객사 링크·직책·업무 이메일/전화, 보조 `수정`, 탭 없음, 관련 패널 고객사', async () => {
+  it('FULL: 헤더 칩·고객사 링크·직책·업무 이메일/전화, 보조 `수정`, 탭 개요·활동, 관련 패널 고객사', async () => {
     renderCustomer('/contacts/c-0001');
     await loaded('김서연');
     expect(within(header()).getByText('활성')).toBeTruthy();
@@ -253,7 +253,7 @@ describe('담당자 상세', () => {
     expect(fields.textContent).toContain('구매팀장');
     expect(fields.textContent).toContain('sy.kim@serim.example.com');
     expect(within(header()).getByRole('button', { name: '수정' })).toBeTruthy();
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent!.trim())).toEqual(['개요', '활동']); // 활동 탭(V4-FE-a)
     expect(document.querySelector('[data-section="r-account"]')!.textContent).toContain('A-0031 세림전자');
   });
 

@@ -64,7 +64,7 @@ def _auth(ctx: CommandContext) -> iam.Authorization:
 
 
 def _result(ctx: CommandContext, opportunity: Any, *, status: int = 200) -> CommandResult:
-    body = present.opportunity_detail(ctx.session, _auth(ctx), opportunity)
+    body = present.opportunity_detail(ctx.session, _auth(ctx), opportunity, ctx.hooks)
     location = f"/api/v1{OPPORTUNITIES}/{opportunity.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -144,6 +144,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_opportunity(
+        request: Request,
         opportunity_id: UUID,
         auth: Annotated[iam.Authorization, Depends(OPPORTUNITY_READ)],
         uow: UnitOfWorkDep,
@@ -152,7 +153,10 @@ def build_router() -> APIRouter:
 
         def fn(s: Any) -> OpportunityDetail:
             return present.opportunity_detail(
-                s, auth, service.get_opportunity(s, opportunity_id, auth)
+                s,
+                auth,
+                service.get_opportunity(s, opportunity_id, auth),
+                request.app.state.hooks,
             )
 
         body = uow.run(fn)

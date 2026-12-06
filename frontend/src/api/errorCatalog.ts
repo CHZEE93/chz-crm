@@ -45,6 +45,8 @@ export const MESSAGES_KO = {
   'error.notLatestRevision': '최신 개정이 아닙니다. 최신 개정에서 진행해주세요.',
   'error.leadStepSkipped': '접촉을 시작한 뒤에 적격 처리할 수 있습니다.',
   'error.taskClosed': '이미 완료되었거나 취소된 Task입니다. 다시 해야 하면 후속 Task를 만들어주세요.',
+  // V4-FE-b: 종결 대상(전환 완료·부적격 Lead, 성공·실패 영업기회)에 새 Task를 붙이려 함 — 원인 + 다음 조치. screen-spec §10 표에는 아직 없다(문서 반영은 Architect 묶음)
+  'error.taskTargetClosed': '종결된 대상에는 새 Task를 만들 수 없습니다. 진행 중인 대상을 선택해주세요.',
   'error.integrationNotRetryable': '지금은 재시도할 수 없는 요청입니다. 최신 상태를 확인해주세요.',
   // 버튼
   'action.reload': '최신 내용 불러오기', // screen-spec §10 동시 수정
@@ -112,6 +114,7 @@ export const NEXT_ACTIONS: Readonly<Record<string, NextActionDef>> = {
   START_CONTACT: { effect: 'none', labelKey: null }, // 문서에 버튼 이름 없음
   CREATE_FOLLOW_UP: { effect: 'createFollowUp', labelKey: 'action.createFollowUp' },
   CHOOSE_ASSIGNEE: { effect: 'fixFields', labelKey: null },
+  CHOOSE_OPEN_TARGET: { effect: 'fixFields', labelKey: null }, // 연결 칸 안내 + related[]의 진행 중 영업기회로 바꾸기(Task 폼)
   FIX_FIELDS: { effect: 'fixFields', labelKey: null }, // 422 (백엔드 errors.py)
   LOGIN: { effect: 'login', labelKey: null }, // 401 (백엔드 command.py, 문서 §6에는 없음)
 };
@@ -168,6 +171,7 @@ export const RESPONSE_CODES: Readonly<Record<string, CodeDef>> = {
   STAGE_NOT_ALLOWED: { status: 409, display: 'banner', messageKey: 'error.stageNotAllowed' },
   LEAD_STEP_SKIPPED: { status: 409, display: 'banner', messageKey: 'error.leadStepSkipped' },
   TASK_CLOSED: { status: 409, display: 'banner', messageKey: 'error.taskClosed' }, // 버튼: CREATE_FOLLOW_UP → 후속 Task 만들기
+  TASK_TARGET_CLOSED: { status: 409, display: 'field', messageKey: 'error.taskTargetClosed' }, // 연결 칸. 버튼: CHOOSE_OPEN_TARGET → related[]의 진행 중 영업기회로 연결 바꾸기(Task 폼)
   INACTIVE_ASSIGNEE: { status: 409, display: 'field', messageKey: 'error.inactiveAssignee' },
   INTEGRATION_NOT_RETRYABLE: { status: 409, display: 'banner', messageKey: 'error.integrationNotRetryable', actionLabelKey: 'action.refresh' },
   // 412·428

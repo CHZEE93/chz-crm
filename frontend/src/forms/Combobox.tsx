@@ -16,6 +16,8 @@ export interface ComboOption {
   label: string;
   /** 동명이인을 가르는 보조 정보(번호·연락처 등) */
   detail?: string;
+  /** 고를 수 없는 후보(예: 종결된 대상) — 보이되 선택은 막는다. 사유는 detail에 */
+  disabled?: boolean;
 }
 
 export interface ComboboxFieldProps extends FieldBaseProps {
@@ -103,6 +105,7 @@ export function ComboboxField(props: ComboboxFieldProps) {
     if (timerRef.current) clearTimeout(timerRef.current);
   };
   const pick = (o: ComboOption) => {
+    if (o.disabled) return;
     f.onChange(o);
     setTyped(null);
     close();
@@ -204,6 +207,7 @@ export function ComboboxField(props: ComboboxFieldProps) {
                   data-idx={i}
                   role="option"
                   aria-selected={selected?.value === o.value}
+                  aria-disabled={o.disabled || undefined}
                   className={`c-combo-opt${i === active ? ' c-active' : ''}`}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(o)}

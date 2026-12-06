@@ -29,7 +29,7 @@ function withoutActions(server: FakeLeadServer, ...names: string[]): FakeLeadSer
 }
 
 describe('Lead 상세 — 헤더·개요', () => {
-  it('헤더: 회사명·상태 칩·핵심 필드, 탭은 개요 하나(활동 탭 없음), 브레드크럼 Lead › 회사', async () => {
+  it('헤더: 회사명·상태 칩·핵심 필드, 탭 개요·활동, 브레드크럼 Lead › 회사', async () => {
     renderLead('/leads/l-0233');
     await leadLoaded('한울테크');
     expect(within(header()).getByText('접촉중').className).toContain('p-st');
@@ -37,7 +37,7 @@ describe('Lead 상세 — 헤더·개요', () => {
     expect(fields).toContain('정하늘');
     expect(fields).toContain('전시회');
     expect(fields).toContain('지은솔');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent!.trim())).toEqual(['개요']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent!.trim())).toEqual(['개요', '활동']); // 활동 탭(V4-FE-a) — 건수는 relatedCounts.activities가 null이라 없다
     expect(screen.getByRole('navigation', { name: '위치' }).textContent).toContain('Lead');
     expect(document.querySelector('.c-rec-main')!.textContent).toContain('기본 정보');
   });

@@ -19,10 +19,11 @@ V3 영업기회 (C-04):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy import Connection
@@ -31,6 +32,8 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
+from chz_crm.shared.api_model import AvailableAction
+from chz_crm.shared.hooks import HookPoint
 
 
 def seed_company_pipeline(
@@ -226,19 +229,163 @@ def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
     return OpportunityBaseCurrencyGuard()
 
 
+# ---------------------------------------------------------------- 활동·Task (V4)
+
+
+@runtime_checkable
+class LeadRelatedCounter(Protocol):
+    """Lead 단건 `relatedCounts`의 하류 리소스 건수(api §5). 키는 `activities`·`open_tasks`. 조회자 범위를 적용한 건수 —
+    `/activities?leadId=`·`/tasks?leadId=&status=OPEN`의 `total`과 같다. 읽기 권한이 없으면 `None`."""
+
+    def counts(
+        self, session: Session, *, lead_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]: ...
+
+
+@runtime_checkable
+class OpportunityRelatedCounter(Protocol):
+    """영업기회 단건 `relatedCounts`의 하류 리소스 건수. 키는 `activities`·`open_tasks`·`quotations`(V6)."""
+
+    def counts(
+        self, session: Session, *, opportunity_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]: ...
+
+
+#: 선택 훅(V4): 활동·Task 모듈이 자기 건수를 등록한다. 등록이 없는 키는 `null`.
+LEAD_RELATED_COUNTER: HookPoint[LeadRelatedCounter] = HookPoint(
+    "sales.LeadRelatedCounter", LeadRelatedCounter
+)
+OPPORTUNITY_RELATED_COUNTER: HookPoint[OpportunityRelatedCounter] = HookPoint(
+    "sales.OpportunityRelatedCounter", OpportunityRelatedCounter
+)
+
+
+@runtime_checkable
+class RelatedActionProvider(Protocol):
+    """Lead·영업기회 단건 `availableActions`에 하류(활동·Task) 행위를 보탠다(api §3.1, V4-BE-b).
+
+    Lead는 상류가 읽은 상태만 넘기고, 영업기회는 고객 보관 여부를 구현이 `customer`로 확인한다.
+    """
+
+    def lead_actions(
+        self, session: Session, *, lead_id: UUID, lead_status: str, authorization: iam.Authorization
+    ) -> Sequence[AvailableAction]: ...
+
+    def opportunity_actions(
+        self,
+        session: Session,
+        *,
+        opportunity_id: UUID,
+        account_id: UUID,
+        opportunity_status: str,
+        authorization: iam.Authorization,
+    ) -> Sequence[AvailableAction]: ...
+
+
+#: 선택 훅(V4-BE-b): 활동 모듈이 `log-activity`·`add-task`를 등록한다. 등록이 없으면 두 행위는 나타나지 않는다.
+RELATED_ACTION_PROVIDER: HookPoint[RelatedActionProvider] = HookPoint(
+    "sales.RelatedActionProvider", RelatedActionProvider
+)
+
+
+from chz_crm.modules.sales.application.activity_links import (  # noqa: E402
+    LeadLink,
+    OpportunityLink,
+    OwnedSalesRecords,
+)
+
+
+def owned_sales_records(user_id: UUID) -> OwnedSalesRecords:
+    """조회자가 소유한 기회·Lead(와 기회의 원본 Lead)를 고르는 서브쿼리 — 활동 조회 범위의 근거(architecture §6.3)."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.owned_sales_records(user_id)
+
+
+def resolve_lead(
+    session: Session, authorization: iam.Authorization, lead_id: UUID
+) -> LeadLink | None:
+    """조회자의 Lead 읽기 범위 안이면 참조(잠그지 않음), 아니면 None(없음·범위 밖·권한 없음을 구분하지 않는다)."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.resolve_lead(session, authorization, lead_id)
+
+
+def resolve_opportunity(
+    session: Session, authorization: iam.Authorization, opportunity_id: UUID
+) -> OpportunityLink | None:
+    """`resolve_lead`와 같은 규칙의 영업기회."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.resolve_opportunity(session, authorization, opportunity_id)
+
+
+def lock_lead_shared(session: Session, lead_id: UUID) -> LeadLink:
+    """새 연결 대상 Lead를 `lead FOR SHARE`로 잠그고 잠근 뒤 상태를 돌려준다(rules §3.1 순서: lead → account →
+    opportunity). 없음 404. T-1: 이 트랜잭션에서 그 행을 갱신하지 않는다."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.lock_lead_shared(session, lead_id)
+
+
+def lock_opportunity_shared(session: Session, opportunity_id: UUID) -> OpportunityLink:
+    """`lock_lead_shared`와 같은 규칙의 영업기회(`opportunity FOR SHARE`)."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.lock_opportunity_shared(session, opportunity_id)
+
+
+def lead_links(session: Session, ids: Sequence[UUID]) -> dict[UUID, LeadLink]:
+    """Lead 참조 요약(범위 검사 없음 — 호출자가 확인한다). 없는 id·다른 기업 id는 빠진다."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.lead_links(session, ids)
+
+
+def opportunity_links(session: Session, ids: Sequence[UUID]) -> dict[UUID, OpportunityLink]:
+    """영업기회 참조 요약(범위 검사 없음)."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.opportunity_links(session, ids)
+
+
+def source_lead_ids(session: Session, opportunity_ids: Sequence[UUID]) -> dict[UUID, UUID]:
+    """기회 id → 원본 Lead id(Lead 전환으로 생긴 기회만)."""
+    from chz_crm.modules.sales.application import activity_links
+
+    return activity_links.source_lead_ids(session, opportunity_ids)
+
+
 __all__ = [
+    "LEAD_RELATED_COUNTER",
+    "OPPORTUNITY_RELATED_COUNTER",
+    "RELATED_ACTION_PROVIDER",
+    "LeadLink",
+    "LeadRelatedCounter",
     "NewOpportunity",
+    "OpportunityLink",
     "OpportunityRef",
+    "OpportunityRelatedCounter",
+    "OwnedSalesRecords",
+    "RelatedActionProvider",
     "account_related_counter",
     "base_currency_change_guard",
     "code_usage_guard",
     "create_opportunity",
     "is_opportunity_visible",
+    "lead_links",
+    "lock_lead_shared",
+    "lock_opportunity_shared",
     "loss_reason_code_usage_guard",
     "mark_won",
     "opportunity_archive_guard",
+    "opportunity_links",
     "opportunity_refs",
+    "owned_sales_records",
     "pipeline_seed_summary",
+    "resolve_lead",
+    "resolve_opportunity",
     "seed_company_pipeline",
+    "source_lead_ids",
     "stage_reference_provider",
 ]

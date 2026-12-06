@@ -28,7 +28,10 @@ import { ContactFormModal } from './ContactForm';
 import { contactPath, prepareUpdateAccount, useApi, type AccountDetail, type AccountSummary, type AccountView, type ContactRow } from './api';
 import { Defs, DetailLoadFrame, SummaryNotice, TransferredNotice, useTransferredFocus } from './detailParts';
 import { DASH, SummaryChip, accountList, dayIn } from './lists';
-import { useCompanySettings } from '../auth/UserContext';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { ActivityTab } from '../activity/ActivityTab';
+import { OpenTasksPanel } from '../task/OpenTasksPanel';
 
 /** 이 화면이 낼 수 있는 행위(서버 이름 = `availableActions[].action`) */
 export const ACCOUNT_SPECS: readonly ActionSpec[] = [
@@ -107,7 +110,10 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Ac
   const toast = useToast();
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
-  const tabs: TabDef[] = TABS_BASE.map((t) => (t.id === 'contacts' ? { ...t, count: d.relatedCounts.contacts } : t));
+  const me = useCurrentUser();
+  const canReadActivity = canAny(me, [PERM.activityRead]);
+  const canReadTask = canAny(me, [PERM.taskRead]);
+  const tabs: TabDef[] = [...TABS_BASE.map((t) => (t.id === 'contacts' ? { ...t, count: d.relatedCounts.contacts } : t)), ...(canReadActivity ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : [])];
   const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const [err, setErr] = useState<unknown>(null);
@@ -208,6 +214,9 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Ac
                   onSetPrimary={(c) => void setPrimary(c)}
                 />
               </TabPanel>
+              <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
+                <ActivityTab target={{ kind: 'account', id: d.id, label: d.name, availableActions: d.availableActions, accountId: d.id }} />
+              </TabPanel>
             </>
           }
           related={
@@ -223,6 +232,7 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Ac
                   </p>
                 )}
               </RelatedSection>
+              {canReadTask && <OpenTasksPanel target={{ kind: 'account', id: d.id, label: d.name, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
         />

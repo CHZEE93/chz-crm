@@ -17,7 +17,10 @@ import type { ApiClient } from '../api/client';
 import { detailQuery } from '../api/query';
 import { describeError } from '../api/errorCatalog';
 import { isApiErrorOf } from '../api/problem';
-import { useCompanySettings } from '../auth/UserContext';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { ActivityTab } from '../activity/ActivityTab';
+import { OpenTasksPanel } from '../task/OpenTasksPanel';
 import { HeaderActions, PathActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
 import { HeaderError, OpenLink, RecordColumns, RelatedPanel, RelatedSection } from '../detail/parts';
 import { StageBar, type StageDef, type StageMoveRequest } from '../detail/StageBar';
@@ -101,7 +104,9 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const toast = useToast();
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
-  const [tab, selectTab] = useTabParam(TABS);
+  const me = useCurrentUser();
+  const tabs: readonly TabDef[] = canAny(me, [PERM.activityRead]) ? [TABS[0]!, { id: 'activity', label: '활동', count: d.relatedCounts.activities }, ...TABS.slice(1)] : TABS;
+  const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const settle = useSettleFocus({ open: flow.key !== null, version: d.version });
   const stagesQ = usePipelineStages(api);
@@ -212,9 +217,12 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
           mainLabel="영업기회 내용"
           main={
             <>
-              <Tabs tabs={TABS} selectedId={tab} onSelect={selectTab} label="영업기회 내용" idPrefix={idPrefix} />
+              <Tabs tabs={tabs} selectedId={tab} onSelect={selectTab} label="영업기회 내용" idPrefix={idPrefix} />
               <TabPanel idPrefix={idPrefix} id="overview" selected={tab === 'overview'}>
                 <Overview d={d} tz={tz} />
+              </TabPanel>
+              <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
+                <ActivityTab target={{ kind: 'opportunity', id: d.id, label: d.name, availableActions: d.availableActions }} />
               </TabPanel>
               <TabPanel idPrefix={idPrefix} id="history" selected={tab === 'history'}>
                 {tab === 'history' && <StageHistoryTab id={d.id} />}
@@ -240,6 +248,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
                   </p>
                 )}
               </RelatedSection>
+              {canAny(me, [PERM.taskRead]) && <OpenTasksPanel target={{ kind: 'opportunity', id: d.id, label: d.name, status: d.status, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
         />

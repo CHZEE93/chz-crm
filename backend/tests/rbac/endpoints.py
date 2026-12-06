@@ -19,7 +19,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from chz_crm.shared.model import new_id
-from tests.rbac import customer_records, lead_records, opportunity_records, sample
+from tests.rbac import (
+    activity_records,
+    customer_records,
+    lead_records,
+    opportunity_records,
+    sample,
+)
 from tests.rbac.world import Member, Record, World
 
 PUBLIC = "PUBLIC"
@@ -685,3 +691,142 @@ LEAD_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(LEAD_ENDPOINTS)
+
+# ---------------------------------------------------------------- V4 활동·Task (C-05)
+
+ACTIVITIES = "/api/v1/activities"
+TASKS = "/api/v1/tasks"
+
+ACTIVITY = Resource(
+    name=activity_records.ACTIVITY,
+    read_permission="activity.read",
+    list_path=ACTIVITIES,
+    summary_fields=frozenset(),  # 요약 수준 없음: 볼 수 없는 활동은 404
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+TASK = Resource(
+    name=activity_records.TASK,
+    read_permission="task.read",
+    list_path=TASKS,
+    summary_fields=frozenset(),  # 요약 수준 없음: 담당자가 아니면 404
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _activity_create(world: World, member: Member, record: Record | None) -> Call:
+    """자기 소유 Lead에 연결한다. 소유 Lead가 없는 역할(권한 없는 역할·익명)은 같은 기업의 아무 Lead —
+    어차피 권한 단계에서 막힌다."""
+    leads = [r for r in world.records_of(lead_records.LEAD) if r.company_id == member.company_id]
+    own = [r for r in leads if r.owner_user_id == member.user_id]
+    target = (own or leads)[0].id
+    return Call(json={"activityType": "CALL", "subject": "RBAC 신규 활동", "leadId": str(target)})
+
+
+def _command(json: Any = None) -> Builder:
+    def build(world: World, member: Member, record: Record | None) -> Call:
+        return Call(json=json, headers=_if_match(record))
+
+    return build
+
+
+ACTIVITY_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", ACTIVITIES, "activity.read", Kind.LIST, ACTIVITY),
+    Endpoint(
+        "GET",
+        ACTIVITIES,
+        "activity.read",
+        Kind.SEARCH,
+        ACTIVITY,
+        build=lambda w, m, r: Call(params={"q": activity_records.ACTIVITY_SEARCH}),
+    ),
+    Endpoint("GET", f"{ACTIVITIES}/{{activity_id}}", "activity.read", Kind.DETAIL, ACTIVITY),
+    Endpoint(
+        "POST",
+        ACTIVITIES,
+        "activity.create",
+        Kind.CREATE,
+        ACTIVITY,
+        build=_activity_create,
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{ACTIVITIES}/{{activity_id}}",
+        "activity.update",
+        Kind.COMMAND,
+        ACTIVITY,
+        build=_command({"body": "RBAC 수정 본문"}),
+    ),
+]
+
+TASK_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", TASKS, "task.read", Kind.LIST, TASK),
+    Endpoint(
+        "GET",
+        TASKS,
+        "task.read",
+        Kind.SEARCH,
+        TASK,
+        build=lambda w, m, r: Call(params={"q": activity_records.TASK_SEARCH, "pageSize": "200"}),
+    ),
+    Endpoint("GET", f"{TASKS}/{{task_id}}", "task.read", Kind.DETAIL, TASK),
+    Endpoint(
+        "POST",
+        TASKS,
+        "task.create",
+        Kind.CREATE,
+        TASK,
+        build=lambda w, m, r: Call(json={"title": "RBAC 신규 작업", "dueDate": "2026-12-20"}),
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{TASKS}/{{task_id}}",
+        "task.update",
+        Kind.COMMAND,
+        TASK,
+        build=_command({"title": "RBAC 수정 제목"}),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{TASKS}/{{task_id}}/actions/complete",
+        "task.complete",
+        Kind.COMMAND,
+        TASK,
+        build=_command(),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{TASKS}/{{task_id}}/actions/cancel",
+        "task.cancel",
+        Kind.COMMAND,
+        TASK,
+        build=_command({"reason": "RBAC 취소 사유"}),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{TASKS}/{{task_id}}/actions/change-due",
+        "task.change_due",
+        Kind.COMMAND,
+        TASK,
+        build=_command({"dueDate": "2026-12-25"}),
+        record_status="OPEN",
+    ),
+    Endpoint(
+        "POST",
+        f"{TASKS}/{{task_id}}/actions/reassign",
+        "task.reassign",
+        Kind.COMMAND,
+        TASK,
+        build=lambda w, m, r: Call(json={"ownerUserId": _rep2(w, m)}, headers=_if_match(r)),
+        record_status="OPEN",
+    ),
+]
+
+ENDPOINTS.extend(ACTIVITY_ENDPOINTS)
+ENDPOINTS.extend(TASK_ENDPOINTS)

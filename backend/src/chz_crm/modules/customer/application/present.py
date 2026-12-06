@@ -30,7 +30,11 @@ from chz_crm.modules.customer.infrastructure.models import (
     AccountAddress,
     Contact,
 )
-from chz_crm.modules.customer.public import ACCOUNT_RELATED_COUNTER
+from chz_crm.modules.customer.public import (
+    ACCOUNT_RELATED_COUNTER,
+    CONTACT_RELATED_COUNTER,
+    RELATED_ACTION_PROVIDER,
+)
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 from chz_crm.shared.hooks import HookRegistry
@@ -151,6 +155,57 @@ def downstream_counts(
     return merged
 
 
+def contact_downstream_counts(
+    session: Session,
+    authorization: iam.Authorization,
+    contact_id: UUID,
+    hooks: HookRegistry | None,
+) -> dict[str, int | None]:
+    """하류 모듈(활동)이 등록한 담당자 탭 건수를 합친다(`CONTACT_RELATED_COUNTER`, api §5)."""
+    merged: dict[str, int | None] = {}
+    if hooks is None:
+        return merged
+    for counter in hooks.implementations(CONTACT_RELATED_COUNTER):
+        merged.update(counter.counts(session, contact_id=contact_id, authorization=authorization))
+    return merged
+
+
+def related_actions(
+    session: Session,
+    authorization: iam.Authorization,
+    hooks: HookRegistry | None,
+    *,
+    account: Account | None = None,
+    contact: Contact | None = None,
+    account_status: str = ARCHIVED,
+) -> list[AvailableAction]:
+    """하류(활동·Task)가 등록한 행위(`RELATED_ACTION_PROVIDER`, api §3.1). 등록이 없으면 비어 있다."""
+    out: list[AvailableAction] = []
+    if hooks is None:
+        return out
+    for provider in hooks.implementations(RELATED_ACTION_PROVIDER):
+        if account is not None:
+            out.extend(
+                provider.account_actions(
+                    session,
+                    account_id=account.id,
+                    account_status=account.status,
+                    authorization=authorization,
+                )
+            )
+        if contact is not None:
+            out.extend(
+                provider.contact_actions(
+                    session,
+                    contact_id=contact.id,
+                    contact_status=contact.status,
+                    account_status=account_status,
+                    authorization=authorization,
+                )
+            )
+    return out
+
+
 def account_actions(authorization: iam.Authorization, account: Account) -> list[AvailableAction]:
     owner = account.owner_user_id
     archived = account.status == ARCHIVED
@@ -212,7 +267,10 @@ def account_detail(
             activities=related.get("activities"),
             open_tasks=related.get("open_tasks"),
         ),
-        available_actions=account_actions(authorization, account),
+        available_actions=[
+            *account_actions(authorization, account),
+            *related_actions(session, authorization, hooks, account=account),
+        ],
     )
 
 
@@ -306,6 +364,7 @@ def contact_detail(
     authorization: iam.Authorization,
     contact: Contact,
     level: iam.AccessLevel,
+    hooks: HookRegistry | None = None,
 ) -> ContactDetail | ContactSummary:
     if level is iam.AccessLevel.SUMMARY:
         return contact_summary(contact)
@@ -314,11 +373,19 @@ def contact_detail(
     owners = _owner_names(session, contact.company_id, [contact.owner_user_id])
     accounts = _account_refs(session, [contact.account_id])
     account = session.get(Account, contact.account_id)
+    account_status = account.status if account else ARCHIVED
     return ContactDetail(
         **_contact_item(contact, owners, accounts),
-        # 활동 모듈(V4) 전에는 셀 수 없다 → null
-        related_counts=ContactRelatedCounts(activities=None),
-        available_actions=contact_actions(
-            authorization, contact, account.status if account else ARCHIVED
+        # 활동 모듈(V4)이 `CONTACT_RELATED_COUNTER`로 채운다. 등록이 없으면 null
+        related_counts=ContactRelatedCounts(
+            activities=contact_downstream_counts(session, authorization, contact.id, hooks).get(
+                "activities"
+            )
         ),
+        available_actions=[
+            *contact_actions(authorization, contact, account_status),
+            *related_actions(
+                session, authorization, hooks, contact=contact, account_status=account_status
+            ),
+        ],
     )

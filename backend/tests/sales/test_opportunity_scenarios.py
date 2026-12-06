@@ -166,7 +166,8 @@ def test_win_records_close_and_is_terminal(env: Env) -> None:
     assert won["wonAmount"] == {"currency": "KRW", "amount": "200000"}
     assert won["closedOwner"]["id"] == str(rep.user_id)
     assert won["wonQuotationRevisionId"] is not None
-    assert [a["enabled"] for a in won["availableActions"]] == [False, False, False]
+    # 수정·단계 이동·실패 처리는 불가, 활동 기록은 가능(V4-BE-b), 새 Task는 불가
+    assert [a["enabled"] for a in won["availableActions"]] == [False, False, False, True, False]
     with pytest.raises(Exception) as info:
         _win(env, rep, opp["id"])
     assert getattr(info.value, "status", None) == 409
