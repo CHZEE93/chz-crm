@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from chz_crm.modules.activity import public as activity
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
@@ -33,6 +34,9 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     iam.BASE_CURRENCY_CHANGE_GUARD,
     customer.ACCOUNT_ARCHIVE_GUARD,
     customer.ACCOUNT_RELATED_COUNTER,
+    customer.CONTACT_RELATED_COUNTER,
+    sales.LEAD_RELATED_COUNTER,
+    sales.OPPORTUNITY_RELATED_COUNTER,
 )
 
 
@@ -70,6 +74,21 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
         customer.ACCOUNT_RELATED_COUNTER, sales.account_related_counter(), provider="sales"
     )
     registry.register(iam.CODE_USAGE_GUARD, sales.code_usage_guard(), provider="sales")
+    # V4: 고객·담당자·Lead·영업기회 단건 탭 건수(활동·열린 Task). 활동은 고객·영업에 의존한다(반대 방향 금지)
+    registry.register(
+        customer.ACCOUNT_RELATED_COUNTER, activity.account_related_counter(), provider="activity"
+    )
+    registry.register(
+        customer.CONTACT_RELATED_COUNTER, activity.contact_related_counter(), provider="activity"
+    )
+    registry.register(
+        sales.LEAD_RELATED_COUNTER, activity.lead_related_counter(), provider="activity"
+    )
+    registry.register(
+        sales.OPPORTUNITY_RELATED_COUNTER,
+        activity.opportunity_related_counter(),
+        provider="activity",
+    )
     registry.register(
         iam.BASE_CURRENCY_CHANGE_GUARD, sales.base_currency_change_guard(), provider="sales"
     )

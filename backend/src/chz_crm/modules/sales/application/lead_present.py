@@ -29,7 +29,9 @@ from chz_crm.modules.sales.domain.lead_states import (
     rejection,
 )
 from chz_crm.modules.sales.infrastructure.lead_models import Lead
+from chz_crm.modules.sales.public import LEAD_RELATED_COUNTER
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
+from chz_crm.shared.hooks import HookRegistry
 
 
 def _code_refs(session: Session, ids: Sequence[UUID | None]) -> dict[UUID, CodeRef]:
@@ -108,11 +110,29 @@ def conversion_out(
     )
 
 
-def lead_detail(session: Session, authorization: iam.Authorization, lead: Lead) -> LeadDetail:
+def downstream_counts(
+    session: Session, authorization: iam.Authorization, lead_id: UUID, hooks: HookRegistry | None
+) -> dict[str, int | None]:
+    """하류 모듈(활동·Task)이 등록한 탭 건수를 합친다(`LEAD_RELATED_COUNTER`, api §5)."""
+    merged: dict[str, int | None] = {}
+    if hooks is None:
+        return merged
+    for counter in hooks.implementations(LEAD_RELATED_COUNTER):
+        merged.update(counter.counts(session, lead_id=lead_id, authorization=authorization))
+    return merged
+
+
+def lead_detail(
+    session: Session,
+    authorization: iam.Authorization,
+    lead: Lead,
+    hooks: HookRegistry | None = None,
+) -> LeadDetail:
     owners = iam.member_display_names(
         session, company_id=lead.company_id, user_ids=[lead.owner_user_id]
     )
     codes = _code_refs(session, [lead.source_code, lead.disqualify_reason_code])
+    related = downstream_counts(session, authorization, lead.id, hooks)
     return LeadDetail(
         **_item_fields(lead, owners, codes),
         disqualify_reason=codes.get(lead.disqualify_reason_code)
@@ -120,7 +140,9 @@ def lead_detail(session: Session, authorization: iam.Authorization, lead: Lead) 
         else None,
         disqualify_note=lead.disqualify_note,
         conversion=conversion_out(session, authorization, lead),
-        # 활동·Task 모듈(V4)이 생기면 그 Task가 채운다. 지금은 셀 수 없다 → null
-        related_counts=LeadRelatedCounts(activities=None, open_tasks=None),
+        # 활동·Task 모듈(V4)이 `LEAD_RELATED_COUNTER`로 채운다. 등록이 없으면 null
+        related_counts=LeadRelatedCounts(
+            activities=related.get("activities"), open_tasks=related.get("open_tasks")
+        ),
         available_actions=lead_actions(authorization, lead),
     )

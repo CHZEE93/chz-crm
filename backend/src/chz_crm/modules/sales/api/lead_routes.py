@@ -80,7 +80,7 @@ def _auth(ctx: CommandContext) -> iam.Authorization:
 
 
 def _result(ctx: CommandContext, lead: Any, *, status: int = 200) -> CommandResult:
-    body = lead_present.lead_detail(ctx.session, _auth(ctx), lead)
+    body = lead_present.lead_detail(ctx.session, _auth(ctx), lead, ctx.hooks)
     location = f"/api/v1{LEADS}/{lead.id}" if status == 201 else None
     return CommandResult(
         body, status=status, version=lead.version, location=location, resource_ref=f"lead:{lead.id}"
@@ -125,6 +125,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_lead(
+        request: Request,
         lead_id: UUID,
         auth: Annotated[iam.Authorization, Depends(LEAD_READ)],
         uow: UnitOfWorkDep,
@@ -132,7 +133,9 @@ def build_router() -> APIRouter:
         """Lead 단건 + `ETag`. 전환된 Lead는 `conversion`(권한 범위 밖 결과는 null)."""
 
         def fn(s: Any) -> LeadDetail:
-            return lead_present.lead_detail(s, auth, leads.get_lead(s, lead_id, auth))
+            return lead_present.lead_detail(
+                s, auth, leads.get_lead(s, lead_id, auth), request.app.state.hooks
+            )
 
         body = uow.run(fn)
         return versioned_response(body, body.version)

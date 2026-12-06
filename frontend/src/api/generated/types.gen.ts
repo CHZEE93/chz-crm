@@ -337,6 +337,185 @@ export type AccountSummary = {
 };
 
 /**
+ * ActivityCreateIn
+ *
+ * 활동 기록. 연결 대상 중 하나 이상 필수(없으면 422 `REQUIRED`).
+ */
+export type ActivityCreateIn = {
+    /**
+     * Accountid
+     */
+    accountId?: string | null;
+    /**
+     * Activitytype
+     */
+    activityType: 'CALL' | 'EMAIL' | 'VISIT' | 'MEETING' | 'NOTE';
+    /**
+     * Body
+     */
+    body?: string | null;
+    /**
+     * Contactid
+     */
+    contactId?: string | null;
+    /**
+     * Durationmin
+     */
+    durationMin?: number | null;
+    /**
+     * Leadid
+     */
+    leadId?: string | null;
+    /**
+     * Occurredat
+     */
+    occurredAt?: string | null;
+    /**
+     * Opportunityid
+     */
+    opportunityId?: string | null;
+    /**
+     * Subject
+     */
+    subject?: string | null;
+};
+
+/**
+ * ActivityDetail
+ *
+ * 단건. 응답 헤더 `ETag`.
+ */
+export type ActivityDetail = {
+    account: AccountRefOut | null;
+    /**
+     * Activitytype
+     */
+    activityType: 'CALL' | 'EMAIL' | 'VISIT' | 'MEETING' | 'NOTE';
+    author: UserRef;
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
+    /**
+     * Body
+     */
+    body: string | null;
+    contact: ContactRef | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Durationmin
+     */
+    durationMin: number | null;
+    /**
+     * Fromlead
+     */
+    fromLead: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    lead: LinkedLeadRef | null;
+    /**
+     * Occurredat
+     */
+    occurredAt: string;
+    opportunity: LinkedOpportunityRef | null;
+    /**
+     * Subject
+     */
+    subject: string | null;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ActivityItem
+ *
+ * 타임라인 항목(목록·단건 공용).
+ */
+export type ActivityItem = {
+    account: AccountRefOut | null;
+    /**
+     * Activitytype
+     */
+    activityType: 'CALL' | 'EMAIL' | 'VISIT' | 'MEETING' | 'NOTE';
+    author: UserRef;
+    /**
+     * Body
+     */
+    body: string | null;
+    contact: ContactRef | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Durationmin
+     */
+    durationMin: number | null;
+    /**
+     * Fromlead
+     */
+    fromLead: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    lead: LinkedLeadRef | null;
+    /**
+     * Occurredat
+     */
+    occurredAt: string;
+    opportunity: LinkedOpportunityRef | null;
+    /**
+     * Subject
+     */
+    subject: string | null;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ActivityPatchIn
+ *
+ * 보낸 필드만 바꾼다(`null`은 값 지우기 — `subject`는 메모만, `body`는 메모가 아니면 지울 수 있다).
+ * 연결 대상·유형은 바꾸지 않는다. 작성자(소유자) 또는 영업 관리자만.
+ */
+export type ActivityPatchIn = {
+    /**
+     * Body
+     */
+    body?: string | null;
+    /**
+     * Durationmin
+     */
+    durationMin?: number | null;
+    /**
+     * Occurredat
+     */
+    occurredAt?: string | null;
+    /**
+     * Subject
+     */
+    subject?: string | null;
+};
+
+/**
  * AddressIn
  */
 export type AddressIn = {
@@ -920,6 +1099,20 @@ export type ConvertOpportunity = {
     ownerUserId?: string | null;
 };
 
+/**
+ * CursorPage[ActivityItem]
+ */
+export type CursorPageActivityItem = {
+    /**
+     * Items
+     */
+    items: Array<ActivityItem>;
+    /**
+     * Nextcursor
+     */
+    nextCursor: string | null;
+};
+
 export type DuplicateAccountProblem = Problem & {
     /**
      * DUPLICATE_ACCOUNT일 때만 있다
@@ -1238,6 +1431,42 @@ export type LeadTransferIn = {
      * Owneruserid
      */
     ownerUserId: string;
+};
+
+/**
+ * LinkedLeadRef
+ *
+ * Lead 참조 요약 `{ id, companyName }`.
+ */
+export type LinkedLeadRef = {
+    /**
+     * Companyname
+     */
+    companyName: string;
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
+ * LinkedOpportunityRef
+ *
+ * 영업기회 참조 요약 `{ id, name, opportunityNumber }` (api §5).
+ */
+export type LinkedOpportunityRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Opportunitynumber
+     */
+    opportunityNumber: string;
 };
 
 /**
@@ -1616,6 +1845,28 @@ export type PageProductItem = {
      * Items
      */
     items: Array<ProductItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[TaskItem]
+ */
+export type PageTaskItem = {
+    /**
+     * Items
+     */
+    items: Array<TaskItem>;
     /**
      * Page
      */
@@ -2194,6 +2445,251 @@ export type StageSummaryOut = {
      * Total
      */
     total: number;
+};
+
+/**
+ * TaskCancelIn
+ */
+export type TaskCancelIn = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * TaskChangeDueIn
+ *
+ * 기한 변경. `dueDate` 또는 `dueAt` 중 정확히 하나.
+ */
+export type TaskChangeDueIn = {
+    /**
+     * Dueat
+     */
+    dueAt?: string | null;
+    /**
+     * Duedate
+     */
+    dueDate?: string | null;
+};
+
+/**
+ * TaskCreateIn
+ *
+ * Task 생성. 기한은 `dueDate`(기업 시간대의 그날 전체가 유효 — 다음 날 00:00부터 지연) 또는
+ * `dueAt`(그 시각부터 지연) 중 정확히 하나. 영업 담당자는 본인 배정만, 영업 관리자는 같은 기업의 활성 사용자.
+ */
+export type TaskCreateIn = {
+    /**
+     * Accountid
+     */
+    accountId?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Dueat
+     */
+    dueAt?: string | null;
+    /**
+     * Duedate
+     */
+    dueDate?: string | null;
+    /**
+     * Leadid
+     */
+    leadId?: string | null;
+    /**
+     * Opportunityid
+     */
+    opportunityId?: string | null;
+    /**
+     * Owneruserid
+     */
+    ownerUserId?: string | null;
+    /**
+     * Reopenedfromtaskid
+     */
+    reopenedFromTaskId?: string | null;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * TaskDetail
+ *
+ * 단건. 응답 헤더 `ETag`.
+ */
+export type TaskDetail = {
+    account: AccountRefOut | null;
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
+    /**
+     * Cancelreason
+     */
+    cancelReason: string | null;
+    /**
+     * Completedat
+     */
+    completedAt: string | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Dueat
+     */
+    dueAt: string;
+    /**
+     * Duebucket
+     */
+    dueBucket: 'OVERDUE' | 'TODAY' | 'THIS_WEEK' | 'LATER' | null;
+    /**
+     * Duedate
+     */
+    dueDate: string | null;
+    /**
+     * Duedateonly
+     */
+    dueDateOnly: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isoverdue
+     */
+    isOverdue: boolean;
+    lead: LinkedLeadRef | null;
+    opportunity: LinkedOpportunityRef | null;
+    owner: UserRef;
+    /**
+     * Reopenedfromtaskid
+     */
+    reopenedFromTaskId: string | null;
+    /**
+     * Status
+     */
+    status: 'OPEN' | 'DONE' | 'CANCELLED';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * TaskItem
+ *
+ * Task 목록 항목·단건 공용.
+ */
+export type TaskItem = {
+    account: AccountRefOut | null;
+    /**
+     * Cancelreason
+     */
+    cancelReason: string | null;
+    /**
+     * Completedat
+     */
+    completedAt: string | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Dueat
+     */
+    dueAt: string;
+    /**
+     * Duebucket
+     */
+    dueBucket: 'OVERDUE' | 'TODAY' | 'THIS_WEEK' | 'LATER' | null;
+    /**
+     * Duedate
+     */
+    dueDate: string | null;
+    /**
+     * Duedateonly
+     */
+    dueDateOnly: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isoverdue
+     */
+    isOverdue: boolean;
+    lead: LinkedLeadRef | null;
+    opportunity: LinkedOpportunityRef | null;
+    owner: UserRef;
+    /**
+     * Reopenedfromtaskid
+     */
+    reopenedFromTaskId: string | null;
+    /**
+     * Status
+     */
+    status: 'OPEN' | 'DONE' | 'CANCELLED';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * TaskPatchIn
+ *
+ * 제목·설명만(일반 PATCH). 열린 Task만(종결은 409 `TASK_CLOSED`). `description`의 `null`은 값 지우기.
+ */
+export type TaskPatchIn = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
+ * TaskReassignIn
+ */
+export type TaskReassignIn = {
+    /**
+     * Owneruserid
+     */
+    ownerUserId: string;
 };
 
 /**
@@ -2922,6 +3418,311 @@ export type TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses = 
 };
 
 export type TransferAccountApiV1AccountsAccountIdActionsTransferPostResponse = TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses[keyof TransferAccountApiV1AccountsAccountIdActionsTransferPostResponses];
+
+export type ListActivitiesApiV1ActivitiesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 가져올 건수(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED.
+         */
+        limit?: number;
+        /**
+         * 이전 응답의 nextCursor(불투명 값).
+         */
+        cursor?: string;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: occurredAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * 영업기회 id. 그 기회의 활동에 원본 Lead(`source_lead_id`)의 활동을 더한다(`fromLead`).
+         */
+        opportunityId?: string;
+        /**
+         * accountId 일치. 같은 키를 반복하면 IN.
+         */
+        accountId?: Array<string>;
+        /**
+         * accountId ne.
+         */
+        'accountId[ne]'?: string;
+        /**
+         * accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'accountId[in]'?: string;
+        /**
+         * contactId 일치. 같은 키를 반복하면 IN.
+         */
+        contactId?: Array<string>;
+        /**
+         * contactId ne.
+         */
+        'contactId[ne]'?: string;
+        /**
+         * contactId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'contactId[in]'?: string;
+        /**
+         * leadId 일치. 같은 키를 반복하면 IN.
+         */
+        leadId?: Array<string>;
+        /**
+         * leadId ne.
+         */
+        'leadId[ne]'?: string;
+        /**
+         * leadId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'leadId[in]'?: string;
+        /**
+         * activityType 일치. 같은 키를 반복하면 IN.
+         */
+        activityType?: Array<'CALL' | 'EMAIL' | 'VISIT' | 'MEETING' | 'NOTE'>;
+        /**
+         * activityType ne.
+         */
+        'activityType[ne]'?: 'CALL' | 'EMAIL' | 'VISIT' | 'MEETING' | 'NOTE';
+        /**
+         * activityType IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'activityType[in]'?: string;
+        /**
+         * ownerUserId 일치. 같은 키를 반복하면 IN.
+         */
+        ownerUserId?: Array<string>;
+        /**
+         * ownerUserId ne.
+         */
+        'ownerUserId[ne]'?: string;
+        /**
+         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'ownerUserId[in]'?: string;
+        /**
+         * occurredAt 일치. 같은 키를 반복하면 IN.
+         */
+        occurredAt?: Array<string>;
+        /**
+         * occurredAt ne.
+         */
+        'occurredAt[ne]'?: string;
+        /**
+         * occurredAt gt.
+         */
+        'occurredAt[gt]'?: string;
+        /**
+         * occurredAt gte.
+         */
+        'occurredAt[gte]'?: string;
+        /**
+         * occurredAt lt.
+         */
+        'occurredAt[lt]'?: string;
+        /**
+         * occurredAt lte.
+         */
+        'occurredAt[lte]'?: string;
+        /**
+         * occurredAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'occurredAt[in]'?: string;
+    };
+    url: '/api/v1/activities';
+};
+
+export type ListActivitiesApiV1ActivitiesGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListActivitiesApiV1ActivitiesGetError = ListActivitiesApiV1ActivitiesGetErrors[keyof ListActivitiesApiV1ActivitiesGetErrors];
+
+export type ListActivitiesApiV1ActivitiesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CursorPageActivityItem;
+};
+
+export type ListActivitiesApiV1ActivitiesGetResponse = ListActivitiesApiV1ActivitiesGetResponses[keyof ListActivitiesApiV1ActivitiesGetResponses];
+
+export type CreateActivityApiV1ActivitiesPostData = {
+    body: ActivityCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/activities';
+};
+
+export type CreateActivityApiV1ActivitiesPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateActivityApiV1ActivitiesPostError = CreateActivityApiV1ActivitiesPostErrors[keyof CreateActivityApiV1ActivitiesPostErrors];
+
+export type CreateActivityApiV1ActivitiesPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ActivityDetail;
+};
+
+export type CreateActivityApiV1ActivitiesPostResponse = CreateActivityApiV1ActivitiesPostResponses[keyof CreateActivityApiV1ActivitiesPostResponses];
+
+export type GetActivityApiV1ActivitiesActivityIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Activity Id
+         */
+        activity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{activity_id}';
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetError = GetActivityApiV1ActivitiesActivityIdGetErrors[keyof GetActivityApiV1ActivitiesActivityIdGetErrors];
+
+export type GetActivityApiV1ActivitiesActivityIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityDetail;
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetResponse = GetActivityApiV1ActivitiesActivityIdGetResponses[keyof GetActivityApiV1ActivitiesActivityIdGetResponses];
+
+export type UpdateActivityApiV1ActivitiesActivityIdPatchData = {
+    body: ActivityPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Activity Id
+         */
+        activity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{activity_id}';
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPatchErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPatchError = UpdateActivityApiV1ActivitiesActivityIdPatchErrors[keyof UpdateActivityApiV1ActivitiesActivityIdPatchErrors];
+
+export type UpdateActivityApiV1ActivitiesActivityIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityDetail;
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPatchResponse = UpdateActivityApiV1ActivitiesActivityIdPatchResponses[keyof UpdateActivityApiV1ActivitiesActivityIdPatchResponses];
 
 export type LoginApiV1AuthLoginPostData = {
     body: LoginInWritable;
@@ -5838,3 +6639,628 @@ export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse
 };
 
 export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses];
+
+export type ListTasksApiV1TasksGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 페이지 번호(1부터).
+         */
+        page?: number;
+        /**
+         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
+         */
+        pageSize?: number;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, dueAt, title. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * 기한 구간 `OVERDUE|TODAY|THIS_WEEK|LATER`(열린 Task만, 기업 시간대 기준, 응답 `dueBucket`과 같다).
+         */
+        dueBucket?: 'OVERDUE' | 'TODAY' | 'THIS_WEEK' | 'LATER';
+        /**
+         * status 일치. 같은 키를 반복하면 IN.
+         */
+        status?: Array<'OPEN' | 'DONE' | 'CANCELLED'>;
+        /**
+         * status ne.
+         */
+        'status[ne]'?: 'OPEN' | 'DONE' | 'CANCELLED';
+        /**
+         * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'status[in]'?: string;
+        /**
+         * ownerUserId 일치. 같은 키를 반복하면 IN.
+         */
+        ownerUserId?: Array<string>;
+        /**
+         * ownerUserId ne.
+         */
+        'ownerUserId[ne]'?: string;
+        /**
+         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'ownerUserId[in]'?: string;
+        /**
+         * accountId 일치. 같은 키를 반복하면 IN.
+         */
+        accountId?: Array<string>;
+        /**
+         * accountId ne.
+         */
+        'accountId[ne]'?: string;
+        /**
+         * accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'accountId[in]'?: string;
+        /**
+         * leadId 일치. 같은 키를 반복하면 IN.
+         */
+        leadId?: Array<string>;
+        /**
+         * leadId ne.
+         */
+        'leadId[ne]'?: string;
+        /**
+         * leadId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'leadId[in]'?: string;
+        /**
+         * opportunityId 일치. 같은 키를 반복하면 IN.
+         */
+        opportunityId?: Array<string>;
+        /**
+         * opportunityId ne.
+         */
+        'opportunityId[ne]'?: string;
+        /**
+         * opportunityId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'opportunityId[in]'?: string;
+        /**
+         * dueAt 일치. 같은 키를 반복하면 IN.
+         */
+        dueAt?: Array<string>;
+        /**
+         * dueAt ne.
+         */
+        'dueAt[ne]'?: string;
+        /**
+         * dueAt gt.
+         */
+        'dueAt[gt]'?: string;
+        /**
+         * dueAt gte.
+         */
+        'dueAt[gte]'?: string;
+        /**
+         * dueAt lt.
+         */
+        'dueAt[lt]'?: string;
+        /**
+         * dueAt lte.
+         */
+        'dueAt[lte]'?: string;
+        /**
+         * dueAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'dueAt[in]'?: string;
+        /**
+         * createdAt 일치. 같은 키를 반복하면 IN.
+         */
+        createdAt?: Array<string>;
+        /**
+         * createdAt ne.
+         */
+        'createdAt[ne]'?: string;
+        /**
+         * createdAt gt.
+         */
+        'createdAt[gt]'?: string;
+        /**
+         * createdAt gte.
+         */
+        'createdAt[gte]'?: string;
+        /**
+         * createdAt lt.
+         */
+        'createdAt[lt]'?: string;
+        /**
+         * createdAt lte.
+         */
+        'createdAt[lte]'?: string;
+        /**
+         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'createdAt[in]'?: string;
+    };
+    url: '/api/v1/tasks';
+};
+
+export type ListTasksApiV1TasksGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListTasksApiV1TasksGetError = ListTasksApiV1TasksGetErrors[keyof ListTasksApiV1TasksGetErrors];
+
+export type ListTasksApiV1TasksGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageTaskItem;
+};
+
+export type ListTasksApiV1TasksGetResponse = ListTasksApiV1TasksGetResponses[keyof ListTasksApiV1TasksGetResponses];
+
+export type CreateTaskApiV1TasksPostData = {
+    body: TaskCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/tasks';
+};
+
+export type CreateTaskApiV1TasksPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateTaskApiV1TasksPostError = CreateTaskApiV1TasksPostErrors[keyof CreateTaskApiV1TasksPostErrors];
+
+export type CreateTaskApiV1TasksPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: TaskDetail;
+};
+
+export type CreateTaskApiV1TasksPostResponse = CreateTaskApiV1TasksPostResponses[keyof CreateTaskApiV1TasksPostResponses];
+
+export type GetTaskApiV1TasksTaskIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}';
+};
+
+export type GetTaskApiV1TasksTaskIdGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetTaskApiV1TasksTaskIdGetError = GetTaskApiV1TasksTaskIdGetErrors[keyof GetTaskApiV1TasksTaskIdGetErrors];
+
+export type GetTaskApiV1TasksTaskIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type GetTaskApiV1TasksTaskIdGetResponse = GetTaskApiV1TasksTaskIdGetResponses[keyof GetTaskApiV1TasksTaskIdGetResponses];
+
+export type UpdateTaskApiV1TasksTaskIdPatchData = {
+    body: TaskPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}';
+};
+
+export type UpdateTaskApiV1TasksTaskIdPatchErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateTaskApiV1TasksTaskIdPatchError = UpdateTaskApiV1TasksTaskIdPatchErrors[keyof UpdateTaskApiV1TasksTaskIdPatchErrors];
+
+export type UpdateTaskApiV1TasksTaskIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type UpdateTaskApiV1TasksTaskIdPatchResponse = UpdateTaskApiV1TasksTaskIdPatchResponses[keyof UpdateTaskApiV1TasksTaskIdPatchResponses];
+
+export type CancelApiV1TasksTaskIdActionsCancelPostData = {
+    body: TaskCancelIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}/actions/cancel';
+};
+
+export type CancelApiV1TasksTaskIdActionsCancelPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type CancelApiV1TasksTaskIdActionsCancelPostError = CancelApiV1TasksTaskIdActionsCancelPostErrors[keyof CancelApiV1TasksTaskIdActionsCancelPostErrors];
+
+export type CancelApiV1TasksTaskIdActionsCancelPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type CancelApiV1TasksTaskIdActionsCancelPostResponse = CancelApiV1TasksTaskIdActionsCancelPostResponses[keyof CancelApiV1TasksTaskIdActionsCancelPostResponses];
+
+export type ChangeDueApiV1TasksTaskIdActionsChangeDuePostData = {
+    body: TaskChangeDueIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}/actions/change-due';
+};
+
+export type ChangeDueApiV1TasksTaskIdActionsChangeDuePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ChangeDueApiV1TasksTaskIdActionsChangeDuePostError = ChangeDueApiV1TasksTaskIdActionsChangeDuePostErrors[keyof ChangeDueApiV1TasksTaskIdActionsChangeDuePostErrors];
+
+export type ChangeDueApiV1TasksTaskIdActionsChangeDuePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type ChangeDueApiV1TasksTaskIdActionsChangeDuePostResponse = ChangeDueApiV1TasksTaskIdActionsChangeDuePostResponses[keyof ChangeDueApiV1TasksTaskIdActionsChangeDuePostResponses];
+
+export type CompleteApiV1TasksTaskIdActionsCompletePostData = {
+    body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}/actions/complete';
+};
+
+export type CompleteApiV1TasksTaskIdActionsCompletePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type CompleteApiV1TasksTaskIdActionsCompletePostError = CompleteApiV1TasksTaskIdActionsCompletePostErrors[keyof CompleteApiV1TasksTaskIdActionsCompletePostErrors];
+
+export type CompleteApiV1TasksTaskIdActionsCompletePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type CompleteApiV1TasksTaskIdActionsCompletePostResponse = CompleteApiV1TasksTaskIdActionsCompletePostResponses[keyof CompleteApiV1TasksTaskIdActionsCompletePostResponses];
+
+export type ReassignApiV1TasksTaskIdActionsReassignPostData = {
+    body: TaskReassignIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tasks/{task_id}/actions/reassign';
+};
+
+export type ReassignApiV1TasksTaskIdActionsReassignPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ReassignApiV1TasksTaskIdActionsReassignPostError = ReassignApiV1TasksTaskIdActionsReassignPostErrors[keyof ReassignApiV1TasksTaskIdActionsReassignPostErrors];
+
+export type ReassignApiV1TasksTaskIdActionsReassignPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type ReassignApiV1TasksTaskIdActionsReassignPostResponse = ReassignApiV1TasksTaskIdActionsReassignPostResponses[keyof ReassignApiV1TasksTaskIdActionsReassignPostResponses];

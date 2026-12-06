@@ -30,7 +30,7 @@ from chz_crm.modules.customer.infrastructure.models import (
     AccountAddress,
     Contact,
 )
-from chz_crm.modules.customer.public import ACCOUNT_RELATED_COUNTER
+from chz_crm.modules.customer.public import ACCOUNT_RELATED_COUNTER, CONTACT_RELATED_COUNTER
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 from chz_crm.shared.hooks import HookRegistry
@@ -148,6 +148,21 @@ def downstream_counts(
         return merged
     for counter in hooks.implementations(ACCOUNT_RELATED_COUNTER):
         merged.update(counter.counts(session, account_id=account_id, authorization=authorization))
+    return merged
+
+
+def contact_downstream_counts(
+    session: Session,
+    authorization: iam.Authorization,
+    contact_id: UUID,
+    hooks: HookRegistry | None,
+) -> dict[str, int | None]:
+    """하류 모듈(활동)이 등록한 담당자 탭 건수를 합친다(`CONTACT_RELATED_COUNTER`, api §5)."""
+    merged: dict[str, int | None] = {}
+    if hooks is None:
+        return merged
+    for counter in hooks.implementations(CONTACT_RELATED_COUNTER):
+        merged.update(counter.counts(session, contact_id=contact_id, authorization=authorization))
     return merged
 
 
@@ -306,6 +321,7 @@ def contact_detail(
     authorization: iam.Authorization,
     contact: Contact,
     level: iam.AccessLevel,
+    hooks: HookRegistry | None = None,
 ) -> ContactDetail | ContactSummary:
     if level is iam.AccessLevel.SUMMARY:
         return contact_summary(contact)
@@ -316,8 +332,12 @@ def contact_detail(
     account = session.get(Account, contact.account_id)
     return ContactDetail(
         **_contact_item(contact, owners, accounts),
-        # 활동 모듈(V4) 전에는 셀 수 없다 → null
-        related_counts=ContactRelatedCounts(activities=None),
+        # 활동 모듈(V4)이 `CONTACT_RELATED_COUNTER`로 채운다. 등록이 없으면 null
+        related_counts=ContactRelatedCounts(
+            activities=contact_downstream_counts(session, authorization, contact.id, hooks).get(
+                "activities"
+            )
+        ),
         available_actions=contact_actions(
             authorization, contact, account.status if account else ARCHIVED
         ),

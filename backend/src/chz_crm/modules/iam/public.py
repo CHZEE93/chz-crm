@@ -606,6 +606,13 @@ def company_base_currency(session: Session, *, company_id: UUID) -> str:
     return company_info.base_currency(session, company_id=company_id)
 
 
+def company_timezone(session: Session, *, company_id: UUID) -> str:
+    """기업 시간대(IANA 이름, Task 기한 경계의 기준). 요청 트랜잭션(같은 기업 컨텍스트)에서 읽는다(V4)."""
+    from chz_crm.modules.iam.application import company_info
+
+    return company_info.timezone(session, company_id=company_id)
+
+
 def update_code_value(session: Session, **kwargs: Any) -> Any:
     """코드값 변경(시스템 코드값은 표시명·정렬·활성만). 위반은 `ReferenceDataError`."""
     from chz_crm.modules.iam.application import reference_admin
@@ -719,6 +726,7 @@ __all__ = [
     "company_base_currency",
     "company_reference_provider",
     "company_seed_summary",
+    "company_timezone",
     "deactivate_membership",
     "default_company_of",
     "delete_code_value",

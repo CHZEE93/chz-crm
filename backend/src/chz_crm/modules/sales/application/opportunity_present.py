@@ -34,8 +34,10 @@ from chz_crm.modules.sales.infrastructure.opportunity_models import (
     Opportunity,
     OpportunityStageHistory,
 )
+from chz_crm.modules.sales.public import OPPORTUNITY_RELATED_COUNTER
 from chz_crm.shared.api_model import AvailableAction, CodeRef, UserRef
 from chz_crm.shared.decimals import Money
+from chz_crm.shared.hooks import HookRegistry
 
 
 def stage_ref(stage: PipelineStage) -> StageRef:
@@ -154,10 +156,31 @@ def opportunity_actions(
     return actions
 
 
+def downstream_counts(
+    session: Session,
+    authorization: iam.Authorization,
+    opportunity_id: UUID,
+    hooks: HookRegistry | None,
+) -> dict[str, int | None]:
+    """하류 모듈(활동·Task·견적)이 등록한 탭 건수를 합친다(`OPPORTUNITY_RELATED_COUNTER`, api §5)."""
+    merged: dict[str, int | None] = {}
+    if hooks is None:
+        return merged
+    for counter in hooks.implementations(OPPORTUNITY_RELATED_COUNTER):
+        merged.update(
+            counter.counts(session, opportunity_id=opportunity_id, authorization=authorization)
+        )
+    return merged
+
+
 def opportunity_detail(
-    session: Session, authorization: iam.Authorization, opportunity: Opportunity
+    session: Session,
+    authorization: iam.Authorization,
+    opportunity: Opportunity,
+    hooks: HookRegistry | None = None,
 ) -> OpportunityDetail:
     o = opportunity
+    related = downstream_counts(session, authorization, o.id, hooks)
     refs = _Refs(
         session,
         o.company_id,
@@ -176,8 +199,12 @@ def opportunity_detail(
         close_note=o.close_note,
         won_quotation_revision_id=o.won_quotation_revision_id,
         source_lead_id=o.source_lead_id,
-        # 활동·Task·견적 모듈(V4·V6)이 생기면 그 Task가 채운다. 지금은 셀 수 없다 → null
-        related_counts=OpportunityRelatedCounts(activities=None, open_tasks=None, quotations=None),
+        # 활동·Task(V4)·견적(V6) 모듈이 `OPPORTUNITY_RELATED_COUNTER`로 채운다. 등록이 없으면 null
+        related_counts=OpportunityRelatedCounts(
+            activities=related.get("activities"),
+            open_tasks=related.get("open_tasks"),
+            quotations=related.get("quotations"),
+        ),
         available_actions=opportunity_actions(authorization, o),
     )
 

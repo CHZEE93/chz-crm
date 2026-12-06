@@ -69,6 +69,22 @@ ACCOUNT_RELATED_COUNTER: HookPoint[AccountRelatedCounter] = HookPoint(
 )
 
 
+@runtime_checkable
+class ContactRelatedCounter(Protocol):
+    """담당자 단건 `relatedCounts`의 하류 리소스 건수(api §5, V4). 키는 `activities`. 조회자 범위를 적용한 건수 —
+    `/activities?contactId={id}`와 같다. 읽기 권한이 없으면 `None`."""
+
+    def counts(
+        self, session: Session, *, contact_id: UUID, authorization: iam.Authorization
+    ) -> Mapping[str, int | None]: ...
+
+
+#: 선택 훅(V4): 활동 모듈이 담당자 활동 건수를 등록한다. 등록이 없으면 `null`.
+CONTACT_RELATED_COUNTER: HookPoint[ContactRelatedCounter] = HookPoint(
+    "customer.ContactRelatedCounter", ContactRelatedCounter
+)
+
+
 @dataclass(frozen=True)
 class AccountRef:
     """참조 요약 `account: { id, name, accountNumber }` (api §5)."""
@@ -211,11 +227,13 @@ def code_usage_guard() -> iam.CodeUsageGuard:
 __all__ = [
     "ACCOUNT_ARCHIVE_GUARD",
     "ACCOUNT_RELATED_COUNTER",
+    "CONTACT_RELATED_COUNTER",
     "AccountArchiveGuard",
     "AccountRef",
     "AccountRefOut",
     "AccountRelatedCounter",
     "ContactRef",
+    "ContactRelatedCounter",
     "Jurisdiction",
     "LinkedContact",
     "NewAccount",

@@ -113,6 +113,8 @@ USED_PROBLEM_CODES: set[str] = {
     # V2 Lead (C-03)
     "ALREADY_CONVERTED",
     "LEAD_STEP_SKIPPED",
+    # V4 활동·Task (C-05)
+    "TASK_CLOSED",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
@@ -127,7 +129,6 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
         "NOT_LATEST_REVISION",
         "SELF_DECISION_FORBIDDEN",
         "STAGE_NOT_ALLOWED",
-        "TASK_CLOSED",
         "INTEGRATION_NOT_RETRYABLE",
     }
 )
@@ -151,6 +152,8 @@ USED_NEXT_ACTIONS: set[str] = {
     # V2 Lead
     "OPEN_RESULT",
     "START_CONTACT",
+    # V4 Task
+    "CREATE_FOLLOW_UP",
 }
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
@@ -161,7 +164,6 @@ UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
         "REVISE",
         "OPEN_LATEST",
         "CHANGE_STAGE",
-        "CREATE_FOLLOW_UP",
     }
 )
 
