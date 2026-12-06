@@ -9,7 +9,7 @@
  *     비활성(`disabled`)인 칸은 필수로 세지 않는다(종속 필드는 숨기지 않고 비활성으로 둔다).
  */
 import { useController } from 'react-hook-form';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { parseDecimalInput } from '../api/decimal';
 import { useFormScope } from './core';
 
@@ -46,7 +46,8 @@ function useField(props: FieldBaseProps) {
   const { register } = scope.registry;
   const name = props.name;
   const label = props.label;
-  useEffect(() => register(name, { label, required, validate: (v) => validateRef.current?.(v) ?? null }), [register, name, label, required]);
+  // 첫 그리기 전에 등록해야 필수가 빈 상태의 주 버튼 비활성이 첫 화면부터 맞다(passive effect면 한 순간 활성으로 보인다)
+  useLayoutEffect(() => register(name, { label, required, validate: (v) => validateRef.current?.(v) ?? null }), [register, name, label, required]);
   const describedBy = [props.hint ? hintId : null, error ? errId : null].filter(Boolean).join(' ') || undefined;
   const { value, onChange, onBlur } = field;
   return { value, onChange, onBlur, error, id, hintId, errId, describedBy, invalid: !!error };

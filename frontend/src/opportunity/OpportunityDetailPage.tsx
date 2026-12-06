@@ -29,7 +29,8 @@ import { useRecordNav, type RecordNavResult } from '../list/useRecordNav';
 import { RecordHeader } from '../shell/RecordHeader';
 import { useToast } from '../ui/toast';
 import { accountPath, contactPath } from '../customer/api';
-import { Defs, DetailLoadFrame, settleActionsFocus } from '../customer/detailParts';
+import { Defs, DetailLoadFrame } from '../customer/detailParts';
+import { useSettleFocus } from '../ui/useSettleFocus';
 import { TransferDialog } from '../customer/TransferDialog';
 import { LoseDialog, ReopenDialog } from './ActionDialogs';
 import { OpportunityFormModal } from './OpportunityForm';
@@ -102,6 +103,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const idPrefix = useTabIds();
   const [tab, selectTab] = useTabParam(TABS);
   const flow = useModalFlow<Layer>();
+  const settle = useSettleFocus({ open: flow.key !== null, version: d.version });
   const stagesQ = usePipelineStages(api);
   const [move, setMove] = useState<StageMoveRequest | null>(null);
   const [moving, setMoving] = useState(false);
@@ -251,8 +253,8 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
           returnFocus={flow.returnFocus}
           onClose={flow.close}
           onDone={() => {
-            flow.close();
-            settleActionsFocus(); // 실패 처리 버튼이 사라지므로 헤더 액션 영역으로
+            settle(); // 실패 처리 버튼이 사라진다 — 초점은 헤더의 다음 행위(재개)로, 갱신·닫힘 순서와 무관하게 한 곳에서
+            flow.closeSettled();
           }}
         />
       )}
@@ -262,8 +264,8 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
           returnFocus={flow.returnFocus}
           onClose={flow.close}
           onDone={() => {
-            flow.close();
-            settleActionsFocus();
+            settle();
+            flow.closeSettled();
           }}
         />
       )}

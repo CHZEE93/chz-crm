@@ -75,7 +75,15 @@ npm run form-check               # devtools 모드로 따로 빌드해 /dev/form
 npm run check:contrast           # FE-05: 토큰 조합 × 두 테마 대비 계산(브라우저 불필요, CI 프론트 단계) — scripts/contrast-pairs.json·contrast-exceptions.json (docs/contrast-exceptions.md)
 npm run theme-check              # FE-05: 다크 보충·3선택지·720 이하 진입점·인쇄 라이트·입력 유지 확인 (docs/theme-check, docs/fe-05-theme.md)
 npm run contrast-all             # FE-05: 그려진 값 기준 대비 전수 검사 — 빌드 후 shell/list/detail/form/theme-check를 두 테마로 차례로(로컬 전용: Chromium 필요)
+npm run checks                   # 화면 점검 10종(shell·list·detail·form·login·theme·customer·catalog·lead·opportunity-check)을 순서대로 — 하나가 실패해도 끝까지 돌고 실패 목록과 함께 종료 코드 1 (`npm run checks -- lead-check` 처럼 일부만도 가능)
 ```
+
+### 화면 점검(*-check)과 CI
+
+- **브라우저 준비**: `cd frontend && npx playwright install chromium` (Linux는 `--with-deps` 추가). 없으면 `npm run checks`가 무엇이 없는지 한 줄로 알리고 실패한다. 개별 `npm run <이름>-check`는 직접 돌려도 되지만 `shell-check`는 먼저 `npm run build`가 필요하다(`npm run checks`는 `dist`가 없으면 알아서 빌드).
+- **로컬 실행은 문서를 갱신한다**: 점검은 `docs/<이름>-check/*.md`와 `docs/screenshots/*.png`를 덮어쓴다(결과 기록 용도). 관련 없는 파일은 `git checkout`으로 되돌린다.
+- **`scripts/ci.sh`에서**: 프론트 단계 뒤에 Playwright 공식 이미지(`CRM_CI_PLAYWRIGHT_IMAGE`, 기본 `mcr.microsoft.com/playwright:v1.65.1-noble` — **태그는 `@playwright/test` 버전과 같게** 올린다)로 `<접두사>-frontend:screen` 이미지를 만들어 `npm run checks`를 돈다(`bash scripts/ci.sh screen`으로 이 단계만). 일회용 컨테이너라 작업 트리의 docs·스크린샷은 바뀌지 않는다. 급할 때는 `CRM_CI_SKIP_SCREEN_CHECKS=1`(SUMMARY에 SKIP으로 남는다).
+- **새 `*-check`를 만들면** `scripts/run-checks.mjs`의 `CHECKS` 배열에 이름을 더한다(빠뜨리면 `npm run checks`가 처음에 실패한다). 외부 자원이 필요한 `compare`와 실서버가 필요한 `live-*-flow`는 대상이 아니다.
 
 ## 구조
 
@@ -129,7 +137,7 @@ npm run contrast-all             # FE-05: 그려진 값 기준 대비 전수 검
 | globals | 17.14.0 | 린트 전역 |
 | vitest | 5.1.2 | 테스트 |
 | jsdom | 29.1.1 | 테스트 DOM — 31.x는 Node `^24.15`를 요구해(이 환경 24.12) engines 경고가 나서 29 최신으로 고정 |
-| @playwright/test | 1.65.1 | 비교 하네스(`npm run compare`, `npm run shell-check`) — 브라우저는 `npx playwright install chromium` |
+| @playwright/test | 1.65.1 | 비교 하네스(`npm run compare`)·화면 점검(`npm run checks`) — 브라우저는 `npx playwright install chromium`. 올리면 `scripts/ci.sh`의 `CRM_CI_PLAYWRIGHT_IMAGE` 기본 태그도 같게 |
 | react-router | 8.5.3 | 라우팅 (FE-03a, data mode. `react-router-dom`은 v8에서 없어짐 — `react-router`·`react-router/dom`) |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.13 | 셸 컴포넌트 테스트(jsdom) (FE-03a) |
 | @tanstack/react-query | 5.108.4 | 조회 캐시·재시도(GET만)·412 재조회 (FE-03b, 2026-12-01 설치) |

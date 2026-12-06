@@ -11,7 +11,6 @@ import type { ApiResponse } from '../api/client';
 import { describeError } from '../api/errorCatalog';
 import { isApiErrorOf } from '../api/problem';
 import { RecordHeader } from '../shell/RecordHeader';
-import { focusableIn } from '../ui/focus';
 import { ErrorContent, LoadingBox, stateAttrs } from '../ui/states';
 import { DASH } from './lists';
 import { eulReul } from './text';
@@ -25,21 +24,6 @@ export function TransferredNotice() {
       소유자를 이관해 이제 요약 보기로 열립니다. 편집은 새 소유자가 할 수 있습니다.
     </p>
   );
-}
-
-/**
- * 행위가 끝나 `⋯` 메뉴 자체가 사라지는 경우(예: 영업 담당자가 담당자를 비활성화하면 남는 행위가 없다) 초점이 body로 풀리지 않게
- * 같은 헤더 액션 영역의 첫 초점 요소로 돌린다. 창을 닫는 초점 복귀(ui/focus)는 `⋯`가 아직 있을 때 그리로 가고, 곧 사라지면 놓친다.
- */
-export function settleActionsFocus() {
-  const fix = () => {
-    const a = document.activeElement;
-    if (a && a !== document.body) return;
-    const region = document.querySelector<HTMLElement>('[data-slot="record-actions"]');
-    if (region) focusableIn(region)[0]?.focus();
-  };
-  setTimeout(fix, 0);
-  setTimeout(fix, 80);
 }
 
 /** 이관 직후 요약 보기로 바뀌면 제목으로 초점(연 `⋯` 버튼이 사라졌으므로) */
