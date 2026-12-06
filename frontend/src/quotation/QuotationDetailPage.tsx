@@ -1,9 +1,9 @@
 /**
  * 견적 문서 화면 (`/quotes/:lineageId`, screen-spec §7, V6-FE-a) — '문서 편집' 유형. 영역 이름 `quotation-detail`(불러오는 중·오류·없음), `quotation-revision`(다른 개정 불러오기), `quotation-lines`(품목 표).
  *
- *   헤더   견적 번호 · `개정 n ⌄` 선택 · 상태 칩(유효 상태) · 액션(서버 `availableActions`: 수정, 개정 만들기) · 핵심 필드(고객사·영업기회 링크, 담당, 유효 기한, 합계)
- *          최신이 아닌 개정은 읽기 전용 + `최신 개정 열기`. 개정은 URL(`?rev=n`, 없으면 최신)이 정한다
- *   탭     `문서`(조건 → 품목 표 → 합계) · `개정 이력`(개정 목록 + 상태 이력). 승인·발송 이력 탭은 다음 단위
+ *   헤더   견적 번호 · `개정 n ⌄` 선택 · 상태 칩(유효 상태) · 액션(`개정 작성`, 편집 표의 `임시 저장`·변경 수는 헤더 자리에 포털) · 핵심 필드(고객사·영업기회 링크, 유효기한, 합계, 작성)
+ *          견적 조건 카드 머리 `수정`. 최신이 아닌 개정은 읽기 전용 + 정보 띠 `최신 개정은 개정 n입니다. 열기`. 개정은 URL(`?rev=n`, 없으면 최신)이 정한다
+ *   탭     `견적서`(조건 → 품목 표 → 합계) · `개정·상태 이력`(개정 목록 + 상태 이력). 승인·발송 이력 탭·전이 버튼은 다음 단위가 이 자리에 끼운다
  *   품목   `save-lines`가 가능하고 폭 ≥ 1100이면 편집(`LineEditor`), 아니면 읽기 전용 + 사유 한 줄(또는 폭 안내)
  * 상태 전이(제출·승인·발송·수락·거절·철회·만료)는 이 단위에 없다 — 버튼도 없다.
  */
@@ -44,6 +44,9 @@ const TABS: readonly TabDef[] = [
   { id: 'document', label: '견적서' },
   { id: 'history', label: '개정·상태 이력' },
 ];
+
+/** 개정 작성이 의미 있는 최신 개정 상태(반려·철회·거절·만료) */
+const REVISABLE: readonly string[] = ['REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED'];
 
 /** `?rev=n` → 개정 번호(양의 정수만) */
 function revParam(v: string | null): number | null {
@@ -112,8 +115,9 @@ function Loaded({
   const isLatest = rev ? rev.isLatest : true;
   const currency = detail.currency;
   const specs: readonly ActionSpec[] = isLatest ? SPECS : [{ action: 'open-latest', label: '최신 개정 열기', placement: 'primary', local: true, to: quotationHref(detail.id) }];
-  // 개정 작성은 최신 개정의 행위(계보 단건의 availableActions)
-  const actions = resolveActions(specs, isLatest ? detail.availableActions.filter((a) => a.action === 'revise') : []);
+  // 개정 작성은 최신 개정의 행위(계보 단건의 availableActions). 서버는 작성중에도 `revise`를 enabled:false(INVALID_STATE_TRANSITION)로 내려 주는데,
+  // 개정은 반려·철회·거절·만료 뒤의 행위라(screen-spec §7.2) 그 밖의 상태에서는 비활성 버튼도 그리지 않는다 — 실서버 대조(0bdddeb)에서 맞춘 차이
+  const actions = resolveActions(specs, isLatest ? detail.availableActions.filter((a) => a.action === 'revise' && (a.enabled || REVISABLE.includes(detail.status))) : []);
 
   const onAction = (a: ResolvedAction) => {
     if (a.action === 'revise') flow.open('revise');

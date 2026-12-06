@@ -116,7 +116,7 @@ describe('견적 문서 화면 — availableActions 경우별', () => {
     await ready();
     expect(document.querySelector('[data-slot="lines-edit"]')).toBeTruthy();
     expect(screen.getByRole('button', { name: '수정' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /개정 작성/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /개정 작성/ })).toBeNull(); // 서버가 revise를 enabled:false로 내려도(작성중) 그리지 않는다
     expect(document.querySelector('[data-slot="readonly-reason"]')).toBeNull();
   });
 
@@ -226,7 +226,7 @@ describe('견적 문서 화면 — 조건 수정(PATCH)', () => {
     await user.clear(date);
     await user.type(date, '2026-01-01');
     await user.click(within(dialog).getByRole('button', { name: '저장' }));
-    await waitFor(() => expect(within(dialog).getByText('유효기한을 오늘 이후로 고쳐주세요.')).toBeTruthy());
+    await waitFor(() => expect(within(dialog).getByText('유효일은 오늘(기업 시간대) 이후여야 합니다.')).toBeTruthy());
     expect(document.activeElement).toBe(date);
     // 412
     s.mode.patchFail = '412';

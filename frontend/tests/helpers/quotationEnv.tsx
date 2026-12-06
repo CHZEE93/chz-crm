@@ -174,7 +174,11 @@ export function createQuotationServer(revs: RevSpec[] = [{ revisionNo: 1, status
       { action: 'update', enabled: reason === null, reasonCode: reason },
       { action: 'save-lines', enabled: save === null, reasonCode: save },
     ];
-    if (isLatest && ['REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED'].includes(r.status)) out.push({ action: 'revise', enabled: true, reasonCode: null });
+    // 실서버(0bdddeb)는 최신 개정이면 늘 revise를 준다 — 가능하면 enabled, 아니면 INVALID_STATE_TRANSITION
+    if (isLatest) {
+      const can = ['REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED'].includes(r.status);
+      out.push({ action: 'revise', enabled: can, reasonCode: can ? null : 'INVALID_STATE_TRANSITION' });
+    }
     return out;
   };
   const rev = (n: number) => {
@@ -326,7 +330,7 @@ export function createQuotationServer(revs: RevSpec[] = [{ revisionNo: 1, status
             return problem(412, 'VERSION_CONFLICT', { currentVersion: cur.version });
           }
           if (typeof body!.validUntil === 'string' && body!.validUntil < '2026-12-06') {
-            return problem(422, 'VALIDATION_ERROR', { errors: [{ field: 'validUntil', code: 'VALID_UNTIL_PASSED', message: '유효 기한이 지났습니다.' }], nextAction: 'FIX_FIELDS' });
+            return problem(422, 'VALIDATION_ERROR', { errors: [{ field: 'validUntil', code: 'OUT_OF_RANGE', message: '유효일은 오늘(기업 시간대) 이후여야 합니다.' }], nextAction: 'FIX_FIELDS' });
           }
           if ('validUntil' in body!) cur.validUntil = body!.validUntil as string;
           if ('terms' in body!) cur.terms = body!.terms as string | null;
