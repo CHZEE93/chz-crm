@@ -141,7 +141,7 @@ export function LinesReadOnly({ lines, currency }: { lines: readonly QuotationLi
               <td className="num">{plain(l.unitPrice)}</td>
               <td className="num">{plain(l.discountRate)}</td>
               <td className="num">{plain(l.taxRate)}</td>
-              <td className="num supply">{money(l.lineNet, currency)}</td>
+              <td className="num c-supply">{money(l.lineNet, currency)}</td>
               <td className="num">{money(l.lineTax, currency)}</td>
             </tr>
           ))}

@@ -334,7 +334,7 @@ export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAct
                     <td className="num" data-col="taxRate" title="기업 기본 세율을 복사한 값. 행에서 고칠 수 없습니다.">
                       {taxRate === null ? '—' : plain(taxRate)}
                     </td>
-                    <td className={`num supply${stale}`} data-col="lineNet">
+                    <td className={`num c-supply${stale}`} data-col="lineNet">
                       {money(a?.lineNet, currency)}
                     </td>
                     <td className={`num${stale}`} data-col="lineTax">

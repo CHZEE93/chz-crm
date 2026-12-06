@@ -718,7 +718,7 @@ a.p-btn { text-decoration: none; }
 .c-items tbody tr:hover { background: var(--p-surface-box); }
 .c-items .ic { color: var(--p-text-2); text-align: center; }
 .c-items .code, .c-catlist .code { color: var(--p-text-2); margin-right: 4px; font-size: 12px; }
-.c-items .supply { font-weight: 700; }
+.c-items .c-supply { font-weight: 700; }
 .c-items td.c-edit-cell { white-space: normal; overflow: visible; padding-top: 4px; padding-bottom: 4px; }
 .c-items td.c-del { padding: 0 2px; overflow: visible; white-space: nowrap; }
 .c-items .p-btn.icon { width: 24px; height: 24px; padding: 0; }
