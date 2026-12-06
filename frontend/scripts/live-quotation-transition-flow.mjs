@@ -1,4 +1,4 @@
-/* global document, crypto, fetch -- page.evaluate 안의 브라우저 코드가 쓴다 */
+/* global document -- page.evaluate 안의 브라우저 코드가 쓴다 */
 // V6-FE-b 실서버 브라우저 대조 — 개발 서버(vite, `/api` 프록시)로 **실제 백엔드**에 붙어 견적 전이·수락 흐름을 한 번 통과한다(수동 실행, CI 아님).
 //
 //   (백엔드를 띄워 둔다: compose api + 시드 사용자, CRM_AUTH_ALLOWED_ORIGINS='["http://localhost:5199"]')
