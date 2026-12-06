@@ -152,18 +152,26 @@ PURGE_BATCH = 100
 
 
 def lock_throttle(session: Session, key_hash: str, now: datetime) -> LoginThrottle:
-    """그 키의 행을 (없으면 횟수 0으로 만들고) `FOR UPDATE`로 잠가 돌려준다. 같은 이메일 동시 시도는 줄을 선다."""
-    session.execute(
+    """그 키의 행을 (없으면 횟수 0으로 만들고) 잠가 돌려준다. 같은 이메일 동시 시도는 줄을 선다.
+
+    생성과 잠금을 **한 문장**으로 한다: `INSERT … ON CONFLICT DO UPDATE`(값은 그대로인 갱신) `RETURNING`.
+    충돌 시 기존 행을 잠그고 그 행을 돌려주며, 기다리는 사이 행이 지워지면(성공 로그인의 초기화·정리 작업) 서버가
+    스스로 다시 시도해 새 행을 만든다. `INSERT … DO NOTHING` 뒤 별도 `SELECT … FOR UPDATE`로 나누면, 충돌해서
+    아무것도 안 넣은 뒤 잠금을 쥔 쪽이 행을 지우고 커밋하는 순간 SELECT가 행 없음으로 끝난다(`NoResultFound`→500).
+    """
+    stmt = (
         pg_insert(LoginThrottle)
         .values(key_hash=key_hash, failed_count=0, locked_until=None, updated_at=now)
-        .on_conflict_do_nothing(index_elements=[LoginThrottle.key_hash])
+        .on_conflict_do_update(
+            index_elements=[LoginThrottle.key_hash],
+            set_={"failed_count": LoginThrottle.failed_count},  # 값 변경 없이 행 잠금만
+        )
+        .returning(LoginThrottle)
     )
-    return session.scalars(
-        select(LoginThrottle)
-        .where(LoginThrottle.key_hash == key_hash)
-        .with_for_update()
-        .execution_options(populate_existing=True)
+    row: LoginThrottle = session.scalars(
+        select(LoginThrottle).from_statement(stmt).execution_options(populate_existing=True)
     ).one()
+    return row
 
 
 def delete_throttle(session: Session, key_hash: str) -> None:
