@@ -103,10 +103,10 @@ export function Tabs({ tabs, selectedId, onSelect, label, idPrefix }: TabsProps)
 }
 
 /** 탭 패널 — 선택된 패널만 내용을 그린다(안의 조회는 그 탭을 열 때 시작) */
-export function TabPanel({ idPrefix, id, selected, children }: { idPrefix: string; id: string; selected: boolean; children: ReactNode }) {
+export function TabPanel({ idPrefix, id, selected, children, keepMounted }: { idPrefix: string; id: string; selected: boolean; children: ReactNode; /** 숨겨도 내용을 지우지 않는다(편집 중인 입력이 탭을 옮겨도 남게) */ keepMounted?: boolean }) {
   return (
     <div className="c-tabpanel" role="tabpanel" id={panelId(idPrefix, id)} aria-labelledby={tabId(idPrefix, id)} tabIndex={0} hidden={!selected}>
-      {selected ? children : null}
+      {selected || keepMounted ? children : null}
     </div>
   );
 }

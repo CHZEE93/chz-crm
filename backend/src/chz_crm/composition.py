@@ -21,6 +21,7 @@ from chz_crm.modules.activity import public as activity
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
+from chz_crm.modules.quotation import public as quotation
 from chz_crm.modules.sales import public as sales
 from chz_crm.shared.config import Settings
 from chz_crm.shared.hooks import HookPoint, HookRegistry
@@ -100,6 +101,22 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     )
     registry.register(
         iam.BASE_CURRENCY_CHANGE_GUARD, sales.base_currency_change_guard(), provider="sales"
+    )
+    # V6 C-08: 고객·영업기회 단건 탭 건수(견적), 영업기회 `create-quotation`, 견적이 있으면 기준 통화 변경 거부.
+    # 견적은 고객·영업에 의존한다(반대 방향 금지). 보관 가드·Lost 훅·이관 훅은 C-09·C-10에서.
+    registry.register(
+        customer.ACCOUNT_RELATED_COUNTER, quotation.account_related_counter(), provider="quotation"
+    )
+    registry.register(
+        sales.OPPORTUNITY_RELATED_COUNTER,
+        quotation.opportunity_related_counter(),
+        provider="quotation",
+    )
+    registry.register(
+        sales.RELATED_ACTION_PROVIDER, quotation.sales_related_actions(), provider="quotation"
+    )
+    registry.register(
+        iam.BASE_CURRENCY_CHANGE_GUARD, quotation.base_currency_change_guard(), provider="quotation"
     )
 
 

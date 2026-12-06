@@ -136,10 +136,8 @@ def test_migrated_schema_warns_only_for_deferred_foreign_keys(admin_engine: Engi
         assert check_schema_conventions(conn, warnings=warnings) == []
     joined = "\n".join(warnings)
     assert not any("app_user" in w for w in warnings), joined  # F-04가 걸었다(0007)
-    assert (
-        "integration_request: 보류 FK source_revision_id → quotation_revision 아직 없음 (PHASE 3)"
-        in warnings
-    ), joined
+    # V6 C-08(0017)이 integration_request.source_revision_id → quotation_revision을 걸어 보류 목록이 비었다
+    assert not any("source_revision_id" in w for w in warnings), joined
 
 
 # ---------------------------------------------------------------- F-02b: 인덱스 선두·보류 FK

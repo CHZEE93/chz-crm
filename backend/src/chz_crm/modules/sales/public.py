@@ -349,6 +349,17 @@ def opportunity_links(session: Session, ids: Sequence[UUID]) -> dict[UUID, Oppor
     return activity_links.opportunity_links(session, ids)
 
 
+def opportunity_primary_contact(session: Session, opportunity_id: UUID) -> UUID | None:
+    """기회의 고객 담당자 id(없으면 None). 견적 생성 시 고객 담당자 기본값(V6). 범위 검사 없음."""
+    from sqlalchemy import select
+
+    from chz_crm.modules.sales.infrastructure.opportunity_models import Opportunity
+
+    return session.scalar(
+        select(Opportunity.primary_contact_id).where(Opportunity.id == opportunity_id)
+    )
+
+
 def source_lead_ids(session: Session, opportunity_ids: Sequence[UUID]) -> dict[UUID, UUID]:
     """기회 id → 원본 Lead id(Lead 전환으로 생긴 기회만)."""
     from chz_crm.modules.sales.application import activity_links
@@ -380,6 +391,7 @@ __all__ = [
     "mark_won",
     "opportunity_archive_guard",
     "opportunity_links",
+    "opportunity_primary_contact",
     "opportunity_refs",
     "owned_sales_records",
     "pipeline_seed_summary",

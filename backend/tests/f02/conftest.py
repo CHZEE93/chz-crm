@@ -26,6 +26,7 @@ from tests.f02.sample_models import (
     SampleChild,
     SampleParent,
 )
+from tests.revision_rows import insert_revision
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -62,6 +63,12 @@ def companies(owner_engine: Engine) -> Companies:
         a=TenantContext(company_id=a, user_id=ua),
         b=TenantContext(company_id=b, user_id=ub),
     )
+
+
+@pytest.fixture
+def revisions(owner_engine: Engine, companies: Companies) -> dict[UUID, UUID]:
+    """기업 id → 그 기업의 견적 개정 id. `integration_request.source_revision_id` FK(0017) 대상(가상 데이터)."""
+    return {t.company_id: insert_revision(owner_engine, t) for t in (companies.a, companies.b)}
 
 
 UowFactory = Callable[[TenantContext | None], UnitOfWork]

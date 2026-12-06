@@ -154,13 +154,15 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
       // V4-BE-b(235b84c): 단건 끝에 활동 기록·Task 추가(권한이 있을 때)
       { action: 'log-activity', enabled: true, reasonCode: null },
       { action: 'add-task', enabled: true, reasonCode: null },
+      // V6-BE C-08(0bdddeb): 진행 중이고 계보가 없으면 enabled(견적 작성 권한이 있을 때만 항목이 있다)
+      { action: 'create-quotation', enabled: true, reasonCode: null },
     ]);
     const m = (await detail(mgr, a.id)).availableActions;
-    expect(m.map((x) => x.action)).toEqual(['update', 'change-stage', 'lose', 'reopen', 'transfer', 'log-activity', 'add-task']);
+    expect(m.map((x) => x.action)).toEqual(['update', 'change-stage', 'lose', 'reopen', 'transfer', 'log-activity', 'add-task', 'create-quotation']);
     expect(m.find((x) => x.action === 'reopen')).toEqual({ action: 'reopen', enabled: false, reasonCode: 'INVALID_STATE_TRANSITION' });
     expect(m.find((x) => x.action === 'transfer')).toEqual({ action: 'transfer', enabled: true, reasonCode: null });
     expect((await failure(get(rep, '/opportunities/00000000-0000-4000-8000-000000000000'))).problem.status).toBe(404);
-    expect(res.data.relatedCounts).toEqual({ activities: 0, openTasks: 0, quotations: null }); // 활동·Task는 V4(2a1fedd)부터 숫자, 견적은 V6 전이라 null
+    expect(res.data.relatedCounts).toEqual({ activities: 0, openTasks: 0, quotations: 0 }); // 활동·Task는 V4(2a1fedd)부터, 견적 건수는 V6 C-08(0bdddeb)부터 숫자
   });
 
   it('수정: 옛 version → 412 VERSION_CONFLICT + currentVersion / 200 version+1·ETag / 바꾼 필드만 / null로 지우기 / 통화 제약 422', async () => {
@@ -215,6 +217,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
       ['lose', false, 'INVALID_STATE_TRANSITION'],
       ['log-activity', true, null], // 종결 대상에도 활동은 기록한다
       ['add-task', false, 'TASK_TARGET_CLOSED'], // 종결 대상에는 새 Task 불가
+      ['create-quotation', false, 'INVALID_STATE_TRANSITION'], // 종결된 영업기회에는 새 견적 불가(V6 C-08)
     ]);
     const lost = (await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, status: 'LOST' })).data.items[0] as OpportunityItem;
     expect(lost).toMatchObject({ id: b.id, lossReason: { code: 'OTHER' }, wonAmount: null });

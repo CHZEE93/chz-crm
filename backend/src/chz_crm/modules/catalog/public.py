@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
@@ -28,6 +29,47 @@ class ProductRef:
     uom_id: UUID
     base_price: Decimal
     default_tax_rate_id: UUID | None
+
+
+@dataclass(frozen=True)
+class ProductState:
+    """품목의 지금 값과 선택 가능 여부(여러 행을 한 번에 검사하는 견적 행 검증·응답용, V6)."""
+
+    id: UUID
+    code: str
+    name: str
+    type: str
+    uom_id: UUID
+    base_price: Decimal
+    default_tax_rate_id: UUID | None
+    is_active: bool
+    is_sellable: bool
+
+    @property
+    def is_selectable(self) -> bool:
+        """새 라인에서 고를 수 있는가(E1: 활성이고 선택 가능)."""
+        return self.is_active and self.is_sellable
+
+
+def product_states(session: Session, ids: Collection[UUID]) -> dict[UUID, ProductState]:
+    """품목 id → 지금 값(현재 기업, 자동 기업 필터). 없는 id·다른 기업 id는 빠진다. 선택 가능 여부는 호출자가 판단한다
+    (`require_selectable_product`와 같은 규칙 `is_selectable`) — 한 요청의 모든 행 오류를 한 번에 모으기 위해서다."""
+    from chz_crm.modules.catalog.application.product_service import products_by_id
+
+    return {
+        p.id: ProductState(
+            id=p.id,
+            code=p.code,
+            name=p.name,
+            type=p.type,
+            uom_id=p.uom_id,
+            base_price=p.base_price,
+            default_tax_rate_id=p.default_tax_rate_id,
+            is_active=p.is_active,
+            is_sellable=p.is_sellable,
+        )
+        for p in products_by_id(session, ids)
+    }
 
 
 def require_selectable_product(

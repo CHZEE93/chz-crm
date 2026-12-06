@@ -15,6 +15,7 @@ from chz_crm.modules.iam.infrastructure import models as iam_models
 from chz_crm.modules.iam.infrastructure import rbac_models as iam_rbac_models
 from chz_crm.modules.iam.infrastructure import reference_models as iam_reference_models
 from chz_crm.modules.integration.infrastructure import models as integration_models
+from chz_crm.modules.quotation.infrastructure import models as quotation_models
 from chz_crm.modules.sales.infrastructure import lead_models as sales_lead_models
 from chz_crm.modules.sales.infrastructure import models as sales_models
 from chz_crm.modules.sales.infrastructure import opportunity_models as sales_opportunity_models
@@ -35,6 +36,7 @@ __all__ = [
     "iam_reference_models",
     "idempotency_models",
     "integration_models",
+    "quotation_models",
     "sales_lead_models",
     "sales_models",
     "sales_opportunity_models",

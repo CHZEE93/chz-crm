@@ -30,6 +30,7 @@ export const CHECKS = [
   'opportunity-check',
   'activity-check',
   'task-check',
+  'quotation-check',
 ];
 
 function fail(msg) {

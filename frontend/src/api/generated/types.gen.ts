@@ -636,6 +636,48 @@ export type AvailableAction = {
 };
 
 /**
+ * CalculatedLine
+ *
+ * 미리보기 행(요청 순서). 입력 칸은 검증을 통과한 값(정규화된 고정 자릿수), 아니면 `null`.
+ *
+ * 금액은 그 행 전체가 유효할 때만 있고, 잘못된 행은 `lineNet`·`lineTax`·`lineTotal`이 `null`.
+ */
+export type CalculatedLine = {
+    /**
+     * Discountrate
+     */
+    discountRate: string | null;
+    /**
+     * Linenet
+     */
+    lineNet: string | null;
+    /**
+     * Linetax
+     */
+    lineTax: string | null;
+    /**
+     * Linetotal
+     */
+    lineTotal: string | null;
+    /**
+     * Productid
+     */
+    productId: string | null;
+    /**
+     * Quantity
+     */
+    quantity: string | null;
+    /**
+     * Taxrate
+     */
+    taxRate: string | null;
+    /**
+     * Unitprice
+     */
+    unitPrice: string | null;
+};
+
+/**
  * ChangeStageIn
  */
 export type ChangeStageIn = {
@@ -1860,6 +1902,28 @@ export type PageProductItem = {
 };
 
 /**
+ * Page[QuotationItem]
+ */
+export type PageQuotationItem = {
+    /**
+     * Items
+     */
+    items: Array<QuotationItem>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Pagesize
+     */
+    pageSize: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TaskItem]
  */
 export type PageTaskItem = {
@@ -2245,9 +2309,670 @@ export type ProductPatchIn = {
 };
 
 /**
+ * ProductStateOut
+ *
+ * 행 품목의 **지금** 카탈로그 상태(스냅샷 아님) — 화면의 종류 아이콘·`비활성 품목`·`단가 수정됨` 표시용.
+ */
+export type ProductStateOut = {
+    /**
+     * Baseprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    basePrice: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Isactive
+     */
+    isActive: boolean;
+    /**
+     * Issellable
+     */
+    isSellable: boolean;
+    /**
+     * Type
+     */
+    type: 'GOODS' | 'SERVICE';
+};
+
+/**
  * ProductType
  */
 export type ProductType = 'GOODS' | 'SERVICE';
+
+/**
+ * QuotationCalculateIn
+ *
+ * `POST /quotations/calculate` — 저장 없는 미리보기. 라인 0건·빈 칸도 받는다.
+ *
+ * 편집 중인 개정의 행(`id`)을 함께 보내려면 `quotationId`·`revisionNo`를 같이 준다 — 그 개정에 있는 같은 품목의 행은
+ * 저장과 똑같이 스냅샷 세율을 쓰고 비활성 품목도 허용한다. 조회 범위 밖·없는 견적은 `quotationId` `INVALID_VALUE`.
+ */
+export type QuotationCalculateIn = {
+    /**
+     * Lines
+     */
+    lines?: Array<QuotationLineIn>;
+    /**
+     * Quotationid
+     */
+    quotationId?: string | null;
+    /**
+     * Revisionno
+     */
+    revisionNo?: number | null;
+};
+
+/**
+ * QuotationCalculateOut
+ *
+ * `POST /quotations/calculate` 응답(항상 200). 필드 이름은 저장된 개정·행과 같다.
+ *
+ * 잘못된 행이 하나라도 있거나 문서 한도(합계 금액·200행)를 넘으면 `subtotal`·`taxTotal`·`grandTotal`은 `null`.
+ * `errors[]`는 저장 API 422의 `errors[]`와 같은 스키마(`FieldError`)·경로·코드
+ * (`lines[2].quantity`, `totals`, `lines`).
+ */
+export type QuotationCalculateOut = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    /**
+     * Grandtotal
+     */
+    grandTotal: string | null;
+    /**
+     * Lines
+     */
+    lines: Array<CalculatedLine>;
+    /**
+     * Roundingmode
+     */
+    roundingMode: 'HALF_UP';
+    /**
+     * Subtotal
+     */
+    subtotal: string | null;
+    /**
+     * Taxcalcmode
+     */
+    taxCalcMode: 'LINE';
+    /**
+     * Taxtotal
+     */
+    taxTotal: string | null;
+};
+
+/**
+ * QuotationCreateIn
+ *
+ * `POST /quotations` — 영업기회에서 견적 계보와 첫 DRAFT 개정(개정 1)을 만든다. 고객은 기회의 고객.
+ *
+ * `lines`는 선택(같은 행 검증, 잘못되면 422 — 계보도 만들지 않는다).
+ */
+export type QuotationCreateIn = {
+    /**
+     * Contactid
+     */
+    contactId?: string | null;
+    /**
+     * Lines
+     */
+    lines?: Array<QuotationLineIn>;
+    /**
+     * Opportunityid
+     */
+    opportunityId: string;
+    /**
+     * Terms
+     */
+    terms?: string | null;
+    /**
+     * Validuntil
+     */
+    validUntil: string;
+};
+
+/**
+ * QuotationDetail
+ *
+ * 계보 단건: 문서형 견적 화면을 한 번에 그린다 — 머리 정보·고객/담당자/기회 참조·최신 개정(행·합계)·개정 목록.
+ *
+ * 응답 헤더 `ETag` = 계보 `version`. `availableActions`는 최신 개정에 대한 행위
+ * (`latestRevision.availableActions`와 같다).
+ */
+export type QuotationDetail = {
+    /**
+     * Acceptedrevisionid
+     */
+    acceptedRevisionId: string | null;
+    account: AccountRefOut;
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
+    contact: ContactRef | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    createdBy: UserRef;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Effectivestatus
+     */
+    effectiveStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Expiresat
+     */
+    expiresAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Latestgrandtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    latestGrandTotal: string;
+    latestRevision: QuotationRevisionDetail;
+    /**
+     * Latestrevisionno
+     */
+    latestRevisionNo: number;
+    /**
+     * Latestsubtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    latestSubtotal: string;
+    opportunity: QuotationOpportunityRef;
+    owner: UserRef;
+    /**
+     * Quotenumber
+     */
+    quoteNumber: string;
+    /**
+     * Revisions
+     */
+    revisions: Array<QuotationRevisionSummary>;
+    /**
+     * Status
+     */
+    status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Validuntil
+     */
+    validUntil: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * QuotationItem
+ *
+ * 목록 항목(견적 계보 = 최신 개정 기준). `version`은 계보 `version`(새 개정 `If-Match`).
+ */
+export type QuotationItem = {
+    account: AccountRefOut;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    createdBy: UserRef;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Effectivestatus
+     */
+    effectiveStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Expiresat
+     */
+    expiresAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Latestgrandtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    latestGrandTotal: string;
+    /**
+     * Latestrevisionno
+     */
+    latestRevisionNo: number;
+    /**
+     * Latestsubtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    latestSubtotal: string;
+    opportunity: QuotationOpportunityRef;
+    owner: UserRef;
+    /**
+     * Quotenumber
+     */
+    quoteNumber: string;
+    /**
+     * Status
+     */
+    status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Validuntil
+     */
+    validUntil: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * QuotationLineIn
+ *
+ * 견적 행 입력. 형식·범위·품목 검사는 서버 검증 함수가 모든 행에 대해 한 번에 한다(스키마는 느슨하다).
+ *
+ * 선언 밖 필드는 `lines[i].<필드>` `UNKNOWN_FIELD`, `taxRate`는 `TAX_RATE_READ_ONLY`(행 세율 읽기 전용).
+ */
+export type QuotationLineIn = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Discountrate
+     *
+     * 할인율 %(소수 2자리 이하, 0~100). 생략하면 0
+     */
+    discountRate?: string;
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Productid
+     */
+    productId: string;
+    /**
+     * Quantity
+     *
+     * 수량 Decimal 문자열(소수 4자리 이하, 0보다 큼, 999,999.9999 이하)
+     */
+    quantity: string;
+    /**
+     * Unitprice
+     *
+     * 단가 Decimal 문자열(소수 4자리 이하, 0 이상, 999,999,999.9999 이하)
+     */
+    unitPrice: string;
+};
+
+/**
+ * QuotationLineOut
+ *
+ * 저장된 행. 코드·명칭·단위·단가·할인·세율은 스냅샷이라 카탈로그가 바뀌어도 그대로다(E2).
+ */
+export type QuotationLineOut = {
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Discountrate
+     *
+     * Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).
+     */
+    discountRate: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Linenet
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    lineNet: string;
+    /**
+     * Lineno
+     */
+    lineNo: number;
+    /**
+     * Linetax
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    lineTax: string;
+    /**
+     * Linetotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    lineTotal: string;
+    product: ProductStateOut;
+    /**
+     * Productcode
+     */
+    productCode: string;
+    /**
+     * Productid
+     */
+    productId: string;
+    /**
+     * Productname
+     */
+    productName: string;
+    /**
+     * Quantity
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    quantity: string;
+    /**
+     * Taxrate
+     *
+     * Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).
+     */
+    taxRate: string;
+    /**
+     * Unitprice
+     *
+     * Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).
+     */
+    unitPrice: string;
+    /**
+     * Uomcode
+     */
+    uomCode: string;
+};
+
+/**
+ * QuotationLinesIn
+ *
+ * `PUT /quotations/{id}/revisions/{revNo}/lines` — 개정 단위 일괄 교체(목록 전체, 최대 200행). 빈 목록 허용.
+ */
+export type QuotationLinesIn = {
+    /**
+     * Lines
+     */
+    lines?: Array<QuotationLineIn>;
+};
+
+/**
+ * QuotationOpportunityRef
+ *
+ * 영업기회 참조 요약.
+ */
+export type QuotationOpportunityRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Opportunitynumber
+     */
+    opportunityNumber: string;
+    /**
+     * Status
+     */
+    status: 'OPEN' | 'WON' | 'LOST';
+};
+
+/**
+ * QuotationRevisionDetail
+ *
+ * 개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장의 응답). 응답 헤더 `ETag` = 개정 `version`.
+ *
+ * 합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 다음 단위(C-09·C-10) 필드는 지금은 항상 `null`.
+ */
+export type QuotationRevisionDetail = {
+    /**
+     * Availableactions
+     */
+    availableActions: Array<AvailableAction>;
+    /**
+     * Closereason
+     */
+    closeReason: string | null;
+    /**
+     * Copiedfromrevisionno
+     */
+    copiedFromRevisionNo: number | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    createdBy: UserRef;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Decidedat
+     */
+    decidedAt: string | null;
+    decidedBy: UserRef | null;
+    /**
+     * Decisionreason
+     */
+    decisionReason: string | null;
+    /**
+     * Effectivestatus
+     */
+    effectiveStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Expiresat
+     */
+    expiresAt: string;
+    /**
+     * Grandtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    grandTotal: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Islatest
+     */
+    isLatest: boolean;
+    /**
+     * Lines
+     */
+    lines: Array<QuotationLineOut>;
+    /**
+     * Quotationid
+     */
+    quotationId: string;
+    /**
+     * Quotenumber
+     */
+    quoteNumber: string;
+    /**
+     * Revisionno
+     */
+    revisionNo: number;
+    /**
+     * Roundingmode
+     */
+    roundingMode: 'HALF_UP';
+    /**
+     * Sentat
+     */
+    sentAt: string | null;
+    /**
+     * Status
+     */
+    status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Statushistory
+     */
+    statusHistory: Array<StatusHistoryEntry>;
+    /**
+     * Submittedat
+     */
+    submittedAt: string | null;
+    submittedBy: UserRef | null;
+    /**
+     * Subtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    subtotal: string;
+    /**
+     * Taxcalcmode
+     */
+    taxCalcMode: 'LINE';
+    /**
+     * Taxtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    taxTotal: string;
+    /**
+     * Terms
+     */
+    terms: string | null;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    updatedBy: UserRef;
+    /**
+     * Validuntil
+     */
+    validUntil: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * QuotationRevisionList
+ */
+export type QuotationRevisionList = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Items
+     */
+    items: Array<QuotationRevisionSummary>;
+};
+
+/**
+ * QuotationRevisionPatchIn
+ *
+ * DRAFT 개정의 머리 정보 수정(보낸 필드만). `If-Match`는 개정 `version`, 성공하면 개정 `version` +1.
+ *
+ * `validUntil`을 바꾸면 `expiresAt`을 다시 계산한다(오늘 이후만 — 유효일이 지난 DRAFT를 다시 유효하게, dm §3.3).
+ * `contactId`는 계보의 고객 담당자(모든 개정 공통)를 바꾼다. `null`은 담당자 지우기, `terms` `null`은 지우기.
+ */
+export type QuotationRevisionPatchIn = {
+    /**
+     * Contactid
+     */
+    contactId?: string | null;
+    /**
+     * Terms
+     */
+    terms?: string | null;
+    /**
+     * Validuntil
+     */
+    validUntil?: string | null;
+};
+
+/**
+ * QuotationRevisionSummary
+ *
+ * 개정 목록 항목(개정 드롭다운·`개정·상태 이력` 탭). 개정 번호 내림차순.
+ */
+export type QuotationRevisionSummary = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    createdBy: UserRef;
+    /**
+     * Effectivestatus
+     */
+    effectiveStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Expiresat
+     */
+    expiresAt: string;
+    /**
+     * Grandtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    grandTotal: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Islatest
+     */
+    isLatest: boolean;
+    /**
+     * Revisionno
+     */
+    revisionNo: number;
+    /**
+     * Status
+     */
+    status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Subtotal
+     *
+     * 금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).
+     */
+    subtotal: string;
+    /**
+     * Validuntil
+     */
+    validUntil: string;
+    /**
+     * Version
+     */
+    version: number;
+};
 
 /**
  * ReasonIn
@@ -2293,6 +3018,25 @@ export type ReopenIn = {
      * Targetstageid
      */
     targetStageId?: string | null;
+};
+
+/**
+ * ReviseIn
+ *
+ * `POST /quotations/{id}/actions/revise` — 최신 개정을 복사해 새 DRAFT를 만든다(`revisionNo` = 최신 + 1).
+ *
+ * 원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED여야 한다. 이번 단위(C-08)는 SENT 즉시
+ * 개정(철회 + 새 DRAFT)과 만료 기록이 필요한 개정을 지원하지 않는다(409 `INVALID_STATE_TRANSITION`, C-09에서 추가).
+ */
+export type ReviseIn = {
+    /**
+     * Fromrevisionno
+     */
+    fromRevisionNo: number;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -2445,6 +3189,39 @@ export type StageSummaryOut = {
      * Total
      */
     total: number;
+};
+
+/**
+ * StatusHistoryEntry
+ *
+ * 개정 상태 이력 한 건(시각 오름차순). 개정을 만들면 `fromStatus: null → DRAFT` 한 건.
+ */
+export type StatusHistoryEntry = {
+    actor: UserRef;
+    /**
+     * Effectiveat
+     */
+    effectiveAt: string;
+    /**
+     * Fromstatus
+     */
+    fromStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Recordedat
+     */
+    recordedAt: string;
+    /**
+     * Tostatus
+     */
+    toStatus: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
 };
 
 /**
@@ -6639,6 +7416,648 @@ export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse
 };
 
 export type DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponse = DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses[keyof DeactivateProductApiV1ProductsProductIdActionsDeactivatePostResponses];
+
+export type ListQuotationsApiV1QuotationsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 페이지 번호(1부터).
+         */
+        page?: number;
+        /**
+         * 페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).
+         */
+        pageSize?: number;
+        /**
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         */
+        sort?: string;
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * accountId 일치. 같은 키를 반복하면 IN.
+         */
+        accountId?: Array<string>;
+        /**
+         * accountId ne.
+         */
+        'accountId[ne]'?: string;
+        /**
+         * accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'accountId[in]'?: string;
+        /**
+         * opportunityId 일치. 같은 키를 반복하면 IN.
+         */
+        opportunityId?: Array<string>;
+        /**
+         * opportunityId ne.
+         */
+        'opportunityId[ne]'?: string;
+        /**
+         * opportunityId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'opportunityId[in]'?: string;
+        /**
+         * ownerUserId 일치. 같은 키를 반복하면 IN.
+         */
+        ownerUserId?: Array<string>;
+        /**
+         * ownerUserId ne.
+         */
+        'ownerUserId[ne]'?: string;
+        /**
+         * ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'ownerUserId[in]'?: string;
+        /**
+         * status 일치. 같은 키를 반복하면 IN.
+         */
+        status?: Array<'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED'>;
+        /**
+         * status ne.
+         */
+        'status[ne]'?: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+        /**
+         * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'status[in]'?: string;
+        /**
+         * quoteNumber 일치. 같은 키를 반복하면 IN.
+         */
+        quoteNumber?: Array<string>;
+        /**
+         * quoteNumber ne.
+         */
+        'quoteNumber[ne]'?: string;
+        /**
+         * quoteNumber IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'quoteNumber[in]'?: string;
+        /**
+         * quoteNumber에 포함(대소문자 무시).
+         */
+        'quoteNumber[contains]'?: string;
+        /**
+         * expiresAt 일치. 같은 키를 반복하면 IN.
+         */
+        expiresAt?: Array<string>;
+        /**
+         * expiresAt ne.
+         */
+        'expiresAt[ne]'?: string;
+        /**
+         * expiresAt gt.
+         */
+        'expiresAt[gt]'?: string;
+        /**
+         * expiresAt gte.
+         */
+        'expiresAt[gte]'?: string;
+        /**
+         * expiresAt lt.
+         */
+        'expiresAt[lt]'?: string;
+        /**
+         * expiresAt lte.
+         */
+        'expiresAt[lte]'?: string;
+        /**
+         * expiresAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'expiresAt[in]'?: string;
+        /**
+         * createdAt 일치. 같은 키를 반복하면 IN.
+         */
+        createdAt?: Array<string>;
+        /**
+         * createdAt ne.
+         */
+        'createdAt[ne]'?: string;
+        /**
+         * createdAt gt.
+         */
+        'createdAt[gt]'?: string;
+        /**
+         * createdAt gte.
+         */
+        'createdAt[gte]'?: string;
+        /**
+         * createdAt lt.
+         */
+        'createdAt[lt]'?: string;
+        /**
+         * createdAt lte.
+         */
+        'createdAt[lte]'?: string;
+        /**
+         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'createdAt[in]'?: string;
+        /**
+         * updatedAt 일치. 같은 키를 반복하면 IN.
+         */
+        updatedAt?: Array<string>;
+        /**
+         * updatedAt ne.
+         */
+        'updatedAt[ne]'?: string;
+        /**
+         * updatedAt gt.
+         */
+        'updatedAt[gt]'?: string;
+        /**
+         * updatedAt gte.
+         */
+        'updatedAt[gte]'?: string;
+        /**
+         * updatedAt lt.
+         */
+        'updatedAt[lt]'?: string;
+        /**
+         * updatedAt lte.
+         */
+        'updatedAt[lte]'?: string;
+        /**
+         * updatedAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'updatedAt[in]'?: string;
+    };
+    url: '/api/v1/quotations';
+};
+
+export type ListQuotationsApiV1QuotationsGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type ListQuotationsApiV1QuotationsGetError = ListQuotationsApiV1QuotationsGetErrors[keyof ListQuotationsApiV1QuotationsGetErrors];
+
+export type ListQuotationsApiV1QuotationsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageQuotationItem;
+};
+
+export type ListQuotationsApiV1QuotationsGetResponse = ListQuotationsApiV1QuotationsGetResponses[keyof ListQuotationsApiV1QuotationsGetResponses];
+
+export type CreateQuotationApiV1QuotationsPostData = {
+    body: QuotationCreateIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/quotations';
+};
+
+export type CreateQuotationApiV1QuotationsPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CreateQuotationApiV1QuotationsPostError = CreateQuotationApiV1QuotationsPostErrors[keyof CreateQuotationApiV1QuotationsPostErrors];
+
+export type CreateQuotationApiV1QuotationsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: QuotationDetail;
+};
+
+export type CreateQuotationApiV1QuotationsPostResponse = CreateQuotationApiV1QuotationsPostResponses[keyof CreateQuotationApiV1QuotationsPostResponses];
+
+export type CalculateApiV1QuotationsCalculatePostData = {
+    body: QuotationCalculateIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/quotations/calculate';
+};
+
+export type CalculateApiV1QuotationsCalculatePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type CalculateApiV1QuotationsCalculatePostError = CalculateApiV1QuotationsCalculatePostErrors[keyof CalculateApiV1QuotationsCalculatePostErrors];
+
+export type CalculateApiV1QuotationsCalculatePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationCalculateOut;
+};
+
+export type CalculateApiV1QuotationsCalculatePostResponse = CalculateApiV1QuotationsCalculatePostResponses[keyof CalculateApiV1QuotationsCalculatePostResponses];
+
+export type GetQuotationApiV1QuotationsQuotationIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}';
+};
+
+export type GetQuotationApiV1QuotationsQuotationIdGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetQuotationApiV1QuotationsQuotationIdGetError = GetQuotationApiV1QuotationsQuotationIdGetErrors[keyof GetQuotationApiV1QuotationsQuotationIdGetErrors];
+
+export type GetQuotationApiV1QuotationsQuotationIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationDetail;
+};
+
+export type GetQuotationApiV1QuotationsQuotationIdGetResponse = GetQuotationApiV1QuotationsQuotationIdGetResponses[keyof GetQuotationApiV1QuotationsQuotationIdGetResponses];
+
+export type ReviseApiV1QuotationsQuotationIdActionsRevisePostData = {
+    body: ReviseIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/actions/revise';
+};
+
+export type ReviseApiV1QuotationsQuotationIdActionsRevisePostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ReviseApiV1QuotationsQuotationIdActionsRevisePostError = ReviseApiV1QuotationsQuotationIdActionsRevisePostErrors[keyof ReviseApiV1QuotationsQuotationIdActionsRevisePostErrors];
+
+export type ReviseApiV1QuotationsQuotationIdActionsRevisePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationDetail;
+};
+
+export type ReviseApiV1QuotationsQuotationIdActionsRevisePostResponse = ReviseApiV1QuotationsQuotationIdActionsRevisePostResponses[keyof ReviseApiV1QuotationsQuotationIdActionsRevisePostResponses];
+
+export type ListRevisionsApiV1QuotationsQuotationIdRevisionsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/revisions';
+};
+
+export type ListRevisionsApiV1QuotationsQuotationIdRevisionsGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type ListRevisionsApiV1QuotationsQuotationIdRevisionsGetError = ListRevisionsApiV1QuotationsQuotationIdRevisionsGetErrors[keyof ListRevisionsApiV1QuotationsQuotationIdRevisionsGetErrors];
+
+export type ListRevisionsApiV1QuotationsQuotationIdRevisionsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationRevisionList;
+};
+
+export type ListRevisionsApiV1QuotationsQuotationIdRevisionsGetResponse = ListRevisionsApiV1QuotationsQuotationIdRevisionsGetResponses[keyof ListRevisionsApiV1QuotationsQuotationIdRevisionsGetResponses];
+
+export type GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetData = {
+    body?: never;
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+        /**
+         * Revision No
+         */
+        revision_no: number;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/revisions/{revision_no}';
+};
+
+export type GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetError = GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetErrors[keyof GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetErrors];
+
+export type GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationRevisionDetail;
+};
+
+export type GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetResponse = GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetResponses[keyof GetRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoGetResponses];
+
+export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchData = {
+    body: QuotationRevisionPatchIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+        /**
+         * Revision No
+         */
+        revision_no: number;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/revisions/{revision_no}';
+};
+
+export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchError = UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchErrors[keyof UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchErrors];
+
+export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationRevisionDetail;
+};
+
+export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponse = UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponses[keyof UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponses];
+
+export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutData = {
+    body: QuotationLinesIn;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+        /**
+         * Revision No
+         */
+        revision_no: number;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/revisions/{revision_no}/lines';
+};
+
+export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutError = ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutErrors[keyof ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutErrors];
+
+export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationRevisionDetail;
+};
+
+export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponse = ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponses[keyof ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponses];
 
 export type ListTasksApiV1TasksGetData = {
     body?: never;

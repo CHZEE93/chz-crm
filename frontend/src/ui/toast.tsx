@@ -8,18 +8,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export const TOAST_MS = 4000;
+export const ACTION_TOAST_MS = 8000;
 
 /** `tone: 'error'`는 낙관적 갱신 실패 등(screen-spec §10 오류 토스트 변형) — 글자 앞 ⚠로 색에만 기대지 않는다 */
-export type ToastOptions = { tone?: 'error' };
+export type ToastOptions = {
+  tone?: 'error';
+  /** 토스트 안의 버튼 하나(예: 저장 전 편집의 `되돌리기`). 업무 전이에는 쓰지 않는다. 누르면 토스트가 닫힌다. 버튼이 있으면 읽고 누를 시간을 위해 더 오래 둔다 */
+  action?: { label: string; onAction: () => void };
+};
 type Show = (message: string, opts?: ToastOptions) => void;
 const ToastContext = createContext<Show | null>(null);
 
 export function ToastProvider({ children, duration = TOAST_MS }: { children: ReactNode; duration?: number }) {
-  const [toast, setToast] = useState<{ id: number; message: string; tone?: 'error' } | null>(null);
-  const show = useCallback<Show>((message, opts) => setToast((t) => ({ id: (t?.id ?? 0) + 1, message, tone: opts?.tone })), []);
+  const [toast, setToast] = useState<{ id: number; message: string; tone?: 'error'; action?: ToastOptions['action'] } | null>(null);
+  const show = useCallback<Show>((message, opts) => setToast((t) => ({ id: (t?.id ?? 0) + 1, message, tone: opts?.tone, action: opts?.action })), []);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), duration);
+    const timer = setTimeout(() => setToast(null), toast.action ? Math.max(duration, ACTION_TOAST_MS) : duration);
     return () => clearTimeout(timer);
   }, [toast, duration]);
   const value = useMemo(() => show, [show]);
@@ -31,6 +36,20 @@ export function ToastProvider({ children, duration = TOAST_MS }: { children: Rea
           <div className="p-toast" key={toast.id} data-tone={toast.tone}>
             {toast.tone === 'error' && <span aria-hidden="true">⚠ </span>}
             <span>{toast.message}</span>
+            {toast.action && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.action!.onAction();
+                    setToast(null);
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -237,6 +237,19 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     ),
     AuditAction("task.change_due", "task", "Task 기한 변경(이전·새 기한)", owner_module="activity"),
     AuditAction("task.reassign", "task", "Task 재배정(담당자 변경)", owner_module="activity"),
+    # V6 견적 (C-08)
+    AuditAction(
+        "quotation.create", "quotation", "견적 생성(계보 + 개정 1 DRAFT)", owner_module="quotation"
+    ),
+    AuditAction(
+        "quotation.revision_update",
+        "quotation_revision",
+        "DRAFT 개정 내용 수정(머리 정보·라인 일괄 저장)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.revise", "quotation", "새 개정 생성(원본 복사, 사유)", owner_module="quotation"
+    ),
 )
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)

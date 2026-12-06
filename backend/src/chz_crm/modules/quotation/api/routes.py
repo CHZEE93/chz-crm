@@ -1,0 +1,305 @@
+"""견적 API (api-conventions §2·§3·§4, data-model §3.3, V6 C-08). 라우터는 `chz_crm.main`이 `/api/v1` 아래에 단다.
+
+- 조회: 의존성 `Permission`(인증 → 권한 403) → 리소스 스코프(범위 밖 404). 견적은 요약 수준이 없다.
+- 명령: 명령 실행기(인증 → CSRF → 전송 멱등 재생 → 권한 → 범위 → If-Match → 실행). `Idempotency-Key`는 모두 **선택**.
+  - 생성 `POST /quotations`: `If-Match` 없음.
+  - 머리 정보 `PATCH …/revisions/{revNo}`·라인 `PUT …/revisions/{revNo}/lines`: `If-Match` = **개정** `version`(필수).
+  - 새 개정 `POST /quotations/{id}/actions/revise`: `If-Match` = **계보** `version`(필수).
+- 계산 미리보기 `POST /quotations/calculate`: 저장 없음, 인증 → CSRF → 권한(`quotation.create`). 항상 200 + `errors[]`
+  (본문이 JSON이 아니면 400). `Idempotency-Key`·`If-Match`를 받지 않는다.
+- 상태 전이(submit·approve·reject·send·accept·decline·withdraw)는 다음 단위(C-09·C-10).
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse, Response
+
+from chz_crm.modules.iam import public as iam
+from chz_crm.modules.quotation.application import present
+from chz_crm.modules.quotation.application import quotations as service
+from chz_crm.modules.quotation.application.access import QUOTATION_CREATE, QUOTATION_READ
+from chz_crm.modules.quotation.application.dto import (
+    QuotationCalculateIn,
+    QuotationCalculateOut,
+    QuotationCreateIn,
+    QuotationDetail,
+    QuotationItem,
+    QuotationLinesIn,
+    QuotationRevisionDetail,
+    QuotationRevisionList,
+    QuotationRevisionPatchIn,
+    ReviseIn,
+)
+from chz_crm.shared.command import (
+    AuthenticatedMutation,
+    Command,
+    CommandContext,
+    CommandResult,
+    CommandRunnerDep,
+    VersionedCommandRunnerDep,
+)
+from chz_crm.shared.concurrency import versioned_response
+from chz_crm.shared.listing import ListQuery, Page
+from chz_crm.shared.openapi import problem_responses
+from chz_crm.shared.uow import UnitOfWorkDep
+
+QUOTATIONS = "/quotations"
+REVISION = f"{QUOTATIONS}/{{quotation_id}}/revisions/{{revision_no}}"
+
+
+def _auth(ctx: CommandContext) -> iam.Authorization:
+    authorization: iam.Authorization = ctx.data[iam.AUTHORIZATION_CONTEXT_KEY]
+    return authorization
+
+
+def _detail_result(ctx: CommandContext, quotation: Any, *, status: int = 200) -> CommandResult:
+    body = present.quotation_detail(ctx.session, _auth(ctx), quotation)
+    location = f"/api/v1{QUOTATIONS}/{quotation.id}" if status == 201 else None
+    return CommandResult(
+        body,
+        status=status,
+        version=quotation.version,
+        location=location,
+        resource_ref=f"quotation:{quotation.id}",
+    )
+
+
+def _revision_result(ctx: CommandContext, target: service.RevisionTarget) -> CommandResult:
+    body = present.revision_detail(ctx.session, _auth(ctx), target.quotation, target.revision)
+    return CommandResult(
+        body,
+        version=target.revision.version,
+        resource_ref=f"quotation_revision:{target.revision.id}",
+    )
+
+
+def build_router() -> APIRouter:
+    router = APIRouter(tags=["quotation"])
+
+    # ------------------------------------------------------------ 조회
+
+    @router.get(
+        QUOTATIONS,
+        response_model=Page[QuotationItem],
+        responses=problem_responses(400, 401, 403),
+        openapi_extra=service.QUOTATION_LIST.openapi_extra(),
+    )
+    def list_quotations(
+        auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
+        query: Annotated[ListQuery, Depends(service.QUOTATION_LIST.parse_request)],
+        uow: UnitOfWorkDep,
+    ) -> JSONResponse:
+        """견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`."""
+
+        def fn(s: Any) -> dict[str, Any]:
+            rows, total = service.list_quotations(s, query, auth)
+            items = present.quotation_items(s, auth.company_id, rows)
+            return query.to_page([i.to_json() for i in items], total).to_json()
+
+        return JSONResponse(uow.run(fn))
+
+    @router.get(
+        f"{QUOTATIONS}/{{quotation_id}}",
+        response_model=QuotationDetail,
+        responses=problem_responses(401, 403, 404),
+    )
+    def get_quotation(
+        quotation_id: UUID,
+        auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
+        uow: UnitOfWorkDep,
+    ) -> Response:
+        """견적 계보 단건(`ETag` = 계보 `version`): 머리 정보·참조·최신 개정(행·합계)·개정 목록·`availableActions`."""
+
+        def fn(s: Any) -> QuotationDetail:
+            return present.quotation_detail(s, auth, service.get_quotation(s, quotation_id, auth))
+
+        body = uow.run(fn)
+        return versioned_response(body, body.version)
+
+    @router.get(
+        f"{QUOTATIONS}/{{quotation_id}}/revisions",
+        response_model=QuotationRevisionList,
+        responses=problem_responses(401, 403, 404),
+    )
+    def list_revisions(
+        quotation_id: UUID,
+        auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
+        uow: UnitOfWorkDep,
+    ) -> JSONResponse:
+        """개정 목록(개정 번호 내림차순, 개정 드롭다운·`개정·상태 이력` 탭)."""
+
+        def fn(s: Any) -> dict[str, Any]:
+            quotation = service.get_quotation(s, quotation_id, auth)
+            return present.revision_list(s, quotation).to_json()
+
+        return JSONResponse(uow.run(fn))
+
+    @router.get(
+        REVISION,
+        response_model=QuotationRevisionDetail,
+        responses=problem_responses(401, 403, 404),
+    )
+    def get_revision(
+        quotation_id: UUID,
+        revision_no: int,
+        auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
+        uow: UnitOfWorkDep,
+    ) -> Response:
+        """개정 단건(`ETag` = 개정 `version`): 행·합계·상태 이력·이 개정에 대한 `availableActions`.
+
+        이전 개정은 읽기 전용."""
+
+        def fn(s: Any) -> QuotationRevisionDetail:
+            target = service.get_revision(s, quotation_id, revision_no, auth)
+            return present.revision_detail(s, auth, target.quotation, target.revision)
+
+        body = uow.run(fn)
+        return versioned_response(body, body.version)
+
+    # ------------------------------------------------------------ 계산 미리보기
+
+    @router.post(
+        f"{QUOTATIONS}/calculate",
+        response_model=QuotationCalculateOut,
+        responses=problem_responses(400, 401, 403),
+    )
+    def calculate(
+        tenant: AuthenticatedMutation,
+        auth: Annotated[iam.Authorization, Depends(QUOTATION_CREATE)],
+        body: QuotationCalculateIn,
+        uow: UnitOfWorkDep,
+    ) -> JSONResponse:
+        """저장 없는 금액 미리보기(항상 200). 저장 API와 같은 검증 함수 — `errors[]`의 형태·경로·코드가 422와 같다.
+
+        잘못된 행은 행 금액이 `null`, 잘못된 행이 있거나 문서 한도(합계·200행)를 넘으면 합계 세 칸이 `null`."""
+
+        def fn(s: Any) -> dict[str, Any]:
+            return service.calculate(s, auth, body).to_json()
+
+        return JSONResponse(uow.run(fn))
+
+    # ------------------------------------------------------------ 생성·수정·행위
+
+    @router.post(
+        QUOTATIONS,
+        status_code=201,
+        response_model=QuotationDetail,
+        dependencies=[Depends(QUOTATION_CREATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 422),
+    )
+    def create_quotation(body: QuotationCreateIn, runner: CommandRunnerDep) -> Response:
+        """영업기회에서 견적 계보 + 개정 1(DRAFT)을 만든다(201 + `Location` + `ETag`). 견적 번호는 결번 없이 발급.
+
+        고객은 기회의 고객, 소유자는 기회 소유자. 기회가 범위 밖·없음 404, 종결 409 `INVALID_STATE_TRANSITION`,
+        이미 계보가 있음 409 `SECOND_QUOTATION_LINEAGE`(`related`에 기존 계보), 보관 고객 409 `ACCOUNT_ARCHIVED`,
+        다른 고객·비활성 담당자 409 `CONTACT_NOT_IN_ACCOUNT`. 입력·행 오류는 모두 한 번에 422."""
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            quotation = service.create_quotation(ctx.session, _auth(ctx), body)
+            return _detail_result(ctx, quotation, status=201)
+
+        return runner.run(Command(authorize=QUOTATION_CREATE.authorize, execute=execute))
+
+    @router.patch(
+        REVISION,
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_CREATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def update_revision(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationRevisionPatchIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """DRAFT 개정 머리 정보(유효일·거래 조건·고객 담당자) 수정. `If-Match` = 개정 `version`.
+
+        최신이 아닌 개정 409 `NOT_LATEST_REVISION`, DRAFT가 아님 409 `QUOTATION_NOT_EDITABLE`, 종결 기회 409
+        `INVALID_STATE_TRANSITION`."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = service.load_revision_for_edit(
+                ctx.session,
+                _auth(ctx),
+                quotation_id,
+                revision_no,
+                lock_account="contact_id" in body.model_fields_set and body.contact_id is not None,
+            )
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            return _revision_result(ctx, service.update_revision(ctx.session, ctx.target, body))
+
+        return runner.run(
+            Command(
+                authorize=QUOTATION_CREATE.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.revision.version,
+                execute=execute,
+            )
+        )
+
+    @router.put(
+        f"{REVISION}/lines",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_CREATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def replace_lines(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationLinesIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """DRAFT 개정의 라인 일괄 교체(목록 전체, 최대 200행). `If-Match` = 개정 `version`, 성공하면 +1.
+
+        서버가 금액 모듈로 다시 계산한 값이 정본이다(클라이언트 합계는 받지 않는다). 행 오류는 모든 행을 한 번에 422."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = service.load_revision_for_edit(
+                ctx.session, _auth(ctx), quotation_id, revision_no
+            )
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            return _revision_result(ctx, service.replace_lines(ctx.session, ctx.target, body))
+
+        return runner.run(
+            Command(
+                authorize=QUOTATION_CREATE.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.revision.version,
+                execute=execute,
+            )
+        )
+
+    @router.post(
+        f"{QUOTATIONS}/{{quotation_id}}/actions/revise",
+        response_model=QuotationDetail,
+        dependencies=[Depends(QUOTATION_CREATE.declared)],
+        responses=problem_responses(400, 401, 403, 404, 409, 412, 422, 428),
+    )
+    def revise(quotation_id: UUID, body: ReviseIn, runner: VersionedCommandRunnerDep) -> Response:
+        """최신 개정을 복사해 새 DRAFT 개정(`revisionNo` = 최신 + 1)을 만든다. `If-Match` = 계보 `version`.
+
+        원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정. 최신이 아님 409 `NOT_LATEST_REVISION`,
+        그 밖의 상태 409 `INVALID_STATE_TRANSITION`(SENT 즉시 개정은 C-09), 종결 기회 409 `INVALID_STATE_TRANSITION`."""
+
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = service.load_quotation_for_revise(ctx.session, _auth(ctx), quotation_id)
+
+        def execute(ctx: CommandContext) -> CommandResult:
+            return _detail_result(ctx, service.revise(ctx.session, ctx.target, body))
+
+        return runner.run(
+            Command(
+                authorize=QUOTATION_CREATE.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.quotation.version,
+                execute=execute,
+            )
+        )
+
+    return router
