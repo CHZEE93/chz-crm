@@ -232,7 +232,8 @@ def field_errors(raw_errors: Iterable[Any]) -> list[FieldError]:
     for err in raw_errors:
         error_type = str(err.get("type", ""))
         loc = err.get("loc", ())
-        if is_reason_field(loc) and error_type in _REASON_MISSING_TYPES:
+        null_text = error_type == "string_type" and err.get("input") is None
+        if is_reason_field(loc) and (error_type in _REASON_MISSING_TYPES or null_text):
             # 사유 필드 누락·빈값은 어디서나 `REASON_REQUIRED`(api §6.3). 공백뿐인 값은 서비스가 같은 코드로 낸다.
             out.append(
                 FieldError(

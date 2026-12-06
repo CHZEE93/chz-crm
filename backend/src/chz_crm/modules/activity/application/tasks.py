@@ -47,7 +47,7 @@ from chz_crm.modules.activity.infrastructure.models import (
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.audit import AuditContext, record_audit
 from chz_crm.shared.errors import ApiError, FieldError
-from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, SortField
+from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, Op, SortField
 from chz_crm.shared.tenancy import require_tenant, scope_of
 
 # ---------------------------------------------------------------- 시각·시간대
@@ -98,7 +98,9 @@ TASK_LIST = ListSpec(
     search=_search,
     extra_params={
         "dueBucket": (
-            "기한 구간 `OVERDUE|TODAY|THIS_WEEK|LATER`(열린 Task만, 기업 시간대 기준, 응답 `dueBucket`과 같다)."
+            "기한 구간 `OVERDUE|TODAY|THIS_WEEK|LATER`. 주면 결과를 열린(OPEN) Task로 한정한다"
+            "(status를 따로 주지 않아도). "
+            "OPEN이 아닌 status와 함께 주면 400 INVALID_FILTER. 기업 시간대 기준, 응답 `dueBucket`과 같다."
         )
     },
 )
@@ -138,6 +140,22 @@ def list_tasks(
                     )
                 ],
             ) from None
+        for cond in query.filters:  # 구간은 열린 Task에만 해당 — 다른 status와 함께 주면 거부
+            if cond.name == "status" and not (
+                cond.op in (Op.EQ, Op.IN) and {str(v) for v in cond.values} <= {TASK_OPEN}
+            ):
+                raise ApiError(
+                    400,
+                    "INVALID_FILTER",
+                    "Bad Request",
+                    errors=[
+                        FieldError(
+                            field="status",
+                            code="INVALID_FILTER_VALUE",
+                            message="dueBucket은 열린(OPEN) Task에만 쓸 수 있습니다.",
+                        )
+                    ],
+                )
         filtered = filtered.where(bucket_condition(bucket, bounds))
     total = session.scalar(select(func.count()).select_from(filtered.order_by(None).subquery()))
     page = query.order(filtered).limit(query.page_size).offset((query.page - 1) * query.page_size)

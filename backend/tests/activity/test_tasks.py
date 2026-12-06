@@ -593,9 +593,30 @@ def test_schema_and_semantic_errors_come_back_together(rig: Rig) -> None:
 def test_cancel_without_reason_is_reason_required_in_every_form(rig: Rig) -> None:
     rep = rig.user("A", "rep")
     task = create_task(rep)
-    for body in ({}, {"reason": ""}, {"reason": "   "}, {"reason": None}):
+    for body in ({}, {"reason": ""}, {"reason": "   "}, {"reason": None}):  # 누락·빈 값·공백·null
         res = _act(rep, task, "cancel", body)
         assert res.status_code == 422, (body, res.text)
         assert [(e["field"], e["code"]) for e in res.json()["errors"]] == [
             ("reason", "REASON_REQUIRED")
         ]
+
+
+def test_due_bucket_limits_results_to_open_tasks_and_rejects_other_status(rig: Rig) -> None:
+    rep = rig.user("A", "rep")
+    account = create_account(rep)
+    open_task = create_task(rep, accountId=account["id"], dueDate="2026-11-20")
+    done = create_task(rep, accountId=account["id"], dueDate="2026-11-20")
+    assert _act(rep, done, "complete").status_code == 200
+    ids = {
+        t["id"]
+        for t in rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", pageSize=200).json()[
+            "items"
+        ]
+    }
+    assert ids == {open_task["id"]}, "status 없이도 열린 Task만"
+    ok = rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", status="OPEN")
+    assert ok.status_code == 200 and [t["id"] for t in ok.json()["items"]] == [open_task["id"]]
+    for status in ("DONE", "CANCELLED"):
+        res = rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", status=status)
+        assert res.status_code == 400 and res.json()["code"] == "INVALID_FILTER", res.text
+    assert rep.get(TASKS, dueBucket="OVERDUE", **{"status[ne]": "OPEN"}).status_code == 400
