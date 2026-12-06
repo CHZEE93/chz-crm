@@ -3,21 +3,18 @@
 두 단계로 나눈다 — 입력 검증(`plan_links`, 잠그지 않음)이 모든 필드 오류를 모아 한 번에 422로 낸 뒤에야
 잠근다(`lock_links`).
 
-1. `plan_links` — 조회 범위 확인: 범위 밖·없음·다른 기업은 같은 404(존재 노출 방지). 고객은 **요약(SUMMARY) 수준도
-   연결할 수 있다**(다른 담당자의 활성 고객을 찾아 연결 — 요구사항 A-1). Lead·영업기회는 조회자의 읽기 범위 안이어야
-   한다.
-   일관성: 영업기회에 연결하면 그 기회의 고객이 채워지고 따로 보낸 고객이 다르면 입력 오류, 담당자만 보내면 담당자의
-   고객이 채워진다. 입력 오류는 `errors`에 모은다.
-2. `lock_links` — 전역 잠금 순서 `lead → account → opportunity`(rules §3.1)로 모두 `FOR SHARE`. 보관 고객은 409
-   `ACCOUNT_ARCHIVED`(rules §3.2 "보관 고객에는 새 연결 금지": 보관이 `account FOR UPDATE`, 연결이 `account FOR SHARE`),
-   고객과 담당자가 어긋나거나 비활성·없는 담당자면 409 `CONTACT_NOT_IN_ACCOUNT`(담당자 비활성화도 `account FOR
-   UPDATE`라 같은
-   잠금으로 직렬화된다). T-1: 공유 잠금한 행은 이 트랜잭션에서 갱신하지 않는다. **호출자는 담당자(membership) 잠금을
-   먼저**
-   잡는다(`company_membership → lead → …`).
+1. `plan_links` — 조회 범위 확인: 범위 밖·없음·다른 기업은 같은 404(존재 노출 방지). 고객은 **요약(SUMMARY)
+   수준도 연결할 수 있다**(다른 담당자의 활성 고객을 찾아 연결 — 요구사항 A-1). Lead·영업기회는 조회자의 읽기
+   범위 안이어야 한다. 일관성: 영업기회에 연결하면 그 기회의 고객이 채워지고 따로 보낸 고객이 다르면 입력 오류,
+   담당자만 보내면 담당자의 고객이 채워진다. 입력 오류는 `errors`에 모은다.
+2. `lock_links` — 전역 잠금 순서 `lead → account → opportunity`(rules §3.1)로 모두 `FOR SHARE`.
+   보관 고객은 409 `ACCOUNT_ARCHIVED`(rules §3.2 "보관 고객에는 새 연결 금지": 보관이 `account FOR UPDATE`,
+   연결이 `account FOR SHARE`), 고객과 담당자가 어긋나거나 비활성·없는 담당자면 409 `CONTACT_NOT_IN_ACCOUNT`
+   (담당자 비활성화도 `account FOR UPDATE`라 같은 잠금으로 직렬화된다). T-1: 공유 잠금한 행은 이 트랜잭션에서
+   갱신하지 않는다. **호출자는 담당자(membership) 잠금을 먼저** 잡는다(`company_membership → lead → …`).
 
-연결 대상의 상태(전환 완료 Lead·종료된 기회) 제한은 문서에 정해진 것이 없어 두지 않는다 — `link_state_rejection`이 그
-자리다.
+연결 대상의 종결 상태 규칙(활동은 허용, 새 Task는 전환 완료·부적격 Lead와 성공·실패 기회에 거부)은
+`link_state_rejection` 한 곳에 있다.
 """
 
 from __future__ import annotations
@@ -27,9 +24,15 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from chz_crm.modules.activity.application import errors as err
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.sales import public as sales
+from chz_crm.shared.errors import RelatedRef
+
+#: 새 Task를 만들 수 없는 Lead 상태(전환 완료·부적격)와 영업기회의 진행 상태
+LEAD_CLOSED = frozenset({"CONVERTED", "DISQUALIFIED"})
+OPPORTUNITY_OPEN = "OPEN"
 
 
 @dataclass(frozen=True)
@@ -43,11 +46,42 @@ class Links:
 
 
 def link_state_rejection(
-    *, lead: sales.LeadLink | None, opportunity: sales.OpportunityLink | None
+    session: Session,
+    authorization: iam.Authorization,
+    *,
+    lead: sales.LeadLink | None,
+    opportunity: sales.OpportunityLink | None,
+    new_task: bool,
 ) -> None:
-    """연결 대상의 상태(전환 완료 Lead·종료된 기회)에 따른 거부 자리. 요구사항·data-model에 규칙이 없어 거부하지 않는다.
-    (보관 고객 거부는 `customer.lock_linkable_account`가 한다.)"""
-    return None
+    """연결 대상의 종결 상태에 따른 거부(Domain Expert 판정·PM 결정).
+
+    - **활동**: 종결된 대상에도 실제로 발생한 활동을 사후 기록할 수 있다(거부 없음, 대상 상태는 그대로).
+    - **새 Task**: 전환 완료(CONVERTED)·부적격(DISQUALIFIED) Lead, 성공(WON)·실패(LOST) 영업기회에는 만들 수 없다 —
+      409 `TASK_TARGET_CLOSED`. **연결 대상이 여럿이면 그중 하나라도 종결이면 거부**한다(고객은 종결 상태가 없고 보관
+      고객은 `lock_linkable_account`가 거부). 이미 있는 Task의 완료·취소·기한 변경·재배정에는 적용하지 않는다.
+    """
+    if not new_task:
+        return
+    if lead is not None and lead.status in LEAD_CLOSED:
+        related: list[RelatedRef] = []
+        if lead.status == "CONVERTED" and lead.converted_opportunity_id is not None:
+            opp = sales.resolve_opportunity(session, authorization, lead.converted_opportunity_id)
+            if opp is not None and opp.status == OPPORTUNITY_OPEN:
+                related.append(
+                    RelatedRef(
+                        type="opportunity",
+                        id=str(opp.id),
+                        label=f"{opp.opportunity_number} {opp.name}",
+                    )
+                )
+        raise err.task_target_closed(
+            "전환되었거나 부적격으로 종료된 Lead에는 새 작업을 만들 수 없습니다. 진행 중인 영업기회에 등록해 주세요.",
+            related,
+        )
+    if opportunity is not None and opportunity.status != OPPORTUNITY_OPEN:
+        raise err.task_target_closed(
+            "성공 또는 실패로 종료된 영업기회에는 새 작업을 만들 수 없습니다. 진행 중인 대상에 등록해 주세요."
+        )
 
 
 def plan_links(
@@ -93,7 +127,13 @@ def plan_links(
     return Links(account, contact_id, lead_id, opportunity_id)
 
 
-def lock_links(session: Session, links: Links) -> None:
+def lock_links(
+    session: Session,
+    authorization: iam.Authorization,
+    links: Links,
+    *,
+    new_task: bool = False,
+) -> None:
     """`plan_links`가 확인한 연결 대상을 `lead → account → opportunity` 순서로 `FOR SHARE` 잠그고 상태를 확인한다."""
     lead = sales.lock_lead_shared(session, links.lead_id) if links.lead_id is not None else None
     if links.account_id is not None:
@@ -108,4 +148,6 @@ def lock_links(session: Session, links: Links) -> None:
         customer.check_linkable_contact(
             session, account_id=links.account_id, contact_id=links.contact_id
         )
-    link_state_rejection(lead=lead, opportunity=opportunity)
+    link_state_rejection(
+        session, authorization, lead=lead, opportunity=opportunity, new_task=new_task
+    )

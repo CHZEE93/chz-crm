@@ -115,6 +115,7 @@ USED_PROBLEM_CODES: set[str] = {
     "LEAD_STEP_SKIPPED",
     # V4 활동·Task (C-05)
     "TASK_CLOSED",
+    "TASK_TARGET_CLOSED",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
@@ -154,6 +155,7 @@ USED_NEXT_ACTIONS: set[str] = {
     "START_CONTACT",
     # V4 Task
     "CREATE_FOLLOW_UP",
+    "CHOOSE_OPEN_TARGET",
 }
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.

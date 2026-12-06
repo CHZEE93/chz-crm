@@ -53,7 +53,7 @@ def test_create_defaults_first_open_stage_and_returns_detail(env: Env) -> None:
     assert body["primaryContact"] == {"id": contact["id"], "name": contact["name"]}
     assert body["owner"]["id"] == str(rep.user_id)
     assert body["closedAt"] is None and body["closedOwner"] is None
-    assert body["relatedCounts"] == {"activities": None, "openTasks": None, "quotations": None}
+    assert body["relatedCounts"] == {"activities": 0, "openTasks": 0, "quotations": None}
     # 영업 담당자: 수정·단계 이동·Lost (재개·이관 권한 없음 → 목록에 없음)
     assert _actions(body) == {
         "update": (True, None),

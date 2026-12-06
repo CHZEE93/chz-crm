@@ -48,7 +48,6 @@ from chz_crm.modules.iam import public as iam
 from chz_crm.shared.audit import AuditContext, record_audit
 from chz_crm.shared.errors import ApiError, FieldError
 from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, SortField
-from chz_crm.shared.locking import LockMode, lock_row
 from chz_crm.shared.tenancy import require_tenant, scope_of
 
 # ---------------------------------------------------------------- 시각·시간대
@@ -186,7 +185,15 @@ def load_for_command(
 ) -> Task:
     """행위 대상: 행위 권한 범위 확인(범위 밖 404) → `task FOR UPDATE` → 잠근 뒤 범위 재확인."""
     find_task(session, task_id, authorization, permission)
-    if lock_row(session, Task, task_id, LockMode.UPDATE) is None:
+    # Task는 잠금 순서(rules §3.1)에 없는 말단 행이다 — 자기 행만 `FOR UPDATE`로 잠근다(기업 자동 필터 적용).
+    # 담당자 지정(재배정)은 호출자가 membership `FOR SHARE`를 먼저 잡았다(membership → task)
+    stmt = (
+        select(Task)
+        .where(Task.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if session.scalars(stmt).one_or_none() is None:
         raise iam.not_found()
     return find_task(session, task_id, authorization, permission)
 
@@ -265,7 +272,7 @@ def create_task(
         raise iam.forbidden()
     # 잠금 순서(rules §3.1): company_membership → lead → account → opportunity
     iam.lock_assignable_member(session, company_id=authorization.company_id, user_id=owner)
-    lock_links(session, links)
+    lock_links(session, authorization, links, new_task=True)
     task = Task(
         title=title,
         description=clean(body.description),

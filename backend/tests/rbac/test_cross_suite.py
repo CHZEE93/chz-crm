@@ -275,7 +275,8 @@ def test_visible_rows_and_levels_match_role_table(
         return
 
     items = resource.items(body)
-    assert body["total"] == len(items), "공용 세계는 한 페이지에 들어간다"
+    # cursor 목록(활동 타임라인)에는 total이 없다 — 있으면 한 페이지에 들어가야 한다
+    assert body.get("total", len(items)) == len(items), "공용 세계는 한 페이지에 들어간다"
     got = {UUID(i["id"]): resource.level_of(i) for i in items if UUID(i["id"]) in known}
     assert got == {k: v.value for k, v in expected.items()}
     other = {UUID(i["id"]) for i in items} - known
