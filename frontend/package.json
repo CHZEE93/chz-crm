@@ -32,6 +32,7 @@
     "live-lead-flow": "node scripts/live-lead-flow.mjs",
     "opportunity-check": "node scripts/opportunity-check.mjs",
     "live-kanban-move-flow": "node scripts/live-kanban-move-flow.mjs",
+    "live-row-move-flow": "node scripts/live-row-move-flow.mjs",
     "live-opportunity-flow": "node scripts/live-opportunity-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "live-customer-lookups-flow": "node scripts/live-customer-lookups-flow.mjs",

@@ -184,3 +184,33 @@ describe('종결 대상에도 활동을 기록할 수 있다(계약 32cf45b — 
     await waitFor(() => expect(document.querySelector('[data-activity-id="ac-901"]')).toBeTruthy());
   });
 });
+
+describe.each(CASES)('$name 상세 — 활동이 없을 때 안내 문구(V3-FE-d)', (c) => {
+  const HINT = '활동 기록으로 통화·방문·미팅·메모를 남겨보세요.';
+  const empty = () => document.querySelector('[data-state-region="activity-timeline"][data-state="empty"]')?.textContent ?? '';
+
+  it('기록할 수 있으면 `남겨보세요` 권유를 보인다', async () => {
+    renderActivity(`${c.path}?tab=activity`, { base: c.base, activities: [] });
+    await waitFor(() => expect(empty()).toContain('기록된 활동이 없습니다.'));
+    expect(empty()).toContain(HINT);
+    expect(screen.getByRole('button', { name: '＋ 활동 기록' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('기록할 수 없으면(log-activity 없음) 권유 없이 `기록된 활동이 없습니다.`만 보인다', async () => {
+    renderActivity(`${c.path}?tab=activity`, { base: c.base, activities: [], perms: { activity: false } });
+    await waitFor(() => expect(empty()).toContain('기록된 활동이 없습니다.'));
+    expect(empty()).not.toContain('남겨보세요');
+  });
+});
+
+describe('보관 고객 — 활동이 없을 때 안내 문구(V3-FE-d)', () => {
+  it('log-activity가 enabled:false(보관)면 권유 없이 `기록된 활동이 없습니다.`만, 사유는 버튼 옆 한 곳에만 보인다', async () => {
+    renderActivity('/accounts/a-0200?tab=activity', { activities: [] });
+    await waitFor(() => expect(document.querySelector('[data-state-region="activity-timeline"][data-state="empty"]')).toBeTruthy());
+    const body = document.querySelector('[data-state-region="activity-timeline"]')!.textContent!;
+    expect(body).toContain('기록된 활동이 없습니다.');
+    expect(body).not.toContain('남겨보세요');
+    expect(within(document.querySelector<HTMLElement>('[data-slot="activity-card"]')!).getAllByText('보관된 고객입니다.')).toHaveLength(1); // 활동 카드 안에서 한 번
+    expect(screen.getByRole('button', { name: '＋ 활동 기록' }).getAttribute('aria-disabled')).toBe('true');
+  });
+});
