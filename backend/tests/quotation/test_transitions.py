@@ -300,7 +300,8 @@ def test_submit_collects_all_validation_errors(env: Env) -> None:
     res = act(rep, empty, "submit")
     assert res.status_code == 422
     assert {e["field"]: e["code"] for e in res.json()["errors"]} == {"lines": "REQUIRED"}
-    assert actions_of(revision(rep, empty))["submit"]["reasonCode"] == "VALIDATION_ERROR"
+    submit = actions_of(revision(rep, empty))["submit"]
+    assert submit == {"action": "submit", "enabled": False, "reasonCode": "QUOTATION_INCOMPLETE"}
 
     product = create_product(env, "A")
     other = create_product(env, "A")
@@ -323,7 +324,8 @@ def test_submit_collects_all_validation_errors(env: Env) -> None:
     assert stored(env, rep, quote)["status"] == "DRAFT"  # DRAFT는 만료 전이가 없다
 
 
-def test_submit_rejects_stored_amount_mismatch(env: Env) -> None:
+def test_stored_amount_mismatch_is_integrity_error_not_a_reason(env: Env) -> None:
+    """저장 금액 ≠ 재계산값은 사용자가 못 고친다: 사유 코드 아님(enabled), 실제 제출은 500 + 롤백."""
     rep = env.user("A", "rep")
     quote = new_quote(env)
     raw(
@@ -333,9 +335,11 @@ def test_submit_rejects_stored_amount_mismatch(env: Env) -> None:
         "(SELECT id FROM quotation_revision WHERE quotation_id = :q)",
         {"q": quote["id"]},
     )
+    assert actions_of(revision(rep, quote))["submit"]["enabled"] is True
     res = act(rep, quote, "submit")
-    assert res.status_code == 422
-    assert {e["field"]: e["code"] for e in res.json()["errors"]} == {"totals": "INVALID_VALUE"}
+    assert res.status_code == 500
+    assert res.json()["code"] == "INTERNAL_ERROR"
+    assert stored(env, rep, quote)["status"] == "DRAFT"
 
 
 def test_stale_draft_is_fixed_by_changing_valid_until_on_same_revision(env: Env) -> None:
