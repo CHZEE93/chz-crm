@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { createApiClient } from '../src/api/client';
+import { LINE_IN_FIELDS } from '../src/quotation/api';
 import { LineEditor } from '../src/quotation/LineEditor';
 import { PRODUCTS, QID, callsOf, cleanupAll, createQuotationServer, makeLine, renderQuotation, setupDom, type QuotationServer } from './helpers/quotationEnv';
 
@@ -161,6 +162,28 @@ describe('품목 표 — 서버 계산', () => {
       expect(l.discountRate).toBe('12.5');
       expect(l.quantity).toBe('10.0000'); // 손대지 않은 값은 서버 문자열 그대로
     });
+  });
+});
+
+describe('품목 표 — 요청 본문', () => {
+  it('계산·저장 요청의 행은 QuotationLineIn 필드만 담는다(금액·세율 없음) — 가짜 서버가 선언 밖 필드를 거부하므로 저장도 통과한다', async () => {
+    const s = createQuotationServer();
+    const { user } = await open(s);
+    await setField(user, '1행 수량', '12');
+    await user.click(screen.getByRole('button', { name: /행 추가/ }));
+    await pickProduct(user, '3행 품목', 'S-2001', /S-2001/);
+    await waitFor(() => expect(calcCalls(s).length).toBeGreaterThan(0));
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(callsOf(s, 'PUT', /lines$/)).toHaveLength(1));
+    const bodies = [...calcCalls(s), ...callsOf(s, 'PUT', /lines$/)];
+    expect(bodies.length).toBeGreaterThan(1);
+    for (const c of bodies) {
+      for (const l of (c.body as { lines: Record<string, unknown>[] }).lines) {
+        expect(Object.keys(l).every((k) => (LINE_IN_FIELDS as readonly string[]).includes(k))).toBe(true);
+      }
+    }
+    expect(await screen.findByText('견적을 저장했습니다.')).toBeTruthy(); // 서버가 UNKNOWN_FIELD로 거부하지 않았다
+    expect(screen.queryByText('선언되지 않은 필드입니다.')).toBeNull();
   });
 });
 

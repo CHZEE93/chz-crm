@@ -21,7 +21,7 @@
 
 - **If-Match의 version이 둘**이다. 계보 version(견적 단건·목록 항목) = `revise`, 개정 version(개정 단건) = `PATCH …/revisions/{n}`·`PUT …/lines`. `api.ts`가 `LineageRef`·`RevisionRef`(서로 다른 `kind`)로만 받아 섞이지 않게 막는다(`tests/quotation-api.test.ts`가 `@ts-expect-error`로 확인).
 - `calculate`는 If-Match·멱등 키 없이(CSRF만) 항상 200 + `errors[]`. 화면은 **금액을 계산하지 않는다** — 행 금액·합계는 저장된 값 또는 계산 응답 값을 서식(천 단위·통화 자릿수·끝 0 정리)만 입혀 보인다.
-- 요청 행(`toLineIn`)에는 **`taxRate`를 넣지 않는다**(시험이 모든 요청 본문을 훑는다). 기존 행은 `id`를 유지해 보내고(스냅샷 유지), 새 행은 `id`가 없다. 빈 할인율·빈 설명은 생략한다. Decimal은 문자열 그대로(손대지 않은 값은 서버가 준 `10.0000` 그대로 다시 보낸다).
+- 요청 행은 **`toLineIn` 한 곳**(계산·저장·생성이 모두 이 함수)에서 `QuotationLineIn` 필드(`LINE_IN_FIELDS`: id?, productId, quantity, unitPrice, discountRate?, description?)만 하나씩 골라 만든다 — 화면 상태 객체를 펼쳐 보내지 않는다. **`taxRate`·금액(`lineNet` 등 응답 전용 값)은 넣지 않는다**(서버가 `UNKNOWN_FIELD`·`TAX_RATE_READ_ONLY`로 거부). 시험이 모든 요청 본문을 훑고, 가짜 서버도 선언 밖 필드를 `UNKNOWN_FIELD`로 거부한다. 기존 행은 `id`를 유지해 보내고(스냅샷 유지), 새 행은 `id`가 없다. 빈 할인율·빈 설명은 생략한다. Decimal은 문자열 그대로(손대지 않은 값은 서버가 준 `10.0000` 그대로 다시 보낸다).
 - 오류: 422 칸별(`lines[i].quantity` → `lines.i.quantity`, 첫 오류 칸으로 초점) · 412 `다른 사용자가 먼저 수정했습니다` + `최신 내용 불러오기`(내 입력 유지, 다음 저장부터 새 version) · 409 `NOT_LATEST_REVISION`(→ `최신 개정 열기`)·`QUOTATION_NOT_EDITABLE`(→ `개정 작성`)·`SECOND_QUOTATION_LINEAGE`(→ `기존 견적 열기`).
 
 ### 문서 화면

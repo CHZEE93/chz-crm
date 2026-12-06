@@ -237,6 +237,8 @@ export function createQuotationServer(revs: RevSpec[] = [{ revisionNo: 1, status
       const prod = PRODUCTS.find((p) => p.id === l.productId);
       const existing = base?.lines.find((x) => x.id === l.id);
       if ('taxRate' in l) errors.push({ field: `lines[${i}].taxRate`, code: 'TAX_RATE_READ_ONLY', message: '행 세율은 서버가 정합니다.' });
+      // 선언 밖 필드(금액 lineNet·lineTax·lineTotal 등 응답 전용 값)는 서버가 거부한다 — 계약: lines[i].<필드> UNKNOWN_FIELD
+      for (const k of Object.keys(l)) if (k !== 'taxRate' && !['id', 'productId', 'quantity', 'unitPrice', 'discountRate', 'description'].includes(k)) errors.push({ field: `lines[${i}].${k}`, code: 'UNKNOWN_FIELD', message: '선언되지 않은 필드입니다.' });
       if (!prod) errors.push({ field: `lines[${i}].productId`, code: 'INVALID_VALUE', message: '품목을 찾을 수 없습니다.' });
       else if (!prod.isActive && !(existing && existing.productId === prod.id)) errors.push({ field: `lines[${i}].productId`, code: 'INACTIVE_PRODUCT', message: '비활성 품목입니다.' });
       const q = Number(l.quantity);

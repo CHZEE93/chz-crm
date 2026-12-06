@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../src/api/client';
-import { calculate, lineageRef, prepareCreateQuotation, preparePutLines, prepareRevise, prepareUpdateRevision, quotationHref, revisionRef, toLineIn, type EditLine } from '../src/quotation/api';
+import { LINE_IN_FIELDS, calculate, lineageRef, prepareCreateQuotation, preparePutLines, prepareRevise, prepareUpdateRevision, quotationHref, revisionRef, toLineIn, type EditLine } from '../src/quotation/api';
 import { blankLine, changedCount, linesSignature, sameDecimal, trimZeros } from '../src/quotation/lineLogic';
 import { fakeFetch, json } from './helpers/fakeFetch';
 
@@ -70,6 +70,13 @@ describe('요청 행', () => {
     const body = toLineIn(l);
     expect(JSON.stringify(body)).not.toContain('taxRate');
     expect(Object.keys(body).sort()).toEqual(['id', 'productId', 'quantity', 'unitPrice']);
+  });
+
+  it('화면 상태 객체를 펼쳐 보내지 않는다 — 금액·세율·품목 정보 등 선언 밖 값이 행에 붙어 있어도 QuotationLineIn 필드만 나간다', () => {
+    const dirty = { ...line({ discountRate: '5', description: '메모' }), lineNet: '1', lineTax: '2', lineTotal: '3', taxRate: '10.00', productCode: 'P-1', meta: { taxRate: '10.00' }, rid: 'x' } as unknown as EditLine;
+    const body = toLineIn(dirty);
+    expect(Object.keys(body).every((k) => (LINE_IN_FIELDS as readonly string[]).includes(k))).toBe(true);
+    expect(Object.keys(body).sort()).toEqual(['description', 'discountRate', 'id', 'productId', 'quantity', 'unitPrice']);
   });
 
   it('기존 행은 id를 유지, 새 행은 id 없음, 빈 할인율·설명은 생략, Decimal은 문자열 그대로', () => {

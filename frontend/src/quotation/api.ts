@@ -177,7 +177,13 @@ export interface LineMeta {
   taxRate: string | null;
 }
 
-/** 요청 행(`QuotationLineIn`) — **`taxRate`는 어떤 경우에도 넣지 않는다**. 빈 할인율·빈 설명은 생략 */
+/** 요청 행이 가질 수 있는 필드(`QuotationLineIn`) — 이 밖의 필드(금액 `lineNet`·`lineTax`·`lineTotal`, 세율 `taxRate` 등 응답 전용 값)는 서버가 `UNKNOWN_FIELD`·`TAX_RATE_READ_ONLY`로 거부한다 */
+export const LINE_IN_FIELDS = ['id', 'productId', 'quantity', 'unitPrice', 'discountRate', 'description'] as const;
+
+/**
+ * 요청 행(`QuotationLineIn`) — **계산·저장(PUT lines)·생성(POST lines)이 모두 이 함수 한 곳에서 만든다**. 화면 상태 객체를 펼쳐 보내지 않고 필드를 하나씩 고른다.
+ * **`taxRate`·금액은 어떤 경우에도 넣지 않는다**. 빈 할인율·빈 설명은 생략.
+ */
 export function toLineIn(l: EditLine): QuotationLineIn {
   return {
     ...(l.id ? { id: l.id } : {}),
