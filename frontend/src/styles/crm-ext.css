@@ -717,3 +717,10 @@ a.p-btn { text-decoration: none; }
 .p-app .c-drawer-h h2,
 .p-app .c-closed-target,
 .p-app .c-ref-code { overflow-wrap: anywhere; }
+
+/* ---------- 견적 수락 (V6-FE-c): ERP 요청 상태 칩·수락 증빙 카드 ---------- */
+.p-app .c-erp-status { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.p-app .c-erp-link { text-decoration: none; color: inherit; border-radius: var(--p-r-chip); }
+.p-app .c-erp-ref { font-size: 12px; overflow-wrap: anywhere; }
+.p-app .c-evidence-ref { overflow-wrap: anywhere; white-space: pre-wrap; }
+.p-app .c-accept-evidence .c-kv { padding-top: 4px; }
