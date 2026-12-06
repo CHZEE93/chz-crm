@@ -250,6 +250,56 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
     AuditAction(
         "quotation.revise", "quotation", "새 개정 생성(원본 복사, 사유)", owner_module="quotation"
     ),
+    # V6 견적 상태 전이 (C-09) — 대상은 개정
+    AuditAction(
+        "quotation.submit",
+        "quotation_revision",
+        "승인 요청(DRAFT → PENDING_APPROVAL)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.approve",
+        "quotation_revision",
+        "승인(PENDING_APPROVAL → APPROVED)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.reject",
+        "quotation_revision",
+        "반려(PENDING_APPROVAL → REJECTED, 사유)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.send",
+        "quotation_revision",
+        "발송 기록(APPROVED → SENT)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.decline",
+        "quotation_revision",
+        "고객 거절 기록(SENT → DECLINED, 사유)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.withdraw",
+        "quotation_revision",
+        "철회(→ WITHDRAWN, 사유. 기회 Lost 자동 철회·즉시 개정 포함)",
+        owner_module="quotation",
+    ),
+    AuditAction(
+        "quotation.expire",
+        "quotation_revision",
+        "만료 기록(첫 변경 명령, 효력 = 유효일 다음 날 00:00)",
+        owner_module="quotation",
+        commit_on_rejection=True,
+    ),
+    AuditAction(
+        "quotation.owner_sync",
+        "quotation",
+        "견적 소유자 동기화(영업기회 이관)",
+        owner_module="quotation",
+    ),
 )
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from chz_crm.composition import build_hook_registry
 from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
 from chz_crm.modules.sales import public as sales
 from chz_crm.modules.sales.application import opportunities
@@ -119,6 +120,18 @@ def _update(ctx: ScenarioContext) -> UUID:
     return opp_id
 
 
+def change_stage_to_proposal(ctx: ScenarioContext, opp_id: UUID) -> None:
+    """견적 발송 시나리오(V6)가 쓴다: 진행 중 기회를 제안 단계로."""
+    _command(
+        ctx,
+        opp_id,
+        "opportunity.change_stage",
+        lambda s, o: opportunities.change_stage(
+            s, o, ChangeStageIn.model_validate({"stageId": str(_stage_id(s, "PROPOSAL"))})
+        ),
+    )
+
+
 def _change_stage(ctx: ScenarioContext) -> UUID:
     opp_id = create(ctx)
     _command(
@@ -138,7 +151,11 @@ def lose(ctx: ScenarioContext, opp_id: UUID) -> None:
         opp_id,
         "opportunity.lose",
         lambda s, o: opportunities.lose(
-            s, o, LoseIn.model_validate({"lossReasonCode": str(_loss_code(s))})
+            s,
+            o,
+            LoseIn.model_validate({"lossReasonCode": str(_loss_code(s))}),
+            hooks=build_hook_registry(),
+            authorization=customer_audit.authorization(ctx),
         ),
     )
 
@@ -179,19 +196,24 @@ def _win(ctx: ScenarioContext) -> UUID:
 
 
 def _transfer(ctx: ScenarioContext) -> UUID:
+    opp_id = create(ctx)
+    transfer_to_peer(ctx, opp_id)
+    return opp_id
+
+
+def transfer_to_peer(ctx: ScenarioContext, opp_id: UUID) -> None:
+    """기회를 같은 기업의 다른 구성원에게 이관(견적 소유자 동기화 시나리오도 쓴다)."""
     assert ctx.peer_user_id is not None
     peer = ctx.peer_user_id
-    opp_id = create(ctx)
     auth = customer_audit.authorization(ctx)
 
     def fn(s: Any) -> None:
         target = opportunities.load_for_command(
             s, auth, opp_id, "opportunity.transfer", new_owner=peer
         )
-        opportunities.transfer(s, target, peer)
+        opportunities.transfer(s, target, peer, hooks=build_hook_registry())
 
     ctx.uow().run(fn)
-    return opp_id
 
 
 #: (행위, 시나리오)

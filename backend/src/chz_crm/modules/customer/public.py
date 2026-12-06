@@ -7,7 +7,7 @@
 | `ACCOUNT_ARCHIVE_GUARD` (rules §4) | Sales(열린 기회)·Quotation(미결 견적), 각 Task가 등록 | 보관 차단 → 409 |
 
 - **보관 가드는 필수 훅이다**(V3에서 전환, PM 결정): 필수 판정은 "필수 구현 모듈 목록의 모듈이 모두 등록"
-  (`HookPoint.required_providers`, rules §4). 지금 목록은 `sales`뿐이고 견적(V6)이 `quotation`을 더한다.
+  (`HookPoint.required_providers`, rules §4). 목록은 `sales`·`quotation`(V6 C-09).
 - 호출 규칙: 보관 트랜잭션이 `account FOR UPDATE`를 잡은 뒤 같은 세션으로 부른다(rules §3.2). 구현은 그 세션만 쓰고,
   자기 행을 잠가야 하면 전역 잠금 순서(account 다음)를 따른다.
 - 고객 이벤트(`crm.customer.*`, `CustomerChangedHandler`)는 V7(C-12)에서 선언한다(PM 결정) — 여기에 자리를 두지 않는다.
@@ -41,13 +41,13 @@ class AccountArchiveGuard(Protocol):
     ) -> HookRejection | None: ...
 
 
-#: 필수 훅(V3, PM 결정): 필수 구현 모듈 목록의 모듈이 모두 등록해야 앱이 시작된다. V3 = `sales`(열린 기회).
-#: 견적(V6)이 구현을 등록하면서 `"quotation"`을 목록에 더한다.
+#: 필수 훅(V3, PM 결정): 필수 구현 모듈 목록의 모듈이 모두 등록해야 앱이 시작된다. V3 = `sales`(열린 기회),
+#: V6 C-09 = `quotation`(유효 미결 견적).
 ACCOUNT_ARCHIVE_GUARD: HookPoint[AccountArchiveGuard] = HookPoint(
     "customer.AccountArchiveGuard",
     AccountArchiveGuard,
     required=True,
-    required_providers=("sales",),
+    required_providers=("sales", "quotation"),
 )
 
 

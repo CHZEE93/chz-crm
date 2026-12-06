@@ -52,6 +52,7 @@ from chz_crm.modules.sales.infrastructure.opportunity_models import (
 )
 from chz_crm.shared.audit import AuditContext, record_audit
 from chz_crm.shared.decimals import Money, currency_minor_unit
+from chz_crm.shared.hooks import HookRegistry
 from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, Op, SortField
 from chz_crm.shared.locking import LockMode, lock_row
 from chz_crm.shared.tenancy import require_tenant, scope_of
@@ -514,11 +515,22 @@ def change_stage(session: Session, opportunity: Opportunity, body: ChangeStageIn
     return opportunity
 
 
-def lose(session: Session, opportunity: Opportunity, body: LoseIn) -> Opportunity:
+def lose(
+    session: Session,
+    opportunity: Opportunity,
+    body: LoseIn,
+    *,
+    hooks: HookRegistry,
+    authorization: iam.Authorization,
+) -> Opportunity:
     """OPEN → LOST. 손실 사유 필수(코드셋 `LOSS_REASON`, 활성), `requires_note` 코드는 메모 필수.
 
-    `withdrawQuotation`·열린 견적 처리(`OpportunityLoseHook`)는 견적 모듈(V6)이 선언·구현한다(PM 결정).
+    입력 검증 뒤 견적 훅(`OPPORTUNITY_LOSE_HOOK`, V6 C-09)을 같은 트랜잭션에서 부른다: 유효 미결 견적이 남으면
+    409 `OPEN_QUOTATION_EXISTS`, `withdrawQuotation`이면 철회 후 진행, 유효 DRAFT는 자동 철회. 어느 쪽이든 실패하면
+    견적 철회와 Lost가 함께 롤백된다(DE 규칙 2). 잠금: `opportunity FOR UPDATE`(호출 전) → 훅의 `quotation FOR UPDATE`.
     """
+    from chz_crm.modules.sales.public import OPPORTUNITY_LOSE_HOOK
+
     try:
         rules.require_open(opportunity.status)
     except rules.RuleViolation as exc:
@@ -532,6 +544,23 @@ def lose(session: Session, opportunity: Opportunity, body: LoseIn) -> Opportunit
         rules.check_lose(opportunity.status, requires_note=code.requires_note, note=body.note)
     except rules.RuleViolation as exc:
         raise err.from_rule(exc) from None
+    withdraw = body.withdraw_quotation
+    withdraw_reason = _text(withdraw.reason) if withdraw is not None else None
+    if withdraw is not None and withdraw_reason is None:
+        raise err.validation_error(
+            "withdrawQuotation.reason", "REASON_REQUIRED", "사유를 입력해 주세요."
+        )
+    rejections = hooks.run_guards(
+        OPPORTUNITY_LOSE_HOOK,
+        lambda hook: hook.before_lose(
+            session,
+            opportunity_id=opportunity.id,
+            authorization=authorization,
+            withdraw_reason=withdraw_reason,
+        ),
+    )
+    if rejections:
+        raise err.open_quotation_exists([r for rej in rejections for r in rej.related])
     now, _ = _now_actor(session)
     note = _text(body.note)
     lost = stage_repo.category_stage(session, opportunity.pipeline_id, LOST)
@@ -608,16 +637,23 @@ def reopen(session: Session, opportunity: Opportunity, body: ReopenIn) -> Opport
     return opportunity
 
 
-def transfer(session: Session, opportunity: Opportunity, new_owner: UUID) -> Opportunity:
+def transfer(
+    session: Session, opportunity: Opportunity, new_owner: UUID, *, hooks: HookRegistry
+) -> Opportunity:
     """소유자 이관(영업 관리자). 상태와 무관 — 종료 실적은 `closed_owner_user_id`에 남는다(DE 인수 기준 F).
 
     새 소유자 `company_membership FOR SHARE` → `opportunity FOR UPDATE`를 잡은 뒤 부른다. 같은 소유자면 변화 없음.
-    견적 소유자 동기화(`OpportunityOwnerChangedHook`)는 견적 모듈(V6)이 선언·구현한다(PM 결정).
+    견적 소유자는 같은 트랜잭션에서 `OPPORTUNITY_OWNER_CHANGED_HOOK`(V6 C-09, 견적이 `quotation FOR UPDATE`)이
+    따라 바꾼다.
     """
+    from chz_crm.modules.sales.public import OPPORTUNITY_OWNER_CHANGED_HOOK
+
     if opportunity.owner_user_id == new_owner:
         return opportunity
     opportunity.owner_user_id = new_owner
     session.flush()
+    for hook in hooks.implementations(OPPORTUNITY_OWNER_CHANGED_HOOK):
+        hook.owner_changed(session, opportunity_id=opportunity.id, owner_user_id=new_owner)
     _history(
         session,
         opportunity,

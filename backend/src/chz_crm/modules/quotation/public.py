@@ -11,10 +11,11 @@ C-07 금액 계산 (순수 함수, `domain.pricing`):
 | `QUANTITY_MAX` 등 한도 상수 | D-9a 한도 |
 
 C-08 견적 계보·개정·라인: API는 `quotation.api.routes`, 상류 훅 구현(탭 건수·`create-quotation`·기준 통화 가드)은
-아래 함수로 composition root가 등록한다. 상태 전이·수락·`OpportunityLoseHook` 등은 C-09·C-10.
+아래 함수로 composition root가 등록한다.
+C-09 상태 전이(`application.transitions`)와 보관 가드·Lost 훅·이관 훅 구현. 수락은 C-10.
 """
 
-from chz_crm.modules.customer.public import AccountRelatedCounter
+from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.quotation.domain.pricing import (
     AMOUNT_MAX,
@@ -57,6 +58,27 @@ def sales_related_actions() -> sales.RelatedActionProvider:
     return RelatedActions()
 
 
+def account_archive_guard() -> AccountArchiveGuard:
+    """`customer.ACCOUNT_ARCHIVE_GUARD` 구현(유효한 미결 견적, 필수 구현 모듈 `quotation`) — V6 C-09."""
+    from chz_crm.modules.quotation.application.hooks import QuotationArchiveGuard
+
+    return QuotationArchiveGuard()
+
+
+def opportunity_lose_hook() -> sales.OpportunityLoseHook:
+    """`sales.OPPORTUNITY_LOSE_HOOK` 구현(Lost 전 견적 정리) — V6 C-09."""
+    from chz_crm.modules.quotation.application.hooks import QuotationLoseHook
+
+    return QuotationLoseHook()
+
+
+def opportunity_owner_changed_hook() -> sales.OpportunityOwnerChangedHook:
+    """`sales.OPPORTUNITY_OWNER_CHANGED_HOOK` 구현(견적 소유자 동기화) — V6 C-09."""
+    from chz_crm.modules.quotation.application.hooks import QuotationOwnerSync
+
+    return QuotationOwnerSync()
+
+
 def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
     """iam `BASE_CURRENCY_CHANGE_GUARD` 구현(견적이 있으면 기준 통화 변경 거부)."""
     from chz_crm.modules.quotation.application.hooks import QuotationBaseCurrencyGuard
@@ -77,9 +99,12 @@ __all__ = [
     "PricingFieldError",
     "PricingPrecisionError",
     "QuotationPricing",
+    "account_archive_guard",
     "account_related_counter",
     "base_currency_change_guard",
     "calculate_quotation",
+    "opportunity_lose_hook",
+    "opportunity_owner_changed_hook",
     "opportunity_related_counter",
     "sales_related_actions",
 ]

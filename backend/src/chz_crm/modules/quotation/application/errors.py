@@ -1,7 +1,9 @@
 """견적 오류 응답 (api-conventions §6.2·§6.3). 등록된 코드만 쓴다(`shared.error_codes`).
 
 쓰는 코드: 409 `SECOND_QUOTATION_LINEAGE`(`OPEN_EXISTING`), `QUOTATION_NOT_EDITABLE`(`REVISE`), `NOT_LATEST_REVISION`
-(`OPEN_LATEST`), `INVALID_STATE_TRANSITION`(종결 기회·개정할 수 없는 상태, `RELOAD`), 422 `VALIDATION_ERROR`.
+(`OPEN_LATEST`), `INVALID_STATE_TRANSITION`(종결 기회·개정할 수 없는 상태, `RELOAD`), C-09: `QUOTATION_EXPIRED`
+(`REVISE`, 만료 기록 커밋 — `transitions`), `SELF_DECISION_FORBIDDEN`, `STAGE_NOT_ALLOWED`(`CHANGE_STAGE`),
+`OPEN_QUOTATION_EXISTS`(sales가 낸다), 422 `VALIDATION_ERROR`.
 고객 연결 오류(`ACCOUNT_ARCHIVED`·`CONTACT_NOT_IN_ACCOUNT`)는 customer가 낸다.
 """
 
@@ -77,6 +79,38 @@ def not_editable() -> ApiError:
         "Conflict",
         detail="작성중(DRAFT) 개정만 수정할 수 있습니다.",
         next_action="REVISE",
+    )
+
+
+def transition_not_allowed(status: str, opportunity_status: str) -> ApiError:
+    """전이표 밖이거나(먼저 커밋된 경합 포함) 종결된 기회의 견적."""
+    detail = (
+        "종결된 영업기회의 견적은 상태를 바꿀 수 없습니다."
+        if opportunity_status != "OPEN"
+        else f"현재 상태({status})에서는 이 행위를 할 수 없습니다."
+    )
+    return ApiError(
+        409, "INVALID_STATE_TRANSITION", "Conflict", detail=detail, next_action="RELOAD"
+    )
+
+
+def self_decision() -> ApiError:
+    """자기 결정 금지(dm §3.3, V-09): 제출자 본인은 승인·반려할 수 없다(제출자는 철회를 쓴다)."""
+    return ApiError(
+        409,
+        "SELF_DECISION_FORBIDDEN",
+        "Conflict",
+        detail="본인이 제출한 견적은 승인·반려할 수 없습니다.",
+    )
+
+
+def stage_not_allowed() -> ApiError:
+    return ApiError(
+        409,
+        "STAGE_NOT_ALLOWED",
+        "Conflict",
+        detail="영업기회를 제안 또는 협상 단계로 옮긴 뒤 발송해 주세요.",
+        next_action="CHANGE_STAGE",
     )
 
 

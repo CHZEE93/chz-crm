@@ -2,9 +2,9 @@
 
 - 유효 상태 `effective_status`: 저장 상태가 PENDING_APPROVAL·APPROVED·SENT이고 `now >= expires_at`이면 EXPIRED,
   아니면 저장 상태(dm §3.3 — 목록·단건이 같은 식). 조회는 기록하지 않는다.
-- availableActions(이번 단위의 행위만 — 전이 행위는 C-09·C-10이 더한다): `update`·`save-lines`(최신 DRAFT,
-  진행 중 기회), `revise`(최신 개정이 REJECTED·WITHDRAWN·DECLINED·EXPIRED, 진행 중 기회). 권한(`quotation.create`
-  행 범위)이 없으면 목록에서 뺀다.
+- availableActions: `update`·`save-lines`(최신 DRAFT, 진행 중 기회), `revise`, 전이 행위 `submit`·`approve`·`reject`·
+  `send`·`decline`·`withdraw`(C-09, 수락은 C-10). 전이·개정 판정은 실제 명령과 같은 `transition_rules` 함수와 같은
+  입력(`transitions.facts_of`). 행위마다 그 권한(행 범위)이 없으면 목록에서 뺀다.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ from chz_crm.modules.catalog import public as catalog
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.quotation.application import quotations as service
+from chz_crm.modules.quotation.application import transition_rules as rules
+from chz_crm.modules.quotation.application import transitions
 from chz_crm.modules.quotation.application.access import row_level
 from chz_crm.modules.quotation.application.dto import (
     ProductStateOut,
@@ -37,7 +39,6 @@ from chz_crm.modules.quotation.infrastructure.models import (
     DRAFT,
     EXPIRED,
     EXPIRING_STATUSES,
-    REVISABLE_STATUSES,
     Quotation,
     QuotationLine,
     QuotationRevision,
@@ -159,31 +160,34 @@ def revision_actions(
     quotation: Quotation,
     revision: QuotationRevision,
     opportunity_status: str,
+    facts: rules.Facts,
 ) -> list[AvailableAction]:
-    """같은 규칙(`quotations._check_editable`·`revise`)으로 만든다. 권한이 없으면 빈 목록."""
-    if not row_level(authorization, "quotation.create", quotation.owner_user_id):
-        return []
-    is_latest = revision.revision_no == quotation.latest_revision_no
-    closed = opportunity_status != "OPEN"
-    if not is_latest:
-        edit_reason: str | None = "NOT_LATEST_REVISION"
-    elif revision.status != DRAFT:
-        edit_reason = "QUOTATION_NOT_EDITABLE"
-    elif closed:
-        edit_reason = "INVALID_STATE_TRANSITION"
-    else:
-        edit_reason = None
-    if not is_latest:
-        revise_reason: str | None = "NOT_LATEST_REVISION"
-    elif revision.status not in REVISABLE_STATUSES or closed:
-        revise_reason = "INVALID_STATE_TRANSITION"
-    else:
-        revise_reason = None
-    return [
-        AvailableAction(action=UPDATE, enabled=edit_reason is None, reason_code=edit_reason),
-        AvailableAction(action=SAVE_LINES, enabled=edit_reason is None, reason_code=edit_reason),
-        AvailableAction(action=REVISE, enabled=revise_reason is None, reason_code=revise_reason),
-    ]
+    """같은 규칙(`quotations._check_editable`, `transition_rules.block_reason`·`revise_reason`)으로 만든다.
+
+    행위마다 그 권한(행 범위 FULL)이 없으면 목록에서 뺀다. `facts`는 실제 명령과 같은 판정 입력."""
+    actions: list[AvailableAction] = []
+
+    def add(action: str, reason: str | None) -> None:
+        actions.append(AvailableAction(action=action, enabled=reason is None, reason_code=reason))
+
+    if row_level(authorization, "quotation.create", quotation.owner_user_id):
+        is_latest = revision.revision_no == quotation.latest_revision_no
+        if not is_latest:
+            edit_reason: str | None = "NOT_LATEST_REVISION"
+        elif revision.status != DRAFT:
+            edit_reason = "QUOTATION_NOT_EDITABLE"
+        elif opportunity_status != "OPEN":
+            edit_reason = "INVALID_STATE_TRANSITION"
+        else:
+            edit_reason = None
+        add(UPDATE, edit_reason)
+        add(SAVE_LINES, edit_reason)
+        add(REVISE, rules.revise_reason(facts))
+    for action in rules.TRANSITION_ACTIONS:
+        permission = rules.TRANSITIONS[action][2]
+        if row_level(authorization, permission, quotation.owner_user_id):
+            add(action, rules.block_reason(action, facts))
+    return actions
 
 
 # ---------------------------------------------------------------- 개정
@@ -289,6 +293,15 @@ def revision_detail(
     )
     status = opportunity_status or refs.opportunities[quotation.opportunity_id].status
     now = _now(session)
+    facts = transitions.facts_of(
+        quotation,
+        revision,
+        opportunity_open=status == "OPEN",
+        stage_allows_send=sales.stage_allows_quote_send(session, quotation.opportunity_id),
+        actor=authorization.user_id,
+        now=now,
+        submit_problems=transitions.submit_problems_of(revision, lines, products, now),
+    )
     return QuotationRevisionDetail(
         id=revision.id,
         quotation_id=quotation.id,
@@ -335,7 +348,7 @@ def revision_detail(
             )
             for h in history
         ],
-        available_actions=revision_actions(authorization, quotation, revision, status),
+        available_actions=revision_actions(authorization, quotation, revision, status, facts),
         version=revision.version,
     )
 

@@ -49,8 +49,8 @@ from chz_crm.modules.quotation.application.lines import (
 from chz_crm.modules.quotation.domain.pricing import ROUNDING_MODE, TAX_CALC_MODE
 from chz_crm.modules.quotation.infrastructure.models import (
     DRAFT,
-    REVISABLE_STATUSES,
     REVISION_STATUSES,
+    SENT,
     Quotation,
     QuotationLine,
     QuotationRevision,
@@ -524,16 +524,17 @@ def load_revision_for_edit(
     revision_no: int,
     *,
     lock_account: bool = False,
+    permission: str = "quotation.create",
 ) -> RevisionTarget:
-    """편집 대상: 행위 권한 범위(범위 밖 404) → (담당자 변경) account FOR SHARE → opportunity FOR SHARE →
+    """편집·전이 대상: 행위 권한 범위(범위 밖 404) → (담당자 변경) account FOR SHARE → opportunity FOR SHARE →
     quotation FOR UPDATE → 잠근 뒤 범위 재확인 → quotation_revision FOR UPDATE."""
-    found, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, "quotation.create")
+    found, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, permission)
     if lock_account:
         customer.lock_linkable_account(session, found.account_id)
     link = sales.lock_opportunity_shared(session, found.opportunity_id)
     if lock_row(session, Quotation, quotation_id, LockMode.UPDATE) is None:
         raise iam.not_found()
-    quotation, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, "quotation.create")
+    quotation, _ = QUOTATION_SCOPE.get(session, quotation_id, authorization, permission)
     revision = find_revision(session, quotation.id, revision_no)
     locked = lock_row(session, QuotationRevision, revision.id, LockMode.UPDATE)
     if locked is None:  # pragma: no cover - 같은 트랜잭션에서 방금 읽었다
@@ -658,7 +659,14 @@ def load_quotation_for_revise(
 
 
 def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotation:
-    """최신 개정(REJECTED·WITHDRAWN·DECLINED·EXPIRED)을 복사해 새 DRAFT. 행·세율·유효일·거래 조건을 그대로 복사한다."""
+    """최신 개정을 복사해 새 DRAFT. 행·세율·유효일·거래 조건을 그대로 복사한다.
+
+    원본: 종결(REJECTED·WITHDRAWN·DECLINED·EXPIRED) 그대로, SENT는 즉시 개정(같은 트랜잭션에서 WITHDRAWN, 사유 =
+    `reason`), 만료본(PENDING_APPROVAL·APPROVED·SENT, `now >= expires_at`)은 만료를 기록한 뒤 복사한다. 원본 종결을
+    먼저 flush한 뒤 새 개정을 삽입한다(부분 유일 인덱스, rules §11). 판정은 `transition_rules.revise_reason`."""
+    from chz_crm.modules.quotation.application import transition_rules as rules
+    from chz_crm.modules.quotation.application import transitions
+
     quotation = target.quotation
     reason = _text(body.reason)
     if reason is None:
@@ -679,10 +687,24 @@ def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotati
         raise err.opportunity_closed()
     source = find_revision(session, quotation.id, body.from_revision_no)
     source = lock_row(session, QuotationRevision, source.id, LockMode.UPDATE) or source
-    if source.status not in REVISABLE_STATUSES:
+    now, actor = _now_actor(session)
+    facts = transitions.facts_of(
+        quotation,
+        source,
+        opportunity_open=True,
+        stage_allows_send=True,
+        actor=actor,
+        now=now,
+    )
+    if rules.revise_reason(facts) is not None:
         raise err.not_revisable(source.status)
 
-    # (C-09: SENT 즉시 개정·만료 기록은 여기서 원본을 먼저 종결하고 flush한 뒤 삽입한다 — rules §11)
+    # 원본을 먼저 종결하고 flush한 뒤 새 개정을 삽입한다(부분 유일 인덱스가 걸린 연속 변경, rules §11)
+    original_status = source.status
+    if rules.needs_expiry_record(source.status, source.expires_at, now):
+        transitions.record_expiry(session, quotation, source)
+    elif source.status == SENT:
+        transitions.withdraw(session, quotation, source, reason, extra={"immediateRevision": True})
     session.flush()
     copied = revision_lines(session, source.id)
     revision = _new_revision(
@@ -727,7 +749,7 @@ def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotati
             extra={
                 "fromRevisionNo": source.revision_no,
                 "revisionNo": revision.revision_no,
-                "sourceStatus": source.status,
+                "sourceStatus": original_status,
             },
         ),
     )

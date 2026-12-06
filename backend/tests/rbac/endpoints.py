@@ -929,4 +929,34 @@ QUOTATION_ENDPOINTS: list[Endpoint] = [
     ),
 ]
 
+
+def _transition(
+    action: str, permission: str, record_status: str, body: dict[str, Any] | None
+) -> Endpoint:
+    """C-09 전이: 범위 안 성공은 그 행위의 출발 상태 새 레코드로.
+
+    quotation_records가 제출 검증·자기 결정·발송 단계를 맞춘다."""
+    return Endpoint(
+        "POST",
+        f"{QUOTATION_REVISION}/actions/{action}",
+        permission,
+        Kind.COMMAND,
+        QUOTATION,
+        build=lambda w, m, r: Call(json=body, headers=_if_match(r)),
+        record_status=record_status,
+        fills=REV1,
+    )
+
+
+QUOTATION_ENDPOINTS.extend(
+    [
+        _transition("submit", "quotation.submit", "DRAFT", None),
+        _transition("approve", "quotation.approve", "PENDING_APPROVAL", None),
+        _transition("reject", "quotation.approve", "PENDING_APPROVAL", {"reason": "RBAC 반려"}),
+        _transition("send", "quotation.send", "APPROVED", {}),
+        _transition("decline", "quotation.accept", "SENT", {"reason": "RBAC 거절"}),
+        _transition("withdraw", "quotation.withdraw", "DRAFT", {"reason": "RBAC 철회"}),
+    ]
+)
+
 ENDPOINTS.extend(QUOTATION_ENDPOINTS)
