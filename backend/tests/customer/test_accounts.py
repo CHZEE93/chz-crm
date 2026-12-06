@@ -92,7 +92,7 @@ def test_create_returns_full_detail_with_location_etag_number_and_audit(env: Env
     assert body["relatedCounts"] == {
         "contacts": 0,
         "openOpportunities": 0,  # V3: 열린 기회 건수(조회자 범위)
-        "quotations": None,
+        "quotations": 0,  # V6: 견적 건수(조회자 범위)
         "activities": 0,  # V4: 활동 건수(조회자 범위)
         "openTasks": 0,
     }

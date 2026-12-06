@@ -24,6 +24,7 @@ from tests.rbac import (
     customer_records,
     lead_records,
     opportunity_records,
+    quotation_records,
     sample,
 )
 from tests.rbac.world import Member, Record, World
@@ -92,6 +93,8 @@ class Endpoint:
     record_status: str = "ACTIVE"
     #: 경로 자리표시자가 레코드가 아니라 고정 값(예: 코드셋 코드)이면 그 값. 레코드 대상 검사에서 빠진다
     path_fill: str | None = None
+    #: 레코드 id 뒤에 남는 경로 자리표시자의 고정 값(예: 견적 개정 번호 `{"revision_no": "1"}`)
+    fills: dict[str, str] = field(default_factory=dict)
 
     @property
     def key(self) -> tuple[str, str]:
@@ -830,3 +833,100 @@ TASK_ENDPOINTS: list[Endpoint] = [
 
 ENDPOINTS.extend(ACTIVITY_ENDPOINTS)
 ENDPOINTS.extend(TASK_ENDPOINTS)
+
+# ---------------------------------------------------------------- V6 견적 (C-08)
+
+QUOTATIONS = "/api/v1/quotations"
+QUOTATION_REVISION = f"{QUOTATIONS}/{{quotation_id}}/revisions/{{revision_no}}"
+REV1 = {"revision_no": "1"}
+
+QUOTATION = Resource(
+    name=quotation_records.QUOTATION,
+    read_permission="quotation.read",
+    list_path=QUOTATIONS,
+    summary_fields=frozenset(),  # 요약 수준 없음: 볼 수 있으면 전체(api §3.2 O/C)
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _new_quotation(world: World, member: Member, record: Record | None) -> Call:
+    """계보가 없는 자기 소유 새 기회에 견적 생성(권한 없는 역할에도 같은 본문 — 403이 먼저다)."""
+    opportunity_id = quotation_records.new_open_opportunity(
+        world, member.company_id, member.user_id
+    )
+    return Call(
+        json={
+            "opportunityId": str(opportunity_id),
+            "validUntil": quotation_records.VALID_UNTIL.isoformat(),
+        }
+    )
+
+
+QUOTATION_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", QUOTATIONS, "quotation.read", Kind.LIST, QUOTATION),
+    Endpoint(
+        "GET",
+        QUOTATIONS,
+        "quotation.read",
+        Kind.SEARCH,
+        QUOTATION,
+        build=lambda w, m, r: Call(
+            params={"q": quotation_records.QUOTATION_SEARCH, "pageSize": "200"}
+        ),
+    ),
+    Endpoint("GET", f"{QUOTATIONS}/{{quotation_id}}", "quotation.read", Kind.DETAIL, QUOTATION),
+    Endpoint(
+        "GET", f"{QUOTATIONS}/{{quotation_id}}/revisions", "quotation.read", Kind.OTHER, QUOTATION
+    ),
+    Endpoint("GET", QUOTATION_REVISION, "quotation.read", Kind.OTHER, QUOTATION, fills=REV1),
+    Endpoint(
+        "POST",
+        f"{QUOTATIONS}/calculate",
+        "quotation.create",
+        Kind.OTHER,
+        build=lambda w, m, r: Call(json={"lines": []}),
+    ),
+    Endpoint(
+        "POST",
+        QUOTATIONS,
+        "quotation.create",
+        Kind.CREATE,
+        QUOTATION,
+        build=_new_quotation,
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        QUOTATION_REVISION,
+        "quotation.create",
+        Kind.COMMAND,
+        QUOTATION,
+        build=lambda w, m, r: Call(json={"terms": "RBAC 거래 조건"}, headers=_if_match(r)),
+        record_status="DRAFT",
+        fills=REV1,
+    ),
+    Endpoint(
+        "PUT",
+        f"{QUOTATION_REVISION}/lines",
+        "quotation.create",
+        Kind.COMMAND,
+        QUOTATION,
+        build=lambda w, m, r: Call(json={"lines": []}, headers=_if_match(r)),
+        record_status="DRAFT",
+        fills=REV1,
+    ),
+    Endpoint(
+        "POST",
+        f"{QUOTATIONS}/{{quotation_id}}/actions/revise",
+        "quotation.create",
+        Kind.COMMAND,
+        QUOTATION,
+        build=lambda w, m, r: Call(
+            json={"fromRevisionNo": 1, "reason": "RBAC 재개정"}, headers=_if_match(r)
+        ),
+        record_status="WITHDRAWN",
+    ),
+]
+
+ENDPOINTS.extend(QUOTATION_ENDPOINTS)

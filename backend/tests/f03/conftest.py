@@ -37,8 +37,11 @@ from tests.conftest import (
     role_url,
 )
 from tests.f03.sample_models import F03_TABLES, F03Base
+from tests.revision_rows import insert_revision
 
 NOTE = "f03_rls_note"
+#: 기업 id → `seeded`가 만든 견적 개정 id(`integration_request.source_revision_id` FK 대상)
+SEEDED_REVISIONS: dict[UUID, UUID] = {}
 #: 미설정 오류 코드 (rules §2 기준 2·9): 첫 사용 42704, 재사용 커넥션 22P02
 NO_CONTEXT_CODES = frozenset({"42704", "22P02"})
 INSUFFICIENT_PRIVILEGE = "42501"
@@ -81,7 +84,10 @@ def _insert_note(conn: Connection, company: TenantContext, body: str) -> UUID:
     return nid
 
 
-def insert_request(conn: Connection, company: TenantContext, key: str) -> UUID:
+def insert_request(
+    conn: Connection, company: TenantContext, key: str, revision_id: UUID | None = None
+) -> UUID:
+    """큐 행 하나. `revision_id`는 그 기업의 견적 개정(FK, 0017) — 없으면 `seeded`가 만든 개정."""
     rid = new_id()
     conn.execute(
         text(
@@ -96,7 +102,7 @@ def insert_request(conn: Connection, company: TenantContext, key: str) -> UUID:
             "c": company.company_id,
             "t": T0,
             "u": company.user_id,
-            "rev": new_id(),
+            "rev": revision_id or SEEDED_REVISIONS[company.company_id],
             "k": key,
             "ev": new_id(),
             "h": "0" * 64,
@@ -112,6 +118,8 @@ def seeded(owner_engine: Engine, app_engine: Engine) -> Seeded:
     ua, ub = create_users(owner_engine, 2)
     a = TenantContext(company_id=a_id, user_id=ua)
     b = TenantContext(company_id=b_id, user_id=ub)
+    for company in (a, b):
+        SEEDED_REVISIONS[company.company_id] = insert_revision(owner_engine, company)
     notes: dict[UUID, list[UUID]] = {}
     requests: dict[UUID, list[UUID]] = {}
     for company in (a, b):

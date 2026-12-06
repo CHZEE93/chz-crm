@@ -44,6 +44,7 @@ LISTS: dict[str, str] = {
     "/api/v1/accounts": "account.read",
     "/api/v1/contacts": "contact.read",
     "/api/v1/products": "catalog.read",
+    "/api/v1/quotations": "quotation.read",  # V6 견적 목록 (영업 역할 메뉴)
 }
 
 #: 역할별 메뉴의 목록 화면(ui-sitemap §2.3). 권한표와 별개로 고정한다(표 자체가 틀어져도 잡는다).

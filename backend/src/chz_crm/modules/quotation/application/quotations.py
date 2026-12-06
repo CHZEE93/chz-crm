@@ -538,7 +538,6 @@ def load_revision_for_edit(
     locked = lock_row(session, QuotationRevision, revision.id, LockMode.UPDATE)
     if locked is None:  # pragma: no cover - 같은 트랜잭션에서 방금 읽었다
         raise iam.not_found()
-    session.refresh(locked)
     return RevisionTarget(quotation, locked, link)
 
 
@@ -577,11 +576,13 @@ def update_revision(
     if errors:
         raise err.validation_errors(errors)
 
+    extra: dict[str, object] = {"quotationId": str(quotation.id), "part": "header"}
     if "contact_id" in sent and body.contact_id != quotation.contact_id:
         if body.contact_id is not None:
             customer.check_linkable_contact(
                 session, account_id=quotation.account_id, contact_id=body.contact_id
             )
+        extra["contactId"] = [_str(quotation.contact_id), _str(body.contact_id)]
         quotation.contact_id = body.contact_id
     if "valid_until" in sent and body.valid_until is not None:
         revision.valid_until = body.valid_until
@@ -590,16 +591,14 @@ def update_revision(
         revision.terms = _text(body.terms)
     _touch(session, revision)
     _sync_latest(quotation, revision)
+    # 변경 필드 diff는 flush 전에 읽는다(감사 헬퍼는 세션 변경 이력으로 diff를 만든다)
+    record_audit(session, "quotation.revision_update", revision, context=AuditContext(extra=extra))
     session.flush()
-    record_audit(
-        session,
-        "quotation.revision_update",
-        revision,
-        context=AuditContext(extra={"quotationId": str(quotation.id), "part": "header"}),
-    )
-    if "contact_id" in sent:
-        session.flush()
     return target
+
+
+def _str(value: UUID | None) -> str | None:
+    return None if value is None else str(value)
 
 
 def replace_lines(
@@ -628,7 +627,6 @@ def replace_lines(
     revision.grand_total = valid.grand_total
     _touch(session, revision)
     _sync_latest(quotation, revision)
-    session.flush()
     record_audit(
         session,
         "quotation.revision_update",
@@ -641,6 +639,7 @@ def replace_lines(
             }
         ),
     )
+    session.flush()
     return target
 
 
@@ -680,7 +679,6 @@ def revise(session: Session, target: QuotationTarget, body: ReviseIn) -> Quotati
         raise err.opportunity_closed()
     source = find_revision(session, quotation.id, body.from_revision_no)
     source = lock_row(session, QuotationRevision, source.id, LockMode.UPDATE) or source
-    session.refresh(source)
     if source.status not in REVISABLE_STATUSES:
         raise err.not_revisable(source.status)
 

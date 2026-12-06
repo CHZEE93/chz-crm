@@ -45,9 +45,9 @@ CONVENTION_FOREIGN_KEYS: dict[str, str] = {
 
 #: 보류 FK 목록 (phase2-foundation-tasks §2 F-02 "보류 FK 목록"): (테이블, 컬럼) → (참조 테이블, 거는 Task).
 #: 이 목록의 누락은 경고만, 목록 밖 누락은 실패. FK를 건 Task가 항목을 지운다.
-DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {
-    ("integration_request", "source_revision_id"): ("quotation_revision", "PHASE 3"),
-}
+#: (V6 C-08: `integration_request.source_revision_id → quotation_revision`을 0017이 걸고 항목을 지웠다
+#: — 지금은 비어 있다)
+DEFERRED_FOREIGN_KEYS: dict[tuple[str, str], tuple[str, str]] = {}
 
 #: `company_id` 선두 규칙의 예외 — 인덱스 이름 단위 허용 목록 (rules §1·§9, data-model §3.4).
 #: 큐 테이블 Worker 교차 기업 점유용 `(status, next_attempt_at)` 부분 인덱스만. 이름 → (테이블, 키 컬럼).

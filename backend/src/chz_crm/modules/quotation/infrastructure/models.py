@@ -69,6 +69,7 @@ CONTACT_FK = "fk_quotation_company_id_account_id_contact_id_contact"
 ACCEPTED_REVISION_FK = "fk_quotation_accepted_revision"
 COPIED_FROM_FK = "fk_quotation_revision_copied_from"
 ACTIVE_REVISION_INDEX = "uq_quotation_revision_company_id_quotation_id_active"
+HISTORY_REVISION_FK = "fk_quotation_status_history_revision"
 
 #: 금액(통화 자릿수로 반올림된 값)·수량·단가 numeric(19,4), 율 numeric(5,2) (dm §1.2)
 MONEY = Numeric(19, 4)
@@ -268,7 +269,11 @@ class QuotationStatusHistory(CompanyScoped, Base):
 
     __tablename__ = "quotation_status_history"
     __company_table_args__ = (
-        company_fk("revision_id", "quotation_revision"),
+        ForeignKeyConstraint(
+            ["company_id", "revision_id"],
+            ["quotation_revision.company_id", "quotation_revision.id"],
+            name=HISTORY_REVISION_FK,
+        ),
         ForeignKeyConstraint(["actor_user_id"], ["app_user.id"]),
         CheckConstraint(_in("to_status", REVISION_STATUSES), name="to_status"),
         CheckConstraint(

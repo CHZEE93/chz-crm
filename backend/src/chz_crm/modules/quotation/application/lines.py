@@ -122,6 +122,8 @@ class ValidLines:
 class _Row:
     index: int
     errors: list[FieldError]
+    #: 행이 객체가 아니었다(구조 오류는 `lines[i]` 하나로만 알린다 — 칸별 오류를 덧붙이지 않는다)
+    malformed: bool = False
     #: 요청 행의 `id`(같은 요청에서 처음 나온 것만)
     requested_id: UUID | None = None
     product_id: UUID | None = None
@@ -148,7 +150,8 @@ def _parse_row(index: int, line: QuotationLineIn, seen_kept: set[UUID]) -> _Row:
     prefix = f"lines[{index}]."
     extras = dict(line.model_extra or {})
     if extras.pop(_INVALID_MARK, None):
-        return row  # 구조 오류(행이 객체가 아님)는 이미 보고했다
+        row.malformed = True  # 구조 오류(행이 객체가 아님)는 이미 보고했다
+        return row
     raw_id = line.id
     if raw_id is not None:
         try:
@@ -307,7 +310,10 @@ def check_lines(
     for e in pricing.errors:
         target = document
         if e.field.startswith("lines["):
-            target = by_row[int(e.field[len("lines[") : e.field.index("]")])]
+            index = int(e.field[len("lines[") : e.field.index("]")])
+            if rows[index].malformed:
+                continue
+            target = by_row[index]
         target.append(_error(e.field, e.code, e.message))
     errors: list[FieldError] = list(head)
     for row in rows:

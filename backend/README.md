@@ -308,6 +308,22 @@ customer.ACCOUNT_ARCHIVE_GUARD
 - 상류 탭 건수는 선택 훅 `customer.ACCOUNT_RELATED_COUNTER`·`CONTACT_RELATED_COUNTER`, `sales.LEAD_RELATED_COUNTER`·
   `OPPORTUNITY_RELATED_COUNTER`에 activity가 구현을 등록한다(`CommandContext.hooks`로 응답을 만들 때 합친다).
 
+## 견적 계보·개정·라인 (V6, C-07·C-08)
+
+- API: `/api/v1/quotations`(목록·단건·생성), `/quotations/calculate`(저장 없는 미리보기, 항상 200 + `errors[]`),
+  `/quotations/{id}/revisions`(목록)·`/{revNo}`(단건·PATCH 머리 정보)·`/{revNo}/lines`(PUT 일괄 교체),
+  `/quotations/{id}/actions/revise`. `If-Match`: 머리 정보·라인 = 개정 `version`, revise = 계보 `version`.
+- 금액은 `quotation.domain.pricing`(C-07)이 정본이다. 행 검증은 `application/lines.check_lines` 한 곳 — 저장(422)과
+  calculate(200)가 같은 `errors[]`를 낸다. 행 세율은 읽기 전용(품목 기본 세율 → 기업 기본 세율 → 10%), 요청에
+  `taxRate`가 있으면 `TAX_RATE_READ_ONLY`. 새 행은 활성·선택 가능 품목만(`INACTIVE_PRODUCT`), 기존 행(`id` + 같은
+  품목)은 스냅샷 유지.
+- 잠금: 생성 `account FOR SHARE → opportunity FOR SHARE → 채번(number_sequence, 마지막)`, 편집 `opportunity FOR SHARE →
+  quotation FOR UPDATE → quotation_revision FOR UPDATE`. 견적 번호는 결번 없음(롤백이면 번호도 돌아간다).
+- 상태는 이번 단위에서 DRAFT만 만든다(전이·수락·만료 기록은 C-09·C-10, 컬럼·상태 이력 테이블은 0017에 있다).
+  상류 훅: 고객·기회 `relatedCounts.quotations`, 기회 `create-quotation`, 기준 통화 가드(`provider="quotation"`).
+- 0017이 보류 FK `integration_request.source_revision_id → quotation_revision`을 걸었다 — 큐 행 테스트는
+  `tests/revision_rows.insert_revision`으로 실제 개정을 만든다.
+
 ## 실행 (저장소 루트에서)
 
 ```sh

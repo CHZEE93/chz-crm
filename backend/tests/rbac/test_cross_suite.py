@@ -52,7 +52,9 @@ def call(
         path = path.replace(path[path.index("{") : path.index("}") + 1], endpoint.path_fill)
     elif endpoint.targets_record:
         rid = target_id or (record.id if record is not None else new_id())
-        path = path.replace(path[path.index("{") : path.index("}") + 1], str(rid))
+        path = path.replace(path[path.index("{") : path.index("}") + 1], str(rid), 1)
+    for name, value in endpoint.fills.items():
+        path = path.replace(f"{{{name}}}", value)
     headers = dict(spec.headers)
     if member is not None:
         headers["X-CSRF-Token"] = csrf or member.csrf

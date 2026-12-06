@@ -9,8 +9,13 @@ C-07 금액 계산 (순수 함수, `domain.pricing`):
 | `calculate_quotation(currency, [LineInput(...)])` | 검증 + 행·문서 금액 계산 → `QuotationPricing` |
 | `ROUNDING_MODE` · `TAX_CALC_MODE` | 개정에 복사 저장하는 정책 값(`HALF_UP`·`LINE`) |
 | `QUANTITY_MAX` 등 한도 상수 | D-9a 한도 |
+
+C-08 견적 계보·개정·라인: API는 `quotation.api.routes`, 상류 훅 구현(탭 건수·`create-quotation`·기준 통화 가드)은
+아래 함수로 composition root가 등록한다. 상태 전이·수락·`OpportunityLoseHook` 등은 C-09·C-10.
 """
 
+from chz_crm.modules.customer.public import AccountRelatedCounter
+from chz_crm.modules.iam import public as iam
 from chz_crm.modules.quotation.domain.pricing import (
     AMOUNT_MAX,
     MAX_LINES,
@@ -26,6 +31,38 @@ from chz_crm.modules.quotation.domain.pricing import (
     QuotationPricing,
     calculate_quotation,
 )
+from chz_crm.modules.sales import public as sales
+
+# ---------------------------------------------------------------- V6 C-08: 상류 훅 구현 (composition root가 등록)
+
+
+def account_related_counter() -> AccountRelatedCounter:
+    """`customer.ACCOUNT_RELATED_COUNTER` 구현(고객 단건 `relatedCounts.quotations`)."""
+    from chz_crm.modules.quotation.application.hooks import AccountCounter
+
+    return AccountCounter()
+
+
+def opportunity_related_counter() -> sales.OpportunityRelatedCounter:
+    """`sales.OPPORTUNITY_RELATED_COUNTER` 구현(영업기회 단건 `relatedCounts.quotations`)."""
+    from chz_crm.modules.quotation.application.hooks import OpportunityCounter
+
+    return OpportunityCounter()
+
+
+def sales_related_actions() -> sales.RelatedActionProvider:
+    """`sales.RELATED_ACTION_PROVIDER` 구현(영업기회 단건 `create-quotation`)."""
+    from chz_crm.modules.quotation.application.hooks import RelatedActions
+
+    return RelatedActions()
+
+
+def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
+    """iam `BASE_CURRENCY_CHANGE_GUARD` 구현(견적이 있으면 기준 통화 변경 거부)."""
+    from chz_crm.modules.quotation.application.hooks import QuotationBaseCurrencyGuard
+
+    return QuotationBaseCurrencyGuard()
+
 
 __all__ = [
     "AMOUNT_MAX",
@@ -40,5 +77,9 @@ __all__ = [
     "PricingFieldError",
     "PricingPrecisionError",
     "QuotationPricing",
+    "account_related_counter",
+    "base_currency_change_guard",
     "calculate_quotation",
+    "opportunity_related_counter",
+    "sales_related_actions",
 ]
