@@ -13,7 +13,7 @@ import { quotationPath, revisionPath, useApi, type QuotationDetail, type Quotati
 import { QuotationHeaderActions, type ChangeResult } from '../src/quotation-flow/QuotationActions';
 import { RevisionHistory } from '../src/quotation-flow/RevisionHistory';
 import { createFakeQuotationServer, type FakeQuotationServer } from '../src/dev/quotation/fakeQuotationServer';
-import { MANAGER, REP, posts, renderWith, setupDom } from './helpers/quotationEnv';
+import { MANAGER, REP, posts, renderWith, setupDom } from './helpers/quotationFlowEnv';
 
 beforeEach(setupDom);
 afterEach(() => cleanup());

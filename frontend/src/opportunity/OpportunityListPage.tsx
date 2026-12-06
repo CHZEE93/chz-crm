@@ -17,6 +17,7 @@ import { LiveAnnouncer } from '../ui/states';
 import { KanbanBoard, useKanbanData } from './KanbanBoard';
 import { OpportunityFormModal } from './OpportunityForm';
 import { OwnerFilter, StageFilter } from './OpportunityFilters';
+import { useRowMoveMenu } from './useRowMoveMenu';
 import { useApi } from './api';
 import { OPP_SCOPES, OPP_STATUS, defaultSortForStatus, oppState, opportunityColumns, useOpportunityList, viewHref, type OppFilter, type OpportunityListDef } from './lists';
 
@@ -55,6 +56,7 @@ function TableView({ def }: { def: OpportunityListDef }) {
   const columns = useMemo(() => opportunityColumns(status, timezone), [status, timezone]);
   const canCreate = user.permissions.includes(PERM.opportunityCreate);
   const flow = useModalFlow<'create'>();
+  const rowMove = useRowMoveMenu(api, 'opportunity-list');
 
   return (
     <div className="c-page c-fill">
@@ -79,6 +81,9 @@ function TableView({ def }: { def: OpportunityListDef }) {
           getRowId={def.getId}
           rowTarget={v.rowTarget}
           onRowOpen={v.onRowOpen}
+          rowMenu={rowMove.rowMenu}
+          rowMenuLabel={rowMove.rowMenuLabel}
+          onRowMenuOpenChange={rowMove.onRowMenuOpenChange}
           sort={v.state.sort}
           onSortChange={v.setSort}
           status={v.status}
@@ -108,6 +113,7 @@ function TableView({ def }: { def: OpportunityListDef }) {
         <LiveAnnouncer text={v.announce} />
       </section>
       {flow.key === 'create' && <OpportunityFormModal returnFocus={flow.returnFocus} onClose={flow.close} onSaved={flow.close} />}
+      {rowMove.dialogs}
     </div>
   );
 }

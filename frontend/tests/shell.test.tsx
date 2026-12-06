@@ -92,8 +92,8 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
   // 고객사·담당자(V1-FE)·상품(V5-FE)은 실제 화면이다 — 자리 표시가 아니라 tests/customer-*.test.tsx·catalog.test.tsx가 다룬다
   // 영업기회(V3-FE)·Lead(V2-FE)도 실제 화면 — tests/opportunity-*.test.tsx·lead-*.test.tsx가 다룬다
   // Task(V4-FE-b)도 실제 화면 — tests/task-*.test.tsx가 다룬다
-  // 견적 승인함(V6-FE-b)도 실제 화면 — tests/approval-inbox.test.tsx가 다룬다
-  const REAL = new Set(['/tasks', '/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/opportunities?view=kanban', '/opportunities/O-1', '/leads', '/leads/L-1', '/activities', '/quotes/approvals']);
+  // 견적(V6-FE-a)의 목록·문서 화면과 승인함(V6-FE-b)도 실제 화면 — tests/quotation-*.test.tsx · approval-inbox.test.tsx
+  const REAL = new Set(['/quotes', '/quotes/Q-1?rev=2', '/quotes/approvals', '/tasks', '/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/opportunities?view=kanban', '/opportunities/O-1', '/leads', '/leads/L-1', '/activities']);
   it.each(SITEMAP.filter(([p]) => p !== '/settings' && !REAL.has(p) && !p.startsWith('/products')))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);
@@ -106,8 +106,9 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
   });
 
   it('상세 경로는 경로 값을 받는다(/quotes/:lineageId?rev=n — 검색 파라미터는 유지)', () => {
+    // 견적 문서 화면(V6-FE-a)은 실제 화면 — 경로 값은 브레드크럼 현재 항목으로 보이고, 검색 파라미터(개정 선택)는 유지된다
     const { router } = renderAt('/quotes/Q-7?rev=3');
-    expect(pageRegion().textContent).toContain('Q-7');
+    expect(screen.getByRole('navigation', { name: '위치' }).textContent).toContain('Q-7');
     expect(router.state.location.search).toBe('?rev=3');
   });
 
@@ -340,7 +341,7 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
   const crumbNav = () => screen.queryByRole('navigation', { name: '위치' });
 
   it('상세 경로: 본문 맨 위에 목록 링크 › 현재 항목(aria-current=page)', () => {
-    renderAt('/quotes/Q-0412'); // 영업기회(V3-FE)·Lead(V2-FE) 상세는 실제 화면 — 자리 표시가 남은 견적 상세로 같은 틀을 확인한다
+    renderAt('/quotes/Q-0412'); // 견적 문서 화면의 불러오는 중 틀(DetailLoadFrame) — 레코드 헤더 첫 줄이 같은 구조다
     const n = crumbNav()!;
     expect(n.className).toBe('c-crumb');
     const link = within(n).getByRole('link', { name: '견적' });
@@ -358,7 +359,7 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
     expect(row.className).toBe('c-rh c-first c-last c-crumbrow');
     expect(row.parentElement?.parentElement?.parentElement).toBe(body);
     expect(body.querySelector(':scope > .c-crumbrow')).toBeNull();
-    expect(body.querySelector('[data-state-region="page"][role="status"]')).toBeTruthy();
+    expect(body.querySelector('[data-state-region="quotation-detail"][role="status"]')).toBeTruthy();
   });
 
   it('이전·다음은 목록 맥락 연결 전(FE-03c)이라 비활성 버튼 두 개, 위치 숫자 없음', () => {
@@ -386,10 +387,11 @@ describe('브레드크럼 + 이전·다음 자리 (FE-03a2, 2차 목업 c-crumb/
     expect(document.querySelector('[data-slot="record-nav"]')).toBeNull();
   });
 
-  it('견적 상세는 브레드크럼만(이전·다음 자리 없음), 검색 파라미터 유지', () => {
+  it('견적 문서 화면도 레코드 상세 틀: 브레드크럼 + 이전·다음 자리(목록 맥락 전에는 비활성), 검색 파라미터 유지', () => {
     const { router } = renderAt('/quotes/Q-7?rev=3');
     expect(crumbNav()!.textContent).toBe('견적›Q-7');
-    expect(document.querySelector('[data-slot="record-nav"]')).toBeNull();
+    const rn = document.querySelector('[data-slot="record-nav"]')!;
+    expect((within(rn as HTMLElement).getByRole('button', { name: '이전 견적 없음' }) as HTMLButtonElement).disabled).toBe(true);
     expect(router.state.location.search).toBe('?rev=3');
   });
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeQuotationServer } from '../src/dev/quotation/fakeQuotationServer';
 import { approvalList, approvalState, moneyCell } from '../src/quotation-flow/ApprovalInboxPage';
 import { defaultListState } from '../src/list/listState';
-import { MANAGER, REP, renderQuotes, setupDom } from './helpers/quotationEnv';
+import { MANAGER, REP, renderQuotes, setupDom } from './helpers/quotationFlowEnv';
 
 beforeEach(setupDom);
 afterEach(() => cleanup());

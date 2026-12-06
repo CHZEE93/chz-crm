@@ -699,6 +699,78 @@ a.p-btn { text-decoration: none; }
 .c-recfilter { display: inline-flex; align-items: center; gap: 6px; }
 .p-app button.p-link[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; text-decoration: none; }
 
+/* ---------- 견적 문서 (V6-FE-a, screen-spec §7·§7.1 — 목업 quotation.html의 c-items·c-uin·c-total-wrap·c-catlist를 옮긴 것) ----------
+ * 색은 토큰만. 흐림(계산 중·실패 때 이전 값)은 투명도가 아니라 보조 글자색으로 표시해 대비를 지킨다. 숫자 열은 오른쪽 정렬·고정폭 숫자.
+ * 목업의 주황 글자(단가 수정됨)·투명도 흐림은 라이트 대비 4.5 미달이라 보조 글자색 + 굵게로 대신했다(글자가 신호다). */
+.c-qdoc { display: grid; gap: 12px; padding: 12px; min-width: 0; }
+.c-qdoc .p-card { margin: 0; }
+.c-q-lead { display: contents; }
+.c-qmsgs { display: grid; gap: 6px; padding: 0 14px; }
+.c-qmsgs:empty { display: none; }
+.c-qmsgs .p-hint { margin: 0; }
+.p-app .c-qunsaved { color: var(--p-text); font-weight: 600; }
+.c-qterms { white-space: pre-wrap; }
+.c-itemswrap { padding: 0 10px 8px; overflow-x: auto; }
+.c-items { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 760px; }
+.c-items th { font-size: 12px; font-weight: 600; color: var(--p-text-2); height: 32px; padding: 0 4px; border-bottom: 1px solid var(--p-line); white-space: nowrap; text-align: left; }
+.c-items td { height: 38px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.c-items .num { text-align: right; font-variant-numeric: tabular-nums; }
+.c-items tbody tr:hover { background: var(--p-surface-box); }
+.c-items .ic { color: var(--p-text-2); text-align: center; }
+.c-items .code, .c-catlist .code { color: var(--p-text-2); margin-right: 4px; font-size: 12px; }
+.c-items .c-supply { font-weight: 700; }
+.c-items td.c-edit-cell { white-space: normal; overflow: visible; padding-top: 4px; padding-bottom: 4px; }
+.c-items td.c-del { padding: 0 2px; overflow: visible; white-space: nowrap; }
+.c-items .p-btn.icon { width: 24px; height: 24px; padding: 0; }
+.c-uin { width: 100%; height: 26px; border: 0; border-bottom: 1px solid var(--p-line); background: transparent; text-align: right; padding: 0 2px; font-variant-numeric: tabular-nums; color: var(--p-text); }
+.c-uin:focus { outline: none; border-bottom: 2px solid var(--p-focus); }
+.c-uin[aria-invalid="true"] { border-bottom-color: var(--p-danger); }
+.c-item-tag { display: block; font-size: 11px; line-height: 1.3; white-space: normal; }
+.c-item-msg { display: block; font-size: 11px; line-height: 1.3; white-space: normal; text-align: left; }
+.c-tag-orange { color: var(--p-text-2); font-weight: 600; text-align: right; }
+.p-app .c-qwarn { color: var(--c-text-error); font-weight: 600; }
+.c-qwarn > [aria-hidden="true"] { color: var(--p-danger); }
+.c-qdesc { color: var(--p-text-2); }
+.c-items .c-stale, .p-dl.c-stale { color: var(--p-text-2); }
+.c-total-wrap { display: flex; justify-content: flex-end; padding: 0 14px 14px; }
+.c-total-wrap .p-box { width: 320px; max-width: 100%; }
+.c-total-wrap .c-total { font-weight: 700; border-top: 1px solid var(--p-line); margin-top: 2px; }
+.c-total-wrap .c-calc { font-size: 12px; color: var(--p-text-2); text-align: right; min-height: 16px; display: block; }
+.c-total-wrap .c-calc .c-spin { margin-right: 4px; vertical-align: middle; }
+.c-qcalc { margin: 0; text-align: right; }
+.c-qerrs { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; justify-items: end; }
+.c-lock { font-size: 12px; color: var(--p-text-2); }
+.c-lock .p-link { font-size: 12px; }
+/* 표 위 품목 검색과 팝오버(폭 약 600) */
+.c-isearch-row { padding: 0 14px 6px; }
+.c-isearch { position: relative; }
+.c-isearch-in { width: 100%; }
+.c-qpop { position: absolute; z-index: 6; left: 0; top: 100%; width: min(600px, 100%); margin-top: 4px; padding: 8px; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); box-shadow: var(--p-shadow-float); }
+.c-qpop-tabs { margin: 0 0 6px; }
+.c-qpop-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.c-catname { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.c-hl { background: var(--p-mark); color: var(--p-text); font-weight: 700; text-decoration: underline; padding: 0 1px; }
+/* 카탈로그 서랍 */
+.c-catlist { display: grid; }
+.c-catlist h3 { font-size: 12px; font-weight: 600; color: var(--p-text-2); margin: 10px 0 4px; }
+.c-cat { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 6px; gap: 8px; border: 0; border-top: 1px solid var(--p-line); border-radius: 0; background: none; width: 100%; text-align: left; color: var(--p-text); }
+.c-cat:hover { background: var(--p-surface-box); }
+.c-cat .sub { font-size: 12px; color: var(--p-text-2); }
+/* 종류 표시는 글꼴 글리프가 아니라 모양(CSS) — 품목 = 네모, 서비스 = 마름모. 색이 아니라 모양으로 구분한다 */
+.c-qtype { display: inline-block; width: 8px; height: 8px; border: 1.5px solid var(--p-text-2); vertical-align: middle; flex: none; }
+.c-qtype[data-type="SERVICE"] { transform: rotate(45deg); }
+.c-qhist { list-style: none; margin: 0; padding: 0 14px 8px; display: grid; gap: 4px; }
+.c-qhist > li { border-top: 1px solid var(--p-line); padding: 8px 0; }
+.c-qhist > li:first-child { border-top: 0; }
+.c-qhist-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.c-qhist-b { padding: 8px 0 0 12px; }
+.c-qhist-note { padding: 0 14px 12px; margin: 0; }
+.c-qsteps { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.c-clearchip { cursor: pointer; }
+@media (max-width: 1099px) {
+  .c-qdoc { padding: 8px; }
+}
+
 /* ---------- 한글 줄바꿈 ----------
  * 한글은 단어(공백) 단위로 줄을 바꾼다(`진행 중인 대 / 상을` 방지). 긴 영숫자(요청 참조·코드·URL)는 칸을 넘지 않게 어디서든 끊는다.
  * keep-all은 앱 전체, overflow-wrap:anywhere는 본문·배너·토스트·도움말·모달·서랍에만 준다(표 칸에 주면 최소 폭이 줄어 열이 눌린다). 벤더 pallet.css는 건드리지 않는다. */

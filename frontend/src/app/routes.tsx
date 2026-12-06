@@ -44,6 +44,7 @@ import { CUSTOMER_SCREENS } from '../customer';
 import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
 import { ApprovalInboxPage } from '../quotation-flow/ApprovalInboxPage';
+import { QUOTATION_SCREENS } from '../quotation';
 import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
@@ -76,7 +77,7 @@ function ScreenPage() {
   // V6-FE-b 견적 승인함(목록 뷰 — 행을 열면 견적 화면)
   if (screen.path === 'quotes/approvals') return <ApprovalInboxPage />;
   // V3-FE 영업기회 · V2-FE Lead
-  const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path] ?? ACTIVITY_SCREENS[screen.path];
+  const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path] ?? ACTIVITY_SCREENS[screen.path] ?? QUOTATION_SCREENS[screen.path];
   if (Real) return <Real />;
   const placeholder = <PlaceholderScreen title={screen.title} detail={id ? `${screen.title} ${id} 화면은 이후 작업에서 만듭니다.` : undefined} />;
   if (!screen.crumbs) return placeholder;

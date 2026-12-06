@@ -32,6 +32,7 @@
     "live-lead-flow": "node scripts/live-lead-flow.mjs",
     "opportunity-check": "node scripts/opportunity-check.mjs",
     "live-kanban-move-flow": "node scripts/live-kanban-move-flow.mjs",
+    "live-row-move-flow": "node scripts/live-row-move-flow.mjs",
     "live-opportunity-flow": "node scripts/live-opportunity-flow.mjs",
     "live-customer-flow": "node scripts/live-customer-flow.mjs",
     "live-customer-lookups-flow": "node scripts/live-customer-lookups-flow.mjs",
@@ -40,8 +41,10 @@
     "task-check": "node scripts/task-check.mjs",
     "approval-check": "node scripts/approval-check.mjs",
     "accept-check": "node scripts/accept-check.mjs",
+    "quotation-check": "node scripts/quotation-check.mjs",
     "live-activity-flow": "node scripts/live-activity-flow.mjs",
-    "live-catalog-flow": "node scripts/live-catalog-flow.mjs"
+    "live-catalog-flow": "node scripts/live-catalog-flow.mjs",
+    "live-quotation-flow": "node scripts/live-quotation-flow.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
