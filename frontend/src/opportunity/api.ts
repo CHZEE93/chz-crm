@@ -6,7 +6,7 @@
  *   GET   /opportunities  ·  /opportunities/stage-summary  ·  /opportunities/{id}  ·  /opportunities/{id}/stage-history
  *   POST  /opportunities  ·  PATCH /opportunities/{id}(If-Match)
  *   POST  /opportunities/{id}/actions/{change-stage|lose|reopen|transfer}   (If-Match 필수, 멱등 키 선택 — 새 키를 보낸다)
- * **win 행위는 없다**: 성공(Won)은 견적 수락의 결과다. `withdrawQuotation`은 견적 단위 전까지 효과가 없어 보내지 않는다.
+ * **win 행위는 없다**: 성공(Won)은 견적 수락의 결과다. `withdrawQuotation`은 서버가 409 OPEN_QUOTATION_EXISTS를 준 뒤 견적 철회 사유 칸으로만 보낸다(quotation-flow/WithdrawOnLose).
  * 금액(`Money.amount`)은 Decimal 문자열 — 숫자로 바꾸지 않는다.
  */
 import { useQuery } from '@tanstack/react-query';

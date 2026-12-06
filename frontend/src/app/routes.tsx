@@ -43,6 +43,7 @@ import { ACTIVITY_SCREENS } from '../activity';
 import { CUSTOMER_SCREENS } from '../customer';
 import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
+import { ApprovalInboxPage } from '../quotation-flow/ApprovalInboxPage';
 import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
@@ -72,6 +73,8 @@ function ScreenPage() {
   if (screen.path === 'products/:id') return <ProductDetailPage />;
   // V4-FE-b Task 목록(서랍 상세)
   if (screen.path === 'tasks') return <TaskListPage />;
+  // V6-FE-b 견적 승인함(목록 뷰 — 행을 열면 견적 화면)
+  if (screen.path === 'quotes/approvals') return <ApprovalInboxPage />;
   // V3-FE 영업기회 · V2-FE Lead
   const Real = CUSTOMER_SCREENS[screen.path] ?? OPPORTUNITY_SCREENS[screen.path] ?? LEAD_SCREENS[screen.path] ?? ACTIVITY_SCREENS[screen.path];
   if (Real) return <Real />;
@@ -185,6 +188,12 @@ export const DEV_SHELL_ROUTES: RouteObject[] =
           path: 'dev/list/*',
           handle: { title: '목록 뷰 예시 (개발 전용)' } satisfies RouteHandle,
           lazy: async () => ({ Component: (await import('../dev/list/DevListApp')).DevListApp }),
+          HydrateFallback: () => null,
+        },
+        {
+          path: 'dev/quotation-flow',
+          handle: { title: '견적 전이 예시 (개발 전용)' } satisfies RouteHandle,
+          lazy: async () => ({ Component: (await import('../dev/quotation/DevQuotationFlowApp')).DevQuotationFlowApp }),
           HydrateFallback: () => null,
         },
         {
