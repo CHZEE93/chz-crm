@@ -48,6 +48,7 @@ def test_owner_deactivates_with_a_reason_and_manager_reactivates(env: Env) -> No
     assert _actions(body) == {
         "update": (False, "INVALID_STATE_TRANSITION"),
         "deactivate": (False, "INVALID_STATE_TRANSITION"),
+        "log-activity": (False, "CONTACT_NOT_IN_ACCOUNT"),  # V4-BE-b: 비활성 담당자에는 새 연결 불가
     }
     audit = dict(audit_actions(env, "A", contact["id"]))
     assert audit["contact.deactivate"]["context"]["reason"] == "이직했습니다"
@@ -201,12 +202,13 @@ def test_available_actions_follow_permission(env: Env) -> None:
     rep, manager, admin = env.user("A", "rep"), env.user("A", "manager"), env.user("A", "admin")
     contact = create_contact(rep, create_account(rep)["id"])
     path = f"{CONTACTS}/{contact['id']}"
-    assert set(_actions(rep.get(path).json())) == {"update", "deactivate"}
+    assert set(_actions(rep.get(path).json())) == {"update", "deactivate", "log-activity"}
     assert set(_actions(manager.get(path).json())) == {
         "update",
         "transfer",
         "deactivate",
         "reactivate",
+        "log-activity",
     }
     # 운영 관리자는 수정은 되지만(contact.update) 비활성화·재활성 권한은 없다
     assert set(_actions(admin.get(path).json())) == {"update"}
