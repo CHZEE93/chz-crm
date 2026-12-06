@@ -7,8 +7,8 @@
 `next_attempt_at`(NOT NULL, 생성 시 Clock 값)은 `ClaimQueued` 믹스인, 점유 인덱스는 `claim_index`(F-02b).
 
 Worker는 이 두 테이블에서만 기업 컨텍스트 없이 점유할 수 있다(`CROSS_COMPANY_CLAIM_TABLES`,
-RLS 점유 정책은 F-03). `source_revision_id` → `quotation_revision` 복합 FK는 그 테이블이 생기는
-PHASE 3(Quotation)에서 붙인다.
+RLS 점유 정책은 F-03). `source_revision_id` → `quotation_revision` 복합 FK는 그 테이블을 만든 V6(C-08,
+마이그레이션 0017)이 부트스트랩 관리자로 붙였다(rules §11). 테이블 이름 참조라 integration → quotation import 없음.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -34,6 +35,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from chz_crm.shared.db import Base
 from chz_crm.shared.model import ClaimQueued, CompanyScoped, Versioned
+
+#: 수락 개정 복합 FK (이름 63자 제한 — 마이그레이션 0017과 같은 이름)
+SOURCE_REVISION_FK = "fk_integration_request_source_revision"
 
 INTEGRATION_REQUEST_STATUSES = (
     "PENDING",
@@ -67,6 +71,11 @@ class IntegrationRequest(CompanyScoped, ClaimQueued, Versioned, Base):
     __tablename__ = "integration_request"
     __company_table_args__ = (
         UniqueConstraint("company_id", "request_type", "idempotency_key"),
+        ForeignKeyConstraint(
+            ["company_id", "source_revision_id"],
+            ["quotation_revision.company_id", "quotation_revision.id"],
+            name=SOURCE_REVISION_FK,
+        ),
         CheckConstraint(_in("request_type", ("SALES_ORDER",)), name="request_type"),
         CheckConstraint(_in("target_system", ("ERP",)), name="target_system"),
         CheckConstraint(_in("status", INTEGRATION_REQUEST_STATUSES), name="status"),

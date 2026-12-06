@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 from alembic import command
@@ -85,14 +86,15 @@ def test_model_has_no_db_default_for_next_attempt_at() -> None:
 
 
 def test_model_rows_get_clock_value(
-    uow: UowFactory, companies: Companies, clock: FrozenClock
+    uow: UowFactory, companies: Companies, revisions: dict[UUID, UUID], clock: FrozenClock
 ) -> None:
-    rid = uow(companies.a).run(_add(lambda: _request("clock-1")))
+    rev = revisions[companies.a.company_id]
+    rid = uow(companies.a).run(_add(lambda: _request("clock-1", rev)))
     eid = uow(companies.a).run(_add(lambda: _event("clock-1", clock.now())))
     later = clock.now() + timedelta(minutes=5)
 
     def explicit() -> IntegrationRequest:
-        r = _request("clock-2")
+        r = _request("clock-2", rev)
         r.next_attempt_at = later  # 재시도 예약처럼 직접 넣은 값은 그대로
         return r
 
