@@ -283,6 +283,7 @@ def revision_detail(
             revision.updated_by,
             revision.submitted_by,
             revision.decided_by,
+            revision.sent_recorded_by,
             *(h.actor_user_id for h in history),
         ],
     )
@@ -317,7 +318,11 @@ def revision_detail(
         decided_at=revision.decided_at,
         decision_reason=revision.decision_reason,
         sent_at=revision.sent_at,
+        sent_channel=revision.sent_channel,
+        sent_recorded_by=refs.optional_user(revision.sent_recorded_by),
         close_reason=revision.close_reason,
+        expired_effective_at=revision.expired_effective_at,
+        expired_recorded_at=revision.expired_recorded_at,
         status_history=[
             StatusHistoryEntry(
                 id=h.id,

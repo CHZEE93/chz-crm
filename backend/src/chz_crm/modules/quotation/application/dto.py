@@ -226,21 +226,63 @@ class QuotationRevisionPatchIn(ApiRequest):
         return []
 
 
+def _blank_reason(data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    reason = raw_text(data, "reason")
+    if reason is not None and reason and not reason.strip():
+        return [("reason", "REASON_REQUIRED", "사유를 입력해 주세요.")]
+    return []
+
+
 class ReviseIn(ApiRequest):
     """`POST /quotations/{id}/actions/revise` — 최신 개정을 복사해 새 DRAFT를 만든다(`revisionNo` = 최신 + 1).
 
-    원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED여야 한다. 이번 단위(C-08)는 SENT 즉시
-    개정(철회 + 새 DRAFT)과 만료 기록이 필요한 개정을 지원하지 않는다(409 `INVALID_STATE_TRANSITION`, C-09에서 추가)."""
+    원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED이거나, **SENT(즉시 개정: 원본을 WITHDRAWN으로
+    종결 + 새 DRAFT를 한 트랜잭션)**, 또는 유효기간이 지난 PENDING_APPROVAL·APPROVED·SENT(만료를 기록한 뒤 복사)다.
+    `reason`은 새 개정의 사유이자 SENT 즉시 개정의 철회 사유다. 유효기간 안의 PENDING_APPROVAL·APPROVED와 DRAFT는
+    409 `INVALID_STATE_TRANSITION`(먼저 철회)."""
 
     from_revision_no: int = Field(ge=1)
     reason: str = Field(min_length=1, max_length=REASON_MAX)
 
     @classmethod
     def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
-        reason = raw_text(data, "reason")
-        if reason is not None and reason and not reason.strip():
-            return [("reason", "REASON_REQUIRED", "사유를 입력해 주세요.")]
-        return []
+        return _blank_reason(data)
+
+
+class _ReasonIn(ApiRequest):
+    #: 사유(필수, 1000자). 누락·빈 값·공백뿐이면 422 `REASON_REQUIRED`
+    reason: str = Field(min_length=1, max_length=REASON_MAX)
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return _blank_reason(data)
+
+
+class QuotationRejectIn(_ReasonIn):
+    """`POST …/revisions/{revNo}/actions/reject` — 반려(PENDING_APPROVAL → REJECTED). 사유는 `decisionReason`."""
+
+
+class QuotationDeclineIn(_ReasonIn):
+    """`POST …/revisions/{revNo}/actions/decline` — 고객 거절 기록(SENT → DECLINED). 사유는 `closeReason`."""
+
+
+class QuotationWithdrawIn(_ReasonIn):
+    """`POST …/revisions/{revNo}/actions/withdraw` — 철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN).
+    사유는 `closeReason`."""
+
+
+#: 발송 방법 메모 최대 길이(`quotation_revision.sent_channel`)
+SENT_CHANNEL_MAX = 30
+
+
+class QuotationSendIn(ApiRequest):
+    """`POST …/revisions/{revNo}/actions/send` — 외부로 발송한 사실을 기록한다(APPROVED → SENT). 시스템이 메일을
+    보내지 않는다. 판정(유효기간·단계)은 서버 기록 시각 기준이다. 빈 본문 `{}`도 된다."""
+
+    #: 실제 발송 일시(선택, 생략하면 서버 기록 시각). 승인 시각 이상·서버 현재 이하(아니면 422 `OUT_OF_RANGE`)
+    sent_at: datetime | None = None
+    #: 발송 방법 메모(선택, 30자 — 예: `EMAIL`, `방문 전달`)
+    channel: str | None = Field(default=None, max_length=SENT_CHANNEL_MAX)
 
 
 # ---------------------------------------------------------------- 응답
@@ -327,9 +369,10 @@ class QuotationRevisionList(ApiModel):
 
 
 class QuotationRevisionDetail(VersionedModel):
-    """개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장의 응답). 응답 헤더 `ETag` = 개정 `version`.
+    """개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장·상태 전이 행위의 응답). 응답 헤더 `ETag` = 개정
+    `version`. 상태 전이는 계보 `version`도 1 올린다(계보 파생 값 `latest_status` 갱신).
 
-    합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 다음 단위(C-09·C-10) 필드는 지금은 항상 `null`."""
+    합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 수락 필드(C-10)는 아직 없다."""
 
     id: UUID
     quotation_id: UUID
@@ -359,11 +402,20 @@ class QuotationRevisionDetail(VersionedModel):
     submitted_at: datetime | None
     decided_by: UserRef | None
     decided_at: datetime | None
+    #: 반려 사유(승인은 null)
     decision_reason: str | None
+    #: 실제 발송 일시(입력값, 생략 시 기록 시각)·발송 방법 메모·기록자
     sent_at: datetime | None
+    sent_channel: str | None
+    sent_recorded_by: UserRef | None
+    #: 철회·거절 사유
     close_reason: str | None
+    #: 만료 기록(첫 변경 명령에서 1회): 효력 시각 = `expiresAt`, 기록 시각 = 실제 저장 시각. 기록 전에는 null
+    expired_effective_at: datetime | None
+    expired_recorded_at: datetime | None
     status_history: list[StatusHistoryEntry]
-    #: 이 개정에 대한 행위(api §3.1): `update`(머리 정보)·`save-lines`(라인 일괄 저장)·`revise`(새 개정)
+    #: 이 개정에 대한 행위(api §3.1). 권한 없는 행위는 빠지고, 상태·규칙 때문에 안 되면 `enabled: false` + `reasonCode`:
+    #: `update`·`save-lines`(DRAFT 편집)·`revise`(새 개정)·`submit`·`approve`·`reject`·`send`·`decline`·`withdraw`
     available_actions: list[AvailableAction]
 
 

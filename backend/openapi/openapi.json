@@ -5139,6 +5139,23 @@
         "title": "QuotationCreateIn",
         "type": "object"
       },
+      "QuotationDeclineIn": {
+        "additionalProperties": false,
+        "description": "`POST …/revisions/{revNo}/actions/decline` — 고객 거절 기록(SENT → DECLINED). 사유는 `closeReason`.",
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "QuotationDeclineIn",
+        "type": "object"
+      },
       "QuotationDetail": {
         "description": "계보 단건: 문서형 견적 화면을 한 번에 그린다 — 머리 정보·고객/담당자/기회 참조·최신 개정(행·합계)·개정 목록.\n\n응답 헤더 `ETag` = 계보 `version`. `availableActions`는 최신 개정에 대한 행위\n(`latestRevision.availableActions`와 같다).",
         "properties": {
@@ -5690,8 +5707,25 @@
         "title": "QuotationOpportunityRef",
         "type": "object"
       },
+      "QuotationRejectIn": {
+        "additionalProperties": false,
+        "description": "`POST …/revisions/{revNo}/actions/reject` — 반려(PENDING_APPROVAL → REJECTED). 사유는 `decisionReason`.",
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "QuotationRejectIn",
+        "type": "object"
+      },
       "QuotationRevisionDetail": {
-        "description": "개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장의 응답). 응답 헤더 `ETag` = 개정 `version`.\n\n합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 다음 단위(C-09·C-10) 필드는 지금은 항상 `null`.",
+        "description": "개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장·상태 전이 행위의 응답). 응답 헤더 `ETag` = 개정\n`version`. 상태 전이는 계보 `version`도 1 올린다(계보 파생 값 `latest_status` 갱신).\n\n합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 수락 필드(C-10)는 아직 없다.",
         "properties": {
           "availableActions": {
             "items": {
@@ -5782,6 +5816,30 @@
             "title": "Effectivestatus",
             "type": "string"
           },
+          "expiredEffectiveAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiredeffectiveat"
+          },
+          "expiredRecordedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiredrecordedat"
+          },
           "expiresAt": {
             "format": "date-time",
             "title": "Expiresat",
@@ -5842,6 +5900,27 @@
               }
             ],
             "title": "Sentat"
+          },
+          "sentChannel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentchannel"
+          },
+          "sentRecordedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "enum": [
@@ -5971,7 +6050,11 @@
           "decidedAt",
           "decisionReason",
           "sentAt",
+          "sentChannel",
+          "sentRecordedBy",
           "closeReason",
+          "expiredEffectiveAt",
+          "expiredRecordedAt",
           "statusHistory",
           "availableActions"
         ],
@@ -6149,6 +6232,55 @@
         "title": "QuotationRevisionSummary",
         "type": "object"
       },
+      "QuotationSendIn": {
+        "additionalProperties": false,
+        "description": "`POST …/revisions/{revNo}/actions/send` — 외부로 발송한 사실을 기록한다(APPROVED → SENT). 시스템이 메일을\n보내지 않는다. 판정(유효기간·단계)은 서버 기록 시각 기준이다. 빈 본문 `{}`도 된다.",
+        "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentat"
+          }
+        },
+        "title": "QuotationSendIn",
+        "type": "object"
+      },
+      "QuotationWithdrawIn": {
+        "additionalProperties": false,
+        "description": "`POST …/revisions/{revNo}/actions/withdraw` — 철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN).\n사유는 `closeReason`.",
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "QuotationWithdrawIn",
+        "type": "object"
+      },
       "ReasonIn": {
         "additionalProperties": false,
         "description": "사유가 필수인 행위(담당자 비활성화·재활성). 비어 있거나 공백뿐이면 422 `REASON_REQUIRED`.",
@@ -6218,7 +6350,7 @@
       },
       "ReviseIn": {
         "additionalProperties": false,
-        "description": "`POST /quotations/{id}/actions/revise` — 최신 개정을 복사해 새 DRAFT를 만든다(`revisionNo` = 최신 + 1).\n\n원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED여야 한다. 이번 단위(C-08)는 SENT 즉시\n개정(철회 + 새 DRAFT)과 만료 기록이 필요한 개정을 지원하지 않는다(409 `INVALID_STATE_TRANSITION`, C-09에서 추가).",
+        "description": "`POST /quotations/{id}/actions/revise` — 최신 개정을 복사해 새 DRAFT를 만든다(`revisionNo` = 최신 + 1).\n\n원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED이거나, **SENT(즉시 개정: 원본을 WITHDRAWN으로\n종결 + 새 DRAFT를 한 트랜잭션)**, 또는 유효기간이 지난 PENDING_APPROVAL·APPROVED·SENT(만료를 기록한 뒤 복사)다.\n`reason`은 새 개정의 사유이자 SENT 즉시 개정의 철회 사유다. 유효기간 안의 PENDING_APPROVAL·APPROVED와 DRAFT는\n409 `INVALID_STATE_TRANSITION`(먼저 철회).",
         "properties": {
           "fromRevisionNo": {
             "minimum": 1.0,
@@ -14405,7 +14537,7 @@
     },
     "/api/v1/opportunities/{opportunity_id}/actions/lose": {
       "post": {
-        "description": "실패(Lost) 처리. 손실 사유 필수(코드셋 `LOSS_REASON`).\n\n메모 필수 코드(기타)는 `note` 필수(422 `NOTE_REQUIRED`).\n\n종료 기록: `closedAt`(서버 시각)·종료 시 담당자. 진행 중이 아니면 409.",
+        "description": "실패(Lost) 처리. 손실 사유 필수(코드셋 `LOSS_REASON`).\n\n메모 필수 코드(기타)는 `note` 필수(422 `NOTE_REQUIRED`).\n\n견적(V6): 유효한 미결 견적(PENDING_APPROVAL·APPROVED·SENT)이 있으면 409 `OPEN_QUOTATION_EXISTS`\n(`withdrawQuotation`을 주면 같은 트랜잭션에서 철회 후 Lost). 유효한 DRAFT는 자동 철회(사유 \"기회 Lost\"),\n만료된 견적은 만료를 기록한다.\n\n종료 기록: `closedAt`(서버 시각)·종료 시 담당자. 진행 중이 아니면 409.",
         "operationId": "lose_api_v1_opportunities__opportunity_id__actions_lose_post",
         "parameters": [
           {
@@ -14725,7 +14857,7 @@
     },
     "/api/v1/opportunities/{opportunity_id}/actions/transfer": {
       "post": {
-        "description": "소유자 이관(영업 관리자). 종료 기회도 가능 — 종료 실적은 종료 시 담당자에 남는다.\n\n새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`).",
+        "description": "소유자 이관(영업 관리자). 종료 기회도 가능 — 종료 실적은 종료 시 담당자에 남는다.\n\n새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`).\n견적 소유자도 같은 트랜잭션에서 따라간다.",
         "operationId": "transfer_api_v1_opportunities__opportunity_id__actions_transfer_post",
         "parameters": [
           {
@@ -16570,7 +16702,7 @@
     },
     "/api/v1/quotations/{quotation_id}/actions/revise": {
       "post": {
-        "description": "최신 개정을 복사해 새 DRAFT 개정(`revisionNo` = 최신 + 1)을 만든다. `If-Match` = 계보 `version`.\n\n원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정. 최신이 아님 409 `NOT_LATEST_REVISION`,\n그 밖의 상태 409 `INVALID_STATE_TRANSITION`(SENT 즉시 개정은 C-09), 종결 기회 409 `INVALID_STATE_TRANSITION`.",
+        "description": "최신 개정을 복사해 새 DRAFT 개정(`revisionNo` = 최신 + 1)을 만든다. `If-Match` = 계보 `version`.\n\n원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정, 또는 SENT(즉시 개정: 원본 WITHDRAWN + 새\nDRAFT를 한 트랜잭션, `reason`이 철회 사유), 또는 유효기간이 지난 PENDING_APPROVAL·APPROVED·SENT(만료를 기록한\n뒤 복사). 최신이 아님 409 `NOT_LATEST_REVISION`, 그 밖의 상태(유효기간 안의 PENDING_APPROVAL·APPROVED, DRAFT)\n409 `INVALID_STATE_TRANSITION`, 종결 기회 409 `INVALID_STATE_TRANSITION`.",
         "operationId": "revise_api_v1_quotations__quotation_id__actions_revise_post",
         "parameters": [
           {
@@ -17047,6 +17179,1000 @@
           }
         },
         "summary": "Update Revision",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/approve": {
+      "post": {
+        "description": "승인(PENDING_APPROVAL → APPROVED, 영업 관리자). 본문 없음. 전 견적 단일 승인.\n\n제출자 본인 409 `SELF_DECISION_FORBIDDEN`. 만료 409 `QUOTATION_EXPIRED`(만료 기록은 커밋).",
+        "operationId": "approve_api_v1_quotations__quotation_id__revisions__revision_no__actions_approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Approve",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/decline": {
+      "post": {
+        "description": "고객 거절 기록(SENT → DECLINED, 사유 필수). 영업기회는 진행 중 그대로. 만료 409 `QUOTATION_EXPIRED`.",
+        "operationId": "decline_api_v1_quotations__quotation_id__revisions__revision_no__actions_decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationDeclineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Decline",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/reject": {
+      "post": {
+        "description": "반려(PENDING_APPROVAL → REJECTED, 영업 관리자, 사유 필수). 제출자 본인 409 `SELF_DECISION_FORBIDDEN`\n(제출자는 철회를 쓴다). 만료 409 `QUOTATION_EXPIRED`.",
+        "operationId": "reject_api_v1_quotations__quotation_id__revisions__revision_no__actions_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationRejectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Reject",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/send": {
+      "post": {
+        "description": "발송 기록(APPROVED → SENT). 영업기회 단계가 발송 허용(`allowsQuoteSend`, 제안·협상)이 아니면 409\n`STAGE_NOT_ALLOWED`. 만료 409 `QUOTATION_EXPIRED`. `sentAt` 범위 밖 422 `OUT_OF_RANGE`.",
+        "operationId": "send_api_v1_quotations__quotation_id__revisions__revision_no__actions_send_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Send",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/submit": {
+      "post": {
+        "description": "승인 요청(DRAFT → PENDING_APPROVAL). 본문 없음. `If-Match` = 개정 `version`.\n\n제출 검증은 모두 한 번에 422 `errors[]`: 유효일 경과 `validUntil` `VALID_UNTIL_PASSED`, 라인 0건 `lines`\n`REQUIRED`, 비활성·선택 불가 품목 `lines[i].productId` `INACTIVE_PRODUCT`(개정 복사로 들어온 행 포함),\n저장 금액과 재계산값 불일치·한도 초과 `totals`·`lines[i].*`. 최신 아님 409 `NOT_LATEST_REVISION`, DRAFT가 아님\n409 `INVALID_STATE_TRANSITION`, 종결 기회 409 `INVALID_STATE_TRANSITION`.",
+        "operationId": "submit_api_v1_quotations__quotation_id__revisions__revision_no__actions_submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Submit",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/withdraw": {
+      "post": {
+        "description": "철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN, 사유 필수). 유효일이 지난 DRAFT도 철회할 수 있다.\n만료된 PENDING_APPROVAL·APPROVED·SENT는 409 `QUOTATION_EXPIRED`(만료 기록은 커밋).",
+        "operationId": "withdraw_api_v1_quotations__quotation_id__revisions__revision_no__actions_withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationWithdrawIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Withdraw",
         "tags": [
           "quotation"
         ]

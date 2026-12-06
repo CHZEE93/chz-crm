@@ -5,9 +5,13 @@
   - 생성 `POST /quotations`: `If-Match` 없음.
   - 머리 정보 `PATCH …/revisions/{revNo}`·라인 `PUT …/revisions/{revNo}/lines`: `If-Match` = **개정** `version`(필수).
   - 새 개정 `POST /quotations/{id}/actions/revise`: `If-Match` = **계보** `version`(필수).
+    SENT 즉시 개정·만료 기록 포함.
+  - 상태 전이 `POST /quotations/{id}/revisions/{revNo}/actions/{submit|approve|reject|send|decline|withdraw}` (C-09):
+    `If-Match` = **개정** `version`(필수), 응답은 개정 단건(`ETag` = 개정 `version`). 계보 `version`도 1 오른다.
+    만료된 최신 개정(PENDING_APPROVAL·APPROVED·SENT, `now >= expiresAt`)에 오면 만료를 1회 기록·커밋하고
+    409 `QUOTATION_EXPIRED`(멱등 키에 묶지 않는다, rules §5 방식 A·§7 T-3). 수락(accept)은 C-10.
 - 계산 미리보기 `POST /quotations/calculate`: 저장 없음, 인증 → CSRF → 권한(`quotation.create`). 항상 200 + `errors[]`
   (본문이 JSON이 아니면 400). `Idempotency-Key`·`If-Match`를 받지 않는다.
-- 상태 전이(submit·approve·reject·send·accept·decline·withdraw)는 다음 단위(C-09·C-10).
 """
 
 from __future__ import annotations
@@ -19,19 +23,31 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.quotation.application import present
+from chz_crm.modules.quotation.application import present, transitions
 from chz_crm.modules.quotation.application import quotations as service
-from chz_crm.modules.quotation.application.access import QUOTATION_CREATE, QUOTATION_READ
+from chz_crm.modules.quotation.application.access import (
+    QUOTATION_ACCEPT,
+    QUOTATION_APPROVE,
+    QUOTATION_CREATE,
+    QUOTATION_READ,
+    QUOTATION_SEND,
+    QUOTATION_SUBMIT,
+    QUOTATION_WITHDRAW,
+)
 from chz_crm.modules.quotation.application.dto import (
     QuotationCalculateIn,
     QuotationCalculateOut,
     QuotationCreateIn,
+    QuotationDeclineIn,
     QuotationDetail,
     QuotationItem,
     QuotationLinesIn,
+    QuotationRejectIn,
     QuotationRevisionDetail,
     QuotationRevisionList,
     QuotationRevisionPatchIn,
+    QuotationSendIn,
+    QuotationWithdrawIn,
     ReviseIn,
 )
 from chz_crm.shared.command import (
@@ -39,13 +55,14 @@ from chz_crm.shared.command import (
     Command,
     CommandContext,
     CommandResult,
+    CommandRunner,
     CommandRunnerDep,
     VersionedCommandRunnerDep,
 )
 from chz_crm.shared.concurrency import versioned_response
 from chz_crm.shared.listing import ListQuery, Page
 from chz_crm.shared.openapi import problem_responses
-from chz_crm.shared.uow import UnitOfWorkDep
+from chz_crm.shared.uow import Rejected, UnitOfWorkDep
 
 QUOTATIONS = "/quotations"
 REVISION = f"{QUOTATIONS}/{{quotation_id}}/revisions/{{revision_no}}"
@@ -284,8 +301,10 @@ def build_router() -> APIRouter:
     def revise(quotation_id: UUID, body: ReviseIn, runner: VersionedCommandRunnerDep) -> Response:
         """최신 개정을 복사해 새 DRAFT 개정(`revisionNo` = 최신 + 1)을 만든다. `If-Match` = 계보 `version`.
 
-        원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정. 최신이 아님 409 `NOT_LATEST_REVISION`,
-        그 밖의 상태 409 `INVALID_STATE_TRANSITION`(SENT 즉시 개정은 C-09), 종결 기회 409 `INVALID_STATE_TRANSITION`."""
+        원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정, 또는 SENT(즉시 개정: 원본 WITHDRAWN + 새
+        DRAFT를 한 트랜잭션, `reason`이 철회 사유), 또는 유효기간이 지난 PENDING_APPROVAL·APPROVED·SENT(만료를 기록한
+        뒤 복사). 최신이 아님 409 `NOT_LATEST_REVISION`, 그 밖의 상태(유효기간 안의 PENDING_APPROVAL·APPROVED, DRAFT)
+        409 `INVALID_STATE_TRANSITION`, 종결 기회 409 `INVALID_STATE_TRANSITION`."""
 
         def scope(ctx: CommandContext) -> None:
             ctx.target = service.load_quotation_for_revise(ctx.session, _auth(ctx), quotation_id)
@@ -300,6 +319,136 @@ def build_router() -> APIRouter:
                 current_version=lambda ctx: ctx.target.quotation.version,
                 execute=execute,
             )
+        )
+
+    # ------------------------------------------------------------ 상태 전이 (C-09)
+
+    def transition(
+        runner: CommandRunner,
+        quotation_id: UUID,
+        revision_no: int,
+        action: str,
+        permission: iam.Permission,
+        body: Any = None,
+    ) -> Response:
+        def scope(ctx: CommandContext) -> None:
+            ctx.target = transitions.load_for_transition(
+                ctx.session, _auth(ctx), quotation_id, revision_no, permission.permission
+            )
+
+        def execute(ctx: CommandContext) -> CommandResult | Rejected:
+            result = transitions.apply(ctx.session, _auth(ctx), ctx.target, action, body)
+            if isinstance(result, Rejected):
+                return result
+            return _revision_result(ctx, result)
+
+        return runner.run(
+            Command(
+                authorize=permission.authorize,
+                scope=scope,
+                current_version=lambda ctx: ctx.target.revision.version,
+                execute=execute,
+            )
+        )
+
+    transition_errors = problem_responses(400, 401, 403, 404, 409, 412, 422, 428)
+
+    @router.post(
+        f"{REVISION}/actions/submit",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_SUBMIT.declared)],
+        responses=transition_errors,
+    )
+    def submit(quotation_id: UUID, revision_no: int, runner: VersionedCommandRunnerDep) -> Response:
+        """승인 요청(DRAFT → PENDING_APPROVAL). 본문 없음. `If-Match` = 개정 `version`.
+
+        제출 검증은 모두 한 번에 422 `errors[]`: 유효일 경과 `validUntil` `VALID_UNTIL_PASSED`, 라인 0건 `lines`
+        `REQUIRED`, 비활성·선택 불가 품목 `lines[i].productId` `INACTIVE_PRODUCT`(개정 복사로 들어온 행 포함),
+        저장 금액과 재계산값 불일치·한도 초과 `totals`·`lines[i].*`. 최신 아님 409 `NOT_LATEST_REVISION`, DRAFT가 아님
+        409 `INVALID_STATE_TRANSITION`, 종결 기회 409 `INVALID_STATE_TRANSITION`."""
+        return transition(runner, quotation_id, revision_no, transitions.SUBMIT, QUOTATION_SUBMIT)
+
+    @router.post(
+        f"{REVISION}/actions/approve",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_APPROVE.declared)],
+        responses=transition_errors,
+    )
+    def approve(
+        quotation_id: UUID, revision_no: int, runner: VersionedCommandRunnerDep
+    ) -> Response:
+        """승인(PENDING_APPROVAL → APPROVED, 영업 관리자). 본문 없음. 전 견적 단일 승인.
+
+        제출자 본인 409 `SELF_DECISION_FORBIDDEN`. 만료 409 `QUOTATION_EXPIRED`(만료 기록은 커밋)."""
+        return transition(runner, quotation_id, revision_no, transitions.APPROVE, QUOTATION_APPROVE)
+
+    @router.post(
+        f"{REVISION}/actions/reject",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_APPROVE.declared)],
+        responses=transition_errors,
+    )
+    def reject(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationRejectIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """반려(PENDING_APPROVAL → REJECTED, 영업 관리자, 사유 필수). 제출자 본인 409 `SELF_DECISION_FORBIDDEN`
+        (제출자는 철회를 쓴다). 만료 409 `QUOTATION_EXPIRED`."""
+        return transition(
+            runner, quotation_id, revision_no, transitions.REJECT, QUOTATION_APPROVE, body
+        )
+
+    @router.post(
+        f"{REVISION}/actions/send",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_SEND.declared)],
+        responses=transition_errors,
+    )
+    def send(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationSendIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """발송 기록(APPROVED → SENT). 영업기회 단계가 발송 허용(`allowsQuoteSend`, 제안·협상)이 아니면 409
+        `STAGE_NOT_ALLOWED`. 만료 409 `QUOTATION_EXPIRED`. `sentAt` 범위 밖 422 `OUT_OF_RANGE`."""
+        return transition(runner, quotation_id, revision_no, transitions.SEND, QUOTATION_SEND, body)
+
+    @router.post(
+        f"{REVISION}/actions/decline",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_ACCEPT.declared)],
+        responses=transition_errors,
+    )
+    def decline(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationDeclineIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """고객 거절 기록(SENT → DECLINED, 사유 필수). 영업기회는 진행 중 그대로. 만료 409 `QUOTATION_EXPIRED`."""
+        return transition(
+            runner, quotation_id, revision_no, transitions.DECLINE, QUOTATION_ACCEPT, body
+        )
+
+    @router.post(
+        f"{REVISION}/actions/withdraw",
+        response_model=QuotationRevisionDetail,
+        dependencies=[Depends(QUOTATION_WITHDRAW.declared)],
+        responses=transition_errors,
+    )
+    def withdraw(
+        quotation_id: UUID,
+        revision_no: int,
+        body: QuotationWithdrawIn,
+        runner: VersionedCommandRunnerDep,
+    ) -> Response:
+        """철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN, 사유 필수). 유효일이 지난 DRAFT도 철회할 수 있다.
+        만료된 PENDING_APPROVAL·APPROVED·SENT는 409 `QUOTATION_EXPIRED`(만료 기록은 커밋)."""
+        return transition(
+            runner, quotation_id, revision_no, transitions.WITHDRAW, QUOTATION_WITHDRAW, body
         )
 
     return router

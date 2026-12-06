@@ -70,9 +70,13 @@ class Rejected:
     title: str = "Conflict"
     #: True: 사실 기록을 커밋한다. False: 아무것도 남기지 않고(롤백) 거부만 돌려준다.
     effects_committed: bool = True
+    #: api §6.2 `nextAction`(예: `QUOTATION_EXPIRED` → `REVISE`)
+    next_action: str | None = None
 
     def to_api_error(self) -> ApiError:
-        return ApiError(self.status, self.code, self.title, detail=self.detail)
+        return ApiError(
+            self.status, self.code, self.title, detail=self.detail, next_action=self.next_action
+        )
 
 
 RejectedCommitHook = Callable[[Session, Rejected], None]

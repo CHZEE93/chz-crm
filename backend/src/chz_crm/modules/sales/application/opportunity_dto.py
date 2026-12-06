@@ -121,8 +121,10 @@ class LoseIn(ApiRequest):
     loss_reason_code: UUID
     #: 메모. `requiresNote` 코드(기타)는 필수(422 `NOTE_REQUIRED`)
     note: str | None = Field(default=None, max_length=REASON_MAX)
-    #: 유효한 미결 견적(PENDING_APPROVAL·APPROVED·SENT)이 있으면 같은 트랜잭션에서 철회한 뒤 Lost(DE 규칙 2).
-    #: 견적 모듈(V6) 전에는 철회할 견적이 없어 효과가 없다
+    #: 철회 + Lost 한 명령(DE 규칙 2): 유효한 미결 견적(PENDING_APPROVAL·APPROVED·SENT, 만료 전)을 같은 트랜잭션에서
+    #: 이 사유로 철회한 뒤 Lost(권한 `quotation.withdraw` 필요, 없으면 403). 없으면 아무 일도 하지 않는다.
+    #: 이것 없이 유효한 미결 견적이 있으면 409 `OPEN_QUOTATION_EXISTS`(`related`에 견적). 유효한 DRAFT는 이것과
+    #: 무관하게 자동 철회(사유 "기회 Lost"), 만료된 견적은 만료를 기록하고 진행한다. 어느 하나라도 실패하면 모두 롤백
     withdraw_quotation: WithdrawQuotationIn | None = None
 
 
