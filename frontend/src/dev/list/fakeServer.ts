@@ -212,7 +212,7 @@ export function createFakeListServer(options: FakeServerOptions = {}) {
     const backward = !!from && stage.sortOrder < from.sortOrder;
     // 이전 단계로는 사유가 필요하다(screen-spec §5)
     if (backward && !body.reason?.trim()) {
-      return problem(422, 'VALIDATION_ERROR', null, { errors: [{ field: 'reason', code: 'REQUIRED', message: '역행 사유를 입력해주세요.' }] });
+      return problem(422, 'VALIDATION_ERROR', null, { errors: [{ field: 'reason', code: 'REASON_REQUIRED', message: '역행 사유를 입력해주세요.' }] });
     }
     const log = logs.get(opp.id) ?? [];
     log.unshift([`${TODAY} 15:30`, `단계 ${from?.label ?? opp.stage.name} → ${stage.label}${backward ? ` — 사유: ${body.reason!.trim()}` : ''}`, ME.name]);
