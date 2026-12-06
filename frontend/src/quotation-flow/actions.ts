@@ -11,7 +11,7 @@
  * | 작성중        | ▶ 승인 요청    | 철회                          | —                |
  * | 승인대기      | 승인           | 반려                          | 철회             |
  * | 승인됨        | ▶ 발송 기록    | 철회                          | —                |
- * | 발송됨        | (수락: 다음 단위) | 거절 기록 · 개정 작성       | 철회             |
+ * | 발송됨        | ▶ 고객 수락 기록 | 거절 기록 · 개정 작성       | 철회             |
  * | 반려·거절·철회·만료 | 개정 작성 | —                           | —                |
  * | 수락됨 · 이전 개정 | 없음      | —                             | —                |
  * 유효기간이 지난 승인대기·승인됨·발송됨(effectiveStatus = EXPIRED): `개정 작성`이 주 버튼이 되고, 그 상태의 행위는 서버 사유와 함께 비활성으로 남는다.
@@ -39,13 +39,14 @@ export const ACTION_LABEL = {
   approve: '승인',
   reject: '반려',
   send: '▶ 발송 기록',
+  accept: '▶ 고객 수락 기록',
   decline: '거절 기록',
   withdraw: '철회',
   revise: '개정 작성',
 } as const;
 export type QuotationActionName = keyof typeof ACTION_LABEL;
 
-/** 서버 `availableActions[].action` 값 → 이 단위가 다루는 행위인가(`accept`·`update` 등은 다른 단위) */
+/** 서버 `availableActions[].action` 값 → 이 단위가 다루는 행위인가(`update` 등은 다른 단위) */
 export function isFlowAction(a: string): a is QuotationActionName {
   return a in ACTION_LABEL;
 }
@@ -71,8 +72,7 @@ export function actionSpecs(status: QuotationStatus, effectiveStatus: QuotationS
       specs = [A('withdraw', 'secondary', true), A('send', 'primary')];
       break;
     case 'SENT':
-      // 주 버튼 `▶ 고객 수락 기록`은 수락 단위(C-10)에서 더한다
-      specs = [A('decline', 'secondary'), revise('secondary'), A('withdraw', 'more', true)];
+      specs = [A('decline', 'secondary'), revise('secondary'), A('withdraw', 'more', true), A('accept', 'primary')];
       break;
     default:
       specs = ENDED.includes(status) ? [revise('primary')] : [];
@@ -97,8 +97,8 @@ export function reasonText(code: string | null | undefined, ctx: ActionContext):
       return message('error.validUntilPassed');
     case 'INACTIVE_PRODUCT':
       return message('error.inactiveProduct');
-    case 'VALIDATION_ERROR':
-      return ctx.revision.lines && ctx.revision.lines.length === 0 ? '품목을 1개 이상 추가해주세요.' : '품목과 합계를 확인해주세요.';
+    case 'QUOTATION_INCOMPLETE':
+      return message('error.quotationIncomplete');
     default:
       return describeReason(code);
   }

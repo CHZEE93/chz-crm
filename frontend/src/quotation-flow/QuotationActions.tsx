@@ -24,6 +24,7 @@ import { openStages, usePipelineStages } from '../opportunity/api';
 import { nextActionTarget, useSettleFocus } from '../ui/useSettleFocus';
 import { useToast } from '../ui/toast';
 import { buildQuotationActions, isFlowAction, type QuotationActionName, type QuotationActions } from './actions';
+import { AcceptModal } from '../quotation-accept/AcceptModal';
 import { ApprovalConfirmDialog, FLOW_TEXT, QuotationReasonDialog, ReviseDialog, SendRecordDialog } from './dialogs';
 import { QUOTATION_REFRESH_KEYS, useApi, type QuotationDetail, type QuotationRevisionDetail, type QuotationVerb } from './api';
 
@@ -33,6 +34,10 @@ export interface QuotationActionsProps {
   revision: QuotationRevisionDetail;
   lineage: { id: string; version: number };
   opportunityId?: string;
+  /** 견적의 고객 — `▶ 고객 수락 기록` 모달의 담당자 선택지·안내 문구 */
+  account: { id: string; name: string };
+  /** 수락 모달 409 `최신 개정 열기`(OPEN_LATEST) — 화면이 최신 개정으로 이동한다 */
+  onOpenLatest?: () => void;
   /** 발송이 가능한 영업기회 단계의 표시명. 없으면 `GET /pipeline-stages`의 `allowsQuoteSend` 단계를 읽는다 */
   sendStageLabels?: readonly string[];
   onChanged?: (result: ChangeResult) => void;
@@ -43,7 +48,7 @@ function primaryOrFirst(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-slot="record-actions"] .p-btn.primary') ?? nextActionTarget();
 }
 
-export function useQuotationActions({ revision, lineage, opportunityId, sendStageLabels, onChanged }: QuotationActionsProps) {
+export function useQuotationActions({ revision, lineage, opportunityId, account, sendStageLabels, onChanged, onOpenLatest }: QuotationActionsProps) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -88,6 +93,30 @@ export function useQuotationActions({ revision, lineage, opportunityId, sendStag
       {(key === 'submit' || key === 'approve') && <ApprovalConfirmDialog {...base} verb={key} onDone={done(key)} />}
       {(key === 'reject' || key === 'decline' || key === 'withdraw') && <QuotationReasonDialog {...base} verb={key} onDone={done(key)} />}
       {key === 'send' && <SendRecordDialog {...base} onDone={done('send')} />}
+      {key === 'accept' && (
+        <AcceptModal
+          quotationId={lineage.id}
+          account={account}
+          revision={revision}
+          returnFocus={flow.returnFocus}
+          onClose={flow.close}
+          onDone={(accepted) => {
+            // 모달이 토스트·캐시 무효화를 했다. 수락됨은 주 버튼이 없으므로 초점은 갱신된 헤더의 첫 요소로
+            settle();
+            flow.closeSettled();
+            onChanged?.({ verb: 'accept', revision: accepted });
+          }}
+          onNextAction={(a) => {
+            if (a.nextAction === 'REVISE') {
+              setExpired(true);
+              flow.replace('revise');
+            } else if (a.nextAction === 'OPEN_LATEST') {
+              flow.close();
+              onOpenLatest?.();
+            }
+          }}
+        />
+      )}
       {key === 'revise' && (
         <ReviseDialog
           revision={revision}

@@ -47,7 +47,7 @@ export interface FakeRevision {
   decisionReason: string | null;
   closeReason: string | null;
   /** 검증 시나리오: 제출 불가 사유(서버 availableActions의 첫 사유) */
-  submitBlock?: 'INACTIVE_PRODUCT' | 'VALIDATION_ERROR';
+  submitBlock?: 'INACTIVE_PRODUCT' | 'QUOTATION_INCOMPLETE';
 }
 
 export interface FakeLineage {
@@ -204,6 +204,7 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
       out.push(A('reject', [...base(), st !== 'PENDING_APPROVAL' ? 'INVALID_STATE_TRANSITION' : null, self]));
     }
     out.push(A('send', [...base(), st !== 'APPROVED' ? 'INVALID_STATE_TRANSITION' : null, st === 'APPROVED' && !l.stageAllowsSend ? 'STAGE_NOT_ALLOWED' : null]));
+    out.push(A('accept', [...base(), st !== 'SENT' ? 'INVALID_STATE_TRANSITION' : null]));
     out.push(A('decline', [st !== 'SENT' ? 'INVALID_STATE_TRANSITION' : null]));
     out.push(A('withdraw', [!['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'].includes(st) ? 'INVALID_STATE_TRANSITION' : null]));
     const canRevise = ['REJECTED', 'WITHDRAWN', 'DECLINED', 'EXPIRED', 'SENT'].includes(st) || (eff === 'EXPIRED' && st !== 'DRAFT');
@@ -427,7 +428,7 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
       const next: Record<string, string> = { QUOTATION_EXPIRED: 'REVISE', NOT_LATEST_REVISION: 'OPEN_LATEST', STAGE_NOT_ALLOWED: 'CHANGE_STAGE', INVALID_STATE_TRANSITION: 'RELOAD' };
       if (code === 'VALID_UNTIL_PASSED') return validation([{ field: 'validUntil', code: 'VALID_UNTIL_PASSED' }]);
       if (code === 'INACTIVE_PRODUCT') return validation([{ field: 'lines[0].productId', code: 'INACTIVE_PRODUCT' }]);
-      if (code === 'VALIDATION_ERROR') return validation([{ field: 'lines', code: 'REQUIRED' }]);
+      if (code === 'QUOTATION_INCOMPLETE') return validation([{ field: 'lines', code: 'REQUIRED' }]);
       return problem(409, code, next[code] ? { nextAction: next[code] } : {});
     }
     const reason = String(body.reason ?? '').trim();

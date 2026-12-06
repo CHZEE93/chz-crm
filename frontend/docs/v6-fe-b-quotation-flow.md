@@ -25,7 +25,9 @@
      revision={revision}                                    // GET /quotations/{id}/revisions/{revNo} 단건(availableActions·version 포함)
      lineage={{ id: detail.id, version: detail.version }}   // 개정 작성(If-Match = 계보 version)
      opportunityId={detail.opportunity.id}                  // 발송 비활성 사유의 `기회 열기`
-     onChanged={(r) => …}                                   // 전이: { verb, revision } · 개정 작성: { verb: 'revise', detail }(새 계보 상세 — 새 개정으로 이동)
+     account={detail.account}                               // `▶ 고객 수락 기록` 모달의 담당자 선택지·안내 문구 ({ id, name })
+     onOpenLatest={() => …}                                 // 수락 모달 409 `최신 개정 열기`(선택)
+     onChanged={(r) => …}                                   // 전이·수락: { verb, revision }(수락은 verb 'accept') · 개정 작성: { verb: 'revise', detail }(새 계보 상세 — 새 개정으로 이동)
    />
    ```
    `임시 저장`·`저장되지 않은 변경 n건`은 문서 화면 몫이다(이 컴포넌트는 그리지 않는다 — 헤더에서 이 컴포넌트 왼쪽에 둔다).
@@ -37,6 +39,10 @@
 5. **초점**: 전이 성공 뒤 초점은 갱신된 헤더의 주 버튼으로 간다(`useSettleFocus`, 헤더 액션 영역 `data-slot="record-actions"`는 `HeaderActions`가 이미 붙인다). 취소·실패는 누른 버튼으로.
 6. **승인함 → 견적 화면**: 행은 `/quotes/:id`(`quotationHref`)로 간다. 브레드크럼으로 승인함에 돌아오려면 `screens.ts`의 `quotes/:lineageId`가 `listPath`로 `/quotes/approvals`를 읽어야 한다(목록 맥락 상태의 `path`가 `/quotes/approvals`다 — 지금은 `/quotes`로 고정이라 문서 화면 쪽에서 `readListContext`의 경로를 보고 정한다).
 7. **영업기회 실패 처리**: 연결 없음 — `LoseDialog`에 이미 붙었다(아래).
+8. **수락(V6-FE-c, `src/quotation-accept/` — 상세는 `v6-fe-c-quotation-accept.md`)**: 발송됨의 주 버튼 `▶ 고객 수락 기록`은 위 `QuotationHeaderActions`가 이미 `AcceptModal`과 잇는다(서버 `availableActions`의 `accept`, 비활성이면 사유). 모달은 409여도 열린 채 두고(`flow.key`로만 그림), 409 `REVISE`는 개정 작성 창으로, `OPEN_LATEST`는 `onOpenLatest`로 넘긴다. 문서 화면이 따로 할 일은 둘뿐이다:
+   - 헤더 상태 칩 옆 `<ErpStatusChip integration={detail.integration} canOpenIntegration={useCanOpenIntegration()} />`, 핵심 필드 아래 `<ErpActionBanner integration={detail.integration} canOpenIntegration=… />`(조치 필요일 때만 그려진다).
+   - 견적서 탭 맨 아래 `<AcceptanceEvidenceCard revision={revision} />`(수락된 개정에서만 그려진다). `개정·상태 이력` 탭의 `RevisionHistory`·`StatusChip`(수락됨 칩 포함)과 같은 `revision`·`detail`을 넘기면 된다.
+   - 영업기회 상세 헤더의 `고객 수락 기록` 바로가기(`findLatestRevisionRef` → `getRevision` → `AcceptModal`)와 관련 패널 `ErpStatusChip`은 영업기회 연결 작업 몫(`v6-fe-c-quotation-accept.md` 참조).
 
 ## 공통 파일 변경(최소)
 
@@ -65,9 +71,9 @@
 2. **승인함 서랍은 없다**(명세 §9.2·user-flows 행동 6 — 행 → 견적 화면, 결정 확정).
 3. (해소) 만료 건은 `effectiveStatus` 필터로 목록에서 빠진다.
 4. **개정 작성 사유**: 계약대로 모든 상태에서 필수(SENT는 `철회 사유`, 그 밖은 `개정 사유`). 명세 §7.2를 같이 고쳤다(v1.1.4).
-5. **`수락` 주 버튼(발송됨)은 없다**(C-10 다음 단위). 발송됨의 주 버튼 자리는 비어 있다.
+5. (해소) 발송됨의 주 버튼 `▶ 고객 수락 기록`은 `quotation-accept`의 `AcceptModal`과 이어졌다(위 8번). 개발 예시 `/dev/quotation-flow`의 수락 모달은 열고 닫기만 된다(수락 전송·담당자 조회 가짜 응답은 `/dev/accept`).
 6. **승인 확인 창**: 명세는 `승인`의 확인 창을 따로 정하지 않았다(승인 요청만 확인 창). 오작동·금액 확인을 위해 승인 요청과 같은 확인 창(상단 박스)을 두었다. 불필요하면 `ApprovalConfirmDialog`의 `approve`를 직접 실행으로 바꾼다.
-7. `VALIDATION_ERROR`(제출 불가 사유 중 라인 0건·금액 불일치)의 문구: 품목 0건이면 `품목을 1개 이상 추가해주세요.`(명세 §7.1), 그 밖은 `품목과 합계를 확인해주세요.`(FE 기본 문구, 문서에 없음).
+7. 승인 요청 비활성 사유 `QUOTATION_INCOMPLETE`(6634489, availableActions 사유 전용)는 명세 §7.1 문장 `품목을 1개 이상 추가해주세요.`로 보인다(오류 매핑표 `error.quotationIncomplete`). 이전에 쓰던 `VALIDATION_ERROR` 분기는 없앴다. 실제 제출의 422 `errors[]`는 그대로 창 안 배너에.
 8. `STATUS_LABEL`(상태 표시명)은 이 폴더에 정의했다. V6-FE-a에도 같은 표가 있으면 병합 때 한 곳으로 모은다.
 
 ## 점검

@@ -70,9 +70,9 @@ describe('버튼 목록 — screen-spec §7.2 표 (순수 함수)', () => {
     expect(buildQuotationActions({ revision }).primary?.reason).toBe('영업기회를 발송할 수 있는 단계로 옮겨주세요.'); // 단계 목록 전에는 이름 없이
   });
 
-  it('발송됨: 보조 `거절 기록`·`개정 작성`, `⋯` `철회`(위험) — 주 버튼(수락)은 다음 단위', () => {
-    const a = buildQuotationActions({ revision: rev('SENT', acts(ALL)) });
-    expect(a.primary).toBeNull();
+  it('발송됨: 주 `▶ 고객 수락 기록`, 보조 `거절 기록`·`개정 작성`, `⋯` `철회`(위험)', () => {
+    const a = buildQuotationActions({ revision: rev('SENT', acts([...ALL, 'accept'])) });
+    expect(a.primary).toMatchObject({ action: 'accept', label: '▶ 고객 수락 기록', enabled: true });
     expect(names(a.secondary)).toEqual(['decline', 'revise']);
     expect(a.more.map((x) => [x.action, !!x.danger])).toEqual([['withdraw', true]]);
   });
@@ -101,16 +101,17 @@ describe('버튼 목록 — screen-spec §7.2 표 (순수 함수)', () => {
     const approved = buildQuotationActions({ revision: rev('APPROVED', acts(ALL, { send: 'QUOTATION_EXPIRED' }), { effectiveStatus: 'EXPIRED' }) });
     expect(approved.primary?.action).toBe('revise');
     expect(approved.secondary.find((x) => x.action === 'send')?.enabled).toBe(false);
-    const sent = buildQuotationActions({ revision: rev('SENT', acts(ALL), { effectiveStatus: 'EXPIRED' }) });
+    const sent = buildQuotationActions({ revision: rev('SENT', acts([...ALL, 'accept'], { accept: 'QUOTATION_EXPIRED' }), { effectiveStatus: 'EXPIRED' }) });
     expect(sent.primary?.action).toBe('revise');
-    expect(names(sent.secondary)).toEqual(['decline']);
+    expect(names(sent.secondary)).toEqual(['decline', 'accept']);
+    expect(sent.secondary[1]).toMatchObject({ enabled: false, reason: '유효기한이 지난 견적입니다. 개정을 작성해주세요.' });
   });
 
   it('작성중의 유효기한 경과·비활성 품목·품목 0건: 승인 요청 비활성 + 문서 문구', () => {
     const base = (code: string, lines?: Rev['lines']) => buildQuotationActions({ revision: rev('DRAFT', acts(ALL, { submit: code }), lines ? { lines } : {}) }).primary;
     expect(base('VALID_UNTIL_PASSED')).toMatchObject({ enabled: false, reason: '유효기한을 오늘 이후로 고쳐주세요.' });
     expect(base('INACTIVE_PRODUCT')?.reason).toBe('대체하거나 제거해주세요.');
-    expect(base('VALIDATION_ERROR', [])?.reason).toBe('품목을 1개 이상 추가해주세요.');
+    expect(base('QUOTATION_INCOMPLETE', [])?.reason).toBe('품목을 1개 이상 추가해주세요.');
     expect(reasonText('NOT_LATEST_REVISION', { revision: rev('DRAFT', []) })).toBe('최신 개정이 아닙니다. 최신 개정에서 진행해주세요.');
   });
 });
@@ -127,7 +128,7 @@ function Harness({ id, rev: revNo, onChanged }: { id: string; rev?: number; onCh
     <div>
       <span data-slot="status">{r.data.data.status}</span>
       <div data-slot="header">
-        <QuotationHeaderActions revision={r.data.data} lineage={{ id, version: d.data.data.version }} opportunityId={d.data.data.opportunity.id} onChanged={onChanged} />
+        <QuotationHeaderActions revision={r.data.data} lineage={{ id, version: d.data.data.version }} opportunityId={d.data.data.opportunity.id} account={d.data.data.account} onChanged={onChanged} />
       </div>
       <RevisionHistory lineageId={id} revisions={d.data.data.revisions} now={new Date('2026-11-29T03:00:00.000Z')} />
     </div>
@@ -283,6 +284,19 @@ describe('승인 요청 · 발송 기록 · 거절 · 철회 · 개정', () => {
     await u.click(btn('▶ 발송 기록'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(posts(env.server, /actions/)).toHaveLength(0);
+  });
+
+  it('발송됨의 주 버튼 `▶ 고객 수락 기록`은 수락 모달(quotation-accept)을 열고, 취소하면 그 버튼으로 초점이 돌아온다', async () => {
+    const u = user();
+    const env = setup('q-7', 'rep');
+    await ready('▶ 고객 수락 기록');
+    await u.click(btn('▶ 고객 수락 기록'));
+    const d = await dlg('고객 수락을 기록합니다.');
+    expect(d.textContent).toContain('Q-0104 개정 1');
+    await u.click(within(d).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(btn('▶ 고객 수락 기록'));
+    expect(posts(env.server, /actions\/accept$/)).toHaveLength(0);
   });
 
   it('거절 기록(발송됨): 사유 필수 → POST decline, ⋯의 철회: 사유 필수 → POST withdraw', async () => {

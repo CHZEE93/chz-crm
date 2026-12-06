@@ -7,7 +7,7 @@
  *        원본이 SENT면 철회 + 새 DRAFT를 한 번에(`reason` = 철회 사유), 만료본은 서버가 만료를 기록한 뒤 복사
  *   GET  /quotations?status=PENDING_APPROVAL   승인함 목록(계보 단위, 최신 개정 기준)
  *
- * 수락(accept)은 다음 단위(C-10)라 여기에 없다. 만료·유효기간 판단은 서버의 effectiveStatus·availableActions를 쓴다 — 화면에서 다시 계산하지 않는다.
+ * 수락(accept)은 `quotation-accept`의 모달이 보낸다(이 폴더는 버튼만 잇는다). 만료·유효기간 판단은 서버의 effectiveStatus·availableActions를 쓴다 — 화면에서 다시 계산하지 않는다.
  */
 import type { ApiClient, Submission, Versioned } from '../api/client';
 import type {

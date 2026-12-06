@@ -51,6 +51,7 @@ function Scenario({ id, rev, role }: { id: string; rev?: number; role: Quotation
           revision={r}
           lineage={{ id: d.id, version: d.version }}
           opportunityId={d.opportunity.id}
+          account={d.account}
           onChanged={(res) => {
             if (res.verb === 'revise') setSp({ role, q: id, rev: String(res.detail.latestRevisionNo) });
           }}

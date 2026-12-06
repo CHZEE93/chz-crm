@@ -35,6 +35,7 @@ export const MESSAGES_KO = {
   'error.inactiveAssignee': '비활성 사용자에게 배정할 수 없습니다.', // user-flows 흐름 4
   'error.lineCountExceeded': '한 견적에 품목은 200개까지 넣을 수 있습니다.', // screen-spec §7.1
   'error.inactiveProduct': '대체하거나 제거해주세요.', // screen-spec §7.1, user-flows 흐름 3
+  'error.quotationIncomplete': '품목을 1개 이상 추가해주세요.', // screen-spec §7.1 검증 — availableActions 사유 전용 QUOTATION_INCOMPLETE(api-conventions v1.0.13)
   'error.validUntilPassed': '유효기한을 오늘 이후로 고쳐주세요.', // screen-spec §7.2
   // 409 업무 규칙 9개 — screen-spec §10 "409 업무 규칙 문구" 표(PM 결정 2026-12-01, FE-03c에서 문서에 추가). 뒤에 요청 참조를 붙인다
   'error.invalidStateTransition': '다른 변경으로 상태가 바뀌어 이 작업을 할 수 없습니다. 최신 내용을 불러와 확인해주세요.',
@@ -168,6 +169,7 @@ export const RESPONSE_CODES: Readonly<Record<string, CodeDef>> = {
   IDEMPOTENCY_IN_PROGRESS: { status: 409, display: 'banner', messageKey: 'error.idempotencyInProgress' },
   NOT_LATEST_REVISION: { status: 409, display: 'banner', messageKey: 'error.notLatestRevision' }, // 버튼: OPEN_LATEST → 최신 개정 열기
   SELF_DECISION_FORBIDDEN: { status: 409, display: 'banner', messageKey: 'error.selfDecision' },
+  QUOTATION_INCOMPLETE: { status: 409, display: 'banner', messageKey: 'error.quotationIncomplete' }, // 승인 요청 비활성 사유 전용(실제 제출은 422 errors[])
   STAGE_NOT_ALLOWED: { status: 409, display: 'banner', messageKey: 'error.stageNotAllowed' },
   LEAD_STEP_SKIPPED: { status: 409, display: 'banner', messageKey: 'error.leadStepSkipped' },
   TASK_CLOSED: { status: 409, display: 'banner', messageKey: 'error.taskClosed' }, // 버튼: CREATE_FOLLOW_UP → 후속 Task 만들기
