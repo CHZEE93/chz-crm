@@ -323,3 +323,44 @@ describe('종결·충돌', () => {
     expect(drawer().querySelector('[data-slot="links"] a')).toBeNull();
   });
 });
+
+describe('서랍을 닫은 뒤 목록의 초점(상태 기반 — 시간 지연 없음)', () => {
+  const active = () => document.activeElement as HTMLElement;
+  const activeRow = () => active().closest('tr[data-row-id]')?.getAttribute('data-row-id');
+
+  it('행에서 연 서랍을 그냥 닫으면 그 행의 링크로 돌아온다', async () => {
+    const u = user();
+    renderTasks('/tasks');
+    await rowsLoaded();
+    await u.click(screen.getByRole('link', { name: '계약서 검토' }));
+    await waitFor(() => expect(drawer().querySelector('[data-slot="due"]')).toBeTruthy());
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(drawer()).toBeNull());
+    await waitFor(() => expect(activeRow()).toBe('t-2'));
+  });
+
+  it('서랍에서 완료해 행이 열린 목록에서 빠지면 다음 순서의 행 링크로(목록 재조회가 끝난 뒤에도 초점이 body로 떨어지지 않는다)', async () => {
+    const u = user();
+    renderTasks('/tasks');
+    await rowsLoaded();
+    await u.click(screen.getByRole('link', { name: '견적 회신 확인' }));
+    await waitFor(() => expect(drawer().querySelector('[data-slot="due"]')).toBeTruthy());
+    await u.click(btn('완료 처리'));
+    const dlg = await screen.findByRole('dialog', { name: /완료 처리합니다/ });
+    await u.click(within(dlg).getByRole('button', { name: '완료 처리' }));
+    await waitFor(() => expect(drawer().querySelector('[data-chip="status"]')?.textContent).toBe('완료'));
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(drawer()).toBeNull());
+    await waitFor(() => expect(document.querySelector('tr[data-row-id="t-1"]')).toBeNull());
+    await waitFor(() => expect(active().hasAttribute('data-row-link')).toBe(true));
+    expect(activeRow()).not.toBe('t-1');
+  });
+
+  it('주소로 바로 연 서랍(연 요소 없음)을 닫으면 첫 행 링크로', async () => {
+    const u = user();
+    await openDrawer('/tasks?task=t-4');
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(drawer()).toBeNull());
+    await waitFor(() => expect(active().hasAttribute('data-row-link')).toBe(true));
+  });
+});

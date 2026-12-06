@@ -244,6 +244,18 @@ async function main() {
     await waitToast(page, /후속 Task를 등록했습니다/);
     ok('연결 바꾸기 → 다시 저장 → 실서버 201 → 토스트 `후속 Task를 등록했습니다.`');
     await shot(page, 'task-list-light-1440');
+
+    // ------------------------------------------------------------ 보관 고객: 두 버튼 모두 비활성 + 사유(서버 availableActions의 ACCOUNT_ARCHIVED)
+    const arch = await call(page, 'POST', '/accounts', { name: `${NAME} 보관고객` });
+    await call(page, 'POST', `/accounts/${arch.body.id}/actions/archive`, undefined, `/accounts/${arch.body.id}`);
+    await page.goto(`${base}/accounts/${arch.body.id}?tab=activity`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-slot="create-blocked"]');
+    const la2 = page.getByRole('button', { name: '＋ 활동 기록' });
+    check((await la2.getAttribute('aria-disabled')) === 'true' && (await page.locator('[data-slot="create-blocked"]').textContent()) === '보관된 고객입니다.', '보관 고객: `＋ 활동 기록` 비활성 + 사유 `보관된 고객입니다.`');
+    const ap = page.locator('[data-section="r-tasks"]');
+    await ap.locator('[data-slot="add-blocked"]').waitFor();
+    check((await ap.getByRole('button', { name: '＋ Task' }).getAttribute('aria-disabled')) === 'true' && (await ap.locator('[data-slot="add-blocked"]').textContent()) === '보관된 고객입니다.', '보관 고객: `＋ Task` 비활성 + 사유 `보관된 고객입니다.`');
+    await shot(page, 'archived-account-blocked-light-1440');
   } catch (e) {
     bad(`중단: ${String(e.message).split('\n')[0]}`);
     try {

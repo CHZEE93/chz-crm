@@ -10,7 +10,7 @@
  * 완료 체크 = 확인 창(screen-spec §8)을 거쳐 `complete`. 목록 항목에는 availableActions가 없어 실패(409·412·403)는 창 안 배너/오류 토스트 + 목록은 그대로(원위치).
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { describeError } from '../api/errorCatalog';
 import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
@@ -154,19 +154,22 @@ export function TaskListPage() {
   const closeDrawer = () => void navigate({ pathname: TASK_LIST_PATH, search: listSearch() }, { replace: true });
   // 서랍이 닫힌 뒤: 연 요소로의 복귀는 Layer가 한다. 연 요소가 없었거나(행 빈 곳 클릭) 사라졌으면(서랍에서 완료·취소해 열린 목록에서 빠짐)
   // 그 행의 링크 → 첫 행의 링크 → `＋ 신규 Task` 순으로(Esc·✕·뒤로가기 모두)
-  const shownId = useRef<string | null>(null);
-  useEffect(() => {
-    const was = shownId.current;
-    shownId.current = openId;
+  // 상태 기반: 서랍이 닫힌 커밋부터 "초점이 유효하지 않으면(body·사라진 요소) 옮긴다"를 매 갱신마다 확인하고, 재조회가 끝나 초점이 유효하면 끝낸다.
+  // 닫힘(Layer 복귀)과 재조회 렌더의 순서에 기대지 않는다 — 시간 지연 없음.
+  const lastOpen = useRef<string | null>(null);
+  const settleFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (lastOpen.current && !openId) settleFor.current = lastOpen.current;
+    lastOpen.current = openId;
+    const was = settleFor.current;
     if (!was || openId) return;
-    const t = setTimeout(() => {
-      const a = document.activeElement;
-      if (a && a !== document.body) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected) {
       const link = (sel: string) => document.querySelector<HTMLElement>(sel);
       (link(`tr[data-row-id="${was}"] [data-row-link]`) ?? link('tr[data-row-id] [data-row-link]') ?? link('[data-focus-key="new-task"]'))?.focus();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [openId]);
+    }
+    if (v.status !== 'refetching') settleFor.current = null;
+  }, [openId, v.items, v.status]);
 
   // ---------------------------------------------------------------- 완료(목록의 체크)
   const startComplete = (t: Task) => {
