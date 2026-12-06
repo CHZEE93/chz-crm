@@ -72,7 +72,7 @@ describe('availableActions 경우별 버튼', () => {
     await openDrawer('/tasks?task=t-1');
     expect(btn('완료 처리').getAttribute('aria-disabled')).toBeNull();
     expect(btn('기한 변경')).toBeTruthy();
-    expect(btn('취소')).toBeTruthy();
+    expect(btn('Task 취소')).toBeTruthy();
     await u.click(btn('더보기'));
     expect(screen.getByRole('menuitem', { name: /수정/ })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: /재배정/ })).toBeNull();
@@ -87,7 +87,7 @@ describe('availableActions 경우별 버튼', () => {
 
   it('완료된 Task: 모든 행위가 비활성 + 사유, 완료 시각, `후속 Task 만들기`', async () => {
     await openDrawer('/tasks?status=done&task=t-5');
-    for (const name of ['완료 처리', '기한 변경', '취소']) {
+    for (const name of ['완료 처리', '기한 변경', 'Task 취소']) {
       expect(btn(name).getAttribute('aria-disabled')).toBe('true');
       expect(btn(name).getAttribute('title')).toContain('이미 완료되었거나 취소된 Task');
     }
@@ -118,7 +118,7 @@ describe('availableActions 경우별 버튼', () => {
     }) as typeof fetch;
     await openDrawer('/tasks?task=t-1', { server });
     expect(inDrawer().queryByRole('button', { name: '완료 처리' })).toBeNull();
-    expect(inDrawer().queryByRole('button', { name: '취소' })).toBeNull();
+    expect(inDrawer().queryByRole('button', { name: 'Task 취소' })).toBeNull();
     expect(btn('기한 변경')).toBeTruthy();
     expect(inDrawer().queryByRole('button', { name: '더보기' })).toBeNull();
   });
@@ -141,7 +141,7 @@ describe('행위', () => {
   it('취소: 사유가 비면 확인 불가, 사유를 쓰면 cancel { reason } → 취소 상태 + 사유 표시, 초점은 서랍 안으로', async () => {
     const u = user();
     const env = await openDrawer('/tasks?task=t-1');
-    await u.click(btn('취소'));
+    await u.click(btn('Task 취소'));
     const dlg = await screen.findByRole('dialog', { name: /취소합니다/ });
     const ok = within(dlg).getByRole('button', { name: 'Task 취소' }) as HTMLButtonElement;
     expect(ok.disabled).toBe(true);
@@ -158,7 +158,7 @@ describe('행위', () => {
     const u = user();
     const env = await openDrawer('/tasks?task=t-1');
     env.server.failNext({ match: /actions\/cancel/, status: 422, errors: [{ field: 'reason', code: 'REASON_REQUIRED', message: '취소 사유를 입력해주세요.' }] });
-    await u.click(btn('취소'));
+    await u.click(btn('Task 취소'));
     const dlg = await screen.findByRole('dialog', { name: /취소합니다/ });
     await u.type(within(dlg).getByLabelText('취소 사유'), '사유');
     await u.click(within(dlg).getByRole('button', { name: 'Task 취소' }));
@@ -306,7 +306,7 @@ describe('종결·충돌', () => {
     const u = user();
     const env = await openDrawer('/tasks?task=t-1');
     env.server.concurrentEdit('t-1', { description: '다른 사용자가 고침' });
-    await u.click(btn('취소'));
+    await u.click(btn('Task 취소'));
     const dlg = await screen.findByRole('dialog', { name: /취소합니다/ });
     await u.type(within(dlg).getByLabelText('취소 사유'), '중단');
     await u.click(within(dlg).getByRole('button', { name: 'Task 취소' }));

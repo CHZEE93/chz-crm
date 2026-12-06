@@ -157,7 +157,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(m.find((x) => x.action === 'reopen')).toEqual({ action: 'reopen', enabled: false, reasonCode: 'INVALID_STATE_TRANSITION' });
     expect(m.find((x) => x.action === 'transfer')).toEqual({ action: 'transfer', enabled: true, reasonCode: null });
     expect((await failure(get(rep, '/opportunities/00000000-0000-4000-8000-000000000000'))).problem.status).toBe(404);
-    expect(res.data.relatedCounts).toEqual({ activities: null, openTasks: null, quotations: null }); // 활동·견적 모듈 전
+    expect(res.data.relatedCounts).toEqual({ activities: 0, openTasks: 0, quotations: null }); // 활동·Task는 V4(2a1fedd)부터 숫자, 견적은 V6 전이라 null
   });
 
   it('수정: 옛 version → 412 VERSION_CONFLICT + currentVersion / 200 version+1·ETag / 바꾼 필드만 / null로 지우기 / 통화 제약 422', async () => {

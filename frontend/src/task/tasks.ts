@@ -27,7 +27,14 @@ export const DASH = '—';
 
 // ---------------------------------------------------------------- 목록 정의
 
-export type TaskFilter = 'scope' | 'status' | 'due';
+export type TaskFilter = 'scope' | 'status' | 'due' | 'opportunity' | 'lead' | 'account';
+
+/** 레코드 상세의 `전체 보기`가 거는 연결 대상 필터(URL 키 = 서버 필터 `opportunityId` 등의 앞부분). 값은 레코드 id */
+export const RECORD_FILTERS = [
+  { key: 'opportunity', param: 'opportunityId', noun: '영업기회' },
+  { key: 'lead', param: 'leadId', noun: 'Lead' },
+  { key: 'account', param: 'accountId', noun: '고객사' },
+] as const;
 
 export const SCOPE_OPTIONS = [
   { value: 'mine', label: '내 할 일' },
@@ -54,6 +61,9 @@ export const taskListState: ListStateDef<TaskFilter> = {
     scope: { values: SCOPE_OPTIONS.map((o) => o.value), default: 'mine' },
     status: { values: STATUS_OPTIONS.map((o) => o.value), default: 'open' },
     due: { values: DUE_OPTIONS.map((o) => o.value), default: '' },
+    opportunity: { values: null, default: '' },
+    lead: { values: null, default: '' },
+    account: { values: null, default: '' },
   },
   // 계약 정렬 키: createdAt · dueAt · title (마지막 기준은 서버가 id를 붙인다). 기본 기한 오름차순
   sort: { default: 'dueAt', keys: ['dueAt', 'title', 'createdAt'] },
@@ -81,6 +91,7 @@ export function makeTaskList(meId: string, canAll: boolean): TaskListDef {
           status: API_STATUS[s.filters.status as keyof typeof API_STATUS],
           ...(mine ? { ownerUserId: meId } : {}),
           ...(bucket ? { dueBucket: bucket } : {}),
+          ...Object.fromEntries(RECORD_FILTERS.filter((r) => s.filters[r.key]).map((r) => [r.param, s.filters[r.key]])),
         },
       };
     },
@@ -169,6 +180,9 @@ export function canLinkTask(target: { kind: TaskLink['kind']; status?: string })
 export const CLOSED_TARGET_LABEL: Record<string, string> = { WON: '성공', LOST: '실패', CONVERTED: '전환 완료', DISQUALIFIED: '부적격' };
 
 // ---------------------------------------------------------------- 호출
+
+/** Task가 바뀐 뒤 다시 조회할 것: Task 목록·패널 + 레코드 상세(탭·관련 패널의 `relatedCounts.openTasks`) */
+export const TASK_REFRESH_KEYS = [[TASK_RESOURCE], ['accounts'], ['leads'], ['opportunities']] as const;
 
 const taskPath = (id: string) => `/${TASK_RESOURCE}/${encodeURIComponent(id)}`;
 

@@ -220,12 +220,10 @@ function LinkedRefs({ a }: { a: ActivityDetail }) {
 function AccountContactSelect({ accountId }: { accountId: string }) {
   const api = useApi();
   const { methods } = useFormScope();
-  const first = useRef(true);
+  const prev = useRef(accountId); // 이전 값과 비교(StrictMode 이중 실행에 안전)
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (prev.current === accountId) return;
+    prev.current = accountId;
     methods.setValue('contactId', '', { shouldDirty: true });
   }, [accountId, methods]);
   const query = useQuery({

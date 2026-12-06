@@ -236,17 +236,13 @@ function LinkFields({ lockedKind, swap }: { lockedKind?: LinkKind; swap: number 
   const user = useCurrentUser();
   const { methods } = useFormScope();
   const kind = useWatch({ control: methods.control, name: 'linkKind' }) as LinkChoice;
-  const first = useRef(true);
-  const lastSwap = useRef(swap);
+  // 이전 값과 비교한다(`첫 실행 건너뛰기` 플래그는 개발 모드 StrictMode의 이중 실행에서 미리 채운 연결을 지운다 — 실서버 대조에서 발견)
+  const prev = useRef({ kind, swap });
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (lastSwap.current !== swap) {
-      lastSwap.current = swap; // `연결 바꾸기`로 종류와 대상을 함께 바꾼 경우는 비우지 않는다
-      return;
-    }
+    const p = prev.current;
+    if (p.kind === kind && p.swap === swap) return;
+    prev.current = { kind, swap };
+    if (p.swap !== swap) return; // `연결 바꾸기`로 종류와 대상을 함께 바꾼 경우는 비우지 않는다
     methods.setValue('link', null, { shouldDirty: true }); // 종류를 바꾸면 고른 대상을 비운다
   }, [kind, swap, methods]);
   const options = KIND_OPTIONS.filter((o) => (lockedKind ? o.value === lockedKind : !o.perm || canAny(user, [o.perm])));

@@ -119,8 +119,10 @@ export function createFakeActivityServer(base: { fetch: typeof fetch }, opts: { 
       status,
       headers: { 'Content-Type': 'application/problem+json', 'X-Trace-Id': TRACE },
     });
+  // 실서버 대조(2a1fedd): 연결 없음의 문구
   const MESSAGES: Record<string, string> = { REQUIRED: '필수 항목입니다.' };
-  const validation = (errors: { field: string; code: string }[]) =>
+  const LINK_REQUIRED = '연결할 고객·담당자·Lead·영업기회를 하나 이상 선택해 주세요.';
+  const validation = (errors: { field: string; code: string; message?: string }[]) =>
     problem(422, 'VALIDATION_ERROR', { errors: errors.map((e) => ({ message: MESSAGES[e.code] ?? e.code, ...e })), nextAction: 'FIX_FIELDS' });
   const etag = (v: number) => ({ ETag: `"${v}"` });
 
@@ -186,12 +188,12 @@ export function createFakeActivityServer(base: { fetch: typeof fetch }, opts: { 
 
   const create = async (b: Record<string, unknown>): Promise<Response> => {
     const type = b.activityType as Type | undefined;
-    const errors: { field: string; code: string }[] = [];
+    const errors: { field: string; code: string; message?: string }[] = [];
     if (!type || !['CALL', 'EMAIL', 'VISIT', 'MEETING', 'NOTE'].includes(type)) errors.push({ field: 'activityType', code: 'REQUIRED' });
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     if (type !== 'NOTE' && !str(b.subject)) errors.push({ field: 'subject', code: 'REQUIRED' });
     if (type === 'NOTE' && !str(b.body)) errors.push({ field: 'body', code: 'REQUIRED' });
-    if (!b.accountId && !b.contactId && !b.leadId && !b.opportunityId) errors.push({ field: 'accountId', code: 'REQUIRED' });
+    if (!b.accountId && !b.contactId && !b.leadId && !b.opportunityId) errors.push({ field: 'accountId', code: 'REQUIRED', message: LINK_REQUIRED });
     if (errors.length) return validation(errors);
 
     let account: Record<string, unknown> | null = null;
@@ -215,8 +217,8 @@ export function createFakeActivityServer(base: { fetch: typeof fetch }, opts: { 
       account = await peek(`/accounts/${accountId}`);
       if (!account) return problem(404, 'NOT_FOUND');
     }
-    if (contact && accountId && (contact.account as { id: string }).id !== accountId) return problem(409, 'CONTACT_NOT_IN_ACCOUNT');
-    if (contact && contact.status === 'INACTIVE') return problem(409, 'CONTACT_NOT_IN_ACCOUNT');
+    if (contact && accountId && (contact.account as { id: string }).id !== accountId) return problem(409, 'CONTACT_NOT_IN_ACCOUNT', { detail: '선택한 담당자는 이 고객의 활성 담당자가 아닙니다.', nextAction: 'CHOOSE_CONTACT' });
+    if (contact && contact.status === 'INACTIVE') return problem(409, 'CONTACT_NOT_IN_ACCOUNT', { detail: '선택한 담당자는 이 고객의 활성 담당자가 아닙니다.', nextAction: 'CHOOSE_CONTACT' });
     if (account && account.status === 'ARCHIVED') return problem(409, 'ACCOUNT_ARCHIVED');
 
     const a: FakeActivity = {

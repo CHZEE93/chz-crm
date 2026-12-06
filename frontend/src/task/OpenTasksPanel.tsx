@@ -1,0 +1,149 @@
+/**
+ * 레코드 상세의 `열린 Task` 관련 패널 묶음 (V4, 고객사·Lead·영업기회 상세) — 기존 관련 패널 틀(`RelatedSection`)·`TaskRow`를 쓴다.
+ *   건수   `relatedCounts.openTasks`가 있으면 그 값, 없으면(null) 조회한 열린 Task 수(total)
+ *   목록   기한 순 최대 5건(`GET /tasks?status=OPEN&<연결 키>=<id>&sort=dueAt`) — 제목, 기한, 지남·오늘은 서버 값(isOverdue·dueBucket). 제목 = Task 서랍
+ *   전체 보기  Task 목록으로, 그 레코드의 연결 필터가 걸린 URL(`/tasks?opportunity=<id>` 등)
+ *   ＋ Task    그 레코드가 연결로 미리 채워진 등록 폼. 막는 사유가 있으면 비활성 + 사유(`taskBlockReason` — 종결 대상은 서버가 TASK_TARGET_CLOSED로 거부, 보관 고객도 막음).
+ *              이미 있는 Task의 완료·취소는 대상이 종결돼도 서랍에서 할 수 있다
+ * 담당자 상세에는 Task 연결이 계약에 없어 이 묶음이 없다. 상태 영역: `record-open-tasks`.
+ */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { listQuery } from '../api/query';
+import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
+import { PERM, canAny } from '../auth/user';
+import { activityBlockReason } from '../activity/api';
+import { RelatedSection, TaskRow } from '../detail/parts';
+import { useApi } from '../customer/api';
+import { useModalFlow } from '../forms';
+import type { ListPage } from '../list/useListQuery';
+import { EmptyContent, ErrorContent, LoadingBox, stateAttrs } from '../ui/states';
+import { useToast } from '../ui/toast';
+import { TaskDrawer } from './TaskDrawer';
+import { TaskFormModal } from './TaskForm';
+import { CLOSED_TARGET_LABEL, RECORD_FILTERS, TASK_REFRESH_KEYS, TASK_RESOURCE, TASK_LIST_PATH, canLinkTask, formatDue, type Task, type TaskLink } from './tasks';
+
+export const PANEL_REGION = 'record-open-tasks';
+export const PANEL_SIZE = 5;
+
+export const PANEL_TEXT = {
+  title: '열린 Task',
+  loading: 'Task를 불러오는 중입니다.',
+  empty: '예정된 Task가 없습니다.',
+  error: 'Task를 불러오지 못했습니다.',
+  all: '전체 보기',
+  add: '＋ Task',
+  closedTarget: '종결된 대상에는 새 Task를 만들 수 없습니다.',
+} as const;
+
+export interface OpenTasksTarget {
+  kind: TaskLink['kind'];
+  id: string;
+  /** 등록 폼의 연결 표시(고객사 이름·Lead 회사명·기회명) */
+  label: string;
+  /** Lead·영업기회 상태(`CONVERTED`·`DISQUALIFIED`·`WON`·`LOST` = 종결) */
+  status?: string;
+  accountArchived?: boolean;
+  availableActions?: readonly { enabled: boolean; reasonCode: string | null }[];
+  /** `relatedCounts.openTasks` */
+  openTasks?: number | null;
+}
+
+/** 새 Task를 붙일 수 없는 사유(없으면 null). 종결은 화면이 가진 레코드 상태로, 보관 고객은 활동과 같은 판단 */
+export function taskBlockReason(t: OpenTasksTarget): string | null {
+  if (!canLinkTask(t)) return `${PANEL_TEXT.closedTarget}${t.status && CLOSED_TARGET_LABEL[t.status] ? ` (${CLOSED_TARGET_LABEL[t.status]})` : ''}`;
+  return activityBlockReason({ kind: t.kind, id: t.id, label: t.label, accountArchived: t.accountArchived, availableActions: t.availableActions });
+}
+
+/** `전체 보기` 주소 — 그 레코드의 연결 필터. 전체 범위를 볼 수 있으면(`task.reassign`) 범위도 전체로 */
+export function allTasksHref(t: Pick<OpenTasksTarget, 'kind' | 'id'>, canAll: boolean): string {
+  const key = RECORD_FILTERS.find((r) => r.key === t.kind)!.key;
+  const sp = new URLSearchParams();
+  if (canAll) sp.set('scope', 'all');
+  sp.set(key, t.id);
+  return `${TASK_LIST_PATH}?${sp.toString()}`;
+}
+
+export function OpenTasksPanel({ target }: { target: OpenTasksTarget }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const user = useCurrentUser();
+  const tz = useCompanySettings()?.timezone;
+  const flow = useModalFlow<'create'>();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const param = RECORD_FILTERS.find((r) => r.key === target.kind)!.param;
+  const q = useQuery({
+    ...listQuery<ListPage<Task>>(api, TASK_RESOURCE, { page: 1, pageSize: PANEL_SIZE, sort: 'dueAt', filters: { status: 'OPEN', [param]: target.id } }),
+  });
+  const canCreate = canAny(user, [PERM.taskCreate]);
+  const canAll = canAny(user, [PERM.taskReassign]);
+  const blocked = taskBlockReason(target);
+  const items = q.data?.data.items ?? [];
+  const total = q.data?.data.total;
+  const count = target.openTasks ?? total;
+  const kind = q.isPending ? 'loading' : q.isError && !q.data ? 'error' : items.length === 0 ? 'empty' : undefined;
+  const refresh = () => Promise.all(TASK_REFRESH_KEYS.map((k) => qc.invalidateQueries({ queryKey: [...k] })));
+
+  const add = canCreate && (
+    <button
+      className="p-link"
+      type="button"
+      data-action="add-task"
+      data-focus-key="act-add-task"
+      aria-disabled={blocked ? true : undefined}
+      aria-describedby={blocked ? 'open-tasks-reason' : undefined}
+      title={blocked ?? undefined}
+      onClick={() => {
+        if (!blocked) flow.open('create');
+      }}
+    >
+      {PANEL_TEXT.add}
+    </button>
+  );
+
+  return (
+    <>
+      <RelatedSection id="r-tasks" title={PANEL_TEXT.title} count={count} action={add || undefined}>
+        <div {...stateAttrs(kind, PANEL_REGION)} data-slot="open-tasks">
+          {blocked && canCreate && (
+            <p className="p-hint" id="open-tasks-reason" data-slot="add-blocked">
+              {blocked}
+            </p>
+          )}
+          {kind === 'loading' ? (
+            <LoadingBox text={PANEL_TEXT.loading} />
+          ) : kind === 'error' ? (
+            <ErrorContent error={q.error} title={PANEL_TEXT.error} onRetry={() => void q.refetch()} />
+          ) : kind === 'empty' ? (
+            <EmptyContent title={PANEL_TEXT.empty} icon={false} />
+          ) : (
+            items.map((t) => (
+              <TaskRow key={t.id} title={t.title} due={formatDue(t, tz)} late={t.isOverdue || t.dueBucket === 'OVERDUE'} today={t.dueBucket === 'TODAY'} onOpen={() => setOpenId(t.id)} focusKey={`open-task-${t.id}`} />
+            ))
+          )}
+          {kind !== 'loading' && kind !== 'error' && (
+            <Link className="p-link" to={allTasksHref(target, canAll)} data-action="all-tasks">
+              {PANEL_TEXT.all}
+            </Link>
+          )}
+        </div>
+      </RelatedSection>
+      {openId && <TaskDrawer key={openId} id={openId} onClose={() => setOpenId(null)} onOpenTask={setOpenId} />}
+      {flow.key === 'create' && (
+        <TaskFormModal
+          mode="create"
+          prefill={{ link: { kind: target.kind, id: target.id, label: target.label } }}
+          returnFocus={flow.returnFocus}
+          onClose={flow.close}
+          onSaved={(saved) => {
+            flow.close();
+            void refresh();
+            toast(`'${saved.title}' Task를 등록했습니다.`);
+          }}
+        />
+      )}
+    </>
+  );
+}

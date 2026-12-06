@@ -694,3 +694,7 @@ a.p-btn { text-decoration: none; }
 .p-app .c-drawer-f .c-actions { margin-left: auto; }
 .p-app [data-state-region="task-list"] .p-table td, .p-app [data-state-region="task-list"] .p-table th { white-space: normal; overflow-wrap: anywhere; }
 .p-app [data-state-region="task-list"] .p-table th.c-hide-sm { white-space: nowrap; }
+
+/* 열린 Task 패널·Task 목록의 연결 필터 칩 (활동·Task 결합) */
+.c-recfilter { display: inline-flex; align-items: center; gap: 6px; }
+.p-app button.p-link[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; text-decoration: none; }

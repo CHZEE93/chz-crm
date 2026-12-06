@@ -87,3 +87,41 @@
 
 - **실서버 대조**(Backend 최종 병합 뒤): 가짜 응답 계층은 계약 기준 추정 — 실제 오류 본문(특히 409 `CONTACT_NOT_IN_ACCOUNT`의 `errors[]` 유무)·`fromLead`가 단건 응답에서 어떻게 오는지·보관 고객의 담당자 `availableActions` 사유 코드는 live에서 확인해야 한다.
 - 개요 탭의 최근 활동 미리보기(영업기회·Lead), 홈의 활동 요약, `최근 활동일` 열은 범위 밖.
+
+## 8. 활동·Task 결합 브랜치 (task/V4-FE-activity-task)
+
+- 활동 단위(`21bfdc3`)에 `29a464e`(V4-FE-b Task 화면)와 Backend 구현 `2a1fedd`를 각각 병합 커밋으로 가져왔다(rebase 없음). 충돌은 `scripts/mock-auth.mjs`·`src/auth/fakeUsers.ts`·`src/styles/crm-ext.css`·`tests/shell.test.tsx` — 모두 양쪽 내용을 살렸다(권한은 `activity.create` + `task.create`·`task.complete`, CSS 두 블록 유지, 자리 표시 제외 목록은 `/tasks`·`/activities` 둘 다). `backend/`·OpenAPI·생성 타입은 `2a1fedd` 그대로(`git diff 2a1fedd -- backend frontend/src/api/generated` 0줄, `check:api` 일치). 병합 뒤 `error-catalog` 시험 3건이 해소됐다.
+- **`Task 취소`**: Task를 취소하는 버튼 이름을 서랍 푸터·확인 창 확인 버튼 모두 `Task 취소`로(창 닫기 `취소`와 구분). 확인 창 제목 `'…' Task를 취소합니다.`, 토스트 `'…' Task를 취소했습니다.`로 일관.
+- **열린 Task 패널**(`src/task/OpenTasksPanel.tsx`): 고객사·Lead·영업기회 상세의 관련 패널에 `열린 Task` 묶음 — 기존 `RelatedSection`·`TaskRow`를 쓴다. 건수는 `relatedCounts.openTasks`(없으면 조회한 total), 기한 순 최대 5건(`GET /tasks?status=OPEN&<연결 키>=<id>&sort=dueAt`), 지남·오늘은 서버 값, 제목 = Task 서랍, `전체 보기` = `/tasks?<opportunity|lead|account>=<id>`(전체 범위를 볼 수 있으면 `scope=all` 포함), `＋ Task` = 그 레코드가 연결로 미리 채워진 등록 폼. `＋ Task`는 종결 대상(전환 완료·부적격 Lead, 성공·실패 영업기회)과 보관 고객에서 비활성 + 사유(`종결된 대상에는 새 Task를 만들 수 없습니다. (전환 완료)`·`보관된 고객입니다.`) — 판단은 `taskBlockReason()` 한 함수(레코드 상태로). 이미 있는 Task의 완료·`Task 취소`는 종결 대상에서도 서랍에서 된다. 담당자 상세에는 없다(계약에 Task 연결 없음). 상태 영역 `record-open-tasks`.
+- **연결 필터**: Task 목록이 `opportunity`·`lead`·`account` 조건(URL)을 받아 서버 필터 `opportunityId`·`leadId`·`accountId`로 보낸다. 걸려 있으면 필터 줄에 `<대상>의 Task만 보는 중` + `필터 해제`.
+- **서로의 건수**: 활동을 기록하면 `activities`·`accounts`·`contacts`·`leads`·`opportunities`를, Task를 만들고 바꾸면 `tasks`·`accounts`·`leads`·`opportunities`(`TASK_REFRESH_KEYS`)를 다시 조회한다 — 탭 건수(`활동 n`)와 패널 건수가 각자 갱신된다(`tests/record-open-tasks.test.tsx`).
+- **활동 유형 필터**는 `전체 | 통화 | 이메일 | 방문 | 미팅 | 메모` 유지(Frontend 결정) — `docs/ux/screen-spec-draft.md`의 해당 문장 고침 + §10 409 문구표에 `TASK_TARGET_CLOSED` 행(v1.1.3 변경 이력).
+- 가짜 응답 묶음: `src/dev/activity/composite.ts`(`createCombined` — 고객·Lead·영업기회 위에 Task 계층 + 활동 계층, `relatedCounts.openTasks`·`activities` 채움). 시험·`activity-check`가 같은 묶음을 쓴다.
+
+### 실서버 대조 (Backend 2a1fedd, 자기 compose 프로젝트, 시드 = README 절차 `provisioning admin` → `dev-users`)
+
+시험: `tests/live-activity.test.ts`(14)·`tests/live-task.test.ts`(14) — `ci.sh` live 파일 목록에 추가, `LIVE_MIN_PASSED` 73 → 101(합산 설명은 ci.sh 주석). `tests/live-opportunity.test.ts`의 `relatedCounts` 기대를 `{activities: 0, openTasks: 0, quotations: null}`로 고쳤다(견적은 V6 전이라 null). 로그인 시험 도우미(`tests/helpers/liveClient.ts`)는 같은 IP 분당 20회 제한 때문에 파일 사이에 세션 쿠키를 임시 파일로 나눠 쓴다(잠금 파일로 첫 로그인만).
+
+| 확인한 것 | 결과 |
+|---|---|
+| 활동 cursor 목록(limit·nextCursor·정렬 `-occurredAt`, 동률 안정, 끝에서 null, `INVALID_SORT`·`PAGE_SIZE_EXCEEDED`·잘못된 cursor 400) | 일치 |
+| 필터 accountId·contactId·leadId·opportunityId·activityType·ownerUserId·occurredAt[gte\|lt]·q, 허용 밖 필터 400 | 일치 |
+| 영업기회 타임라인에 원본 Lead 활동 `fromLead=true`(Lead 타임라인은 false) | 일치. 단건 응답의 `fromLead`는 목록 항목 값을 이어 쓴다(서랍) |
+| 기록: 유형별 필수(메모 body·그 외 subject)·연결 없음 422 `accountId:REQUIRED`(문구 `연결할 고객·담당자·Lead·영업기회를 하나 이상 선택해 주세요.`)·영업기회만 → 고객 자동·담당자만 → 고객 자동·Lead만 → 고객 없음 | 일치 |
+| 409 `CONTACT_NOT_IN_ACCOUNT`: **`errors[]`는 빈 배열**, `nextAction: CHOOSE_CONTACT`, `detail` 한글 문구 | 화면은 배너(공통 규칙) — 가짜 응답을 같게 맞췄다(이전: nextAction 없음) |
+| 보관 고객 409 `ACCOUNT_ARCHIVED`(고객·그 고객의 담당자·영업기회 연결 모두) | 일치. 보관 고객의 담당자 상세 `availableActions`에 `ACCOUNT_ARCHIVED` 사유가 와서 `＋ 활동 기록` 비활성 추정이 실제로 동작. **종결된 영업기회는 보관 고객 아래여도 `availableActions`에 보관 사유가 없다**(`INVALID_STATE_TRANSITION`) → 그 경우 버튼은 활성이고 서버 409가 알려 준다(진행 중 영업기회는 보관을 막으므로 해당 없음) |
+| 수정: If-Match 없음 428·옛 버전 412(currentVersion)·제목/내용/발생 시각, 통화 제목 비움 422, 메모 내용 비움 422, 유형·연결은 못 바꾼다 | 일치 |
+| 작성자 또는 영업 관리자만 수정, 영업 담당자는 남의 활동(공유 고객 근거)을 못 본다, 단건 `availableActions=[update]` | 일치 |
+| 종결 대상(부적격·전환 완료 Lead, 실패 영업기회)에 활동 기록 201, 대상 상태 불변 | 일치 |
+| relatedCounts(고객·담당자·Lead·영업기회 단건) = 목록 건수(영업기회는 원본 Lead 활동 포함), 기록하면 +1 | 일치 |
+| Task 목록(page·pageSize·total, status·ownerUserId·dueBucket·q·opportunityId·leadId, 정렬 `dueAt`·`-dueAt`) | 일치. **`dueBucket`을 `status=OPEN` 없이 보내도 400이 아니라 200**(계약 설명은 OPEN만) — 화면은 열린 Task에서만 보내므로 영향 없음, 가짜 응답을 실제에 맞췄다 |
+| 기한 정확히 하나: 둘 다·둘 다 없음 422(필드 경로 `dueDate`·`dueAt`) | 일치(화면은 기한 칸으로 매핑) |
+| isOverdue·dueBucket 실제 값(먼 과거 `OVERDUE`, 먼 미래 `LATER`, 종결은 false·null), change-due 뒤 서버 재판정 | 일치 |
+| 취소 사유: 키 없음 422 `reason:REQUIRED`, 공백 422 `reason:REASON_REQUIRED` | 일치(화면은 필드 경로로 사유 칸). 가짜 응답을 이 구분에 맞췄다 |
+| 종결 뒤 행위 409 `TASK_CLOSED` + `CREATE_FOLLOW_UP`, 종결된 Task `availableActions` 전부 `enabled=false`·`TASK_CLOSED` | 일치 |
+| 영업 담당자가 타인에게 배정해 생성 403 `FORBIDDEN`(detail null, errors []) | 화면은 담당 칸을 본인으로 고정해 이 응답이 오지 않는다 — 응답 모양과 어긋남 없음 |
+| `TASK_TARGET_CLOSED`: 전환 완료 Lead → `related=[{type:opportunity,…}]`, 부적격 Lead·실패 영업기회 → 빈 related, 연결 대상 중 하나라도 종결이면 거부, 이미 있던 Task는 종결 뒤 완료 가능 | 일치 |
+| 보관 고객 409 `ACCOUNT_ARCHIVED`(Task) | 일치 |
+| `INACTIVE_ASSIGNEE`(비활성 구성원 배정) | **미대조** — 시드에 비활성 구성원이 없고 만들 API도 없다 |
+
+**개발 서버 프록시 실제 브라우저 흐름**(`npm run live-activity-flow` → `docs/activity-check/live-flow.md`, 스크린샷 `docs/screenshots/v4fe-live-*.png`): 영업 담당자 로그인 → 고객사 상세에서 활동 기록(통화)·메모 → 타임라인·탭 건수 → 열린 Task 패널에서 Task 등록(고객사 연결 미리 채움)·두 번째 Task → 전체 보기(연결 필터) → 내 할 일에서 완료 → 다른 Task `Task 취소`(사유) → 전환 완료 Lead 상세에서 활동 기록은 되고 `＋ Task`는 비활성 + 사유 → 종결된 Lead의 Task를 완료하며 후속 Task → 실서버 409 → `연결 바꾸기` → 등록. 25단계 통과. **이 흐름에서 개발 모드(StrictMode)에만 나는 결함을 찾아 고쳤다**: Task 등록 폼의 연결 종류 효과가 `첫 실행 건너뛰기` 플래그를 써서, 개발 서버의 효과 이중 실행이 미리 채운 연결(`＋ Task`의 레코드)을 지웠다 → 이전 값과 비교하는 방식으로 고쳤고 StrictMode 시험을 더했다(`활동 기록` 모달의 담당자 선택 효과도 같게). 같은 `첫 실행 건너뛰기` 패턴이 V3 영업기회 폼(`OpportunityForm`의 담당자 선택)에도 있다 — **이번 범위 밖이라 고치지 않았다**(개발 모드에서 수정 모달을 열면 담당자 선택이 비워질 수 있음, 확인 필요).

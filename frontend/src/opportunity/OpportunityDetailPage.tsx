@@ -20,6 +20,7 @@ import { isApiErrorOf } from '../api/problem';
 import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
 import { PERM, canAny } from '../auth/user';
 import { ActivityTab } from '../activity/ActivityTab';
+import { OpenTasksPanel } from '../task/OpenTasksPanel';
 import { HeaderActions, PathActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
 import { HeaderError, OpenLink, RecordColumns, RelatedPanel, RelatedSection } from '../detail/parts';
 import { StageBar, type StageDef, type StageMoveRequest } from '../detail/StageBar';
@@ -102,7 +103,8 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const toast = useToast();
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
-  const tabs: readonly TabDef[] = canAny(useCurrentUser(), [PERM.activityRead]) ? [TABS[0]!, { id: 'activity', label: '활동', count: d.relatedCounts.activities }, ...TABS.slice(1)] : TABS;
+  const me = useCurrentUser();
+  const tabs: readonly TabDef[] = canAny(me, [PERM.activityRead]) ? [TABS[0]!, { id: 'activity', label: '활동', count: d.relatedCounts.activities }, ...TABS.slice(1)] : TABS;
   const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const stagesQ = usePipelineStages(api);
@@ -244,6 +246,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
                   </p>
                 )}
               </RelatedSection>
+              {canAny(me, [PERM.taskRead]) && <OpenTasksPanel target={{ kind: 'opportunity', id: d.id, label: d.name, status: d.status, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
         />

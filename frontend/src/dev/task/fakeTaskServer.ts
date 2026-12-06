@@ -28,16 +28,23 @@ const OPPS = [
   { id: 'op-0412', name: '라인 증설', opportunityNumber: 'OP-0412', status: 'OPEN' },
   { id: 'op-0413', name: '공조 설비 개선', opportunityNumber: 'OP-0413', status: 'OPEN' },
   { id: 'op-0420', name: '수주 완료 건', opportunityNumber: 'OP-0420', status: 'WON' },
+  // 활동·Task 결합 화면(고객·Lead·영업기회 가짜 응답의 같은 id)
+  { id: 'op-0421', name: '실패한 건', opportunityNumber: 'OP-0421', status: 'LOST' },
 ];
 const LEADS = [
   { id: 'ld-101', companyName: '한빛정밀', contactName: '오세진', status: 'QUALIFIED' },
   { id: 'ld-conv', companyName: '전환된 상사', contactName: null, status: 'CONVERTED' },
   { id: 'ld-dq', companyName: '부적격 상사', contactName: null, status: 'DISQUALIFIED' },
+  { id: 'l-0231', companyName: '대성기계(주)', contactName: '박서연', status: 'QUALIFIED' },
+  { id: 'l-0234', companyName: '남산정밀', contactName: '최민아', status: 'DISQUALIFIED' },
+  { id: 'l-0235', companyName: '우진어패럴', contactName: '최민아', status: 'CONVERTED' },
 ];
 const ACCOUNTS = [
   { id: 'ac-1', name: '세림전자', accountNumber: 'AC-0001' },
   { id: 'ac-2', name: '우진어패럴', accountNumber: 'AC-0002' },
   { id: 'ac-archived', name: '폐업상사', accountNumber: 'AC-0009' },
+  { id: 'a-0031', name: '세림전자', accountNumber: 'A-0031' },
+  { id: 'a-0200', name: '한빛정밀(보관)', accountNumber: 'A-0200' },
 ];
 
 type FakeTask = TaskItem;
@@ -157,12 +164,16 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
     if (pageSize > 200) return problem(400, 'PAGE_SIZE_EXCEEDED');
     const sort = q.get('sort') ?? 'dueAt';
     for (const k of sort.split(',')) if (!['createdAt', 'dueAt', 'title'].includes(k.replace(/^-/, ''))) return problem(400, 'INVALID_SORT');
-    if (q.get('dueBucket') && !(q.getAll('status').length === 1 && q.get('status') === 'OPEN')) return problem(400, 'INVALID_FILTER', { detail: 'dueBucket은 status=OPEN과 함께만 씁니다.' });
+    // 실서버 대조(2a1fedd): dueBucket을 status=OPEN 없이 보내도 400이 아니라 200이다(문서는 OPEN만이라 하나 거부하지 않음) — 화면은 열린 Task에서만 보낸다
     let rows = visible();
     const st = q.getAll('status');
     if (st.length) rows = rows.filter((t) => st.includes(t.status));
     const ow = q.getAll('ownerUserId');
     if (ow.length) rows = rows.filter((t) => ow.includes(t.owner.id));
+    for (const [param, pick] of [['opportunityId', (t: FakeTask) => t.opportunity?.id], ['leadId', (t: FakeTask) => t.lead?.id], ['accountId', (t: FakeTask) => t.account?.id]] as const) {
+      const want = q.get(param);
+      if (want) rows = rows.filter((t) => pick(t) === want);
+    }
     const bucket = q.get('dueBucket');
     if (bucket) rows = rows.filter((t) => t.dueBucket === bucket);
     const text = q.get('q')?.trim();
@@ -178,7 +189,7 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
     if (path === '/lookups/assignable-members') return json(200, { items: MEMBERS });
     if (method === 'GET' && path === '/opportunities') return json(200, { items: OPPS.filter((o) => !q.get('q') || o.name.includes(q.get('q')!)), page: 1, pageSize: 20, total: OPPS.length });
     if (method === 'GET' && path === '/leads') return json(200, { items: LEADS.filter((l) => !q.get('q') || l.companyName.includes(q.get('q')!)), page: 1, pageSize: 20, total: LEADS.length });
-    if (method === 'GET' && path === '/accounts') return json(200, { items: ACCOUNTS.filter((a) => a.id !== 'ac-archived' && (!q.get('q') || a.name.includes(q.get('q')!))), page: 1, pageSize: 20, total: ACCOUNTS.length });
+    if (method === 'GET' && path === '/accounts') return json(200, { items: ACCOUNTS.filter((a) => a.id !== 'ac-archived' && !a.id.startsWith('a-0') && (!q.get('q') || a.name.includes(q.get('q')!))), page: 1, pageSize: 20, total: ACCOUNTS.length });
 
     if (path === '/tasks' && method === 'GET') return list(q);
     if (path === '/tasks' && method === 'POST') {
@@ -189,7 +200,7 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
       if (errors.length) return validation(errors);
       if (role === 'rep' && body.ownerUserId && body.ownerUserId !== me.id) return problem(403, 'FORBIDDEN');
       if (body.ownerUserId === INACTIVE.id) return problem(409, 'INACTIVE_ASSIGNEE');
-      if (body.accountId === 'ac-archived') return problem(409, 'ACCOUNT_ARCHIVED');
+      if (body.accountId === 'ac-archived' || body.accountId === 'a-0200') return problem(409, 'ACCOUNT_ARCHIVED');
       // 종결 대상(전환 완료·부적격 Lead, 성공·실패 영업기회)에는 새 Task 불가 — 연결 대상 중 하나라도 종결이면 거부. 전환된 Lead면 연결된 진행 중 영업기회를 related로
       const lead = LEADS.find((l) => l.id === body.leadId);
       const opp = OPPS.find((o) => o.id === body.opportunityId);
@@ -246,7 +257,7 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
         t.dueBucket = null;
         break;
       case 'cancel':
-        if (!String(body?.reason ?? '').trim()) return validation([{ field: 'reason', code: 'REASON_REQUIRED' }]);
+        if (!String(body?.reason ?? '').trim()) return validation([{ field: 'reason', code: body?.reason === undefined ? 'REQUIRED' : 'REASON_REQUIRED' }]); // 실서버 대조: 키 없음 = REQUIRED, 공백 = REASON_REQUIRED
         t.status = 'CANCELLED';
         t.cancelReason = String(body.reason).trim();
         t.isOverdue = false;

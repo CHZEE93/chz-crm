@@ -172,7 +172,7 @@ describe('단계 진행 바', () => {
     renderOpportunity('/opportunities/op-0412', { server });
     await screen.findByRole('heading', { level: 2, name: '라인 증설' });
     await waitFor(() => expect(document.querySelector('[data-slot="stage-bar-error"]')).toBeTruthy());
-    await u.click(screen.getByRole('button', { name: '다시 시도' }));
+    await u.click(within(document.querySelector<HTMLElement>('[data-slot="stage-bar-error"]')!).getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(document.querySelector('[data-slot="stage-bar"]')).toBeTruthy());
   });
 });

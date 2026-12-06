@@ -16,7 +16,9 @@ import { ApiProvider } from '../../src/customer/api';
 import { createFakeCustomerServer } from '../../src/dev/customer/fakeCustomerServer';
 import { createFakeLeadServer } from '../../src/dev/lead/fakeLeadServer';
 import { createFakeOpportunityServer } from '../../src/dev/opportunity/fakeOpportunityServer';
-import { createFakeActivityServer, type ActivityRole, type FakeActivity, type FakeActivityServer } from '../../src/dev/activity/fakeActivityServer';
+import { createCombined } from '../../src/dev/activity/composite';
+import type { FakeTaskServer } from '../../src/dev/task/fakeTaskServer';
+import type { ActivityRole, FakeActivity, FakeActivityServer } from '../../src/dev/activity/fakeActivityServer';
 import { ToastProvider } from '../../src/ui/toast';
 
 export const REP: CurrentUser = { ...FAKE_USERS.SALES_REP, id: 'u-eunsol', name: '지은솔' };
@@ -45,12 +47,12 @@ export interface ActivityEnvOpts {
   server?: FakeActivityServer;
 }
 
-export function newServer(opts: ActivityEnvOpts = {}): FakeActivityServer {
-  if (opts.server) return opts.server;
+export function newServer(opts: ActivityEnvOpts = {}): FakeActivityServer & { taskServer: FakeTaskServer } {
+  if (opts.server) return opts.server as FakeActivityServer & { taskServer: FakeTaskServer };
   const role = opts.role ?? (opts.user === MANAGER ? 'manager' : 'rep');
   const base = opts.base ?? 'customer';
   const inner = base === 'opportunity' ? createFakeOpportunityServer({ role }) : base === 'lead' ? createFakeLeadServer({ role }) : createFakeCustomerServer({ role });
-  return createFakeActivityServer(inner, { role, activities: opts.activities });
+  return createCombined(inner, { role, activities: opts.activities });
 }
 
 function providers(server: FakeActivityServer, user: CurrentUser, child: ReactNode) {

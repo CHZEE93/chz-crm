@@ -26,7 +26,7 @@ import { DueChip, StatusChip } from './chips';
 import { CompleteTaskDialog } from './TaskDialogs';
 import { TaskDrawer, followUpOf } from './TaskDrawer';
 import { TaskFormModal } from './TaskForm';
-import { DASH, DUE_OPTIONS, SCOPE_OPTIONS, STATUS_OPTIONS, TASK_LIST_PATH, TASK_RESOURCE, formatDue, makeTaskList, taskLinks, type Task } from './tasks';
+import { DASH, DUE_OPTIONS, RECORD_FILTERS, SCOPE_OPTIONS, TASK_REFRESH_KEYS, STATUS_OPTIONS, TASK_LIST_PATH, formatDue, makeTaskList, taskLinks, type Task } from './tasks';
 
 export const TASK_LIST_TEXTS = { loadingText: 'Task를 불러오는 중입니다.', emptyTitle: '등록된 Task가 없습니다.', noResultsTitle: '조건에 맞는 Task가 없습니다.' };
 
@@ -137,7 +137,7 @@ export function TaskListPage() {
     }
   }, [v.items]);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: [TASK_RESOURCE] });
+  const refresh = () => Promise.all(TASK_REFRESH_KEYS.map((k) => qc.invalidateQueries({ queryKey: [...k] })));
 
   // ---------------------------------------------------------------- 서랍(?task=)
   const listSearch = () => {
@@ -228,6 +228,14 @@ export function TaskListPage() {
           <SegmentFilter name="status" label="상태" options={STATUS_OPTIONS} value={status} onChange={(x) => v.update({ filters: { status: x, due: '' } })} />
           <SearchInput value={v.state.q} onCommit={v.setQ} label="Task 검색" placeholder="제목으로 검색" />
           {status === 'open' && <SegmentFilter name="due" label="기한 묶음" options={DUE_OPTIONS} value={v.state.filters.due} onChange={(x) => v.setFilter('due', x)} />}
+          {RECORD_FILTERS.filter((r) => v.state.filters[r.key]).map((r) => (
+            <span key={r.key} className="c-recfilter" data-slot="record-filter" data-filter={r.key}>
+              <span className="p-chip line">{r.noun}의 Task만 보는 중</span>
+              <button className="p-link" type="button" onClick={() => v.setFilter(r.key, '')}>
+                필터 해제
+              </button>
+            </span>
+          ))}
           <span className="c-spacer" />
           <RefreshButton onRefresh={v.refresh} />
         </FilterBar>

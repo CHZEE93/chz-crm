@@ -74,7 +74,7 @@ async function newPage(browser, fake, theme, width, consoleMsgs, label, { role =
   await ctx.clock.setFixedTime(FIXED_TIME);
   await mockAuth(ctx, { role });
   const server = fake.createCheckServer(viewer, extraActivities(fake));
-  await ctx.route(/\/api\/v1\/(opportunities|pipeline-stages|accounts|contacts|leads|lookups|activities)(\/|\?|$)/, async (route) => {
+  await ctx.route(/\/api\/v1\/(opportunities|pipeline-stages|accounts|contacts|leads|lookups|activities|tasks)(\/|\?|$)/, async (route) => {
     const req = route.request();
     const res = await server.fetch(req.url(), { method: req.method(), headers: req.headers(), body: req.postData() ?? undefined });
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers.entries()), body: await res.text() });

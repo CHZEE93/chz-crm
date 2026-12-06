@@ -2,7 +2,7 @@
  * Task 상세 서랍 (V4-FE-b, screen-spec §8) — 목록에서 행을 누르면 오른쪽 480 서랍. 영역 이름 `task-detail`.
  * 머리: 제목 · 상태 칩(`열림|완료|취소`, 열린 Task가 기한을 넘기면 `⚠ 지남`, 오늘이면 `오늘`) · ✕.
  * 본문: 기한 · 담당 · 연결(링크, 권한 범위 안) · 완료 시각/취소 사유 · 후속이면 원본 Task · 메모.
- * 푸터: 서버 `availableActions`로 그린다 — `완료 처리`(주) · `기한 변경` · `취소` · `⋯`(`수정`·`재배정`). 종결된 Task는 모두 비활성 + 사유(TASK_CLOSED) +
+ * 푸터: 서버 `availableActions`로 그린다 — `완료 처리`(주) · `기한 변경` · `Task 취소` · `⋯`(`수정`·`재배정`). 종결된 Task는 모두 비활성 + 사유(TASK_CLOSED) +
  * 안내 줄의 `후속 Task 만들기`(원본의 연결을 그대로 붙인 등록 폼).
  * 실패(409 TASK_CLOSED·412·403 등)는 서랍을 그대로 두고 창 안 배너(412는 `최신 내용 불러오기`)나 서랍 안 오류 줄로 알린다.
  */
@@ -23,13 +23,13 @@ import { ErrorContent, LoadingBox } from '../ui/states';
 import { useToast } from '../ui/toast';
 import { CancelTaskDialog, ChangeDueDialog, CompleteTaskDialog, ReassignTaskDialog } from './TaskDialogs';
 import { TaskFormModal, type FollowUp } from './TaskForm';
-import { DASH, LINK_KIND_LABEL, TASK_RESOURCE, dayIn, formatDue, taskLinks, type TaskDetail } from './tasks';
+import { DASH, LINK_KIND_LABEL, TASK_REFRESH_KEYS, TASK_RESOURCE, dayIn, formatDue, taskLinks, type TaskDetail } from './tasks';
 import { DueChip, StatusChip } from './chips';
 import { ForbiddenState } from '../pages/states';
 
 const SPECS: readonly ActionSpec[] = [
   { action: 'change-due', label: '기한 변경', placement: 'secondary' },
-  { action: 'cancel', label: '취소', placement: 'secondary', danger: true },
+  { action: 'cancel', label: 'Task 취소', placement: 'secondary', danger: true },
   { action: 'update', label: '수정', placement: 'more' },
   { action: 'reassign', label: '재배정', placement: 'more' },
   { action: 'complete', label: '완료 처리', placement: 'primary' },
@@ -82,7 +82,7 @@ function Loaded({ t, onClose, onOpenTask }: { t: TaskDetail; onClose: () => void
   const flow = useModalFlow<Flow>();
   const [headerError, setHeaderError] = useState<unknown>(null);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: [TASK_RESOURCE] });
+  const refresh = () => Promise.all(TASK_REFRESH_KEYS.map((k) => qc.invalidateQueries({ queryKey: [...k] })));
   const actions = resolveActions(SPECS, t.availableActions);
   const closed = t.status !== 'OPEN';
   const links = taskLinks(t);

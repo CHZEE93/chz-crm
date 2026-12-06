@@ -30,7 +30,7 @@ describe('도메인 도우미', () => {
     expect(allDenied.filters).toMatchObject({ ownerUserId: 'me' }); // 권한이 없으면 URL이 all이어도 내 것
     const all = makeTaskList('me', true).toParams({ ...base, filters: { ...base.filters, scope: 'all', due: 'overdue' } });
     expect(all.filters).toEqual({ status: 'OPEN', dueBucket: 'OVERDUE' });
-    const done = makeTaskList('me', true).toParams({ ...base, filters: { scope: 'all', status: 'done', due: 'overdue' } });
+    const done = makeTaskList('me', true).toParams({ ...base, filters: { ...base.filters, scope: 'all', status: 'done', due: 'overdue' } });
     expect(done.filters).toEqual({ status: 'DONE' }); // 완료에서는 기한 묶음을 보내지 않는다
     expect(DUE_OPTIONS.map((o) => o.label)).toEqual(['전체', '지연', '오늘', '이번 주', '이후']);
   });
@@ -281,5 +281,13 @@ describe('완료(목록의 체크)', () => {
     await waitFor(() => expect(within(dlg).getByRole('alert')).toBeTruthy());
     await u.click(within(dlg).getByRole('button', { name: '취소' }));
     expect(rowIds()).toEqual(['t-1', 't-2', 't-4']);
+  });
+});
+
+describe('연결 대상 필터(레코드 상세의 전체 보기)', () => {
+  it('opportunity·lead·account 조건은 서버 필터 opportunityId·leadId·accountId로 간다', () => {
+    const base = defaultListState(taskListState);
+    const p = makeTaskList('me', false).toParams({ ...base, filters: { ...base.filters, opportunity: 'op-1', account: 'a-1' } });
+    expect(p.filters).toEqual({ status: 'OPEN', ownerUserId: 'me', opportunityId: 'op-1', accountId: 'a-1' });
   });
 });

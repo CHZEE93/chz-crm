@@ -46,6 +46,10 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
   await ctx.route(/\/api\/v1\/opportunities(\?|$)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], page: 1, pageSize: 50, total: 0 }) }),
   );
+  // Task(V4)도 — 고객사·Lead·영업기회 상세의 `열린 Task` 패널이 목록을 조회한다. 빈 목록으로 답한다(Task 화면 확인은 task-check, 패널은 activity-check가 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/tasks(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], page: 1, pageSize: 5, total: 0 }) }),
+  );
   // 조회(lookups: 구성원·코드값)도 — 목록 필터(`담당자 ⌄`·`분류 ⌄`)가 화면을 열 때 부른다. 빈 선택지로 답한다.
   await ctx.route(/\/api\/v1\/lookups\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
   await ctx.route(/\/api\/v1\/pipeline-stages(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));

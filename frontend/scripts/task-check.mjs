@@ -203,7 +203,7 @@ async function main() {
         const n2 = await scan(page, `${label} 서랍`);
         if (shot) await page.screenshot({ path: path.join(SHOTS, `task-drawer-${theme}-${width}.png`) });
         // 취소 사유 창
-        await page.getByRole('button', { name: '취소', exact: true }).click();
+        await page.getByRole('button', { name: 'Task 취소', exact: true }).click();
         await page.waitForSelector('[role="dialog"][aria-modal="true"] textarea');
         const h3 = await hscroll(page, `${label} 취소 창`);
         const n3 = await scan(page, `${label} 취소 창`);
@@ -283,7 +283,7 @@ async function main() {
     await page.keyboard.press('Enter');
     await page.waitForSelector('.c-drawer [data-slot="due"]');
     steps.push(`서랍 열림 초점: ${await active(page)}`);
-    const reachedCancel = await tabTo(page, () => document.activeElement?.textContent === '취소' && !!document.activeElement.closest('.c-drawer-f'));
+    const reachedCancel = await tabTo(page, () => document.activeElement?.textContent === 'Task 취소' && !!document.activeElement.closest('.c-drawer-f'));
     steps.push(`Tab으로 서랍의 취소 버튼 도달: ${reachedCancel}`);
     if (!reachedCancel) fail('키보드: 서랍의 취소 버튼에 닿지 못함');
     await page.keyboard.press('Enter');
@@ -291,7 +291,7 @@ async function main() {
     const reasonFocus = await active(page);
     steps.push(`취소 창 첫 초점: ${reasonFocus}`);
     if (!reasonFocus.startsWith('textarea')) fail(`키보드: 취소 창 첫 초점이 사유 칸이 아님(${reasonFocus})`);
-    const disabledBefore = await page.getByRole('button', { name: 'Task 취소' }).isDisabled();
+    const disabledBefore = await page.locator('[data-action="cancel-confirm"]').isDisabled();
     steps.push(`사유 입력 전 확인 버튼 비활성: ${disabledBefore}`);
     if (!disabledBefore) fail('키보드: 사유 없이 취소 확인이 활성');
     await page.keyboard.type('고객 요청으로 중단');
