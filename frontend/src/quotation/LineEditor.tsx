@@ -47,12 +47,16 @@ export interface LineEditorProps {
   maxLines?: number;
   /** 헤더 액션 줄 안의 자리 — 여기에 `저장되지 않은 변경 n건`과 `임시 저장`을 그린다 */
   headerSlot?: HTMLElement | null;
+  /** `저장되지 않은 변경 n건`을 따로 그릴 자리(명세 §7 배치: 변경 수 → 철회 → 임시 저장 → 승인 요청). 없으면 `headerSlot`에 같이 그린다 */
+  noteSlot?: HTMLElement | null;
+  /** 저장되지 않은 변경 수가 바뀔 때(승인 요청은 먼저 저장을 요구한다) */
+  onChanges?: (n: number) => void;
 }
 
 const CELL_FIELDS = ['quantity', 'unitPrice', 'discountRate'] as const;
 export const LIMIT_TEXT = (n: number) => `한 견적에 품목은 ${n}개까지 넣을 수 있습니다.`;
 
-export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAction, maxLines = MAX_LINES, headerSlot }: LineEditorProps) {
+export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAction, maxLines = MAX_LINES, headerSlot, noteSlot, onChanges }: LineEditorProps) {
   const toast = useToast();
   const currency = rev.currency;
   const initial = useMemo<Values>(() => ({ lines: rev.lines.map(editLineOf) }), [rev]);
@@ -163,6 +167,10 @@ export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAct
   });
   for (const k of calc.lineErrors.keys()) badKeys.add(k);
   const errCount = (rows.length === 0 ? 1 : 0) + badKeys.size;
+  useEffect(() => {
+    onChanges?.(changes);
+    return () => onChanges?.(0);
+  }, [changes, onChanges]);
   const saveBlocked = changes === 0 ? '변경한 내용이 없습니다.' : null;
   const hint = saveBlocked ?? form.reason;
   const reasonId = useId();
@@ -182,15 +190,19 @@ export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAct
     }
   };
 
+  const noteNode =
+    changes > 0 ? (
+      <span className="p-hint c-qunsaved" role="status" data-slot="unsaved-note">
+        저장되지 않은 변경 {changes}건
+      </span>
+    ) : null;
+  const noteInSlot = noteSlot && createPortal(noteNode, noteSlot);
+
   const slotNode =
     headerSlot &&
     createPortal(
       <>
-        {changes > 0 && (
-          <span className="p-hint c-qunsaved" role="status" data-slot="unsaved-note">
-            저장되지 않은 변경 {changes}건
-          </span>
-        )}
+        {!noteSlot && noteNode}
         <button
           className="p-btn"
           type="button"
@@ -214,6 +226,7 @@ export function LineEditor({ api, quotationId, rev, onSaved, onReload, onNextAct
 
   return (
     <FormScope form={form}>
+      {noteInSlot}
       {slotNode}
       <section className="p-card" aria-labelledby="q-lines-h" data-state-region="quotation-lines" data-state={rows.length === 0 ? 'empty' : undefined} id={form.formId} data-focus-region="">
         <div className="p-card-h">

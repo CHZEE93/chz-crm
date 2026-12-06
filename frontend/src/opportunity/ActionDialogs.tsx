@@ -2,7 +2,7 @@
  * 영업기회 실패 처리·재개 다이얼로그 (screen-spec §5 "실패 처리"·"종결된 기회", V3-FE).
  *
  *   실패 처리  실패 사유*(코드셋 `LOSS_REASON`의 활성 코드값 — 보내는 값은 코드값 `id`) + 메모(`requiresNote`인 사유면 필수)
- *             → `POST …/actions/lose` `{ lossReasonCode, note? }` + If-Match + 새 멱등 키. **`withdrawQuotation`은 보내지 않는다**(견적 단위 전까지 효과 없음 — 화면에도 없다)
+ *             → `POST …/actions/lose` `{ lossReasonCode, note? }` + If-Match + 새 멱등 키. `withdrawQuotation`은 서버가 409 OPEN_QUOTATION_EXISTS를 준 뒤 `견적 철회 사유` 칸으로만 보낸다(quotation-flow/WithdrawOnLose)
  *   재개      재개 사유* (+ 돌아갈 단계 — 직전 진행 단계를 쓸 수 있으면 그 단계로만 돌아가므로 안내만, 쓸 수 없으면(없음·비활성) 활성 진행 단계를 고른다)
  *             → `POST …/actions/reopen` `{ reason, targetStageId? }`
  * 오류: 422 필드(사유·메모·단계)는 칸 아래, 412는 입력을 둔 채 `최신 내용 불러오기`, 409 `INVALID_STATE_TRANSITION` 등은 창 안 배너(공통).
@@ -12,8 +12,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { detailQuery } from '../api/query';
-import { ModalForm, SelectField, TextAreaField, useAppForm } from '../forms';
+import { ModalForm, SelectField, TextAreaField, toFormPath, useAppForm } from '../forms';
 import { LookupSelect, useCodeValues } from '../lookups';
+import { mapWithdrawField, useAskWithdraw, withdrawBody, WithdrawReasonField } from '../quotation-flow/WithdrawOnLose';
 import type { FocusTarget } from '../ui/focus';
 import { useToast } from '../ui/toast';
 import { LOSS_REASON, openStages, prepareOpportunityAction, usePipelineStages, useApi, type OpportunityDetail } from './api';
@@ -64,6 +65,8 @@ function useLatestVersion(opportunity: OpportunityDetail) {
 interface LoseValues {
   lossReasonCode: string;
   note: string;
+  /** 견적 철회 사유 — 서버가 OPEN_QUOTATION_EXISTS를 준 뒤에만 칸이 보인다(V6-FE-b) */
+  withdrawReason: string;
 }
 
 export function LoseDialog({ opportunity, onClose, returnFocus, onDone }: BaseProps) {
@@ -74,15 +77,17 @@ export function LoseDialog({ opportunity, onClose, returnFocus, onDone }: BasePr
   const { version, reload } = useLatestVersion(opportunity);
 
   const form = useAppForm<LoseValues, OpportunityDetail>({
-    defaultValues: { lossReasonCode: '', note: '' },
-    prepare: (v) => prepareOpportunityAction(api, { id: opportunity.id, version }, 'lose', { lossReasonCode: v.lossReasonCode, ...(v.note.trim() ? { note: v.note.trim() } : {}) }),
+    defaultValues: { lossReasonCode: '', note: '', withdrawReason: '' },
+    prepare: (v) => prepareOpportunityAction(api, { id: opportunity.id, version }, 'lose', { lossReasonCode: v.lossReasonCode, ...(v.note.trim() ? { note: v.note.trim() } : {}), ...withdrawBody(true, v.withdrawReason) }),
     onSuccess: async (res) => {
       await Promise.all([qc.invalidateQueries({ queryKey: ['opportunities'] }), qc.invalidateQueries({ queryKey: ['accounts'] })]);
       toast(LOSE_TEXT.done(opportunity.name));
       onDone?.(res.data);
     },
     onReload: reload,
+    mapField: (path) => mapWithdrawField(path) ?? toFormPath(path),
   });
+  const askWithdraw = useAskWithdraw(form.problem);
   const code = useWatch({ control: form.methods.control, name: 'lossReasonCode' }) as string;
   const needsNote = !!reasons.data?.find((c) => c.id === code)?.requiresNote;
 
@@ -111,6 +116,7 @@ export function LoseDialog({ opportunity, onClose, returnFocus, onDone }: BasePr
         autoFocus
       />
       <TextAreaField name="note" label={LOSE_TEXT.note} required={needsNote} maxLength={1000} hint={LOSE_TEXT.noteHint} />
+      {askWithdraw && <WithdrawReasonField />}
     </ModalForm>
   );
 }

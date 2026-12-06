@@ -291,6 +291,10 @@ def build_router() -> APIRouter:
 
         메모 필수 코드(기타)는 `note` 필수(422 `NOTE_REQUIRED`).
 
+        견적(V6): 유효한 미결 견적(PENDING_APPROVAL·APPROVED·SENT)이 있으면 409 `OPEN_QUOTATION_EXISTS`
+        (`withdrawQuotation`을 주면 같은 트랜잭션에서 철회 후 Lost). 유효한 DRAFT는 자동 철회(사유 "기회 Lost"),
+        만료된 견적은 만료를 기록한다.
+
         종료 기록: `closedAt`(서버 시각)·종료 시 담당자. 진행 중이 아니면 409."""
 
         def scope(ctx: CommandContext) -> None:
@@ -299,7 +303,12 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _result(ctx, service.lose(ctx.session, ctx.target, body))
+            return _result(
+                ctx,
+                service.lose(
+                    ctx.session, ctx.target, body, hooks=ctx.hooks, authorization=_auth(ctx)
+                ),
+            )
 
         return runner.run(
             Command(
@@ -349,7 +358,8 @@ def build_router() -> APIRouter:
     ) -> Response:
         """소유자 이관(영업 관리자). 종료 기회도 가능 — 종료 실적은 종료 시 담당자에 남는다.
 
-        새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`)."""
+        새 소유자는 같은 기업의 활성 사용자(아니면 409 `INACTIVE_ASSIGNEE`).
+        견적 소유자도 같은 트랜잭션에서 따라간다."""
 
         def scope(ctx: CommandContext) -> None:
             ctx.target = service.load_for_command(
@@ -361,7 +371,10 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            return _result(ctx, service.transfer(ctx.session, ctx.target, body.owner_user_id))
+            return _result(
+                ctx,
+                service.transfer(ctx.session, ctx.target, body.owner_user_id, hooks=ctx.hooks),
+            )
 
         return runner.run(
             Command(

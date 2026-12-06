@@ -8,7 +8,7 @@
  * **만들 수 없어 대조하지 않은 것**: 작성중이 아닌 개정(승인 대기·반려·철회·발송·수락 — 상태 전이 API는 다음 단위(C-09)라 라이브로 만들 수 없다)에서의
  * `revise` 성공·`QUOTATION_NOT_EDITABLE`·`NOT_LATEST_REVISION`, `quotation.create` 권한이 없는 역할의 `create-quotation` 항목 없음(그런 역할이 영업기회를 읽을 수 없다).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api';
 import type { OpportunityDetail, PageQuotationItem, QuotationCalculateOut, QuotationDetail, QuotationRevisionDetail, QuotationRevisionList } from '../src/api/generated';
 import { calculate, lineageRef, prepareCreateQuotation, preparePutLines, prepareRevise, prepareUpdateRevision, revisionRef } from '../src/quotation/api';
@@ -61,7 +61,8 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   const putLines = (c: Client, q: QuotationDetail | { id: string }, rev: { revisionNo: number; version: number }, lines: unknown[]) =>
     preparePutLines(c.api, revisionRef(q.id, rev), { lines: lines as never }).send();
 
-  it('준비: 로그인 3종, 고객·담당자 둘·영업기회(담당자 지정)·상품 둘 / 운영 관리자는 견적 권한이 없다(목록·생성 403)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
@@ -72,6 +73,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
     goods = await product('G', 'GOODS', '1001.0000');
     service = await product('S', 'SERVICE', '2500.5000');
+  }, 30_000);
+
+  it('준비: 운영 관리자는 견적 권한이 없다(목록·생성 403)', async () => {
     expect((await failure(admin.api.get('/quotations'))).problem.status).toBe(403);
     expect((await failure(prepareCreateQuotation(admin.api, { opportunityId: opp.id, validUntil: FAR }).send())).problem.status).toBe(403);
   });
@@ -107,7 +111,17 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(list.items.map((x) => [x.revisionNo, x.status, x.isLatest])).toEqual([[1, 'DRAFT', true]]);
     expect(list.items[0]!.version).toBe(r.data.version);
     const actions = (a: { action: string; enabled: boolean; reasonCode: string | null }[]) => Object.fromEntries(a.map((x) => [x.action, [x.enabled, x.reasonCode]]));
-    expect(actions(d.data.availableActions)).toEqual({ update: [true, null], 'save-lines': [true, null], revise: [false, 'INVALID_STATE_TRANSITION'] });
+    // C-09·C-10 이후: 작성중 개정의 전이 행위도 함께 내려온다(제출 불가 사유 = 품목 0건 QUOTATION_INCOMPLETE, 나머지는 상태가 맞지 않음)
+    expect(actions(d.data.availableActions)).toEqual({
+      update: [true, null],
+      'save-lines': [true, null],
+      submit: [false, 'QUOTATION_INCOMPLETE'],
+      withdraw: [true, null],
+      send: [false, 'INVALID_STATE_TRANSITION'],
+      accept: [false, 'INVALID_STATE_TRANSITION'],
+      decline: [false, 'INVALID_STATE_TRANSITION'],
+      revise: [false, 'INVALID_STATE_TRANSITION'],
+    });
     expect(d.data.availableActions).toEqual(r.data.availableActions); // 계보 단건 = 최신 개정의 행위
     expect((await failure(rep.api.get('/quotations/00000000-0000-4000-8000-000000000000'))).problem.status).toBe(404);
     expect((await failure(rep.api.get(`/quotations/${quote.id}/revisions/9`))).problem.status).toBe(404);
@@ -282,11 +296,12 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   it('영업기회 단건: relatedCounts.quotations가 숫자, create-quotation = SECOND_QUOTATION_LINEAGE(계보 있음) / 새 기회는 enabled / 종결 INVALID_STATE_TRANSITION / 고객 보관 ACCOUNT_ARCHIVED', async () => {
     const o = (await rep.api.get<OpportunityDetail>(`/opportunities/${opp.id}`)).data;
     expect(o.relatedCounts.quotations).toBe(1);
-    expect(o.availableActions.at(-1)).toEqual({ action: 'create-quotation', enabled: false, reasonCode: 'SECOND_QUOTATION_LINEAGE' });
+    const createOf = (a: { action: string }[]) => a.find((x) => x.action === 'create-quotation'); // 마지막 항목은 acceptLatestQuotation(C-10)이 될 수 있어 이름으로 찾는다
+    expect(createOf(o.availableActions)).toEqual({ action: 'create-quotation', enabled: false, reasonCode: 'SECOND_QUOTATION_LINEAGE' });
     const fresh = await makeOpportunity(rep, acc.id, `${tag} 기회3`);
     const f = (await rep.api.get<OpportunityDetail>(`/opportunities/${fresh.id}`)).data;
     expect(f.relatedCounts.quotations).toBe(0);
-    expect(f.availableActions.at(-1)).toEqual({ action: 'create-quotation', enabled: true, reasonCode: null });
+    expect(createOf(f.availableActions)).toEqual({ action: 'create-quotation', enabled: true, reasonCode: null });
     // 종결 → INVALID_STATE_TRANSITION, 그다음 고객 보관 → ACCOUNT_ARCHIVED(보관이 종결보다 우선)
     const reasons = (await rep.api.get<{ items: { id: string; requiresNote: boolean }[] }>('/lookups/code-sets/LOSS_REASON/values')).data.items;
     await rep.api.prepareAction(`/opportunities/${fresh.id}/actions/lose`, f, { lossReasonCode: reasons.find((r) => !r.requiresNote)!.id }).send();
@@ -297,7 +312,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     await rep.api.prepareAction(`/opportunities/${oppC.id}/actions/lose`, oppC, { lossReasonCode: reasons.find((r) => !r.requiresNote)!.id }).send();
     await rep.api.prepareAction(`/accounts/${own.id}/actions/archive`, own).send();
     const arch = (await rep.api.get<OpportunityDetail>(`/opportunities/${oppC.id}`)).data;
-    expect(arch.availableActions.at(-1)).toEqual({ action: 'create-quotation', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' });
+    expect(createOf(arch.availableActions)).toEqual({ action: 'create-quotation', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' });
     expect((await failure(prepareCreateQuotation(rep.api, { opportunityId: oppC.id, validUntil: FAR }).send())).problem).toMatchObject({ status: 409 });
     // 종결된 기회의 견적은 만들 수 없다
     expect((await failure(prepareCreateQuotation(rep.api, { opportunityId: fresh.id, validUntil: FAR }).send())).problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
@@ -306,7 +321,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(a.relatedCounts.quotations).toBe(2);
   });
 
-  it('종결된 영업기회의 기존 견적은 읽기만: update·save-lines enabled:false INVALID_STATE_TRANSITION, 저장은 409', async () => {
+  it('종결된 영업기회의 기존 견적은 읽기만: update·save-lines enabled:false QUOTATION_NOT_EDITABLE(실패 처리가 작성중 견적을 철회했다 — C-09), 저장은 409', async () => {
     const o2 = await makeOpportunity(rep, acc.id, `${tag} 기회4`);
     const q4 = (await prepareCreateQuotation(rep.api, { opportunityId: o2.id, validUntil: FAR }).send()).data;
     const reasons = (await rep.api.get<{ items: { id: string; requiresNote: boolean }[] }>('/lookups/code-sets/LOSS_REASON/values')).data.items;
@@ -314,8 +329,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const d = (await getQuote(q4.id)).data;
     expect(d.opportunity.status).toBe('LOST');
     const acts = Object.fromEntries(d.availableActions.map((x) => [x.action, [x.enabled, x.reasonCode]]));
-    expect(acts['update']).toEqual([false, 'INVALID_STATE_TRANSITION']);
-    expect(acts['save-lines']).toEqual([false, 'INVALID_STATE_TRANSITION']);
+    // 영업기회 실패 처리는 유효한 작성중 견적을 자동 철회한다(사유 "기회 Lost") — 그래서 이유는 철회된 개정의 QUOTATION_NOT_EDITABLE
+    expect(d.status).toBe('WITHDRAWN');
+    expect(acts['update']).toEqual([false, 'QUOTATION_NOT_EDITABLE']);
+    expect(acts['save-lines']).toEqual([false, 'QUOTATION_NOT_EDITABLE']);
     const rev = (await getRev(q4.id, 1)).data;
     const err = await failure(putLines(rep, q4, rev, []));
     expect(err.problem.status).toBe(409);

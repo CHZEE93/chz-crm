@@ -365,7 +365,13 @@ def test_reclose_and_transfer_performance_example_x(env: Env) -> None:
 
     def lose(s: Any, auth: iam.Authorization) -> None:
         target = service.load_for_command(s, auth, xid, "opportunity.lose")
-        service.lose(s, target, LoseIn.model_validate({"lossReasonCode": str(price)}))
+        service.lose(
+            s,
+            target,
+            LoseIn.model_validate({"lossReasonCode": str(price)}),
+            hooks=build_hook_registry(),
+            authorization=auth,
+        )
 
     _run_at(env, owner_a, _nov(10), lambda s: lose(s, rep_auth))
     assert _closed(manager, owner_a, "LOST") == base_a_lost + 1
@@ -383,7 +389,7 @@ def test_reclose_and_transfer_performance_example_x(env: Env) -> None:
         target = service.load_for_command(
             s, mgr_auth, xid, "opportunity.transfer", new_owner=owner_b.user_id
         )
-        service.transfer(s, target, owner_b.user_id)
+        service.transfer(s, target, owner_b.user_id, hooks=build_hook_registry())
 
     _run_at(env, manager, _nov(12), transfer)
 

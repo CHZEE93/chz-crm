@@ -458,7 +458,15 @@ def _lose_body(world: World, member: Member, record: Record | None) -> Call:
 
 OPPORTUNITY_ENDPOINTS: list[Endpoint] = [
     Endpoint("GET", "/api/v1/pipeline-stages", AUTHENTICATED, Kind.OTHER),
-    Endpoint("GET", OPPORTUNITIES, "opportunity.read", Kind.LIST, OPPORTUNITY),
+    # 견적 전이·수락 성공 확인(V6)이 레코드마다 기회를 새로 만들어 기본 페이지(50)를 넘는다 — 한 페이지(200)로 본다
+    Endpoint(
+        "GET",
+        OPPORTUNITIES,
+        "opportunity.read",
+        Kind.LIST,
+        OPPORTUNITY,
+        build=lambda w, m, r: Call(params={"pageSize": "200"}),
+    ),
     Endpoint(
         "GET",
         OPPORTUNITIES,
@@ -864,7 +872,14 @@ def _new_quotation(world: World, member: Member, record: Record | None) -> Call:
 
 
 QUOTATION_ENDPOINTS: list[Endpoint] = [
-    Endpoint("GET", QUOTATIONS, "quotation.read", Kind.LIST, QUOTATION),
+    Endpoint(
+        "GET",
+        QUOTATIONS,
+        "quotation.read",
+        Kind.LIST,
+        QUOTATION,
+        build=lambda w, m, r: Call(params={"pageSize": "200"}),
+    ),
     Endpoint(
         "GET",
         QUOTATIONS,
@@ -928,5 +943,62 @@ QUOTATION_ENDPOINTS: list[Endpoint] = [
         record_status="WITHDRAWN",
     ),
 ]
+
+
+def _transition(
+    action: str, permission: str, record_status: str, body: dict[str, Any] | None
+) -> Endpoint:
+    """C-09 전이: 범위 안 성공은 그 행위의 출발 상태 새 레코드로.
+
+    quotation_records가 제출 검증·자기 결정·발송 단계를 맞춘다."""
+    return Endpoint(
+        "POST",
+        f"{QUOTATION_REVISION}/actions/{action}",
+        permission,
+        Kind.COMMAND,
+        QUOTATION,
+        build=lambda w, m, r: Call(json=body, headers=_if_match(r)),
+        record_status=record_status,
+        fills=REV1,
+    )
+
+
+def _accept_call(world: World, member: Member, record: Record | None) -> Call:
+    """C-10 수락: 그 견적 고객의 활성 담당자(quotation_records가 SENT에 만든다), 매번 새 Idempotency-Key(필수)."""
+    contact_id = quotation_records.acceptance_contact(world, member, record)
+    return Call(
+        json={
+            "contactId": str(contact_id),
+            "channel": "PURCHASE_ORDER",
+            "customerAcceptedAt": quotation_records.ACCEPTED_AT,
+            "evidenceRef": "PO-RBAC-0001",
+        },
+        headers={**_if_match(record), "Idempotency-Key": f"rbac-accept-{new_id().hex}"},
+    )
+
+
+QUOTATION_ENDPOINTS.append(
+    Endpoint(
+        "POST",
+        f"{QUOTATION_REVISION}/actions/accept",
+        "quotation.accept",
+        Kind.COMMAND,
+        QUOTATION,
+        build=_accept_call,
+        record_status="SENT",
+        fills=REV1,
+    )
+)
+
+QUOTATION_ENDPOINTS.extend(
+    [
+        _transition("submit", "quotation.submit", "DRAFT", None),
+        _transition("approve", "quotation.approve", "PENDING_APPROVAL", None),
+        _transition("reject", "quotation.approve", "PENDING_APPROVAL", {"reason": "RBAC 반려"}),
+        _transition("send", "quotation.send", "APPROVED", {}),
+        _transition("decline", "quotation.accept", "SENT", {"reason": "RBAC 거절"}),
+        _transition("withdraw", "quotation.withdraw", "DRAFT", {"reason": "RBAC 철회"}),
+    ]
+)
 
 ENDPOINTS.extend(QUOTATION_ENDPOINTS)

@@ -451,6 +451,12 @@ def test_non_draft_or_old_revision_cannot_be_edited(env: Env) -> None:
         "update": "NOT_LATEST_REVISION",
         "save-lines": "NOT_LATEST_REVISION",
         "revise": "NOT_LATEST_REVISION",
+        # C-09 전이 행위(영업 담당자 권한: submit·send·accept·decline·withdraw — approve·reject는 권한 없음)
+        "submit": "NOT_LATEST_REVISION",
+        "send": "NOT_LATEST_REVISION",
+        "accept": "NOT_LATEST_REVISION",
+        "decline": "NOT_LATEST_REVISION",
+        "withdraw": "NOT_LATEST_REVISION",
     }
 
 

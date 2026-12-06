@@ -2,9 +2,9 @@
 
 - 유효 상태 `effective_status`: 저장 상태가 PENDING_APPROVAL·APPROVED·SENT이고 `now >= expires_at`이면 EXPIRED,
   아니면 저장 상태(dm §3.3 — 목록·단건이 같은 식). 조회는 기록하지 않는다.
-- availableActions(이번 단위의 행위만 — 전이 행위는 C-09·C-10이 더한다): `update`·`save-lines`(최신 DRAFT,
-  진행 중 기회), `revise`(최신 개정이 REJECTED·WITHDRAWN·DECLINED·EXPIRED, 진행 중 기회). 권한(`quotation.create`
-  행 범위)이 없으면 목록에서 뺀다.
+- availableActions: `update`·`save-lines`(최신 DRAFT, 진행 중 기회), `revise`, 전이 행위 `submit`·`approve`·`reject`·
+  `send`·`decline`·`withdraw`(C-09, 수락은 C-10). 전이·개정 판정은 실제 명령과 같은 `transition_rules` 함수와 같은
+  입력(`transitions.facts_of`). 행위마다 그 권한(행 범위)이 없으면 목록에서 뺀다.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ from chz_crm.modules.catalog import public as catalog
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.quotation.application import quotations as service
+from chz_crm.modules.quotation.application import transition_rules as rules
+from chz_crm.modules.quotation.application import transitions
 from chz_crm.modules.quotation.application.access import row_level
 from chz_crm.modules.quotation.application.dto import (
     ProductStateOut,
@@ -37,15 +39,15 @@ from chz_crm.modules.quotation.infrastructure.models import (
     DRAFT,
     EXPIRED,
     EXPIRING_STATUSES,
-    REVISABLE_STATUSES,
     Quotation,
     QuotationLine,
     QuotationRevision,
     QuotationStatusHistory,
 )
 from chz_crm.modules.sales import public as sales
-from chz_crm.shared.api_model import AvailableAction, UserRef
+from chz_crm.shared.api_model import AvailableAction, IntegrationSummary, UserRef
 from chz_crm.shared.decimals import currency_minor_unit, format_decimal
+from chz_crm.shared.hooks import HookRegistry
 from chz_crm.shared.tenancy import scope_of
 
 UPDATE = "update"
@@ -129,6 +131,8 @@ def _item_fields(
         "account": refs.accounts[q.account_id],
         "opportunity": refs.opportunity(q.opportunity_id),
         "owner": refs.user(q.owner_user_id),
+        "submitted_by": refs.optional_user(latest.submitted_by),
+        "submitted_at": latest.submitted_at,
         "created_by": refs.user(q.created_by),
         "created_at": q.created_at,
         "updated_at": q.updated_at,
@@ -145,7 +149,10 @@ def quotation_items(
         company_id,
         accounts=[q.account_id for q in rows],
         opportunities=[q.opportunity_id for q in rows],
-        users=[u for q in rows for u in (q.owner_user_id, q.created_by)],
+        users=[
+            *(u for q in rows for u in (q.owner_user_id, q.created_by)),
+            *(r.submitted_by for r in latest.values()),
+        ],
     )
     now = _now(session)
     return [QuotationItem(**_item_fields(q, latest[q.id], refs, now)) for q in rows]
@@ -159,31 +166,34 @@ def revision_actions(
     quotation: Quotation,
     revision: QuotationRevision,
     opportunity_status: str,
+    facts: rules.Facts,
 ) -> list[AvailableAction]:
-    """같은 규칙(`quotations._check_editable`·`revise`)으로 만든다. 권한이 없으면 빈 목록."""
-    if not row_level(authorization, "quotation.create", quotation.owner_user_id):
-        return []
-    is_latest = revision.revision_no == quotation.latest_revision_no
-    closed = opportunity_status != "OPEN"
-    if not is_latest:
-        edit_reason: str | None = "NOT_LATEST_REVISION"
-    elif revision.status != DRAFT:
-        edit_reason = "QUOTATION_NOT_EDITABLE"
-    elif closed:
-        edit_reason = "INVALID_STATE_TRANSITION"
-    else:
-        edit_reason = None
-    if not is_latest:
-        revise_reason: str | None = "NOT_LATEST_REVISION"
-    elif revision.status not in REVISABLE_STATUSES or closed:
-        revise_reason = "INVALID_STATE_TRANSITION"
-    else:
-        revise_reason = None
-    return [
-        AvailableAction(action=UPDATE, enabled=edit_reason is None, reason_code=edit_reason),
-        AvailableAction(action=SAVE_LINES, enabled=edit_reason is None, reason_code=edit_reason),
-        AvailableAction(action=REVISE, enabled=revise_reason is None, reason_code=revise_reason),
-    ]
+    """같은 규칙(`quotations._check_editable`, `transition_rules.block_reason`·`revise_reason`)으로 만든다.
+
+    행위마다 그 권한(행 범위 FULL)이 없으면 목록에서 뺀다. `facts`는 실제 명령과 같은 판정 입력."""
+    actions: list[AvailableAction] = []
+
+    def add(action: str, reason: str | None) -> None:
+        actions.append(AvailableAction(action=action, enabled=reason is None, reason_code=reason))
+
+    if row_level(authorization, "quotation.create", quotation.owner_user_id):
+        is_latest = revision.revision_no == quotation.latest_revision_no
+        if not is_latest:
+            edit_reason: str | None = "NOT_LATEST_REVISION"
+        elif revision.status != DRAFT:
+            edit_reason = "QUOTATION_NOT_EDITABLE"
+        elif opportunity_status != "OPEN":
+            edit_reason = "INVALID_STATE_TRANSITION"
+        else:
+            edit_reason = None
+        add(UPDATE, edit_reason)
+        add(SAVE_LINES, edit_reason)
+        add(REVISE, rules.revise_reason(facts))
+    for action in rules.TRANSITION_ACTIONS:
+        permission = rules.TRANSITIONS[action][2]
+        if row_level(authorization, permission, quotation.owner_user_id):
+            add(action, rules.block_reason(action, facts))
+    return actions
 
 
 # ---------------------------------------------------------------- 개정
@@ -283,11 +293,23 @@ def revision_detail(
             revision.updated_by,
             revision.submitted_by,
             revision.decided_by,
+            revision.sent_recorded_by,
+            revision.accepted_recorded_by,
             *(h.actor_user_id for h in history),
         ],
+        contacts=[revision.accepted_contact_id],
     )
     status = opportunity_status or refs.opportunities[quotation.opportunity_id].status
     now = _now(session)
+    facts = transitions.facts_of(
+        quotation,
+        revision,
+        opportunity_open=status == "OPEN",
+        stage_allows_send=sales.stage_allows_quote_send(session, quotation.opportunity_id),
+        actor=authorization.user_id,
+        now=now,
+        submit_problems=transitions.submit_problems_of(revision, lines, products, now),
+    )
     return QuotationRevisionDetail(
         id=revision.id,
         quotation_id=quotation.id,
@@ -317,7 +339,26 @@ def revision_detail(
         decided_at=revision.decided_at,
         decision_reason=revision.decision_reason,
         sent_at=revision.sent_at,
+        sent_channel=revision.sent_channel,
+        sent_recorded_by=refs.optional_user(revision.sent_recorded_by),
         close_reason=revision.close_reason,
+        expired_effective_at=revision.expired_effective_at,
+        expired_recorded_at=revision.expired_recorded_at,
+        accepted_contact=(
+            refs.contacts.get(revision.accepted_contact_id)
+            if revision.accepted_contact_id
+            else None
+        ),
+        acceptance_channel=revision.acceptance_channel,
+        acceptance_channel_note=revision.acceptance_channel_note,
+        customer_accepted_at=revision.customer_accepted_at,
+        accepted_recorded_at=revision.accepted_recorded_at,
+        accepted_recorded_by=refs.optional_user(revision.accepted_recorded_by),
+        acceptance_evidence_ref=(
+            revision.acceptance_evidence_ref
+            if row_level(authorization, "quotation.evidence.read", quotation.owner_user_id)
+            else None
+        ),
         status_history=[
             StatusHistoryEntry(
                 id=h.id,
@@ -330,13 +371,31 @@ def revision_detail(
             )
             for h in history
         ],
-        available_actions=revision_actions(authorization, quotation, revision, status),
+        available_actions=revision_actions(authorization, quotation, revision, status, facts),
         version=revision.version,
     )
 
 
+def integration_summary(
+    session: Session, quotation: Quotation, hooks: HookRegistry | None
+) -> IntegrationSummary | None:
+    """수락된 견적의 수주 요청 요약(`INTEGRATION_SUMMARY_PROVIDER`, 연동이 구현 — V6 C-10)."""
+    from chz_crm.modules.quotation.public import INTEGRATION_SUMMARY_PROVIDER
+
+    if hooks is None or quotation.accepted_revision_id is None:
+        return None
+    for provider in hooks.implementations(INTEGRATION_SUMMARY_PROVIDER):
+        found = provider.summary(session, source_revision_id=quotation.accepted_revision_id)
+        if found is not None:
+            return found
+    return None
+
+
 def quotation_detail(
-    session: Session, authorization: iam.Authorization, quotation: Quotation
+    session: Session,
+    authorization: iam.Authorization,
+    quotation: Quotation,
+    hooks: HookRegistry | None = None,
 ) -> QuotationDetail:
     revisions = service.revisions_of(session, quotation.id)
     latest = next(r for r in revisions if r.revision_no == quotation.latest_revision_no)
@@ -345,7 +404,12 @@ def quotation_detail(
         quotation.company_id,
         accounts=[quotation.account_id],
         opportunities=[quotation.opportunity_id],
-        users=[quotation.owner_user_id, quotation.created_by, *(r.created_by for r in revisions)],
+        users=[
+            quotation.owner_user_id,
+            quotation.created_by,
+            latest.submitted_by,
+            *(r.created_by for r in revisions),
+        ],
         contacts=[quotation.contact_id],
     )
     now = _now(session)
@@ -357,6 +421,7 @@ def quotation_detail(
         **_item_fields(quotation, latest, refs, now),
         contact=refs.contacts.get(quotation.contact_id) if quotation.contact_id else None,
         accepted_revision_id=quotation.accepted_revision_id,
+        integration=integration_summary(session, quotation, hooks),
         latest_revision=latest_detail,
         revisions=[_summary(r, quotation, refs, now) for r in revisions],
         available_actions=latest_detail.available_actions,

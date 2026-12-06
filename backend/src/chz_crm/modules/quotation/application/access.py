@@ -17,6 +17,13 @@ from chz_crm.modules.quotation.infrastructure.models import Quotation
 QUOTATION_READ = iam.Permission("quotation.read")
 #: 계보·개정 생성, DRAFT 머리 정보·라인 저장, revise, 계산 미리보기 (api §3.2)
 QUOTATION_CREATE = iam.Permission("quotation.create")
+#: 상태 전이 (api §3.2, V6 C-09). 승인·반려는 영업 관리자(COMPANY)만, 제출자 본인 불가(업무 규칙 409)
+QUOTATION_SUBMIT = iam.Permission("quotation.submit")
+QUOTATION_WITHDRAW = iam.Permission("quotation.withdraw")
+QUOTATION_APPROVE = iam.Permission("quotation.approve")
+QUOTATION_SEND = iam.Permission("quotation.send")
+#: 고객 수락·**거절** 기록(거절 = decline, 수락은 C-10)
+QUOTATION_ACCEPT = iam.Permission("quotation.accept")
 
 
 def quotation_scope(authorization: iam.Authorization, permission: str) -> iam.RowScope:

@@ -207,6 +207,7 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
       availableActions: actions(o),
       closeNote: o.closeNote,
       closedOwner: o.closedOwner,
+      integration: null, // C-10 계약(ad6bcaa)에서 필수가 된 연동 요약 — 이 가짜 계층은 수락을 흉내 내지 않는다
       lastOpenStage: last,
       pipelineId: 'pl-1',
       primaryContact: c ? { id: c.id, name: c.name } : null,

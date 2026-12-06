@@ -7,7 +7,7 @@
  * 반복 실행 가능: 실행마다 고유한 고객·기회 이름을 만들고, 결과는 그 이름·id로만 판정한다(남의 데이터 건수에 기대지 않음).
  * 만들 수 없어 대조하지 않은 것: 성공(Won — 견적 수락의 결과), 직전 단계가 비활성일 때의 `targetStageId` 필수(파이프라인 설정 API 없음).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api';
 import type { OpportunityDetail, OpportunityItem, PageOpportunityItem, PipelineStageList, StageHistoryList, StageSummaryOut } from '../src/api/generated';
 import { liveSignIn } from './helpers/liveClient';
@@ -60,10 +60,18 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   const act = (c: Client, o: { id: string; version: number }, verb: string, body: unknown) => c.api.prepareAction<OpportunityDetail>(`/opportunities/${o.id}/actions/${verb}`, o, body).send();
   const detail = async (c: Client, id: string) => (await get<OpportunityDetail>(c, `/opportunities/${id}`)).data;
 
-  it('준비 + 단계 목록: 인증만(401), 정렬 순서·범주, 진행 단계 3개 + 수주 + 실주 / 실패 사유 6종(OTHER만 메모 필수)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
+    // 고객·담당자 준비(영업 담당자 소유)
+    accountId = (await rep.api.prepareCreate<{ id: string }>('/accounts', { name: `${tag} 고객` }).send()).data.id;
+    otherAccountId = (await rep.api.prepareCreate<{ id: string }>('/accounts', { name: `${tag} 다른 고객` }).send()).data.id;
+    otherContactId = (await rep.api.prepareCreate<{ id: string }>('/contacts', { accountId: otherAccountId, name: `${tag} 담당자` }).send()).data.id;
+  }, 30_000);
+
+  it('준비 + 단계 목록: 인증만(401), 정렬 순서·범주, 진행 단계 3개 + 수주 + 실주 / 실패 사유 6종(OTHER만 메모 필수)', async () => {
     const anon = (await import('./helpers/liveClient')).liveClient(base!);
     expect((await failure(anon.api.get('/pipeline-stages'))).problem.status).toBe(401);
     stages = (await get<PipelineStageList>(rep, '/pipeline-stages')).data.items;
@@ -75,10 +83,6 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     reasons = (await get<{ items: Code[] }>(rep, '/lookups/code-sets/LOSS_REASON/values')).data.items;
     expect(reasons.map((r) => r.code)).toEqual(['PRICE', 'COMPETITOR', 'HOLD', 'MISMATCH', 'NO_RESPONSE', 'OTHER']);
     expect(reasons.filter((r) => r.requiresNote).map((r) => r.code)).toEqual(['OTHER']);
-    // 고객·담당자 준비(영업 담당자 소유)
-    accountId = (await rep.api.prepareCreate<{ id: string }>('/accounts', { name: `${tag} 고객` }).send()).data.id;
-    otherAccountId = (await rep.api.prepareCreate<{ id: string }>('/accounts', { name: `${tag} 다른 고객` }).send()).data.id;
-    otherContactId = (await rep.api.prepareCreate<{ id: string }>('/contacts', { accountId: otherAccountId, name: `${tag} 담당자` }).send()).data.id;
   });
 
   it('등록: 201 + Location + ETag(= version), 첫 진행 단계·OPEN·소유자 = 나 / 422 필드 경로(금액 자릿수·날짜 형식·통화·필수) / 다른 고객의 담당자 409', async () => {

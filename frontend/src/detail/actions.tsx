@@ -115,7 +115,7 @@ export function ActionButton({ action, onAction, variant }: { action: ResolvedAc
 }
 
 /** 헤더 오른쪽 액션 영역: 보조 버튼들 → 주 버튼(0~1개) → `⋯` 메뉴. `lead`는 버튼 앞의 안내 글(예: 종결 요약) */
-export function HeaderActions({ actions, onAction, lead, moreLabel = '더보기' }: { actions: ResolvedActions; onAction: ActionHandler; lead?: ReactNode; moreLabel?: string }) {
+export function HeaderActions({ actions, onAction, lead, beforePrimary, moreLabel = '더보기' }: { actions: ResolvedActions; onAction: ActionHandler; lead?: ReactNode; /** 보조 버튼 뒤·주 버튼 앞(견적: `철회` 뒤 `임시 저장`) */ beforePrimary?: ReactNode; moreLabel?: string }) {
   // 정의 순서를 지키되 주 버튼이 보조 버튼들 뒤에 온다(목업: 활동 기록 · 수정 · [고객 수락 기록] · ⋯)
   const items: MenuItem[] = actions.more.map((a) => ({
     label: a.label,
@@ -130,6 +130,7 @@ export function HeaderActions({ actions, onAction, lead, moreLabel = '더보기'
       {actions.secondary.map((a) => (
         <ActionButton key={a.action} action={a} onAction={onAction} />
       ))}
+      {beforePrimary}
       {actions.primary && <ActionButton key={actions.primary.action} action={actions.primary} onAction={onAction} variant="primary" />}
       {items.length > 0 && (
         <MenuButton items={items} menuLabel={moreLabel} buttonLabel={moreLabel} className="p-btn icon" alignEnd data-focus-key="act-more">

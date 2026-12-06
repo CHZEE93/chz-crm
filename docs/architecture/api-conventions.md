@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
 - v1.0.12 · 2026-12-06 · V4-BE 활동·Task — §6.2(409 `TASK_TARGET_CLOSED` 신규, `nextAction` `CHOOSE_OPEN_TARGET`: 종결된 Lead·영업기회에 새 Task 연결 거부 — Domain Expert 판정·PM 결정, 활동은 사후 기록 허용). 근거: V4-BE.
 - v1.0.11 · 2026-12-06 · V3-BE-b — §6.3(사유 필드 누락·빈값은 `REASON_REQUIRED`로 통일, 영업기회 재개·Lead 재개·담당자 비활성/재활성 등). 근거: V3-BE-b, Frontend 실서버 대조.
 - v1.0.10 · 2026-12-05 · V1-BE-b 계약 공백 — §3(조회용 `lookups` 경로는 인증만 필요), §3.2(권한 `contact.deactivate`·`contact.reactivate` 추가). 근거: V1-BE-b, PM 결정.
@@ -73,7 +74,7 @@
 ]
 ```
 
-- 같은 domain 전이표·권한·규칙 함수에서 만든다(규칙이 서버 한 곳에만 있음). `reasonCode`는 §6.2의 409/403 코드와 같은 값.
+- 같은 domain 전이표·권한·규칙 함수에서 만든다(규칙이 서버 한 곳에만 있음). `reasonCode`는 §6의 등록된 오류 코드 중 **사용자가 할 일을 알려 주는 것**(409 한정 아님, 예: `STAGE_NOT_ALLOWED`·`VALID_UNTIL_PASSED`·`INACTIVE_PRODUCT`·`QUOTATION_INCOMPLETE`)이다. 범용 `VALIDATION_ERROR`·`BAD_REQUEST`는 사유로 쓰지 않는다(v1.0.13).
 - 권한이 아예 없는 행위는 목록에서 뺀다(존재 노출 최소화). 권한은 있는데 상태·규칙 때문에 안 되는 행위는 `enabled: false` + 사유.
 - 목록 항목에는 넣지 않는다. 기회 목록의 Kanban 이동처럼 단순한 경우는 권한 + 단계 `category`로 화면이 판단한다.
 - 기회 단건에는 고객 수락 기록 바로가기를 위한 `acceptLatestQuotation` 항목을 넣는다: 최신·유효한 SENT 버전이 있고 수락 권한이 있을 때만 `enabled: true`, 대상 버전 참조 포함(DE 규칙 1).
@@ -262,6 +263,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `SECOND_QUOTATION_LINEAGE` | 기회에 이미 견적 계보가 있음. `related`에 기존 계보 | `OPEN_EXISTING` |
 | `QUOTATION_NOT_EDITABLE` | DRAFT가 아닌 버전 수정 | `REVISE` |
 | `QUOTATION_EXPIRED` | PENDING_APPROVAL·APPROVED·SENT 버전의 유효기간 경과(만료 기록은 커밋됨). DRAFT는 해당 없음 — 제출 시 422 `VALID_UNTIL_PASSED` | `REVISE` |
+| `QUOTATION_INCOMPLETE` | **`availableActions` 사유 전용**(v1.0.13): DRAFT 견적을 제출할 수 없음 — 라인 0건·필수 항목 누락·한도 초과. 실제 제출 요청은 422 `VALIDATION_ERROR` + `errors[]`(`lines` → `REQUIRED` 등)로 거부한다 | `FIX_FIELDS` |
 | `IDEMPOTENCY_IN_PROGRESS` | 같은 키의 앞 요청이 아직 처리 중(대기 상한 초과) | `RETRY_LATER` |
 | `NOT_LATEST_REVISION` | 구버전 조작 | `OPEN_LATEST` |
 | `SELF_DECISION_FORBIDDEN` | 제출자 본인 승인·반려 | — |

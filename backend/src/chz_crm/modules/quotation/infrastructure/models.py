@@ -9,7 +9,7 @@
 - 목록용 파생 값(`latest_*`)은 최신 개정의 사본이고 같은 트랜잭션에서 함께 갱신한다(dm §3.3 v1.0.9).
 - 수락 개정 FK `(company_id, id, accepted_revision_id) → quotation_revision(company_id, quotation_id, id)`는
   두 테이블이 서로를 가리켜 마이그레이션이 개정 테이블 뒤에 단다(같은 이름).
-- 다음 단위(C-09·C-10: 전이·수락) 컬럼도 지금 만든다 — 이번 단위는 DRAFT만 쓴다.
+- 전이(C-09)·수락(C-10) 컬럼. 만료 기록은 거부 + 커밋에서 남을 수 있는 사실 기록이다(`_ExpiryFact`).
 - 물리 삭제: DRAFT 개정의 라인만(개정 단위 일괄 교체, dm §1.1). 계보·개정은 DELETE 권한 회수, 상태 이력은 추가 전용.
 """
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -30,8 +31,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    inspect,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from chz_crm.shared.db import Base
 from chz_crm.shared.model import CompanyScoped, Versioned, company_fk
@@ -60,7 +62,7 @@ REVISION_STATUSES = (
 ACTIVE_CANDIDATE_STATUSES = (DRAFT, PENDING_APPROVAL, APPROVED, SENT, ACCEPTED)
 #: 저장 상태가 이것이고 `now >= expires_at`이면 유효 상태 EXPIRED (dm §3.3 만료)
 EXPIRING_STATUSES = (PENDING_APPROVAL, APPROVED, SENT)
-#: 새 개정(복사)의 원본이 될 수 있는 저장 상태 (dm §3.3 "새 개정"). SENT 즉시 개정은 C-09
+#: 새 개정(복사)의 원본이 될 수 있는 종결 저장 상태 (dm §3.3 "새 개정"). SENT 즉시 개정·만료본은 C-09가 따로 다룬다
 REVISABLE_STATUSES = (REJECTED, WITHDRAWN, DECLINED, EXPIRED)
 ACCEPTANCE_CHANNELS = ("EMAIL", "SIGNED_DOCUMENT", "PURCHASE_ORDER", "OTHER")
 
@@ -81,7 +83,38 @@ def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
 
 
-class Quotation(CompanyScoped, Versioned, Base):
+# ---------------------------------------------------------------- 거부 + 커밋 (만료 기록, rules §5 방식 A)
+
+#: 만료 기록으로 바뀐 행 `(클래스, PK)`. 거부 + 커밋에서 이 세 테이블은 **이 행들만** 남을 수 있다(행 단위 좁히기).
+EXPIRY_FACT_ROWS = "quotation.expiry_fact_rows"
+
+
+def row_key(obj: object) -> tuple[type, tuple[Any, ...]]:
+    """Unit of Work가 flush 기록에 쓰는 것과 같은 행 키(`tenancy._row_key`)."""
+    return type(obj), tuple(inspect(type(obj)).primary_key_from_instance(obj))
+
+
+def mark_expiry_fact(session: Session, obj: object) -> None:
+    """만료 기록이 바꾼(또는 만든) 행으로 표시한다. PK가 채워진 뒤(flush 뒤) 부른다."""
+    session.info.setdefault(EXPIRY_FACT_ROWS, set()).add(row_key(obj))
+
+
+class _ExpiryFact:
+    """계보·개정·상태 이력은 거부 + 커밋에서 **만료 기록 행만** 남을 수 있다(그 밖의 변경이 섞이면 전체 롤백)."""
+
+    __commit_on_rejection__ = True
+
+    @classmethod
+    def __rejection_offenders__(cls, session: Session, scope: Any) -> list[str]:
+        allowed = session.info.get(EXPIRY_FACT_ROWS, set())
+        net = (scope.inserted - scope.deleted) | (scope.updated - scope.deleted)
+        net |= scope.deleted - scope.inserted
+        return sorted(
+            f"{cls.__name__}({key[1]})" for key in net if key[0] is cls and key not in allowed
+        )
+
+
+class Quotation(_ExpiryFact, CompanyScoped, Versioned, Base):
     """견적 계보. 원본은 개정이고 `latest_*`는 목록·패널 표시용 사본이다."""
 
     __tablename__ = "quotation"
@@ -131,7 +164,7 @@ class Quotation(CompanyScoped, Versioned, Base):
     owner_team_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
 
 
-class QuotationRevision(CompanyScoped, Versioned, Base):
+class QuotationRevision(_ExpiryFact, CompanyScoped, Versioned, Base):
     """견적 개정(버전). DRAFT만 내용을 고친다. 합계·정책 값은 서버가 금액 모듈로 계산해 저장한 정본이다."""
 
     __tablename__ = "quotation_revision"
@@ -264,7 +297,7 @@ class QuotationLine(CompanyScoped, Base):
     line_tax: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
 
 
-class QuotationStatusHistory(CompanyScoped, Base):
+class QuotationStatusHistory(_ExpiryFact, CompanyScoped, Base):
     """개정 상태 이력(추가 전용). 개정을 만들 때 `NULL → DRAFT` 한 행, 전이마다 한 행(C-09)."""
 
     __tablename__ = "quotation_status_history"

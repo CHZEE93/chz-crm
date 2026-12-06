@@ -7,7 +7,7 @@
 | `ACCOUNT_ARCHIVE_GUARD` (rules §4) | Sales(열린 기회)·Quotation(미결 견적), 각 Task가 등록 | 보관 차단 → 409 |
 
 - **보관 가드는 필수 훅이다**(V3에서 전환, PM 결정): 필수 판정은 "필수 구현 모듈 목록의 모듈이 모두 등록"
-  (`HookPoint.required_providers`, rules §4). 지금 목록은 `sales`뿐이고 견적(V6)이 `quotation`을 더한다.
+  (`HookPoint.required_providers`, rules §4). 목록은 `sales`·`quotation`(V6 C-09).
 - 호출 규칙: 보관 트랜잭션이 `account FOR UPDATE`를 잡은 뒤 같은 세션으로 부른다(rules §3.2). 구현은 그 세션만 쓰고,
   자기 행을 잠가야 하면 전역 잠금 순서(account 다음)를 따른다.
 - 고객 이벤트(`crm.customer.*`, `CustomerChangedHandler`)는 V7(C-12)에서 선언한다(PM 결정) — 여기에 자리를 두지 않는다.
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -41,13 +41,13 @@ class AccountArchiveGuard(Protocol):
     ) -> HookRejection | None: ...
 
 
-#: 필수 훅(V3, PM 결정): 필수 구현 모듈 목록의 모듈이 모두 등록해야 앱이 시작된다. V3 = `sales`(열린 기회).
-#: 견적(V6)이 구현을 등록하면서 `"quotation"`을 목록에 더한다.
+#: 필수 훅(V3, PM 결정): 필수 구현 모듈 목록의 모듈이 모두 등록해야 앱이 시작된다. V3 = `sales`(열린 기회),
+#: V6 C-09 = `quotation`(유효 미결 견적).
 ACCOUNT_ARCHIVE_GUARD: HookPoint[AccountArchiveGuard] = HookPoint(
     "customer.AccountArchiveGuard",
     AccountArchiveGuard,
     required=True,
-    required_providers=("sales",),
+    required_providers=("sales", "quotation"),
 )
 
 
@@ -237,6 +237,61 @@ def check_linkable_contact(session: Session, *, account_id: UUID, contact_id: UU
     linking.check_linkable_contact(session, account_id=account_id, contact_id=contact_id)
 
 
+def is_active_contact_of(session: Session, *, account_id: UUID, contact_id: UUID) -> bool:
+    """`check_linkable_contact`와 같은 판정(그 고객 소속 ACTIVE 담당자)이지만 거부 대신 bool — 입력 검증 오류를 다른
+    필드 오류와 한 번에 모으는 쪽(견적 수락 증빙 422, V6 C-10)이 쓴다."""
+    from sqlalchemy import select
+
+    from chz_crm.modules.customer.infrastructure.models import Contact
+
+    status = session.scalar(
+        select(Contact.status).where(Contact.id == contact_id, Contact.account_id == account_id)
+    )
+    return status == "ACTIVE"
+
+
+def account_commercial_snapshot(session: Session, account_id: UUID) -> dict[str, Any]:
+    """ERP 수주 요청 상업 스냅샷의 `customer` 부분(integration-contract §3.2 `crm.sales_order.requested`).
+
+    고객 식별 정보와 기본 청구·배송 주소만(담당자 연락처 등 개인정보는 넣지 않는다). 매핑(ERP 고객 ID)은 넣지 않는다 —
+    전달 시점에 조회한다(V-17). 값은 JSON 그대로 해시 대상이다. 범위 검사 없음(수락 트랜잭션이 확인했다)."""
+    from sqlalchemy import select
+
+    from chz_crm.modules.customer.infrastructure.models import Account, AccountAddress
+
+    account = session.get(Account, account_id)
+    if account is None:  # pragma: no cover - 수락 트랜잭션 안에서 기회의 고객
+        raise LookupError(account_id)
+    addresses = session.scalars(
+        select(AccountAddress)
+        .where(AccountAddress.account_id == account_id)
+        .order_by(AccountAddress.is_default.desc(), AccountAddress.id)
+    ).all()
+
+    def address(kind: str) -> dict[str, Any] | None:
+        row = next((a for a in addresses if a.type == kind), None)
+        if row is None:
+            return None
+        return {
+            "line1": row.line1,
+            "line2": row.line2,
+            "city": row.city,
+            "postalCode": row.postal_code,
+            "country": row.country,
+        }
+
+    return {
+        "crmId": str(account.id),
+        "accountNumber": account.account_number,
+        "name": account.name,
+        "jurisdiction": account.jurisdiction,
+        "registrationType": account.registration_type,
+        "registrationNo": account.registration_no,
+        "billingAddress": address("BILLING"),
+        "shippingAddress": address("SHIPPING"),
+    }
+
+
 def account_refs(session: Session, ids: Sequence[UUID]) -> dict[UUID, AccountRefOut]:
     """고객 참조 요약 `{ id, name, accountNumber }`(api §5, 다른 리소스 응답 안의 참조). 범위 검사는 하지 않는다 —
     참조를 담는 리소스(예: 기회)의 범위가 이미 확인됐다. 없는 id·다른 기업 id는 빠진다."""
@@ -276,12 +331,14 @@ __all__ = [
     "NewContact",
     "RegistrationTypeCode",
     "RelatedActionProvider",
+    "account_commercial_snapshot",
     "account_refs",
     "check_linkable_contact",
     "code_usage_guard",
     "contact_refs",
     "create_account",
     "create_contact",
+    "is_active_contact_of",
     "lock_linkable_account",
     "readable_account",
     "readable_contact",

@@ -1,7 +1,7 @@
 # V6-FE-a 견적 — 목록 · 문서 화면(개정·품목 행 편집·금액 계산) · 신규 견적 · 개정 작성
 
 기준: Backend 계약 커밋 64158ac → 최종 구현 0bdddeb(C-08, OpenAPI 변경 없음). 화면 구조의 기준은 **승인된 화면 명세 `docs/ux/screen-spec-draft.md` §7·§7.1·§7.2와 2차 목업 `mockups/quotation.html`**이다(첫 구현은 작업 지시서를 따라 구조가 달랐고, 이 문서의 현재 구조로 맞췄다).
-**상태 전이(제출·승인·반려·발송·수락·거절·철회·만료)는 이번 계약에 없어 만들지 않았다** — 버튼도 없다(시험이 확인한다). 다음 단위가 전이 버튼을 끼울 자리는 아래 §2 "다음 단위가 끼울 자리".
+**(결합 뒤 갱신)** 이 문서는 V6-FE-a 단위의 설명이다. 상태 전이·수락·승인함은 V6-FE-b·c가 이 화면에 연결했다 — 연결된 자리와 방법은 `v6-fe-b-quotation-flow.md`("연결된 곳")를 본다. 아래 "전이 버튼이 없다"·"다음 단위가 끼울 자리" 문장은 FE-a 시점의 기록이다.
 
 ## 1. 화면과 파일
 
@@ -15,7 +15,7 @@
 | 영업기회 상세의 견적 탭·관련 패널 | `/opportunities/:id` | `OpportunityQuotations.tsx` | `opportunity-quotations` |
 | API 함수·타입 | — | `quotation/api.ts` | — |
 
-승인함(`/quotes/approvals`)은 자리 표시 그대로다(다음 단위).
+승인함(`/quotes/approvals`)은 V6-FE-b가 실제 화면으로 만들었다(`quotation-flow/ApprovalInboxPage`).
 
 ## 2. 문서 화면 (명세 §7·§7.1 구조)
 
