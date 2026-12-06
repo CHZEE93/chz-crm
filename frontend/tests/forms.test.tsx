@@ -1093,7 +1093,7 @@ describe('저장되지 않은 변경 — 화면 이탈 확인', () => {
 describe('StageMoveDialogs — 공통 확인 다이얼로그로 교체(props 동일)', () => {
   const req = { to: { id: 'st-2', label: '협상', category: 'OPEN' as const, order: 3 }, from: { id: 'st-1', label: '제안', category: 'OPEN' as const, order: 2 }, direction: 'backward' as const };
   const err422 = new ApiError(
-    problemFromBody(422, { type: 't', title: 't', status: 422, code: 'VALIDATION_ERROR', detail: null, traceId: 'a'.repeat(32), errors: [{ field: 'reason', code: 'REQUIRED', message: '역행 사유를 입력해주세요.' }], nextAction: null, related: [] } as never, null),
+    problemFromBody(422, { type: 't', title: 't', status: 422, code: 'VALIDATION_ERROR', detail: null, traceId: 'a'.repeat(32), errors: [{ field: 'reason', code: 'REASON_REQUIRED', message: '역행 사유를 입력해주세요.' }], nextAction: null, related: [] } as never, null),
     { method: 'POST', url: '/x' },
   );
 

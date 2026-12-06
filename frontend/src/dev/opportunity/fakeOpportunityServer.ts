@@ -316,8 +316,10 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
     }
     if (method === 'GET' && path === '/opportunities/stage-summary') {
       const rows = filtered(q, false);
+      // 서버처럼 상태 필터에 해당하는 범주의 단계만 돌려준다(OPEN이면 진행 단계만)
+      const statusFilter = q.getAll('status');
       const items = stages
-        .filter((s) => s.isActive || rows.some((o) => o.stageId === s.id))
+        .filter((s) => (s.isActive || rows.some((o) => o.stageId === s.id)) && (!statusFilter.length || statusFilter.includes(s.category)))
         .map((s) => {
           const rs = rows.filter((o) => o.stageId === s.id);
           return { stage: stageRef(s.id), sortOrder: s.sortOrder, count: rs.length, expectedAmount: { currency: CURRENCY, amount: sum(rs) } };
@@ -440,7 +442,7 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
       if (verb === 'reopen') {
         if (o.status !== 'LOST') return blocked();
         const reason = String(b.reason ?? '').trim();
-        if (!reason) return validation([{ field: 'reason', code: 'REQUIRED' }]);
+        if (!reason) return validation([{ field: 'reason', code: 'REASON_REQUIRED' }]);
         const last = o.lastOpenStageId ? stageOf(o.lastOpenStageId) : null;
         let chosen: string;
         if (last && last.isActive && last.category === 'OPEN') {

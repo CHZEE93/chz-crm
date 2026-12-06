@@ -456,9 +456,8 @@ def test_kanban_columns_match_list(env: Env) -> None:
     summary = manager.get(f"{OPPS}/stage-summary", **filters).json()
     assert summary["total"] == listed["total"] == 3
     by_stage = {i["stage"]["stageKey"]: i for i in summary["items"]}
-    # 활성 단계 전부(0건 포함, 정렬 순). OPEN 필터라 종결 단계는 0건
-    assert list(by_stage) == ["QUALIFICATION", "PROPOSAL", "NEGOTIATION", "WON", "LOST"]
-    assert by_stage["WON"]["count"] == by_stage["LOST"]["count"] == 0
+    # OPEN 필터라 종결 범주(성공·실패) 단계는 응답에서 빠진다(V3-BE-b). 진행 단계는 0건 포함, 정렬 순
+    assert list(by_stage) == ["QUALIFICATION", "PROPOSAL", "NEGOTIATION"]
     column_total = 0
     for key in ("QUALIFICATION", "PROPOSAL", "NEGOTIATION"):
         column = manager.get(OPPS, stageId=stages[key], pageSize="200", **filters).json()

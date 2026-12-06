@@ -36,6 +36,7 @@ company_membership → lead → account → opportunity → quotation → quotat
 | 채번(`number_sequence`)은 항상 마지막. 여러 번호는 고객 → 기회 → 견적 순서 | 리뷰 |
 | 동기 훅이 잠그는 행도 호출한 쪽의 잠금 다음 순서다 | 리뷰 |
 | 규칙별 잠금표(rules §3.2)의 "변경하는 쪽 / 경쟁하는 쪽" 잠금을 그대로 따른다 | 리뷰 |
+| 묶음 삭제·점유에 `DELETE/UPDATE … IN (SELECT … LIMIT … FOR UPDATE SKIP LOCKED)` 한 문장 형태를 쓰지 않는다 — 통계 상태에 따라 LIMIT를 넘긴다. 대상 키를 먼저 골라 잠근 뒤 그 키로 처리한다(근거: login_throttle 정리 결함) | 리뷰 |
 
 ## 4. float 금지 (ADR-008, data-model §1.2·§1.4)
 

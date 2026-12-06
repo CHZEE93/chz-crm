@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
 
+from chz_crm.modules.customer.application import inputs
 from chz_crm.shared.api_model import (
     ApiModel,
     ApiRequest,
@@ -78,6 +80,16 @@ class AddressOut(ApiModel):
 
 
 class AccountCreateIn(ApiRequest):
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.semantic_errors(
+            data,
+            require_name=True,
+            registration_fields=True,
+            domain_field=True,
+            phone_key="phone",
+        )
+
     name: str = Field(min_length=1, max_length=200)
     #: 없으면 본인. 영업 담당자(OWN 범위)는 본인만 지정할 수 있다(403)
     owner_user_id: UUID | None = None
@@ -97,6 +109,15 @@ class AccountCreateIn(ApiRequest):
 
 class AccountPatchIn(ApiRequest):
     """보낸 필드만 바꾼다. `null`은 값 지우기(`name`은 지울 수 없다). `addresses`는 목록 전체 교체."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.semantic_errors(
+            data,
+            require_name=False,
+            domain_field=True,
+            phone_key="phone",
+        )
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     classification_code: UUID | None = None
@@ -202,6 +223,15 @@ class AccountDuplicateCheckOut(ApiModel):
 
 
 class ContactCreateIn(ApiRequest):
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.semantic_errors(
+            data,
+            require_name=True,
+            phone_key="businessPhone",
+            email_key="businessEmail",
+        )
+
     #: 소속 고객(생성 후 변경 불가). 활성 고객만(보관이면 409 `ACCOUNT_ARCHIVED`)
     account_id: UUID
     name: str = Field(min_length=1, max_length=100)
@@ -214,6 +244,15 @@ class ContactCreateIn(ApiRequest):
 
 class ContactPatchIn(ApiRequest):
     """보낸 필드만 바꾼다(`name`은 지울 수 없다). 소속 고객(`accountId`)은 바꿀 수 없다(V-20)."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.semantic_errors(
+            data,
+            require_name=False,
+            phone_key="businessPhone",
+            email_key="businessEmail",
+        )
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     business_email: str | None = Field(default=None, min_length=3, max_length=254)
