@@ -15,6 +15,7 @@ class RenameIn(ApiRequest):                  # 요청: camelCase만 받는다, �
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
@@ -54,6 +55,23 @@ class ApiRequest(BaseModel):
         extra="forbid",
         frozen=True,
     )
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        """스키마 검증이 실패했을 때, **DB 없이 판정되는 서비스 검증**(공백뿐인 값·형식)도 같은 응답에 모은다.
+
+        등록·수정이 모든 필드 오류를 한 번에 돌려주게 하는 공용 장치(V3-BE-b, 프로젝트 확인 항목 3).
+        `data`는 요청 본문 그대로(camelCase, 타입 미검증)이고 반환은 `(필드 경로, 코드, 문구)` 목록.
+        스키마가 이미 오류를 낸 필드는 건너뛴다(`errors._merge_semantic`). 기본은 없음.
+        DB가 필요한 검증(코드값 선택·중복·통화 자릿수)은 스키마를 통과한 뒤 서비스가 같은 방식으로 모아 낸다.
+        """
+        return []
+
+
+def raw_text(data: Mapping[str, Any], key: str) -> str | None:
+    """본문 값이 문자열이면 그 값, 아니면 None(타입 오류는 스키마가 낸다)."""
+    value = data.get(key)
+    return value if isinstance(value, str) else None
 
 
 class VersionedModel(ApiModel):

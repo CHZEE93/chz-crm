@@ -18,12 +18,13 @@ class StageSeed:
     category: str
     allows_quote_send: bool
     sort_order: int
+    previous_label: str | None = None  # 앞 시드 판 표시명(재시드 시 이 값 그대로인 것만 새 값으로)
 
 
 STAGES: tuple[StageSeed, ...] = (
-    StageSeed("QUALIFICATION", "검증", "OPEN", False, 10),
+    StageSeed("QUALIFICATION", "자격 확인", "OPEN", False, 10, "검증"),
     StageSeed("PROPOSAL", "제안", "OPEN", True, 20),
     StageSeed("NEGOTIATION", "협상", "OPEN", True, 30),
-    StageSeed("WON", "수주", "WON", False, 40),
-    StageSeed("LOST", "실주", "LOST", False, 50),
+    StageSeed("WON", "성공", "WON", False, 40, "수주"),
+    StageSeed("LOST", "실패", "LOST", False, 50, "실주"),
 )

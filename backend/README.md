@@ -211,6 +211,7 @@ record_security_event(
   (부트스트랩 자격 증명은 `migrate` 서비스에만).
   **기존 개발 DB는 `python -m chz_crm.provisioning`을 다시 실행**한다(V3: 손실 사유가 요구사항 B4의 6종으로 바뀌었다 —
   새 값을 넣고, 옛 값 `NO_BUDGET`·`TIMING`은 지우지 않고 비활성화한다. 몇 번 돌려도 같다).
+  V3-BE-b: 파이프라인 단계 표시명도 문서 용어(자격 확인·성공·실패)로 바뀐다 — 첫 판 값(검증·수주·실주) 그대로인 단계만 바꾸고 관리자가 고친 표시명은 유지한다.
 - **채번** (`iam.public`): 견적 `allocate_gapless_number(session, DocType.QUOTATION)` — 업무 트랜잭션 안(`number_sequence FOR UPDATE`,
   잠금 순서 마지막). 고객·기회 `preallocate_number(database, tenant=…, doc_type=…, now=…)` — 보조 풀 독립 트랜잭션(결번 허용).
 - **규칙 계층** (관리 API는 범위 밖): `update_code_value`·`delete_code_value`(시스템 코드값은 삭제·코드 변경 거부, 사용 중인 코드는

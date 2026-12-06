@@ -52,7 +52,7 @@ from chz_crm.modules.sales.infrastructure.opportunity_models import (
 )
 from chz_crm.shared.audit import AuditContext, record_audit
 from chz_crm.shared.decimals import Money, currency_minor_unit
-from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, SortField
+from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, Op, SortField
 from chz_crm.shared.locking import LockMode, lock_row
 from chz_crm.shared.tenancy import require_tenant, scope_of
 
@@ -233,6 +233,22 @@ class StageCount:
     amount: Decimal
 
 
+def _filtered_categories(query: ListQuery) -> set[str]:
+    """`status` 필터가 허용하는 단계 범주(영업기회 상태 = 단계 범주). 필터가 없으면 전체."""
+    allowed = set(OPPORTUNITY_STATUSES)
+    for cond in query.filters:
+        if cond.name != "status":
+            continue
+        values = {str(v) for v in cond.values}
+        if cond.op is Op.EQ:
+            allowed &= values
+        elif cond.op is Op.NE:
+            allowed -= values
+        elif cond.op is Op.IN:
+            allowed &= values
+    return allowed
+
+
 def stage_summary(
     session: Session, query: ListQuery, authorization: iam.Authorization
 ) -> tuple[list[StageCount], int]:
@@ -252,8 +268,11 @@ def stage_summary(
     pipeline = stage_repo.default_pipeline(session)
     out: list[StageCount] = []
     seen: set[UUID] = set()
+    categories = _filtered_categories(query)
     for stage in stage_repo.pipeline_stages(session, pipeline.id):
         n, amount = counts.get(stage.id, (0, Decimal(0)))
+        if stage.category not in categories:
+            continue  # `status` 필터에 해당하지 않는 범주(성공·실패 등)의 단계는 응답에서 뺀다
         if stage.is_active or n:
             out.append(StageCount(stage, n, amount))
             seen.add(stage.id)

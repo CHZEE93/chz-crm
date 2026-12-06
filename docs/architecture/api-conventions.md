@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.11 · 2026-12-06 · V3-BE-b — §6.3(사유 필드 누락·빈값은 `REASON_REQUIRED`로 통일, 영업기회 재개·Lead 재개·담당자 비활성/재활성 등). 근거: V3-BE-b, Frontend 실서버 대조.
 - v1.0.10 · 2026-12-05 · V1-BE-b 계약 공백 — §3(조회용 `lookups` 경로는 인증만 필요), §3.2(권한 `contact.deactivate`·`contact.reactivate` 추가). 근거: V1-BE-b, PM 결정.
 - v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §4(관련 패널용 표준 필터 표, 브레드크럼 이전/다음은 API 없음), §5(관련 레코드 패널은 단건 API 호출, `relatedCounts`, `primaryContact`, 견적 `latestSubtotal`·`latestGrandTotal`), §6·§6.1·§9(429 분리: 계정 잠금 `ACCOUNT_LOCKED` 신규 / IP 과다 `RATE_LIMITED` 유지, `nextAction` `RETRY_LATER` — PM 결정, Architect 동의). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(오류 코드·`nextAction` OpenAPI 열거값, `Idempotency-Key` 엔드포인트별 선언, live-contract CI 필수, 운영 문서 경로 비활성·계약 원천 스냅샷), §3(`calculate` 금액 형식), §3.2(`access_level`), §4(eq 필터 정식 형태), §6(`nextAction` `LOGIN`·`HTTP_ERROR`·428 `RELOAD`, `traceId` 필수 문자열, `INACTIVE_ASSIGNEE` 확장), §8(게이트웨이 502~504 같은 키 재전송), §9(로그인 실패 제한·CSRF·Origin 확인·요청마다 활성 재확인·`accessLevel`). 근거: FE-03b, F-04, F-05.
@@ -295,7 +296,7 @@ F-07 공통 모듈(`shared/error_codes.py`·`decimals.py`·`listing.py`·`concur
 
 | code | HTTP | 의미 |
 |---|---|---|
-| `REQUIRED` | 422 | 필수 항목 누락 |
+| `REQUIRED` | 422 | 필수 항목 누락. **사유 필드(`reason`·`duplicateOverrideReason`)의 누락·빈값·공백뿐은 `REQUIRED`가 아니라 `REASON_REQUIRED`로 통일한다**(v1.0.11). 메모 필수(`requires_note` 코드)는 `NOTE_REQUIRED` |
 | `UNKNOWN_FIELD` | 422 | 선언되지 않은 필드(요청 모델은 선언 밖 필드를 거부) |
 | `INVALID_TYPE` | 422 | 형이 다름(문자열 자리에 객체 등) |
 | `INVALID_FORMAT` | 422 | 형식 해석 실패(날짜·UUID·정수 문자열·통화 코드 형식 등) |

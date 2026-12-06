@@ -61,12 +61,33 @@ def invalid(field: str, message: str) -> ApiError:
 
 
 def _check_references(session: Session, uom_id: UUID | None, tax_rate_id: UUID | None) -> None:
+    """참조 값 두 개를 모두 확인해 오류를 한 번에 낸다(코드 중복은 flush 시점 — `_flush_unique_code`)."""
+    problems: list[FieldError] = []
     if uom_id is not None and uom_id not in iam.unit_of_measure_refs(session, [uom_id]):
-        raise invalid("uomId", "존재하지 않는 판매 단위입니다.")
+        problems.append(
+            FieldError(
+                field="uomId", code="INVALID_VALUE", message="존재하지 않는 판매 단위입니다."
+            )
+        )
     if tax_rate_id is not None:
         rate = iam.tax_rate_refs(session, [tax_rate_id]).get(tax_rate_id)
         if rate is None or not rate.is_active:
-            raise invalid("defaultTaxRateId", "존재하지 않거나 비활성인 세율입니다.")
+            problems.append(
+                FieldError(
+                    field="defaultTaxRateId",
+                    code="INVALID_VALUE",
+                    message="존재하지 않거나 비활성인 세율입니다.",
+                )
+            )
+    if problems:
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "Validation failed",
+            detail=f"{len(problems)}개 항목을 확인해 주세요.",
+            errors=problems,
+            next_action="FIX_FIELDS",
+        )
 
 
 def _flush_unique_code(session: Session) -> None:

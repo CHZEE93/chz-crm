@@ -8,13 +8,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import Field
 
 from chz_crm.modules.customer import public as customer
+from chz_crm.modules.sales.application import lead_checks
 from chz_crm.modules.sales.domain.lead_states import LeadStatus
 from chz_crm.shared.api_model import (
     ApiModel,
@@ -33,6 +35,10 @@ assert set(get_args(LeadStatusValue)) == {s.value for s in LeadStatus}  # noqa: 
 
 
 class LeadCreateIn(ApiRequest):
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return lead_checks.semantic_errors(data, require_name=True)
+
     company_name: str = Field(min_length=1, max_length=200)
     contact_name: str | None = Field(default=None, min_length=1, max_length=100)
     email: str | None = Field(default=None, min_length=3, max_length=254)
@@ -45,6 +51,10 @@ class LeadCreateIn(ApiRequest):
 
 class LeadPatchIn(ApiRequest):
     """보낸 필드만 바꾼다. `null`은 값 지우기(`companyName`은 지울 수 없다). 열린 Lead만(아니면 409)."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return lead_checks.semantic_errors(data, require_name=False)
 
     company_name: str | None = Field(default=None, min_length=1, max_length=200)
     contact_name: str | None = Field(default=None, min_length=1, max_length=100)
