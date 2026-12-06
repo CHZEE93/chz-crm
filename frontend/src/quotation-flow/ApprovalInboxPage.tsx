@@ -3,12 +3,14 @@
  *
  * 목록 머리 `승인함 n건` / 전체 폭 표. 행을 누르면 **견적 화면**(§7)으로 간다 — 승인대기 견적의 헤더에 `승인`(주 버튼)·`반려`(사유*)가 있고(§7.2),
  * 자기 제출본이면 둘 다 비활성 + `본인이 제출한 견적은 승인·반려할 수 없습니다.`(서버 `SELF_DECISION_FORBIDDEN`). 승인·반려한 견적은 다음 조회에서 목록에서 빠진다.
- * 조건은 URL: `q`(견적번호) · `sort`(기본 오래 기다린 순 = `updatedAt` 오름차순) · `page`. 상태는 `PENDING_APPROVAL`로 고정이다. 영역 이름 `approval-list`.
+ * 조건은 URL: `q`(견적번호) · `sort`(기본 오래 기다린 순 = `submittedAt` 오름차순) · `page`. 조건 `effectiveStatus=PENDING_APPROVAL`(유효 상태 — 유효기간이 지난 건은 서버가 뺀다)로 고정이다. 영역 이름 `approval-list`.
  *
- * 열: 견적번호 | 개정 | 고객사 | 공급가액 | 합계. **명세의 `제출자`·`제출일` 열은 계약(`QuotationItem`)에 없어 뺐다** — 목록 항목에 제출자·제출 시각이 없다(개정 단건에만 있다).
- * 폭이 좁으면(720px 미만) 고객사 열을 숨긴다.
+ * 열(명세 §9.2): 견적번호 | 개정 | 고객사 | 제출자 | 제출일 | 공급가액 | 합계. 제출일은 기업 시간대의 날짜(`QuotationItem.submittedAt`), 정렬 가능.
+ * 폭이 좁으면(720px 미만) 고객사·제출자 열을 숨긴다.
  */
+import { dayKey } from '../activity/time';
 import { formatMoney } from '../api/decimal';
+import { useCompanySettings } from '../auth/UserContext';
 import type { ListParams } from '../api/list';
 import { useMemo } from 'react';
 import { DataGrid, type GridColumn } from '../list/DataGrid';
@@ -18,7 +20,6 @@ import { baseListParams, type ListStateDef } from '../list/listState';
 import { useListView } from '../list/useListView';
 import { LiveAnnouncer } from '../ui/states';
 import { APPROVAL_STATUS, quotationHref, useApi, type QuotationItem } from './api';
-import { StatusChip } from './RevisionHistory';
 
 export const APPROVAL_LIST_PATH = '/quotes/approvals';
 export const APPROVAL_TEXTS = {
@@ -31,7 +32,7 @@ export const APPROVAL_TEXTS = {
 export const approvalState: ListStateDef<never> = {
   filters: {} as never,
   // 계약 정렬 키: createdAt · expiresAt · latestGrandTotal · latestSubtotal · quoteNumber · updatedAt. 오래 기다린 것부터
-  sort: { default: 'updatedAt', keys: ['updatedAt', 'quoteNumber', 'latestSubtotal', 'latestGrandTotal', 'expiresAt', 'createdAt'] },
+  sort: { default: 'submittedAt', keys: ['submittedAt', 'updatedAt', 'quoteNumber', 'latestSubtotal', 'latestGrandTotal', 'expiresAt', 'createdAt'] },
 };
 
 export const approvalList: ListDefinition<QuotationItem, never> = {
@@ -39,7 +40,7 @@ export const approvalList: ListDefinition<QuotationItem, never> = {
   resource: 'quotations',
   noun: '견적',
   state: approvalState,
-  toParams: (s): ListParams => ({ ...baseListParams(approvalState, s), filters: { status: APPROVAL_STATUS } }),
+  toParams: (s): ListParams => ({ ...baseListParams(approvalState, s), filters: { effectiveStatus: APPROVAL_STATUS } }),
   getId: (q) => q.id,
   getLabel: (q) => q.quoteNumber,
   detailPath: (id) => quotationHref(id),
@@ -51,24 +52,13 @@ export function moneyCell(amount: string, currency: string): string {
   return currency === 'KRW' ? t : `${t} ${currency}`;
 }
 
-export function approvalColumns(): GridColumn<QuotationItem>[] {
+export function approvalColumns(timezone?: string): GridColumn<QuotationItem>[] {
   return [
     {
       id: 'quoteNumber',
       header: '견적번호',
       sortable: true,
-      cell: (q, ctx) => (
-        <>
-          {ctx.link(q.quoteNumber)}
-          {/* 목록의 `status` 필터는 저장 상태다 — 유효기간이 지난 승인대기는 서버의 effectiveStatus(만료됨)를 칩으로 보인다(화면에서 판단하지 않는다) */}
-          {q.effectiveStatus !== APPROVAL_STATUS && (
-            <>
-              {' '}
-              <StatusChip status={q.effectiveStatus} />
-            </>
-          )}
-        </>
-      ),
+      cell: (q, ctx) => ctx.link(q.quoteNumber),
     },
     { id: 'revision', header: '개정', cell: (q) => `개정 ${q.latestRevisionNo}` },
     {
@@ -77,6 +67,8 @@ export function approvalColumns(): GridColumn<QuotationItem>[] {
       hideSm: true,
       cell: (q) => q.account.name,
     },
+    { id: 'submittedBy', header: '제출자', hideSm: true, cell: (q) => q.submittedBy?.name ?? '—' },
+    { id: 'submittedAt', header: '제출일', sortable: true, cell: (q) => (q.submittedAt ? (dayKey(q.submittedAt, timezone) ?? '—') : '—') },
     { id: 'latestSubtotal', header: '공급가액', align: 'num', sortable: true, descFirst: true, cell: (q) => moneyCell(q.latestSubtotal, q.currency) },
     { id: 'latestGrandTotal', header: '합계', align: 'num', sortable: true, descFirst: true, cell: (q) => moneyCell(q.latestGrandTotal, q.currency) },
   ];
@@ -85,7 +77,8 @@ export function approvalColumns(): GridColumn<QuotationItem>[] {
 export function ApprovalInboxPage() {
   const api = useApi();
   const v = useListView(approvalList, api, APPROVAL_TEXTS);
-  const columns = useMemo(() => approvalColumns(), []);
+  const timezone = useCompanySettings()?.timezone;
+  const columns = useMemo(() => approvalColumns(timezone), [timezone]);
   return (
     <div className="c-page c-fill">
       <section className="p-card c-gridcard" aria-labelledby="pgTitle">

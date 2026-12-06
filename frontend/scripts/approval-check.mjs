@@ -33,11 +33,10 @@ const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 const ACC = { id: 'ac-1', accountNumber: 'AC-0001', name: '세림전자' };
 const OPP = (n) => ({ id: `op-${n}`, name: '라인 증설', opportunityNumber: `OP-${n}`, status: 'OPEN' });
 const U = { id: 'u-minjae', name: '한민재' };
-const item = (id, no, over = {}) => ({ id, quoteNumber: `Q-${no}`, version: 3, account: ACC, opportunity: OPP(no), owner: U, createdAt: '2026-11-20T01:00:00.000Z', createdBy: U, updatedAt: '2026-11-27T01:00:00.000Z', currency: 'KRW', status: 'PENDING_APPROVAL', effectiveStatus: 'PENDING_APPROVAL', validUntil: '2026-12-15', expiresAt: '2026-12-15T14:59:59.000Z', latestRevisionNo: 2, latestSubtotal: '76000000', latestGrandTotal: '83600000', ...over });
+const item = (id, no, over = {}) => ({ id, quoteNumber: `Q-${no}`, version: 3, account: ACC, opportunity: OPP(no), owner: U, createdAt: '2026-11-20T01:00:00.000Z', createdBy: U, updatedAt: '2026-11-27T01:00:00.000Z', currency: 'KRW', status: 'PENDING_APPROVAL', effectiveStatus: 'PENDING_APPROVAL', validUntil: '2026-12-15', expiresAt: '2026-12-15T14:59:59.000Z', latestRevisionNo: 2, latestSubtotal: '76000000', latestGrandTotal: '83600000', submittedBy: U, submittedAt: '2026-11-27T01:00:00.000Z', ...over });
 const INBOX = [
-  item('q-8', '0105', { latestRevisionNo: 1, effectiveStatus: 'EXPIRED', updatedAt: '2026-11-20T01:00:00.000Z', latestSubtotal: '11000000', latestGrandTotal: '12100000' }),
   item('q-1', '0098'),
-  item('q-2', '0099', { latestRevisionNo: 1, updatedAt: '2026-11-28T01:00:00.000Z', latestSubtotal: '11000000', latestGrandTotal: '12100000' }),
+  item('q-2', '0099', { latestRevisionNo: 1, updatedAt: '2026-11-28T01:00:00.000Z', submittedBy: { id: 'u-manager', name: '한도윤' }, submittedAt: '2026-11-28T01:00:00.000Z', latestSubtotal: '11000000', latestGrandTotal: '12100000' }),
 ];
 
 function inboxApi() {
@@ -47,6 +46,7 @@ function inboxApi() {
     const reply = (status, body) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', headers: { 'X-Trace-Id': TRACE }, body: JSON.stringify(body) });
     if (p !== '/quotations' || route.request().method() !== 'GET') return route.fallback();
     const q = url.searchParams.get('q');
+    if (url.searchParams.get('effectiveStatus') !== 'PENDING_APPROVAL') return reply(400, { type: 'x', title: 'T', status: 400, code: 'INVALID_FILTER', detail: null, traceId: TRACE, errors: [], related: [], nextAction: null });
     const items = q ? INBOX.filter((x) => x.quoteNumber.includes(q)) : INBOX;
     return reply(200, { items, page: 1, pageSize: 50, total: items.length });
   };

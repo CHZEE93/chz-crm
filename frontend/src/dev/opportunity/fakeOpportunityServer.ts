@@ -205,6 +205,7 @@ export function createFakeOpportunityServer(opts: { role?: ViewerRole; latencyMs
       ...item(o),
       account: accountRef(o.accountId),
       availableActions: actions(o),
+      integration: null,
       closeNote: o.closeNote,
       closedOwner: o.closedOwner,
       lastOpenStage: last,

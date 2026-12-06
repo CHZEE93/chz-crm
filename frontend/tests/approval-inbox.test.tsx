@@ -20,10 +20,10 @@ const headers = () => [...document.querySelectorAll('th')].map((th) => th.textCo
 const rowsLoaded = () => waitFor(() => expect(document.querySelector('tr[data-row-id]')).toBeTruthy());
 
 describe('목록 정의', () => {
-  it('상태는 승인대기로 고정, 기본 정렬은 오래 기다린 순(updatedAt 오름차순)', () => {
+  it('조건은 effectiveStatus=PENDING_APPROVAL로 고정, 기본 정렬은 오래 기다린 순(submittedAt 오름차순)', () => {
     const p = approvalList.toParams(defaultListState(approvalState));
-    expect(p.filters).toEqual({ status: 'PENDING_APPROVAL' });
-    expect(p.sort).toBe('updatedAt');
+    expect(p.filters).toEqual({ effectiveStatus: 'PENDING_APPROVAL' });
+    expect(p.sort).toBe('submittedAt');
   });
   it('금액: 통화 자릿수만큼(KRW 숫자만, 그 밖은 통화 코드)', () => {
     expect(moneyCell('76000000', 'KRW')).toBe('76,000,000');
@@ -32,26 +32,27 @@ describe('목록 정의', () => {
 });
 
 describe('승인함 화면', () => {
-  it('영업 관리자: 승인대기 견적만 — 열 구성(제출자·제출일은 계약에 없어 뺐다), 건수, 요청 조건', async () => {
+  it('영업 관리자: 유효한 승인대기 견적만(만료 건 제외) — 열 구성, 제출자·제출일, 건수, 요청 조건', async () => {
     const env = renderQuotes('/quotes/approvals');
     await rowsLoaded();
-    expect(rowIds()).toEqual(['q-8', 'q-1', 'q-2']); // 저장 상태 승인대기만(작성중·승인됨·발송됨은 없다), 오래 기다린 순
-    expect(headers()).toEqual(['견적번호', '개정', '고객사', '공급가액', '합계']);
-    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('3건');
+    expect(rowIds()).toEqual(['q-1', 'q-2']); // 유효 상태 승인대기만(작성중·승인됨·발송됨·만료 q-8은 없다), 오래 기다린 순
+    expect(headers()).toEqual(['견적번호', '개정', '고객사', '제출자', '제출일', '공급가액', '합계']);
+    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('2건');
     expect(screen.getByRole('heading', { name: '승인함' })).toBeTruthy();
     const req = env.server.log.filter((r) => r.method === 'GET' && r.path === '/quotations').at(-1)!;
-    expect(req.query.getAll('status')).toEqual(['PENDING_APPROVAL']);
-    expect(req.query.get('sort')).toBe('updatedAt');
+    expect(req.query.getAll('effectiveStatus')).toEqual(['PENDING_APPROVAL']);
+    expect(req.query.getAll('status')).toEqual([]);
+    expect(req.query.get('sort')).toBe('submittedAt');
     const row = document.querySelector('tr[data-row-id="q-1"]')!;
     expect(row.textContent).toContain('Q-0098');
     expect(row.textContent).toContain('개정 2');
     expect(row.textContent).toContain('세림전자');
+    expect(row.textContent).toContain('한민재');
+    expect(row.textContent).toContain('2026-11-27');
     expect(row.textContent).toContain('76,000,000');
     expect(row.textContent).toContain('83,600,000');
     expect(document.querySelector('[data-state-region="approval-list"]')).toBeTruthy();
-    // 유효기간이 지난 승인대기는 서버의 유효 상태(만료됨) 칩 — 나머지는 칩 없음
-    expect(document.querySelector('tr[data-row-id="q-8"] [data-chip="quotation-status"]')?.textContent).toBe('만료됨');
-    expect(document.querySelector('tr[data-row-id="q-1"] [data-chip]')).toBeNull();
+    expect(document.querySelector('[data-chip]')).toBeNull();
   });
 
   it('행(견적번호 링크)을 열면 견적 화면(/quotes/:id)으로 간다 — 승인·반려는 그 헤더에서', async () => {
@@ -76,8 +77,8 @@ describe('승인함 화면', () => {
     await rowsLoaded();
     env.server.lineages.find((l) => l.id === 'q-1')!.revisions[1]!.status = 'APPROVED'; // 다른 화면에서 승인
     await u.click(screen.getByRole('button', { name: /새로고침/ }));
-    await waitFor(() => expect(rowIds()).toEqual(['q-8', 'q-2']));
-    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('2건');
+    await waitFor(() => expect(rowIds()).toEqual(['q-2']));
+    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('1건');
   });
 
   it('비어 있으면 `승인 대기 중인 견적이 없습니다.`', async () => {
@@ -93,6 +94,23 @@ describe('승인함 화면', () => {
     expect(await screen.findByText('조건에 맞는 견적이 없습니다.')).toBeTruthy();
     expect(env.server.log.find((r) => r.path === '/quotations')!.query.get('q')).toBe('Q-9999');
     void u;
+  });
+
+  it('제출일 정렬은 URL에 남고 서버에 그대로 간다', async () => {
+    const u = user();
+    const env = renderQuotes('/quotes/approvals');
+    await rowsLoaded();
+    await u.click(screen.getByRole('button', { name: /제출일/ }));
+    await waitFor(() => expect(env.router.state.location.search).toContain('sort=-submittedAt'));
+    await waitFor(() => expect(env.server.log.filter((r) => r.path === '/quotations').at(-1)!.query.get('sort')).toBe('-submittedAt'));
+    await waitFor(() => expect(rowIds()).toEqual(['q-2', 'q-1']));
+  });
+
+  it('400 INVALID_FILTER는 오류 안내 + 다시 시도', async () => {
+    const server = createFakeQuotationServer({ role: 'manager' });
+    server.failNext({ match: /GET .quotations/, status: 400, code: 'INVALID_FILTER' });
+    renderQuotes('/quotes/approvals', { server });
+    expect(await screen.findByRole('button', { name: /다시 시도/ })).toBeTruthy();
   });
 
   it('권한 없음(영업 담당자): 목록을 부르지 않고 권한 없음 화면', async () => {

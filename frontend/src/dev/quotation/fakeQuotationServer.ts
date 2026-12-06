@@ -251,6 +251,13 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
     sentRecordedBy: r.sentAt ? user(ME) : null,
     expiredEffectiveAt: effective(r) === 'EXPIRED' && r.status !== 'EXPIRED' ? r.expiresAt : null,
     expiredRecordedAt: null,
+    acceptanceChannel: null,
+    customerAcceptedAt: null,
+    acceptanceChannelNote: null,
+    acceptanceEvidenceRef: null,
+    acceptedContact: null,
+    acceptedRecordedAt: null,
+    acceptedRecordedBy: null,
     availableActions: actionsOf(l, r),
   });
   const summary = (l: FakeLineage, r: FakeRevision): QuotationRevisionSummary => ({
@@ -286,6 +293,9 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
       validUntil: r.validUntil,
       expiresAt: r.expiresAt,
       acceptedRevisionId: null,
+      integration: null,
+      submittedAt: r.submittedAt,
+      submittedBy: r.submittedBy ? user(r.submittedBy) : null,
       latestRevisionNo: r.revisionNo,
       latestRevision: revDetail(l, r),
       latestSubtotal: r.subtotal,
@@ -314,6 +324,8 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
       latestRevisionNo: r.revisionNo,
       latestSubtotal: r.subtotal,
       latestGrandTotal: r.grandTotal,
+      submittedAt: r.submittedAt,
+      submittedBy: r.submittedBy ? user(r.submittedBy) : null,
     };
   };
 
@@ -321,17 +333,35 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
     const pageSize = Number(q.get('pageSize') ?? 50);
     if (pageSize > 200) return problem(400, 'PAGE_SIZE_EXCEEDED');
     const sort = q.get('sort') ?? 'updatedAt';
-    const keys = ['createdAt', 'expiresAt', 'latestGrandTotal', 'latestSubtotal', 'quoteNumber', 'updatedAt'];
+    const keys = ['createdAt', 'expiresAt', 'latestGrandTotal', 'latestSubtotal', 'quoteNumber', 'submittedAt', 'updatedAt'];
     for (const k of sort.split(',')) if (!keys.includes(k.replace(/^-/, ''))) return problem(400, 'INVALID_SORT');
     let rows = lineages.map(item);
-    const st = q.getAll('status');
-    if (st.length) rows = rows.filter((x) => st.includes(x.status));
+    const STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'SENT', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'];
+    const values = (name: string) => q.getAll(name).flatMap((v) => v.split(','));
+    for (const name of ['status', 'status[in]', 'status[ne]', 'effectiveStatus', 'effectiveStatus[in]', 'effectiveStatus[ne]']) {
+      if (values(name).some((v) => !STATUSES.includes(v))) return problem(400, 'INVALID_FILTER', { detail: name + ' 값이 올바르지 않습니다.' });
+    }
+    const filterBy = (field: 'status' | 'effectiveStatus') => {
+      const inn = [...values(field), ...values(field + '[in]')];
+      if (inn.length) rows = rows.filter((x) => inn.includes(x[field]));
+      const ne = values(field + '[ne]');
+      if (ne.length) rows = rows.filter((x) => !ne.includes(x[field]));
+    };
+    filterBy('status');
+    filterBy('effectiveStatus');
     const text = q.get('q')?.trim();
     if (text) rows = rows.filter((x) => x.quoteNumber.includes(text));
     const key = sort.replace(/^-/, '') as keyof QuotationItem;
     const dir = sort.startsWith('-') ? -1 : 1;
     const num = key === 'latestGrandTotal' || key === 'latestSubtotal';
     rows = [...rows].sort((a, b) => {
+      if (key === 'submittedAt') {
+        // 미제출(null)은 오름차순에서 마지막, 내림차순에서 처음
+        const x = a.submittedAt;
+        const y = b.submittedAt;
+        if (x !== y) return x === null ? dir : y === null ? -dir : x < y ? -dir : dir;
+        return a.id < b.id ? -1 : 1;
+      }
       const av = num ? Number(a[key]) : String(a[key]);
       const bv = num ? Number(b[key]) : String(b[key]);
       return av < bv ? -dir : av > bv ? dir : a.id < b.id ? -1 : 1;
