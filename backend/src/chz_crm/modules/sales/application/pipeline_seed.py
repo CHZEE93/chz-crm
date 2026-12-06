@@ -2,6 +2,7 @@
 
 `crm_owner` + 기업 컨텍스트에서 INSERT한다. 멱등: 기본 파이프라인이 있으면 없는 단계 키만 채우고 기존 값(표시명·순서)은
 덮어쓰지 않는다.
+단, 앞 판 시드 표시명(검증·수주·실주) 그대로인 단계만 문서 용어(자격 확인·성공·실패)로 바꾼다.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ def seed_company_pipeline(
         session.add(pipeline)
         session.flush()
     existing = {
-        s.stage_key
+        s.stage_key: s
         for s in session.scalars(
             select(PipelineStage).where(
                 PipelineStage.company_id == company_id, PipelineStage.pipeline_id == pipeline.id
@@ -47,7 +48,14 @@ def seed_company_pipeline(
         )
     }
     for stage in STAGES:
-        if stage.stage_key not in existing:
+        current = existing.get(stage.stage_key)
+        if current is not None:
+            # 앞 시드 판 표시명 그대로인 것만 새 표시명으로(관리자가 고친 표시명은 유지. 키·순서는 건드리지 않는다)
+            if stage.previous_label is not None and current.label == stage.previous_label:
+                current.label = stage.label
+                current.updated_at = now
+                current.updated_by = actor_user_id
+        else:
             session.add(
                 PipelineStage(
                     pipeline_id=pipeline.id,

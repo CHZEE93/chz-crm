@@ -307,6 +307,24 @@ describe('Lead 상세 — 부적격·재개', () => {
   });
 });
 
+describe('Lead 상세 — 재개 서버 오류', () => {
+  it('재개: 서버 422 REASON_REQUIRED(reason)는 재개 사유 칸 아래 필드 오류로, 창은 열려 있고 입력이 남는다', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { server } = renderLead('/leads/l-0234', asManager());
+    await leadLoaded('남산정밀');
+    await user.click(btn(header(), '재개')!);
+    const d = await screen.findByRole('dialog', { name: "'남산정밀' Lead를 재개합니다." });
+    await user.click(within(d).getByLabelText('재개 사유'));
+    await user.paste('고객이 다시 문의함');
+    server.failNext({ match: /POST \/leads\/l-0234\/actions\/reopen$/, status: 422, errors: [{ field: 'reason', code: 'REASON_REQUIRED' }] });
+    await user.click(within(d).getByRole('button', { name: '재개' }));
+    await waitFor(() => expect(d.querySelector('[data-field-error]')).toBeTruthy());
+    expect(within(d).getByLabelText('재개 사유').getAttribute('aria-invalid')).toBe('true');
+    expect((within(d).getByLabelText('재개 사유') as HTMLTextAreaElement).value).toBe('고객이 다시 문의함');
+    expect(screen.getByRole('dialog', { name: "'남산정밀' Lead를 재개합니다." })).toBeTruthy();
+  });
+});
+
 describe('Lead 상세 — 이관·권한', () => {
   it('`소유자 이관`은 영업 관리자에게만 보인다(영업 담당자의 `⋯`에는 없고, 남은 행위가 없으면 `⋯` 자체가 없다)', async () => {
     const user = userEvent.setup({ delay: null });

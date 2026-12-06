@@ -78,7 +78,7 @@ def test_reason_is_required(env: Env) -> None:
     missing = rep.post(
         f"{CONTACTS}/{contact['id']}/actions/deactivate", json={}, headers=if_match(1)
     )
-    assert missing.status_code == 422 and missing.json()["errors"][0]["code"] == "REQUIRED"
+    assert missing.status_code == 422 and missing.json()["errors"][0]["code"] == "REASON_REQUIRED"
     assert rep.get(f"{CONTACTS}/{contact['id']}").json()["status"] == "ACTIVE"
 
     assert _deactivate(rep, contact).status_code == 200

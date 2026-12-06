@@ -14,7 +14,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, use
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router';
 import { message, type ErrorAction, type ErrorDisplay, type FieldMessage } from '../api/errorCatalog';
 import { describeError } from '../api/errorCatalog';
-import { captureFocus, type FocusTarget } from '../ui/focus';
+import { captureFocus, releaseFocus, type FocusTarget } from '../ui/focus';
 import { Layer } from '../ui/Layer';
 import { FormScope, validationSummary, type AppForm, type FormProblem } from './core';
 import type { FieldValues } from 'react-hook-form';
@@ -513,8 +513,19 @@ export function InlineForm<V extends FieldValues>({ form, submitLabel, pendingLa
  */
 export function useModalFlow<K extends string>() {
   const [cur, setCur] = useState<{ key: K; returnFocus: FocusTarget | null } | null>(null);
-  const open = useCallback((key: K) => setCur({ key, returnFocus: captureFocus() }), []);
-  const replace = useCallback((key: K) => setCur((c) => ({ key, returnFocus: c?.returnFocus ?? captureFocus() })), []);
+  const curRef = useRef(cur);
+  useLayoutEffect(() => {
+    curRef.current = cur;
+  });
+  // 초점 대상이 없어도 표식 객체는 둔다 — `close({ settled })`가 Layer의 자동 복귀를 끌 수 있게(복귀할 곳이 body면 아무 일도 하지 않는다)
+  const grab = (): FocusTarget => captureFocus() ?? { el: document.body, key: null, region: null };
+  const open = useCallback((key: K) => setCur({ key, returnFocus: grab() }), []);
+  const replace = useCallback((key: K) => setCur((c) => ({ key, returnFocus: c?.returnFocus ?? grab() })), []);
   const close = useCallback(() => setCur(null), []);
-  return { key: cur?.key ?? null, returnFocus: cur?.returnFocus ?? null, open, replace, close };
+  /** 행위가 성공해 연 버튼이 사라지는 닫힘 — Layer가 초점을 되돌리지 않는다(초점은 `useSettleFocus`가 정한다) */
+  const closeSettled = useCallback(() => {
+    releaseFocus(curRef.current?.returnFocus ?? null);
+    setCur(null);
+  }, []);
+  return { key: cur?.key ?? null, returnFocus: cur?.returnFocus ?? null, open, replace, close, closeSettled };
 }

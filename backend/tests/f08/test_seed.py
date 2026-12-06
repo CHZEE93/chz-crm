@@ -406,3 +406,60 @@ def test_startup_links_currency_minor_units_to_currency_table(make_auth_app: Any
             assert decimals.currency_minor_unit("USD") == 2
     finally:
         decimals.set_currency_minor_units({"KRW": 0, "USD": 2, "JPY": 0, "EUR": 2, "CNY": 2})
+
+
+def _stage_labels(owner_engine: Engine, company_id: UUID) -> dict[str, str]:
+    """단계 키 → 표시명."""
+    with owner_engine.begin() as conn:
+        set_db_company_context(conn, company_id)
+        rows = conn.execute(text("SELECT stage_key, label FROM pipeline_stage")).all()
+    return {r[0]: r[1] for r in rows}
+
+
+#: 문서 용어(V3-BE-b): 고정 키 → 표시명
+STAGE_LABELS_V3 = {
+    "QUALIFICATION": "자격 확인",
+    "PROPOSAL": "제안",
+    "NEGOTIATION": "협상",
+    "WON": "성공",
+    "LOST": "실패",
+}
+
+
+def test_new_company_gets_document_stage_labels(
+    owner_engine: Engine, new_company: Callable[..., UUID]
+) -> None:
+    assert _stage_labels(owner_engine, new_company("단계 표시명 가상기업")) == STAGE_LABELS_V3
+
+
+def test_reseed_renames_first_edition_stage_labels_but_keeps_admin_edits(
+    owner_engine: Engine, new_company: Callable[..., UUID]
+) -> None:
+    """첫 판(검증·수주·실주)으로 시드된 기업: 재시드하면 문서 용어로 바뀌고, 관리자가 고친 표시명은 그대로.
+    다시 돌려도 같다."""
+    company_id = new_company("단계 표시명 첫 판 가상기업")
+    with owner_engine.begin() as conn:  # 첫 판 상태 + 관리자가 고친 표시명 1건
+        set_db_company_context(conn, company_id)
+        for key, label in (
+            ("QUALIFICATION", "검증"),
+            ("WON", "수주"),
+            ("LOST", "실주"),
+            ("NEGOTIATION", "조건 협의"),  # 관리자가 고친 값
+        ):
+            conn.execute(
+                text("UPDATE pipeline_stage SET label = :l WHERE stage_key = :k"),
+                {"l": label, "k": key},
+            )
+    assert _stage_labels(owner_engine, company_id)["WON"] == "수주"
+
+    with owner_engine.begin() as conn:
+        seed_company(conn, company_id=company_id, now=T0)
+    expected = {**STAGE_LABELS_V3, "NEGOTIATION": "조건 협의"}
+    assert _stage_labels(owner_engine, company_id) == expected
+
+    before_rerun = snapshot(owner_engine, company_id)
+    for _ in range(2):
+        with owner_engine.begin() as conn:
+            seed_company(conn, company_id=company_id, now=T0)
+    assert snapshot(owner_engine, company_id) == before_rerun
+    assert _stage_labels(owner_engine, company_id) == expected

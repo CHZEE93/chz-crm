@@ -553,3 +553,70 @@ def test_link_holding_account_share_lock_makes_archive_wait_then_activity_surviv
     assert out[0].status_code == 200, out[0].text  # 열린 기회가 없으니 활동 커밋 뒤 보관된다
     listed = rep.get("/api/v1/activities", accountId=account["id"]).json()["items"]
     assert [i["subject"] for i in listed] == ["선점 활동"]
+
+
+# 422: 스키마 오류와 DB 없는 검증을 한 응답에 (semantic_errors)
+
+
+def test_schema_and_semantic_errors_come_back_together(rig: Rig) -> None:
+    rep = rig.user("A", "rep")
+    task = rep.post(TASKS, json={"title": "   ", "dueAt": "not-a-time", "dueDate": "2026-12-01"})
+    assert task.status_code == 422
+    assert {(e["field"], e["code"]) for e in task.json()["errors"]} == {
+        ("title", "REQUIRED"),
+        ("dueAt", "INVALID_FORMAT"),
+    }
+    none = rep.post(TASKS, json={"title": "  ", "description": 5})
+    assert {(e["field"], e["code"]) for e in none.json()["errors"]} == {
+        ("title", "REQUIRED"),
+        ("description", "INVALID_TYPE"),
+        ("dueDate", "REQUIRED"),
+    }
+    activity = rep.post(
+        "/api/v1/activities",
+        json={"activityType": "MEETING", "occurredAt": "내일", "durationMin": 5000},
+    )
+    assert {(e["field"], e["code"]) for e in activity.json()["errors"]} == {
+        ("occurredAt", "INVALID_FORMAT"),
+        ("durationMin", "OUT_OF_RANGE"),
+        ("subject", "REQUIRED"),
+        ("accountId", "REQUIRED"),
+    }
+    note = rep.post("/api/v1/activities", json={"activityType": "NOTE", "durationMin": "x"})
+    assert {(e["field"], e["code"]) for e in note.json()["errors"]} == {
+        ("durationMin", "INVALID_FORMAT"),
+        ("body", "REQUIRED"),
+        ("accountId", "REQUIRED"),
+    }
+
+
+def test_cancel_without_reason_is_reason_required_in_every_form(rig: Rig) -> None:
+    rep = rig.user("A", "rep")
+    task = create_task(rep)
+    for body in ({}, {"reason": ""}, {"reason": "   "}, {"reason": None}):  # 누락·빈 값·공백·null
+        res = _act(rep, task, "cancel", body)
+        assert res.status_code == 422, (body, res.text)
+        assert [(e["field"], e["code"]) for e in res.json()["errors"]] == [
+            ("reason", "REASON_REQUIRED")
+        ]
+
+
+def test_due_bucket_limits_results_to_open_tasks_and_rejects_other_status(rig: Rig) -> None:
+    rep = rig.user("A", "rep")
+    account = create_account(rep)
+    open_task = create_task(rep, accountId=account["id"], dueDate="2026-11-20")
+    done = create_task(rep, accountId=account["id"], dueDate="2026-11-20")
+    assert _act(rep, done, "complete").status_code == 200
+    ids = {
+        t["id"]
+        for t in rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", pageSize=200).json()[
+            "items"
+        ]
+    }
+    assert ids == {open_task["id"]}, "status 없이도 열린 Task만"
+    ok = rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", status="OPEN")
+    assert ok.status_code == 200 and [t["id"] for t in ok.json()["items"]] == [open_task["id"]]
+    for status in ("DONE", "CANCELLED"):
+        res = rep.get(TASKS, accountId=account["id"], dueBucket="OVERDUE", status=status)
+        assert res.status_code == 400 and res.json()["code"] == "INVALID_FILTER", res.text
+    assert rep.get(TASKS, dueBucket="OVERDUE", **{"status[ne]": "OPEN"}).status_code == 400

@@ -128,12 +128,12 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await failure(get(admin, '/opportunities'))).problem.status).toBe(403); // 운영 관리자는 영업기회 권한이 없다
   });
 
-  it('stage-summary: 목록과 같은 필터에서 건수·합계 일치(열린 단계 전부, 기회 없는 단계도 0), 합계 = 금액 문자열', async () => {
+  it('stage-summary: 목록과 같은 필터에서 건수·합계 일치(status=OPEN이면 진행 단계만, 기회 없는 단계도 0), 합계 = 금액 문자열', async () => {
     const sum = (await get<StageSummaryOut>(rep, '/opportunities/stage-summary', { q: tag, status: 'OPEN' })).data;
     expect(sum.currency).toBe('KRW');
-    // 상태 필터와 무관하게 활성 단계 전부(수주·실주 포함)가 오고, 기회 없는 단계는 0 — 화면은 진행 범주만 열로 쓴다
-    expect(sum.items.map((i) => i.stage.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']);
-    expect(sum.items.map((i) => i.count)).toEqual([2, 0, 0, 0, 0]);
+    // 상태 필터에 해당하는 범주의 단계만 온다(OPEN → 진행 단계 3개). 기회 없는 단계는 0
+    expect(sum.items.map((i) => i.stage.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION']);
+    expect(sum.items.map((i) => i.count)).toEqual([2, 0, 0]);
     expect(sum.items[0]!.expectedAmount).toEqual({ currency: 'KRW', amount: '97000000' });
     expect(sum.items[1]!.expectedAmount.amount).toBe('0');
     const list = (await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, status: 'OPEN' })).data;
@@ -173,7 +173,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     a = cleared.data;
   });
 
-  it('단계 이동: 건너뛰기 허용(검증 → 협상) / 역행은 사유 필수(422 reason:REASON_REQUIRED, 공백도) / 수주·실주 지정 422 stageId:INVALID_CHOICE / 같은 단계 409', async () => {
+  it('단계 이동: 건너뛰기 허용(자격 확인 → 협상) / 역행은 사유 필수(422 reason:REASON_REQUIRED, 공백도) / 수주·실주 지정 422 stageId:INVALID_CHOICE / 같은 단계 409', async () => {
     let r = await act(rep, a, 'change-stage', { stageId: open[2]!.id });
     expect(r.data.stage.stageKey).toBe('NEGOTIATION');
     a = r.data;
@@ -216,11 +216,11 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(lost.closedAt).toBeTruthy();
   });
 
-  it('재개: 영업 담당자 403(availableActions에도 없음) / 영업 관리자 — 사유 없으면 422 reason:REQUIRED, 직전 단계와 다른 targetStageId 422 INVALID_CHOICE, 200 → 직전 단계로 OPEN / 진행 중 재개 409', async () => {
+  it('재개: 영업 담당자 403(availableActions에도 없음) / 영업 관리자 — 사유 없으면 422 reason:REASON_REQUIRED, 직전 단계와 다른 targetStageId 422 INVALID_CHOICE, 200 → 직전 단계로 OPEN / 진행 중 재개 409', async () => {
     expect((await failure(act(rep, b, 'reopen', { reason: 'x' }))).problem).toMatchObject({ status: 403, code: 'FORBIDDEN' });
     const m = await detail(mgr, b.id);
     expect(m.availableActions.find((x) => x.action === 'reopen')).toEqual({ action: 'reopen', enabled: true, reasonCode: null });
-    expect(fields(await failure(act(mgr, m, 'reopen', {})))).toEqual(['reason:REQUIRED']);
+    expect(fields(await failure(act(mgr, m, 'reopen', {})))).toEqual(['reason:REASON_REQUIRED']);
     expect(fields(await failure(act(mgr, m, 'reopen', { reason: '재개', targetStageId: open[2]!.id })))).toEqual(['targetStageId:INVALID_CHOICE']);
     const r = await act(mgr, m, 'reopen', { reason: '예산 재확보' });
     expect(r.data).toMatchObject({ status: 'OPEN', stage: { stageKey: 'QUALIFICATION' }, lossReason: null, closedAt: null, closeNote: null });

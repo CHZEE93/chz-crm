@@ -10,12 +10,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field
 
+from chz_crm.modules.activity.application import inputs
 from chz_crm.modules.activity.infrastructure.models import ACTIVITY_TYPES, TASK_STATUSES
 from chz_crm.modules.customer import public as customer
 from chz_crm.shared.api_model import ApiModel, ApiRequest, AvailableAction, UserRef, VersionedModel
@@ -49,6 +51,10 @@ class LinkedOpportunityRef(ApiModel):
 
 class ActivityCreateIn(ApiRequest):
     """활동 기록. 연결 대상 중 하나 이상 필수(없으면 422 `REQUIRED`)."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.activity_create(data)
 
     activity_type: ActivityTypeValue
     #: 통화·이메일·방문·미팅은 필수, 메모(NOTE)는 선택
@@ -111,6 +117,10 @@ class TaskCreateIn(ApiRequest):
     """Task 생성. 기한은 `dueDate`(기업 시간대의 그날 전체가 유효 — 다음 날 00:00부터 지연) 또는
     `dueAt`(그 시각부터 지연) 중 정확히 하나. 영업 담당자는 본인 배정만, 영업 관리자는 같은 기업의 활성 사용자."""
 
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.task_create(data)
+
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, min_length=1, max_length=10000)
     due_date: date | None = None
@@ -128,17 +138,29 @@ class TaskCreateIn(ApiRequest):
 class TaskPatchIn(ApiRequest):
     """제목·설명만(일반 PATCH). 열린 Task만(종결은 409 `TASK_CLOSED`). `description`의 `null`은 값 지우기."""
 
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.task_title(data, required=False)
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, min_length=1, max_length=10000)
 
 
 class TaskCancelIn(ApiRequest):
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.task_cancel(data)
+
     #: 취소 사유(필수, 감사에 남는다) — 비어 있으면 422 `REASON_REQUIRED`
     reason: str = Field(min_length=1, max_length=500)
 
 
 class TaskChangeDueIn(ApiRequest):
     """기한 변경. `dueDate` 또는 `dueAt` 중 정확히 하나."""
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        return inputs.task_due(data)
 
     due_date: date | None = None
     due_at: AwareDatetime | None = None

@@ -12,6 +12,8 @@ export interface FocusTarget {
   el: HTMLElement;
   key: string | null;
   region: HTMLElement | null;
+  /** true면 복귀하지 않는다 — 성공 행위로 닫으며 호출부(useSettleFocus)가 초점을 정하는 경우 */
+  released?: boolean;
 }
 
 export const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -28,8 +30,13 @@ export function focusableIn(root: HTMLElement): HTMLElement[] {
     .sort((a, b) => (a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)); // 문서 순서(jsdom은 쉼표 선택자 결과를 선택자 순으로 줄 수 있다)
 }
 
+/** 이 대상으로의 자동 복귀를 끈다(성공 행위로 닫으며 호출부가 초점을 정할 때). Layer가 같은 객체를 들고 있다 */
+export function releaseFocus(target: FocusTarget | null): void {
+  if (target) target.released = true;
+}
+
 export function restoreFocus(target: FocusTarget | null): void {
-  if (!target) return;
+  if (!target || target.released) return;
   const { el, key, region } = target;
   if (el.isConnected) {
     el.focus();

@@ -11,7 +11,7 @@
  * 서버 값으로 다시 조회한 뒤 낙관적 표시를 걷는다. 요청 중인 카드는 다시 옮길 수 없다.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiClient } from '../api/client';
 import { describeError, describeReason } from '../api/errorCatalog';
@@ -19,7 +19,7 @@ import { isApiErrorOf } from '../api/problem';
 import { detailQuery } from '../api/query';
 import { StageMoveDialogs } from '../detail/StageMoveDialogs';
 import type { StageMoveRequest } from '../detail/StageBar';
-import { captureFocus, type FocusTarget } from '../ui/focus';
+import { captureFocus, releaseFocus, restoreFocus, type FocusTarget } from '../ui/focus';
 import { useToast } from '../ui/toast';
 import { LoseDialog } from './ActionDialogs';
 import { prepareOpportunityAction, type OpportunityDetail, type OpportunityItem, type PipelineStageOut } from './api';
@@ -57,6 +57,16 @@ export function useStageMove(api: ApiClient, columns: readonly PipelineStageOut[
   const [back, setBack] = useState<{ item: OpportunityItem; detail: OpportunityDetail; req: StageMoveRequest; returnFocus: FocusTarget | null } | null>(null);
   const [backError, setBackError] = useState<unknown>(null);
   const [loseTarget, setLoseTarget] = useState<{ detail: OpportunityDetail; returnFocus: FocusTarget | null } | null>(null);
+  // 실패 처리 성공: 카드가 칸반에서 사라진다. 창 닫힘과 목록 갱신 중 무엇이 먼저든 같은 목적지가 되게, 복귀는 Layer가 아니라 여기서
+  // "창이 닫혔고 + 그 카드가 사라졌다"가 참인 첫 커밋에 한 번 한다(소속 열의 첫 초점 요소 — ui/focus 규칙 3).
+  const loseSettle = useRef<{ id: string; target: FocusTarget } | null>(null);
+  useLayoutEffect(() => {
+    const p = loseSettle.current;
+    if (!p || loseTarget) return;
+    if (document.querySelector(`[data-focus-key="card-menu-${p.id}"]`)) return; // 아직 갱신 전 — 갱신 렌더에서 다시 본다
+    loseSettle.current = null;
+    restoreFocus({ ...p.target, released: false });
+  });
 
   // 메뉴로 옮겼으면 카드가 새 열에서 다시 그려지며 초점을 잃는다 — 같은 카드(새 위치)의 메뉴 버튼으로 돌려준다(원위치 복귀도 같다)
   const pendingFocus = useRef<string | null>(null);
@@ -195,7 +205,13 @@ export function useStageMove(api: ApiClient, columns: readonly PipelineStageOut[
           opportunity={loseTarget.detail}
           returnFocus={loseTarget.returnFocus}
           onClose={() => setLoseTarget(null)}
-          onDone={() => setLoseTarget(null)}
+          onDone={() => {
+            if (loseTarget.returnFocus) {
+              releaseFocus(loseTarget.returnFocus); // Layer 자동 복귀는 끈다
+              loseSettle.current = { id: loseTarget.detail.id, target: loseTarget.returnFocus };
+            }
+            setLoseTarget(null);
+          }}
         />
       )}
     </>

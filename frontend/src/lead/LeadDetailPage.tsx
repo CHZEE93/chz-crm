@@ -23,7 +23,7 @@ import { OpenTasksPanel } from '../task/OpenTasksPanel';
 import { DASH, dayIn } from '../customer/lists';
 import { TransferDialog } from '../customer/TransferDialog';
 import { Defs, DetailLoadFrame } from '../customer/detailParts';
-import { focusableIn } from '../ui/focus';
+import { useSettleFocus } from '../ui/useSettleFocus';
 import { accountPath, contactPath } from '../customer/api';
 import { HeaderActions, PathActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
 import { HeaderError, RecordColumns, RelatedPanel } from '../detail/parts';
@@ -66,27 +66,6 @@ export const LEAD_TEXT = {
   hiddenResult: '확인할 수 있는 권한이 없습니다.',
 } as const;
 
-/**
- * 행위가 끝나 연 버튼이 사라지면(전환·부적격 처리 — 읽기 전용이 되거나 액션이 바뀐다) 초점이 body로 풀리지 않게
- * 같은 헤더 액션 영역의 첫 요소 → 진행 바의 종결 표시(진행 바의 tabIndex 0 요소) → 레코드 이름 순으로 돌린다. 창을 닫는 초점 복귀(ui/focus)가 먼저 일하고, 놓친 경우만 잇는다.
- */
-function settleFocus() {
-  const fix = () => {
-    const a = document.activeElement;
-    if (a && a !== document.body) return;
-    const actions = document.querySelector<HTMLElement>('[data-slot="record-actions"]');
-    const first = actions ? focusableIn(actions)[0] : undefined;
-    if (first) return first.focus();
-    const closed = document.querySelector<HTMLElement>('[data-slot="stage-bar"] [data-closed]');
-    if (closed) return closed.focus();
-    const h = document.getElementById('rec-name');
-    h?.setAttribute('tabindex', '-1');
-    h?.focus();
-  };
-  setTimeout(fix, 0);
-  setTimeout(fix, 80);
-}
-
 const OPEN: readonly LeadStatus[] = ['NEW', 'CONTACTING', 'QUALIFIED'];
 
 type Layer = 'edit' | 'disqualify' | 'reopen' | 'transfer' | 'convert';
@@ -113,6 +92,7 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
   const tabs: TabDef[] = [...TABS, ...(canAny(me, [PERM.activityRead]) ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : [])];
   const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
+  const settle = useSettleFocus({ open: flow.key !== null, version: d.version }); // 행위 성공으로 연 버튼이 사라질 때의 초점(ui/useSettleFocus)
   const [err, setErr] = useState<unknown>(null);
   const [move, setMove] = useState<StageMoveRequest | null>(null);
   const [moving, setMoving] = useState(false);
@@ -294,8 +274,8 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
           returnFocus={flow.returnFocus}
           onClose={flow.close}
           onDone={() => {
-            flow.close();
-            settleFocus();
+            settle();
+            flow.closeSettled();
           }}
         />
       )}
@@ -305,8 +285,8 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
           returnFocus={flow.returnFocus}
           onClose={flow.close}
           onDone={() => {
-            flow.close();
-            settleFocus();
+            settle();
+            flow.closeSettled();
           }}
         />
       )}
@@ -324,8 +304,8 @@ function LeadView({ d, crumbs, recordNav }: { d: LeadDetail; crumbs: { label: st
           returnFocus={flow.returnFocus}
           onClose={flow.close}
           onDone={() => {
-            flow.close();
-            settleFocus();
+            settle();
+            flow.closeSettled();
           }}
         />
       )}

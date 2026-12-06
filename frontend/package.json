@@ -18,6 +18,7 @@
     "verify:pallet": "node scripts/verify-pallet.mjs",
     "compare": "node scripts/compare.mjs",
     "shell-check": "node scripts/shell-check.mjs",
+    "checks": "node scripts/run-checks.mjs",
     "list-check": "node scripts/list-check.mjs",
     "form-check": "node scripts/form-check.mjs",
     "login-check": "node scripts/login-check.mjs",

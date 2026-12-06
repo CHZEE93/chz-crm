@@ -6661,7 +6661,7 @@ export type ListTasksApiV1TasksGetData = {
          */
         q?: string;
         /**
-         * 기한 구간 `OVERDUE|TODAY|THIS_WEEK|LATER`(열린 Task만, 기업 시간대 기준, 응답 `dueBucket`과 같다).
+         * 기한 구간 `OVERDUE|TODAY|THIS_WEEK|LATER`. 주면 결과를 열린(OPEN) Task로 한정한다(status를 따로 주지 않아도). OPEN이 아닌 status와 함께 주면 400 INVALID_FILTER. 기업 시간대 기준, 응답 `dueBucket`과 같다.
          */
         dueBucket?: 'OVERDUE' | 'TODAY' | 'THIS_WEEK' | 'LATER';
         /**

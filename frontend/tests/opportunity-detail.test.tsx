@@ -224,6 +224,21 @@ describe('실패 처리 · 재개 · 이관', () => {
     expect(within(bar()).getByRole('button', { name: /^제안/ }).getAttribute('aria-current')).toBe('step');
   });
 
+  it('재개: 서버 422 REASON_REQUIRED(reason)는 재개 사유 칸 아래 필드 오류로, 창은 열려 있고 입력이 남는다', async () => {
+    const u = user();
+    const { server } = await open('op-0421', { user: MANAGER });
+    await u.click(within(header()).getByRole('button', { name: '재개' }));
+    const d = await screen.findByRole('dialog', { name: "'실패한 건' 영업기회를 재개합니다." });
+    await u.click(within(d).getByLabelText('재개 사유'));
+    await u.paste('예산 재확보');
+    server.failNext({ match: /actions\/reopen$/, status: 422, errors: [{ field: 'reason', code: 'REASON_REQUIRED' }] });
+    await u.click(within(d).getByRole('button', { name: '재개' }));
+    await waitFor(() => expect(d.querySelector('[data-field="reason"] [data-field-error]')).toBeTruthy());
+    expect(within(d).getByLabelText('재개 사유').getAttribute('aria-invalid')).toBe('true');
+    expect((within(d).getByLabelText('재개 사유') as HTMLTextAreaElement).value).toBe('예산 재확보');
+    expect(screen.getByRole('dialog', { name: "'실패한 건' 영업기회를 재개합니다." })).toBeTruthy();
+  });
+
   it('재개: 직전 진행 단계를 쓸 수 없으면 활성 진행 단계를 고른다(targetStageId*) — 서버 규칙', async () => {
     const u = user();
     const server = createFakeOpportunityServer({ role: 'manager' });
