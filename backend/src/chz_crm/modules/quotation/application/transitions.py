@@ -15,8 +15,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -46,8 +48,11 @@ from chz_crm.modules.quotation.infrastructure.models import (
 )
 from chz_crm.modules.sales import public as sales
 from chz_crm.shared.audit import AuditContext, record_audit
+from chz_crm.shared.context import current_trace_id
 from chz_crm.shared.model import new_id
 from chz_crm.shared.uow import Rejected
+
+logger = logging.getLogger(__name__)
 
 SUBMIT = rules.SUBMIT
 APPROVE = rules.APPROVE
@@ -113,22 +118,35 @@ def _pricing_of(revision: QuotationRevision, lines: Sequence[QuotationLine]) -> 
     )
 
 
-def stored_amounts_match(revision: QuotationRevision, lines: Sequence[QuotationLine]) -> bool:
-    """저장 금액 = 재계산값. 서버만 금액을 쓰므로 어긋나면 데이터 무결성 문제다(사용자가 고칠 수 없다).
+def _money_text(value: Decimal) -> str:
+    return format(value.quantize(Decimal("0.0001")), "f")
 
-    사용자 검증 문제가 아니라 `availableActions` 사유에 넣지 않는다. 실제 제출 요청만 500으로 드러낸다.
+
+def amount_mismatch(
+    revision: QuotationRevision, lines: Sequence[QuotationLine]
+) -> dict[str, str] | None:
+    """저장 금액 ≠ 재계산값이면 로그용 합계(고정 4자리 문자열), 같으면 None.
+
+    서버만 금액을 쓰므로 어긋나면 데이터 무결성 문제다(사용자가 고칠 수 없다). 사용자 검증 문제가 아니라
+    `availableActions` 사유에 넣지 않는다. 실제 제출 요청만 500으로 드러낸다.
     """
     pricing = _pricing_of(revision, lines)
     if pricing.errors:
-        return True  # 한도 초과 등은 사용자 검증 문제(submit_problems_of)
+        return None  # 한도 초과 등은 사용자 검증 문제(submit_problems_of)
     stored = [(line.line_net, line.line_tax) for line in lines]
     computed = [(p.line_net, p.line_tax) for p in pricing.lines]
     totals = (revision.subtotal, revision.tax_total, revision.grand_total)
-    return stored == computed and totals == (
-        pricing.subtotal,
-        pricing.tax_total,
-        pricing.grand_total,
-    )
+    recomputed = (pricing.subtotal, pricing.tax_total, pricing.grand_total)
+    if stored == computed and totals == recomputed:
+        return None
+    return {
+        "storedSubtotal": _money_text(totals[0]),
+        "storedTaxTotal": _money_text(totals[1]),
+        "storedGrandTotal": _money_text(totals[2]),
+        "recomputedSubtotal": _money_text(recomputed[0]),
+        "recomputedTaxTotal": _money_text(recomputed[1]),
+        "recomputedGrandTotal": _money_text(recomputed[2]),
+    }
 
 
 def facts_of(
@@ -355,8 +373,23 @@ def apply(
     reason = rules.block_reason(action, facts)
     if reason is not None:
         return refuse(session, target, reason, problems)
-    if action == SUBMIT and not stored_amounts_match(revision, lines):
-        # 설계 이탈 아님: 사용자가 고칠 수 없는 무결성 문제 → 500(롤백). availableActions 사유가 아니다.
+    mismatch = amount_mismatch(revision, lines) if action == SUBMIT else None
+    if mismatch is not None:
+        # 사용자가 고칠 수 없는 무결성 문제 → ERROR 로그 + 500(롤백). availableActions 사유가 아니다. 개인정보 없음.
+        logger.error(
+            "quotation stored amounts differ from recalculation",
+            extra={
+                "fields": {
+                    "event": "quotation.amount_mismatch",
+                    "traceId": current_trace_id(),
+                    "companyId": str(revision.company_id),
+                    "quotationId": str(quotation.id),
+                    "revisionId": str(revision.id),
+                    "revisionNo": revision.revision_no,
+                    **mismatch,
+                }
+            },
+        )
         raise RuntimeError(
             f"quotation revision {revision.id}: stored amounts differ from recalculation"
         )

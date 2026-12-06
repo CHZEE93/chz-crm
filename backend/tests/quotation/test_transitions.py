@@ -3,6 +3,8 @@ api §3.1·§6.2, FR D2·D3·인수 기준 A·B4·D). 가상 데이터."""
 
 from __future__ import annotations
 
+import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -324,7 +326,9 @@ def test_submit_collects_all_validation_errors(env: Env) -> None:
     assert stored(env, rep, quote)["status"] == "DRAFT"  # DRAFT는 만료 전이가 없다
 
 
-def test_stored_amount_mismatch_is_integrity_error_not_a_reason(env: Env) -> None:
+def test_stored_amount_mismatch_is_integrity_error_not_a_reason(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
     """저장 금액 ≠ 재계산값은 사용자가 못 고친다: 사유 코드 아님(enabled), 실제 제출은 500 + 롤백."""
     rep = env.user("A", "rep")
     quote = new_quote(env)
@@ -336,10 +340,27 @@ def test_stored_amount_mismatch_is_integrity_error_not_a_reason(env: Env) -> Non
         {"q": quote["id"]},
     )
     assert actions_of(revision(rep, quote))["submit"]["enabled"] is True
-    res = act(rep, quote, "submit")
+    with caplog.at_level(logging.ERROR):
+        res = act(rep, quote, "submit")
     assert res.status_code == 500
     assert res.json()["code"] == "INTERNAL_ERROR"
     assert stored(env, rep, quote)["status"] == "DRAFT"
+    records = [
+        r
+        for r in caplog.records
+        if getattr(r, "fields", {}).get("event") == "quotation.amount_mismatch"
+    ]
+    assert len(records) == 1 and records[0].levelno == logging.ERROR
+    fields = records[0].fields  # type: ignore[attr-defined]
+    assert fields["quotationId"] == quote["id"]
+    assert fields["revisionNo"] == 1 and fields["revisionId"] and fields["companyId"]
+    assert fields["traceId"]
+    # 합계는 고정 4자리 문자열(여기서는 라인 한 칸만 어긋나 합계 필드는 같다)
+    for key in ("Subtotal", "TaxTotal", "GrandTotal"):
+        assert re.fullmatch(r"\d+\.\d{4}", fields[f"stored{key}"])
+        assert re.fullmatch(r"\d+\.\d{4}", fields[f"recomputed{key}"])
+    assert fields["recomputedSubtotal"] == fields["storedSubtotal"]
+    assert not {"accountName", "contactName", "customerName"} & set(fields)
 
 
 def test_stale_draft_is_fixed_by_changing_valid_until_on_same_revision(env: Env) -> None:
