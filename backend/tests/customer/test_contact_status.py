@@ -64,6 +64,7 @@ def test_owner_deactivates_with_a_reason_and_manager_reactivates(env: Env) -> No
         "transfer": (True, None),
         "deactivate": (True, None),
         "reactivate": (False, "INVALID_STATE_TRANSITION"),
+        "log-activity": (True, None),
     }
     audit = dict(audit_actions(env, "A", contact["id"]))
     assert audit["contact.reactivate"]["context"]["reason"] == "복직 확인"

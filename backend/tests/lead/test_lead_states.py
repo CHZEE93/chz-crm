@@ -146,6 +146,8 @@ def test_create_detail_and_available_actions(env: Env) -> None:
         "reopen",
         "convert",
         "transfer",
+        "log-activity",
+        "add-task",
     }
 
 
