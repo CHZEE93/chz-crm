@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -143,6 +143,13 @@ def set_active(session: Session, product: Product, *, active: bool) -> Product:
     session.flush()
     record_audit(session, "product.activate" if active else "product.deactivate", product)
     return product
+
+
+def products_by_id(session: Session, ids: Collection[UUID]) -> list[Product]:
+    wanted = sorted(set(ids))
+    if not wanted:
+        return []
+    return list(session.scalars(select(Product).where(Product.id.in_(wanted))).all())
 
 
 def get_product(session: Session, product_id: UUID, *, for_update: bool = False) -> Product | None:

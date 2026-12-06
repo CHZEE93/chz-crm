@@ -666,6 +666,13 @@ def tax_rate_refs(session: Session, ids: Collection[UUID]) -> dict[UUID, TaxRate
     return reference_lookup.tax_rate_refs(session, ids)
 
 
+def default_tax_rate(session: Session) -> TaxRateRef | None:
+    """현재 기업의 기본 세율(시드 10%). 견적 행 세율의 기본값(품목 기본 세율이 없을 때, dm §1.3). 없으면 None."""
+    from chz_crm.modules.iam.application import reference_lookup
+
+    return reference_lookup.default_tax_rate(session)
+
+
 __all__ = [
     "AUTHORIZATION_CONTEXT_KEY",
     "AUTHORIZATION_PROVIDER",
@@ -729,6 +736,7 @@ __all__ = [
     "company_timezone",
     "deactivate_membership",
     "default_company_of",
+    "default_tax_rate",
     "delete_code_value",
     "ensure_system_user",
     "forbidden",

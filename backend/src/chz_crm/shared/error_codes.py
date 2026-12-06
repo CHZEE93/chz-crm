@@ -116,6 +116,10 @@ USED_PROBLEM_CODES: set[str] = {
     # V4 활동·Task (C-05)
     "TASK_CLOSED",
     "TASK_TARGET_CLOSED",
+    # V6 견적 (C-08)
+    "SECOND_QUOTATION_LINEAGE",
+    "QUOTATION_NOT_EDITABLE",
+    "NOT_LATEST_REVISION",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
@@ -124,10 +128,7 @@ UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
     {
         "ALREADY_ACCEPTED",
         "OPEN_QUOTATION_EXISTS",
-        "SECOND_QUOTATION_LINEAGE",
-        "QUOTATION_NOT_EDITABLE",
         "QUOTATION_EXPIRED",
-        "NOT_LATEST_REVISION",
         "SELF_DECISION_FORBIDDEN",
         "STAGE_NOT_ALLOWED",
         "INTEGRATION_NOT_RETRYABLE",
@@ -156,15 +157,16 @@ USED_NEXT_ACTIONS: set[str] = {
     # V4 Task
     "CREATE_FOLLOW_UP",
     "CHOOSE_OPEN_TARGET",
+    # V6 견적
+    "OPEN_EXISTING",
+    "REVISE",
+    "OPEN_LATEST",
 }
 
 #: §6.2에 문서화됐지만 아직 쓰는 곳이 없는 `nextAction`.
 UNUSED_DOCUMENTED_NEXT_ACTIONS: frozenset[str] = frozenset(
     {
         "WITHDRAW_QUOTATION",
-        "OPEN_EXISTING",
-        "REVISE",
-        "OPEN_LATEST",
         "CHANGE_STAGE",
     }
 )

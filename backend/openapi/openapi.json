@@ -1425,6 +1425,150 @@
         "title": "AvailableAction",
         "type": "object"
       },
+      "CalculatedLine": {
+        "description": "미리보기 행(요청 순서). 입력 칸은 검증을 통과한 값(정규화된 고정 자릿수), 아니면 `null`.\n\n금액은 그 행 전체가 유효할 때만 있고, 잘못된 행은 `lineNet`·`lineTax`·`lineTotal`이 `null`.",
+        "properties": {
+          "discountRate": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+                "examples": [
+                  "10.00"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discountrate"
+          },
+          "lineNet": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linenet"
+          },
+          "lineTax": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linetax"
+          },
+          "lineTotal": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linetotal"
+          },
+          "productId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productid"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+                "examples": [
+                  "1.2500"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "taxRate": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+                "examples": [
+                  "10.00"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxrate"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+                "examples": [
+                  "1000.0000"
+                ],
+                "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitprice"
+          }
+        },
+        "required": [
+          "productId",
+          "quantity",
+          "unitPrice",
+          "discountRate",
+          "taxRate",
+          "lineNet",
+          "lineTax",
+          "lineTotal"
+        ],
+        "title": "CalculatedLine",
+        "type": "object"
+      },
       "ChangeStageIn": {
         "additionalProperties": false,
         "properties": {
@@ -3948,6 +4092,37 @@
         "title": "Page[ProductItem]",
         "type": "object"
       },
+      "Page_QuotationItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "title": "Page[QuotationItem]",
+        "type": "object"
+      },
       "Page_TaskItem_": {
         "properties": {
           "items": {
@@ -4724,6 +4899,50 @@
         "title": "ProductPatchIn",
         "type": "object"
       },
+      "ProductStateOut": {
+        "description": "행 품목의 **지금** 카탈로그 상태(스냅샷 아님) — 화면의 종류 아이콘·`비활성 품목`·`단가 수정됨` 표시용.",
+        "properties": {
+          "basePrice": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1000.0000"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Baseprice",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isActive": {
+            "title": "Isactive",
+            "type": "boolean"
+          },
+          "isSellable": {
+            "title": "Issellable",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "GOODS",
+              "SERVICE"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "isActive",
+          "isSellable",
+          "basePrice"
+        ],
+        "title": "ProductStateOut",
+        "type": "object"
+      },
       "ProductType": {
         "enum": [
           "GOODS",
@@ -4731,6 +4950,1204 @@
         ],
         "title": "ProductType",
         "type": "string"
+      },
+      "QuotationCalculateIn": {
+        "additionalProperties": false,
+        "description": "`POST /quotations/calculate` — 저장 없는 미리보기. 라인 0건·빈 칸도 받는다.\n\n편집 중인 개정의 행(`id`)을 함께 보내려면 `quotationId`·`revisionNo`를 같이 준다 — 그 개정에 있는 같은 품목의 행은\n저장과 똑같이 스냅샷 세율을 쓰고 비활성 품목도 허용한다. 조회 범위 밖·없는 견적은 `quotationId` `INVALID_VALUE`.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationLineIn"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "quotationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotationid"
+          },
+          "revisionNo": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisionno"
+          }
+        },
+        "title": "QuotationCalculateIn",
+        "type": "object"
+      },
+      "QuotationCalculateOut": {
+        "description": "`POST /quotations/calculate` 응답(항상 200). 필드 이름은 저장된 개정·행과 같다.\n\n잘못된 행이 하나라도 있거나 문서 한도(합계 금액·200행)를 넘으면 `subtotal`·`taxTotal`·`grandTotal`은 `null`.\n`errors[]`는 저장 API 422의 `errors[]`와 같은 스키마(`FieldError`)·경로·코드\n(`lines[2].quantity`, `totals`, `lines`).",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "grandTotal": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grandtotal"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CalculatedLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "roundingMode": {
+            "const": "HALF_UP",
+            "title": "Roundingmode",
+            "type": "string"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
+          "taxCalcMode": {
+            "const": "LINE",
+            "title": "Taxcalcmode",
+            "type": "string"
+          },
+          "taxTotal": {
+            "anyOf": [
+              {
+                "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+                "examples": [
+                  "1126",
+                  "0.12"
+                ],
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxtotal"
+          }
+        },
+        "required": [
+          "currency",
+          "roundingMode",
+          "taxCalcMode",
+          "lines",
+          "subtotal",
+          "taxTotal",
+          "grandTotal",
+          "errors"
+        ],
+        "title": "QuotationCalculateOut",
+        "type": "object"
+      },
+      "QuotationCreateIn": {
+        "additionalProperties": false,
+        "description": "`POST /quotations` — 영업기회에서 견적 계보와 첫 DRAFT 개정(개정 1)을 만든다. 고객은 기회의 고객.\n\n`lines`는 선택(같은 행 검증, 잘못되면 422 — 계보도 만들지 않는다).",
+        "properties": {
+          "contactId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactid"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationLineIn"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "opportunityId": {
+            "format": "uuid",
+            "title": "Opportunityid",
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
+          },
+          "validUntil": {
+            "format": "date",
+            "title": "Validuntil",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opportunityId",
+          "validUntil"
+        ],
+        "title": "QuotationCreateIn",
+        "type": "object"
+      },
+      "QuotationDetail": {
+        "description": "계보 단건: 문서형 견적 화면을 한 번에 그린다 — 머리 정보·고객/담당자/기회 참조·최신 개정(행·합계)·개정 목록.\n\n응답 헤더 `ETag` = 계보 `version`. `availableActions`는 최신 개정에 대한 행위\n(`latestRevision.availableActions`와 같다).",
+        "properties": {
+          "acceptedRevisionId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedrevisionid"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountRefOut"
+          },
+          "availableActions": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAction"
+            },
+            "title": "Availableactions",
+            "type": "array"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effectiveStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Effectivestatus",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "latestGrandTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Latestgrandtotal",
+            "type": "string"
+          },
+          "latestRevision": {
+            "$ref": "#/components/schemas/QuotationRevisionDetail"
+          },
+          "latestRevisionNo": {
+            "title": "Latestrevisionno",
+            "type": "integer"
+          },
+          "latestSubtotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Latestsubtotal",
+            "type": "string"
+          },
+          "opportunity": {
+            "$ref": "#/components/schemas/QuotationOpportunityRef"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "quoteNumber": {
+            "title": "Quotenumber",
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationRevisionSummary"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "title": "Validuntil",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "quoteNumber",
+          "latestRevisionNo",
+          "status",
+          "effectiveStatus",
+          "validUntil",
+          "expiresAt",
+          "currency",
+          "latestSubtotal",
+          "latestGrandTotal",
+          "account",
+          "opportunity",
+          "owner",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+          "contact",
+          "acceptedRevisionId",
+          "latestRevision",
+          "revisions",
+          "availableActions"
+        ],
+        "title": "QuotationDetail",
+        "type": "object"
+      },
+      "QuotationItem": {
+        "description": "목록 항목(견적 계보 = 최신 개정 기준). `version`은 계보 `version`(새 개정 `If-Match`).",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountRefOut"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effectiveStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Effectivestatus",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "latestGrandTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Latestgrandtotal",
+            "type": "string"
+          },
+          "latestRevisionNo": {
+            "title": "Latestrevisionno",
+            "type": "integer"
+          },
+          "latestSubtotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Latestsubtotal",
+            "type": "string"
+          },
+          "opportunity": {
+            "$ref": "#/components/schemas/QuotationOpportunityRef"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "quoteNumber": {
+            "title": "Quotenumber",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "title": "Validuntil",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "quoteNumber",
+          "latestRevisionNo",
+          "status",
+          "effectiveStatus",
+          "validUntil",
+          "expiresAt",
+          "currency",
+          "latestSubtotal",
+          "latestGrandTotal",
+          "account",
+          "opportunity",
+          "owner",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "QuotationItem",
+        "type": "object"
+      },
+      "QuotationLineIn": {
+        "additionalProperties": false,
+        "description": "견적 행 입력. 형식·범위·품목 검사는 서버 검증 함수가 모든 행에 대해 한 번에 한다(스키마는 느슨하다).\n\n선언 밖 필드는 `lines[i].<필드>` `UNKNOWN_FIELD`, `taxRate`는 `TAX_RATE_READ_ONLY`(행 세율 읽기 전용).",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "discountRate": {
+            "description": "할인율 %(소수 2자리 이하, 0~100). 생략하면 0",
+            "examples": [
+              "10"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Discountrate",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "productId": {
+            "format": "uuid",
+            "title": "Productid",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "수량 Decimal 문자열(소수 4자리 이하, 0보다 큼, 999,999.9999 이하)",
+            "examples": [
+              "1.25"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "unitPrice": {
+            "description": "단가 Decimal 문자열(소수 4자리 이하, 0 이상, 999,999,999.9999 이하)",
+            "examples": [
+              "1001"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Unitprice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "quantity",
+          "unitPrice"
+        ],
+        "title": "QuotationLineIn",
+        "type": "object"
+      },
+      "QuotationLineOut": {
+        "description": "저장된 행. 코드·명칭·단위·단가·할인·세율은 스냅샷이라 카탈로그가 바뀌어도 그대로다(E2).",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "discountRate": {
+            "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+            "title": "Discountrate",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lineNet": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Linenet",
+            "type": "string"
+          },
+          "lineNo": {
+            "title": "Lineno",
+            "type": "integer"
+          },
+          "lineTax": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Linetax",
+            "type": "string"
+          },
+          "lineTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Linetotal",
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductStateOut"
+          },
+          "productCode": {
+            "title": "Productcode",
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "title": "Productid",
+            "type": "string"
+          },
+          "productName": {
+            "title": "Productname",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1.2500"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "taxRate": {
+            "description": "Decimal 문자열. 응답은 소수 2자리 고정, 요청은 2자리 이하(JSON number 불가).",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+            "title": "Taxrate",
+            "type": "string"
+          },
+          "unitPrice": {
+            "description": "Decimal 문자열. 응답은 소수 4자리 고정, 요청은 4자리 이하(JSON number 불가).",
+            "examples": [
+              "1000.0000"
+            ],
+            "pattern": "^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$",
+            "title": "Unitprice",
+            "type": "string"
+          },
+          "uomCode": {
+            "title": "Uomcode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lineNo",
+          "productId",
+          "productCode",
+          "productName",
+          "description",
+          "uomCode",
+          "quantity",
+          "unitPrice",
+          "discountRate",
+          "taxRate",
+          "lineNet",
+          "lineTax",
+          "lineTotal",
+          "product"
+        ],
+        "title": "QuotationLineOut",
+        "type": "object"
+      },
+      "QuotationLinesIn": {
+        "additionalProperties": false,
+        "description": "`PUT /quotations/{id}/revisions/{revNo}/lines` — 개정 단위 일괄 교체(목록 전체, 최대 200행). 빈 목록 허용.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationLineIn"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "title": "QuotationLinesIn",
+        "type": "object"
+      },
+      "QuotationOpportunityRef": {
+        "description": "영업기회 참조 요약.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opportunityNumber": {
+            "title": "Opportunitynumber",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "WON",
+              "LOST"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "opportunityNumber",
+          "name",
+          "status"
+        ],
+        "title": "QuotationOpportunityRef",
+        "type": "object"
+      },
+      "QuotationRevisionDetail": {
+        "description": "개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장의 응답). 응답 헤더 `ETag` = 개정 `version`.\n\n합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 다음 단위(C-09·C-10) 필드는 지금은 항상 `null`.",
+        "properties": {
+          "availableActions": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAction"
+            },
+            "title": "Availableactions",
+            "type": "array"
+          },
+          "closeReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closereason"
+          },
+          "copiedFromRevisionNo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copiedfromrevisionno"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidedat"
+          },
+          "decidedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionreason"
+          },
+          "effectiveStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Effectivestatus",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "grandTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Grandtotal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isLatest": {
+            "title": "Islatest",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "quotationId": {
+            "format": "uuid",
+            "title": "Quotationid",
+            "type": "string"
+          },
+          "quoteNumber": {
+            "title": "Quotenumber",
+            "type": "string"
+          },
+          "revisionNo": {
+            "title": "Revisionno",
+            "type": "integer"
+          },
+          "roundingMode": {
+            "const": "HALF_UP",
+            "title": "Roundingmode",
+            "type": "string"
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentat"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "statusHistory": {
+            "items": {
+              "$ref": "#/components/schemas/StatusHistoryEntry"
+            },
+            "title": "Statushistory",
+            "type": "array"
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedat"
+          },
+          "submittedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subtotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "taxCalcMode": {
+            "const": "LINE",
+            "title": "Taxcalcmode",
+            "type": "string"
+          },
+          "taxTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Taxtotal",
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "validUntil": {
+            "format": "date",
+            "title": "Validuntil",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "quotationId",
+          "quoteNumber",
+          "revisionNo",
+          "copiedFromRevisionNo",
+          "status",
+          "effectiveStatus",
+          "isLatest",
+          "currency",
+          "validUntil",
+          "expiresAt",
+          "terms",
+          "subtotal",
+          "taxTotal",
+          "grandTotal",
+          "roundingMode",
+          "taxCalcMode",
+          "lines",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt",
+          "submittedBy",
+          "submittedAt",
+          "decidedBy",
+          "decidedAt",
+          "decisionReason",
+          "sentAt",
+          "closeReason",
+          "statusHistory",
+          "availableActions"
+        ],
+        "title": "QuotationRevisionDetail",
+        "type": "object"
+      },
+      "QuotationRevisionList": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationRevisionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "items"
+        ],
+        "title": "QuotationRevisionList",
+        "type": "object"
+      },
+      "QuotationRevisionPatchIn": {
+        "additionalProperties": false,
+        "description": "DRAFT 개정의 머리 정보 수정(보낸 필드만). `If-Match`는 개정 `version`, 성공하면 개정 `version` +1.\n\n`validUntil`을 바꾸면 `expiresAt`을 다시 계산한다(오늘 이후만 — 유효일이 지난 DRAFT를 다시 유효하게, dm §3.3).\n`contactId`는 계보의 고객 담당자(모든 개정 공통)를 바꾼다. `null`은 담당자 지우기, `terms` `null`은 지우기.",
+        "properties": {
+          "contactId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactid"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validuntil"
+          }
+        },
+        "title": "QuotationRevisionPatchIn",
+        "type": "object"
+      },
+      "QuotationRevisionSummary": {
+        "description": "개정 목록 항목(개정 드롭다운·`개정·상태 이력` 탭). 개정 번호 내림차순.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "effectiveStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Effectivestatus",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "grandTotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Grandtotal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isLatest": {
+            "title": "Islatest",
+            "type": "boolean"
+          },
+          "revisionNo": {
+            "title": "Revisionno",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subtotal": {
+            "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
+            "examples": [
+              "1126",
+              "0.12"
+            ],
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date",
+            "title": "Validuntil",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revisionNo",
+          "status",
+          "effectiveStatus",
+          "isLatest",
+          "validUntil",
+          "expiresAt",
+          "subtotal",
+          "grandTotal",
+          "createdBy",
+          "createdAt",
+          "version"
+        ],
+        "title": "QuotationRevisionSummary",
+        "type": "object"
       },
       "ReasonIn": {
         "additionalProperties": false,
@@ -4797,6 +6214,29 @@
           "reason"
         ],
         "title": "ReopenIn",
+        "type": "object"
+      },
+      "ReviseIn": {
+        "additionalProperties": false,
+        "description": "`POST /quotations/{id}/actions/revise` — 최신 개정을 복사해 새 DRAFT를 만든다(`revisionNo` = 최신 + 1).\n\n원본은 최신 개정이고 저장 상태가 REJECTED·WITHDRAWN·DECLINED·EXPIRED여야 한다. 이번 단위(C-08)는 SENT 즉시\n개정(철회 + 새 DRAFT)과 만료 기록이 필요한 개정을 지원하지 않는다(409 `INVALID_STATE_TRANSITION`, C-09에서 추가).",
+        "properties": {
+          "fromRevisionNo": {
+            "minimum": 1.0,
+            "title": "Fromrevisionno",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromRevisionNo",
+          "reason"
+        ],
+        "title": "ReviseIn",
         "type": "object"
       },
       "RoleCode": {
@@ -5087,6 +6527,88 @@
           "total"
         ],
         "title": "StageSummaryOut",
+        "type": "object"
+      },
+      "StatusHistoryEntry": {
+        "description": "개정 상태 이력 한 건(시각 오름차순). 개정을 만들면 `fromStatus: null → DRAFT` 한 건.",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "effectiveAt": {
+            "format": "date-time",
+            "title": "Effectiveat",
+            "type": "string"
+          },
+          "fromStatus": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DRAFT",
+                  "PENDING_APPROVAL",
+                  "APPROVED",
+                  "REJECTED",
+                  "SENT",
+                  "ACCEPTED",
+                  "DECLINED",
+                  "WITHDRAWN",
+                  "EXPIRED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromstatus"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "title": "Recordedat",
+            "type": "string"
+          },
+          "toStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "SENT",
+              "ACCEPTED",
+              "DECLINED",
+              "WITHDRAWN",
+              "EXPIRED"
+            ],
+            "title": "Tostatus",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "reason",
+          "actor",
+          "effectiveAt",
+          "recordedAt"
+        ],
+        "title": "StatusHistoryEntry",
         "type": "object"
       },
       "TaskCancelIn": {
@@ -14271,6 +15793,1431 @@
         "summary": "Deactivate Product",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v1/quotations": {
+      "get": {
+        "description": "견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`.",
+        "operationId": "list_quotations_api_v1_quotations_get",
+        "parameters": [
+          {
+            "description": "페이지 번호(1부터).",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "페이지 크기(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED(잘라내지 않음).",
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-updatedAt",
+              "type": "string"
+            }
+          },
+          {
+            "description": "검색어.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "accountId 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "accountId",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "accountId ne.",
+            "in": "query",
+            "name": "accountId[ne]",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "accountId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "accountId[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "opportunityId 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "opportunityId",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "opportunityId ne.",
+            "in": "query",
+            "name": "opportunityId[ne]",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "opportunityId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "opportunityId[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ownerUserId 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "ownerUserId",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "ownerUserId ne.",
+            "in": "query",
+            "name": "ownerUserId[ne]",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ownerUserId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "ownerUserId[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "status 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "DRAFT",
+                  "PENDING_APPROVAL",
+                  "APPROVED",
+                  "REJECTED",
+                  "SENT",
+                  "ACCEPTED",
+                  "DECLINED",
+                  "WITHDRAWN",
+                  "EXPIRED"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "status ne.",
+            "in": "query",
+            "name": "status[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED",
+                "SENT",
+                "ACCEPTED",
+                "DECLINED",
+                "WITHDRAWN",
+                "EXPIRED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "status IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "status[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quoteNumber 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "quoteNumber",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "quoteNumber ne.",
+            "in": "query",
+            "name": "quoteNumber[ne]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quoteNumber IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "quoteNumber[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "quoteNumber에 포함(대소문자 무시).",
+            "in": "query",
+            "name": "quoteNumber[contains]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "expiresAt",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "expiresAt ne.",
+            "in": "query",
+            "name": "expiresAt[ne]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt gt.",
+            "in": "query",
+            "name": "expiresAt[gt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt gte.",
+            "in": "query",
+            "name": "expiresAt[gte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt lt.",
+            "in": "query",
+            "name": "expiresAt[lt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt lte.",
+            "in": "query",
+            "name": "expiresAt[lte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "expiresAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "expiresAt[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "createdAt",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "createdAt ne.",
+            "in": "query",
+            "name": "createdAt[ne]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt gt.",
+            "in": "query",
+            "name": "createdAt[gt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt gte.",
+            "in": "query",
+            "name": "createdAt[gte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt lt.",
+            "in": "query",
+            "name": "createdAt[lt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt lte.",
+            "in": "query",
+            "name": "createdAt[lte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "createdAt[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "updatedAt",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "updatedAt ne.",
+            "in": "query",
+            "name": "updatedAt[ne]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt gt.",
+            "in": "query",
+            "name": "updatedAt[gt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt gte.",
+            "in": "query",
+            "name": "updatedAt[gte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt lt.",
+            "in": "query",
+            "name": "updatedAt[lt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt lte.",
+            "in": "query",
+            "name": "updatedAt[lte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "updatedAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "updatedAt[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_QuotationItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          }
+        },
+        "summary": "List Quotations",
+        "tags": [
+          "quotation"
+        ],
+        "x-list-mode": "offset"
+      },
+      "post": {
+        "description": "영업기회에서 견적 계보 + 개정 1(DRAFT)을 만든다(201 + `Location` + `ETag`). 견적 번호는 결번 없이 발급.\n\n고객은 기회의 고객, 소유자는 기회 소유자. 기회가 범위 밖·없음 404, 종결 409 `INVALID_STATE_TRANSITION`,\n이미 계보가 있음 409 `SECOND_QUOTATION_LINEAGE`(`related`에 기존 계보), 보관 고객 409 `ACCOUNT_ARCHIVED`,\n다른 고객·비활성 담당자 409 `CONTACT_NOT_IN_ACCOUNT`. 입력·행 오류는 모두 한 번에 422.",
+        "operationId": "create_quotation_api_v1_quotations_post",
+        "parameters": [
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Create Quotation",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/calculate": {
+      "post": {
+        "description": "저장 없는 금액 미리보기(항상 200). 저장 API와 같은 검증 함수 — `errors[]`의 형태·경로·코드가 422와 같다.\n\n잘못된 행은 행 금액이 `null`, 잘못된 행이 있거나 문서 한도(합계·200행)를 넘으면 합계 세 칸이 `null`.",
+        "operationId": "calculate_api_v1_quotations_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationCalculateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationCalculateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Calculate",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}": {
+      "get": {
+        "description": "견적 계보 단건(`ETag` = 계보 `version`): 머리 정보·참조·최신 개정(행·합계)·개정 목록·`availableActions`.",
+        "operationId": "get_quotation_api_v1_quotations__quotation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Get Quotation",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/actions/revise": {
+      "post": {
+        "description": "최신 개정을 복사해 새 DRAFT 개정(`revisionNo` = 최신 + 1)을 만든다. `If-Match` = 계보 `version`.\n\n원본은 REJECTED·WITHDRAWN·DECLINED·EXPIRED 저장 상태의 최신 개정. 최신이 아님 409 `NOT_LATEST_REVISION`,\n그 밖의 상태 409 `INVALID_STATE_TRANSITION`(SENT 즉시 개정은 C-09), 종결 기회 409 `INVALID_STATE_TRANSITION`.",
+        "operationId": "revise_api_v1_quotations__quotation_id__actions_revise_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Revise",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions": {
+      "get": {
+        "description": "개정 목록(개정 번호 내림차순, 개정 드롭다운·`개정·상태 이력` 탭).",
+        "operationId": "list_revisions_api_v1_quotations__quotation_id__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "List Revisions",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}": {
+      "get": {
+        "description": "개정 단건(`ETag` = 개정 `version`): 행·합계·상태 이력·이 개정에 대한 `availableActions`.\n\n이전 개정은 읽기 전용.",
+        "operationId": "get_revision_api_v1_quotations__quotation_id__revisions__revision_no__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Get Revision",
+        "tags": [
+          "quotation"
+        ]
+      },
+      "patch": {
+        "description": "DRAFT 개정 머리 정보(유효일·거래 조건·고객 담당자) 수정. `If-Match` = 개정 `version`.\n\n최신이 아닌 개정 409 `NOT_LATEST_REVISION`, DRAFT가 아님 409 `QUOTATION_NOT_EDITABLE`, 종결 기회 409\n`INVALID_STATE_TRANSITION`.",
+        "operationId": "update_revision_api_v1_quotations__quotation_id__revisions__revision_no__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationRevisionPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Update Revision",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/lines": {
+      "put": {
+        "description": "DRAFT 개정의 라인 일괄 교체(목록 전체, 최대 200행). `If-Match` = 개정 `version`, 성공하면 +1.\n\n서버가 금액 모듈로 다시 계산한 값이 정본이다(클라이언트 합계는 받지 않는다). 행 오류는 모든 행을 한 번에 422.",
+        "operationId": "replace_lines_api_v1_quotations__quotation_id__revisions__revision_no__lines_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationLinesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Replace Lines",
+        "tags": [
+          "quotation"
         ]
       }
     },
