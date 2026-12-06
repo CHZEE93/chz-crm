@@ -58,6 +58,7 @@ export function ActivityTab({ target, now }: { target: ActivityTarget; now?: Dat
       <ActivityTimeline
         query={{ link: { kind: target.kind, id: target.id } }}
         context={context}
+        canLog={!!logAction && !blocked}
         now={now}
         onOpen={(a) => {
           setViewing(a);

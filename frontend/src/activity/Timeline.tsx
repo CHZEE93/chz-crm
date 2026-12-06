@@ -83,6 +83,8 @@ export interface ActivityTimelineProps {
   onOpen: (a: ActivityItem, el: HTMLElement) => void;
   /** 검색 조건이 걸려 있는지(없음 문구를 갈라 준다) */
   filtered?: boolean;
+  /** 이 화면에서 활동을 기록할 수 있는지 — 참일 때만 빈 상태에 `남겨보세요` 권유를 보인다(기록할 수 없는데 권하지 않는다). 사유는 버튼 옆에 이미 보인다 */
+  canLog?: boolean;
   /** 필터 초기화(`검색 결과 없음`의 링크) */
   onReset?: () => void;
   /** 유형 세그먼트 앞에 둘 요소(주 버튼 등은 호출부가 따로) */
@@ -96,7 +98,7 @@ export interface ActivityTimelineProps {
   onTypeChange?: (t: ActivityType | '') => void;
 }
 
-export function ActivityTimeline({ query, context, onOpen, filtered, onReset, toolbar, now, label = '활동 타임라인', type: typeProp, onTypeChange }: ActivityTimelineProps) {
+export function ActivityTimeline({ query, context, onOpen, filtered, canLog, onReset, toolbar, now, label = '활동 타임라인', type: typeProp, onTypeChange }: ActivityTimelineProps) {
   const api = useApi();
   const tz = useCompanySettings()?.timezone;
   const [typeState, setTypeState] = useState<ActivityType | ''>('');
@@ -140,7 +142,7 @@ export function ActivityTimeline({ query, context, onOpen, filtered, onReset, to
         ) : kind === 'error' ? (
           <ErrorContent error={q.error} title={TIMELINE_TEXT.error} onRetry={() => void q.refetch()} />
         ) : kind === 'empty' ? (
-          <EmptyContent title={TIMELINE_TEXT.empty} hint={TIMELINE_TEXT.emptyHint} icon={false} />
+          <EmptyContent title={TIMELINE_TEXT.empty} hint={canLog ? TIMELINE_TEXT.emptyHint : undefined} icon={false} />
         ) : kind === 'no-results' ? (
           <NoResultsContent title={TIMELINE_TEXT.noResults} onReset={onReset ?? (() => setType(''))} />
         ) : (
