@@ -123,7 +123,7 @@ def test_create_detail_and_available_actions(env: Env) -> None:
     assert body["companyName"] == "가상 리드사 상세" and body["status"] == "NEW"
     assert body["source"]["code"] == "WEB" and body["owner"]["id"] == str(rep.user_id)
     assert body["conversion"] is None and body["disqualifyReason"] is None
-    assert body["relatedCounts"] == {"activities": None, "openTasks": None}
+    assert body["relatedCounts"] == {"activities": 0, "openTasks": 0}  # V4 훅
     # 영업 담당자: 재개·이관 권한 없음 → 목록에 없다. NEW에서 적격은 LEAD_STEP_SKIPPED
     assert body["availableActions"] == [
         {"action": "update", "enabled": True, "reasonCode": None},

@@ -93,8 +93,8 @@ def test_create_returns_full_detail_with_location_etag_number_and_audit(env: Env
         "contacts": 0,
         "openOpportunities": 0,  # V3: 열린 기회 건수(조회자 범위)
         "quotations": None,
-        "activities": None,
-        "openTasks": None,
+        "activities": 0,  # V4: 활동 건수(조회자 범위)
+        "openTasks": 0,
     }
     actions = {a["action"]: a for a in body["availableActions"]}
     assert set(actions) == {"update", "archive", "add-contact"}  # 재활성화·이관 권한 없음

@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.11 · 2026-12-06 · V4-BE 활동·Task — §6.2(409 `TASK_TARGET_CLOSED` 신규, `nextAction` `CHOOSE_OPEN_TARGET`: 종결된 Lead·영업기회에 새 Task 연결 거부 — Domain Expert 판정·PM 결정, 활동은 사후 기록 허용). 근거: V4-BE.
 - v1.0.10 · 2026-12-05 · V1-BE-b 계약 공백 — §3(조회용 `lookups` 경로는 인증만 필요), §3.2(권한 `contact.deactivate`·`contact.reactivate` 추가). 근거: V1-BE-b, PM 결정.
 - v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §4(관련 패널용 표준 필터 표, 브레드크럼 이전/다음은 API 없음), §5(관련 레코드 패널은 단건 API 호출, `relatedCounts`, `primaryContact`, 견적 `latestSubtotal`·`latestGrandTotal`), §6·§6.1·§9(429 분리: 계정 잠금 `ACCOUNT_LOCKED` 신규 / IP 과다 `RATE_LIMITED` 유지, `nextAction` `RETRY_LATER` — PM 결정, Architect 동의). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1(오류 코드·`nextAction` OpenAPI 열거값, `Idempotency-Key` 엔드포인트별 선언, live-contract CI 필수, 운영 문서 경로 비활성·계약 원천 스냅샷), §3(`calculate` 금액 형식), §3.2(`access_level`), §4(eq 필터 정식 형태), §6(`nextAction` `LOGIN`·`HTTP_ERROR`·428 `RELOAD`, `traceId` 필수 문자열, `INACTIVE_ASSIGNEE` 확장), §8(게이트웨이 502~504 같은 키 재전송), §9(로그인 실패 제한·CSRF·Origin 확인·요청마다 활성 재확인·`accessLevel`). 근거: FE-03b, F-04, F-05.
@@ -266,6 +267,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `STAGE_NOT_ALLOWED` | 발송 불가 단계의 기회 | `CHANGE_STAGE` |
 | `LEAD_STEP_SKIPPED` | Lead NEW → QUALIFIED 직접 이동 | `START_CONTACT` |
 | `TASK_CLOSED` | 완료·취소된 Task 조작 | `CREATE_FOLLOW_UP` |
+| `TASK_TARGET_CLOSED` | 종결된 Lead(전환 완료·부적격)·영업기회(성공·실패)에 **새 Task**를 연결하려 함(연결 대상 중 하나라도 종결이면 거부). 활동은 해당 없음(사후 기록 허용). 이미 있던 Task의 완료·취소·기한 변경·재배정은 막지 않는다. 전환된 Lead면 `related`에 연결된 진행 중 영업기회(조회 범위 안) | `CHOOSE_OPEN_TARGET` |
 | `INACTIVE_ASSIGNEE` | 비활성 사용자 배정. (v1.0.8, F-05) **다른 기업 사용자·없는 사용자를 소유자·담당자로 지정해도 같은 코드** — 존재를 드러내지 않는다 | `CHOOSE_ASSIGNEE` |
 | `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
 

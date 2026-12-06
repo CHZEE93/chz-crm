@@ -31,6 +31,8 @@ class LeadLink:
     #: `NEW` · `CONTACTING` · `QUALIFIED` · `CONVERTED` · `DISQUALIFIED`
     status: str
     owner_user_id: UUID
+    #: 전환으로 만든 영업기회(전환 완료 Lead만)
+    converted_opportunity_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ def _lead_link(lead: Lead) -> LeadLink:
         company_name=lead.company_name,
         status=lead.status,
         owner_user_id=lead.owner_user_id,
+        converted_opportunity_id=lead.converted_opportunity_id,
     )
 
 

@@ -34,7 +34,6 @@ from chz_crm.shared.listing import (
     PageMode,
     SortField,
 )
-from chz_crm.shared.locking import LockMode, lock_row
 
 # ---------------------------------------------------------------- 목록
 
@@ -148,7 +147,14 @@ def load_for_command(
 ) -> Activity:
     """행위 대상: 행위 권한 범위 확인(범위 밖 404) → `activity FOR UPDATE` → 잠근 뒤 범위 재확인."""
     find_activity(session, activity_id, authorization, permission)
-    if lock_row(session, Activity, activity_id, LockMode.UPDATE) is None:
+    # 활동은 잠금 순서(rules §3.1)에 없는 말단 행이다 — 자기 행만 `FOR UPDATE`로 잠근다(기업 자동 필터 적용)
+    stmt = (
+        select(Activity)
+        .where(Activity.id == activity_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if session.scalars(stmt).one_or_none() is None:
         raise iam.not_found()
     return find_activity(session, activity_id, authorization, permission)
 
@@ -214,7 +220,7 @@ def create_activity(
         require_one=True,
     )
     errors.raise_if_any()
-    lock_links(session, links)
+    lock_links(session, authorization, links)
     activity = Activity(
         activity_type=body.activity_type,
         subject=subject,
