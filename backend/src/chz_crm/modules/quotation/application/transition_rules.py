@@ -9,6 +9,7 @@
 | approve | PENDING_APPROVAL | APPROVED | `quotation.approve` (제출자 본인 불가) |
 | reject | PENDING_APPROVAL | REJECTED | `quotation.approve` (제출자 본인 불가, 사유) |
 | send | APPROVED | SENT | `quotation.send` (기회 단계 `allows_quote_send`) |
+| accept (C-10) | SENT | ACCEPTED | `quotation.accept` (증빙, 수락·Won·수주 요청 한 트랜잭션) |
 | decline | SENT | DECLINED | `quotation.accept` (사유) |
 | withdraw | DRAFT·PENDING_APPROVAL·APPROVED·SENT | WITHDRAWN | `quotation.withdraw` (사유) |
 | (만료) | PENDING_APPROVAL·APPROVED·SENT | EXPIRED | 첫 변경 명령이 기록 |
@@ -26,6 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from chz_crm.modules.quotation.infrastructure.models import (
+    ACCEPTED,
     APPROVED,
     DECLINED,
     DRAFT,
@@ -42,6 +44,7 @@ SUBMIT = "submit"
 APPROVE = "approve"
 REJECT = "reject"
 SEND = "send"
+ACCEPT = "accept"
 DECLINE = "decline"
 WITHDRAW = "withdraw"
 REVISE = "revise"
@@ -52,11 +55,12 @@ TRANSITIONS: dict[str, tuple[tuple[str, ...], str, str]] = {
     APPROVE: ((PENDING_APPROVAL,), APPROVED, "quotation.approve"),
     REJECT: ((PENDING_APPROVAL,), REJECTED, "quotation.approve"),
     SEND: ((APPROVED,), SENT, "quotation.send"),
+    ACCEPT: ((SENT,), ACCEPTED, "quotation.accept"),
     DECLINE: ((SENT,), DECLINED, "quotation.accept"),
     WITHDRAW: ((DRAFT, PENDING_APPROVAL, APPROVED, SENT), WITHDRAWN, "quotation.withdraw"),
 }
 #: availableActions에 나오는 순서
-TRANSITION_ACTIONS: tuple[str, ...] = (SUBMIT, APPROVE, REJECT, SEND, DECLINE, WITHDRAW)
+TRANSITION_ACTIONS: tuple[str, ...] = (SUBMIT, APPROVE, REJECT, SEND, ACCEPT, DECLINE, WITHDRAW)
 
 NOT_LATEST_REVISION = "NOT_LATEST_REVISION"
 QUOTATION_EXPIRED = "QUOTATION_EXPIRED"

@@ -198,6 +198,7 @@ def opportunity_detail(
         closed_owner=refs.user(o.closed_owner_user_id) if o.closed_owner_user_id else None,
         close_note=o.close_note,
         won_quotation_revision_id=o.won_quotation_revision_id,
+        integration=None,  # V6 C-10 구현에서 연동 훅으로 채운다
         source_lead_id=o.source_lead_id,
         # 활동·Task(V4)·견적(V6) 모듈이 `OPPORTUNITY_RELATED_COUNTER`로 채운다. 등록이 없으면 null
         related_counts=OpportunityRelatedCounts(

@@ -2639,6 +2639,56 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "IntegrationSummary": {
+        "description": "견적·기회 응답의 연동 요청 요약(api §5 `integration`, integration-contract §5.0 \"사용자 화면\").\n\n영업 역할은 연동 요청 리소스 권한이 없으므로 상태만 요약해 싣는다. 상세(시도·오류·매핑)는 연동 운영자 화면.",
+        "properties": {
+          "actionCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actioncode"
+          },
+          "externalOrderRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Externalorderref"
+          },
+          "isMock": {
+            "title": "Ismock",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "SUCCEEDED",
+              "RETRYABLE_FAILURE",
+              "ACTION_REQUIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "actionCode",
+          "externalOrderRef",
+          "isMock"
+        ],
+        "title": "IntegrationSummary",
+        "type": "object"
+      },
       "LeadConversionOut": {
         "description": "전환 결과. 조회자 권한 범위 밖의 결과는 `null`(존재 노출 방지).",
         "properties": {
@@ -3602,6 +3652,16 @@
             "title": "Id",
             "type": "string"
           },
+          "integration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lastOpenStage": {
             "anyOf": [
               {
@@ -3729,6 +3789,7 @@
           "closedOwner",
           "closeNote",
           "wonQuotationRevisionId",
+          "integration",
           "sourceLeadId",
           "relatedCounts",
           "availableActions"
@@ -4951,6 +5012,57 @@
         "title": "ProductType",
         "type": "string"
       },
+      "QuotationAcceptIn": {
+        "additionalProperties": false,
+        "description": "`POST …/revisions/{revNo}/actions/accept` — 고객 수락 기록(SENT → ACCEPTED, C-10). `Idempotency-Key` **필수**.\n\n한 트랜잭션에서 개정 ACCEPTED + 영업기회 WON(`wonAmount` = 공급가액 합) + ERP 수주 요청(PENDING) 생성. 증빙은\n필드별 422로 한 번에 검증하고, 하나라도 틀리면 셋 다 생기지 않는다. 판정 시각은 서버 기록 시각(유효일 말일까지,\n기업 시간대). 이미 수락된 개정에 같은 입력(정규화 후)이면 첫 결과 200, 다른 입력이면 409 `ALREADY_ACCEPTED`.",
+        "properties": {
+          "channel": {
+            "enum": [
+              "EMAIL",
+              "SIGNED_DOCUMENT",
+              "PURCHASE_ORDER",
+              "OTHER"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "channelNote": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channelnote"
+          },
+          "contactId": {
+            "format": "uuid",
+            "title": "Contactid",
+            "type": "string"
+          },
+          "customerAcceptedAt": {
+            "format": "date-time",
+            "title": "Customeracceptedat",
+            "type": "string"
+          },
+          "evidenceRef": {
+            "maxLength": 2048,
+            "title": "Evidenceref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contactId",
+          "channel",
+          "customerAcceptedAt",
+          "evidenceRef"
+        ],
+        "title": "QuotationAcceptIn",
+        "type": "object"
+      },
       "QuotationCalculateIn": {
         "additionalProperties": false,
         "description": "`POST /quotations/calculate` — 저장 없는 미리보기. 라인 0건·빈 칸도 받는다.\n\n편집 중인 개정의 행(`id`)을 함께 보내려면 `quotationId`·`revisionNo`를 같이 준다 — 그 개정에 있는 같은 품목의 행은\n저장과 똑같이 스냅샷 세율을 쓰고 비활성 품목도 허용한다. 조회 범위 밖·없는 견적은 `quotationId` `INVALID_VALUE`.",
@@ -5228,6 +5340,16 @@
             "title": "Id",
             "type": "string"
           },
+          "integration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latestGrandTotal": {
             "description": "금액 Decimal 문자열 — 응답 `currency`의 소수 자릿수 고정(KRW 0, USD 2).",
             "examples": [
@@ -5322,6 +5444,7 @@
           "updatedAt",
           "contact",
           "acceptedRevisionId",
+          "integration",
           "latestRevision",
           "revisions",
           "availableActions"
@@ -5727,6 +5850,77 @@
       "QuotationRevisionDetail": {
         "description": "개정 단건(`GET …/revisions/{revNo}`, 내용 수정·라인 저장·상태 전이 행위의 응답). 응답 헤더 `ETag` = 개정\n`version`. 상태 전이는 계보 `version`도 1 올린다(계보 파생 값 `latest_status` 갱신).\n\n합계·행 금액은 저장할 때 서버가 다시 계산한 정본이다. 수락 필드(C-10)는 아직 없다.",
         "properties": {
+          "acceptanceChannel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMAIL",
+                  "SIGNED_DOCUMENT",
+                  "PURCHASE_ORDER",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptancechannel"
+          },
+          "acceptanceChannelNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptancechannelnote"
+          },
+          "acceptanceEvidenceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptanceevidenceref"
+          },
+          "acceptedContact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "acceptedRecordedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedrecordedat"
+          },
+          "acceptedRecordedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "availableActions": {
             "items": {
               "$ref": "#/components/schemas/AvailableAction"
@@ -5767,6 +5961,18 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "customerAcceptedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customeracceptedat"
           },
           "decidedAt": {
             "anyOf": [
@@ -6055,6 +6261,13 @@
           "closeReason",
           "expiredEffectiveAt",
           "expiredRecordedAt",
+          "acceptedContact",
+          "acceptanceChannel",
+          "acceptanceChannelNote",
+          "customerAcceptedAt",
+          "acceptedRecordedAt",
+          "acceptedRecordedBy",
+          "acceptanceEvidenceRef",
           "statusHistory",
           "availableActions"
         ],
@@ -17179,6 +17392,168 @@
           }
         },
         "summary": "Update Revision",
+        "tags": [
+          "quotation"
+        ]
+      }
+    },
+    "/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/accept": {
+      "post": {
+        "description": "고객 수락 기록(SENT → ACCEPTED, C-10). `Idempotency-Key` **필수**(없으면 400 `IDEMPOTENCY_KEY_REQUIRED`).\n\n한 트랜잭션: 개정 ACCEPTED + 계보 `acceptedRevisionId` + 영업기회 WON(`wonAmount` = 공급가액 합) + ERP 수주 요청\n생성(PENDING, 상업 스냅샷 고정) + 이벤트 `crm.quotation.accepted`. 하나라도 실패하면 모두 롤백.\n증빙 오류는 모두 한 번에 422(`contactId` `INVALID_CHOICE`, `channelNote` `REQUIRED`, `customerAcceptedAt`\n`ACCEPTED_AT_OUT_OF_RANGE`, `evidenceRef` `EVIDENCE_REF_REQUIRED`·`INVALID_FORMAT`). 이미 수락된 개정: 같은\n입력이면 첫 결과 200(새 기록 없음), 다른 입력이면 409 `ALREADY_ACCEPTED`(`related`에 견적). 만료 409\n`QUOTATION_EXPIRED`(만료 기록 커밋), 최신 아님 409 `NOT_LATEST_REVISION`, SENT 아님·종결 기회 409\n`INVALID_STATE_TRANSITION`.",
+        "operationId": "accept_api_v1_quotations__quotation_id__revisions__revision_no__actions_accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_no",
+            "required": true,
+            "schema": {
+              "title": "Revision No",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotationAcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationRevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Accept",
         "tags": [
           "quotation"
         ]

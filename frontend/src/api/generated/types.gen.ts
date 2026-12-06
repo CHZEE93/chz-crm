@@ -1223,6 +1223,32 @@ export type HealthResponse = {
 };
 
 /**
+ * IntegrationSummary
+ *
+ * 견적·기회 응답의 연동 요청 요약(api §5 `integration`, integration-contract §5.0 "사용자 화면").
+ *
+ * 영업 역할은 연동 요청 리소스 권한이 없으므로 상태만 요약해 싣는다. 상세(시도·오류·매핑)는 연동 운영자 화면.
+ */
+export type IntegrationSummary = {
+    /**
+     * Actioncode
+     */
+    actionCode: string | null;
+    /**
+     * Externalorderref
+     */
+    externalOrderRef: string | null;
+    /**
+     * Ismock
+     */
+    isMock: boolean;
+    /**
+     * Status
+     */
+    status: 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'RETRYABLE_FAILURE' | 'ACTION_REQUIRED';
+};
+
+/**
  * LeadConversionOut
  *
  * 전환 결과. 조회자 권한 범위 밖의 결과는 `null`(존재 노출 방지).
@@ -1673,6 +1699,7 @@ export type OpportunityDetail = {
      * Id
      */
     id: string;
+    integration: IntegrationSummary | null;
     lastOpenStage: StageRef | null;
     lossReason: CodeRef | null;
     /**
@@ -2344,6 +2371,38 @@ export type ProductStateOut = {
 export type ProductType = 'GOODS' | 'SERVICE';
 
 /**
+ * QuotationAcceptIn
+ *
+ * `POST …/revisions/{revNo}/actions/accept` — 고객 수락 기록(SENT → ACCEPTED, C-10). `Idempotency-Key` **필수**.
+ *
+ * 한 트랜잭션에서 개정 ACCEPTED + 영업기회 WON(`wonAmount` = 공급가액 합) + ERP 수주 요청(PENDING) 생성. 증빙은
+ * 필드별 422로 한 번에 검증하고, 하나라도 틀리면 셋 다 생기지 않는다. 판정 시각은 서버 기록 시각(유효일 말일까지,
+ * 기업 시간대). 이미 수락된 개정에 같은 입력(정규화 후)이면 첫 결과 200, 다른 입력이면 409 `ALREADY_ACCEPTED`.
+ */
+export type QuotationAcceptIn = {
+    /**
+     * Channel
+     */
+    channel: 'EMAIL' | 'SIGNED_DOCUMENT' | 'PURCHASE_ORDER' | 'OTHER';
+    /**
+     * Channelnote
+     */
+    channelNote?: string | null;
+    /**
+     * Contactid
+     */
+    contactId: string;
+    /**
+     * Customeracceptedat
+     */
+    customerAcceptedAt: string;
+    /**
+     * Evidenceref
+     */
+    evidenceRef: string;
+};
+
+/**
  * QuotationCalculateIn
  *
  * `POST /quotations/calculate` — 저장 없는 미리보기. 라인 0건·빈 칸도 받는다.
@@ -2492,6 +2551,7 @@ export type QuotationDetail = {
      * Id
      */
     id: string;
+    integration: IntegrationSummary | null;
     /**
      * Latestgrandtotal
      *
@@ -2782,6 +2842,24 @@ export type QuotationRejectIn = {
  */
 export type QuotationRevisionDetail = {
     /**
+     * Acceptancechannel
+     */
+    acceptanceChannel: 'EMAIL' | 'SIGNED_DOCUMENT' | 'PURCHASE_ORDER' | 'OTHER' | null;
+    /**
+     * Acceptancechannelnote
+     */
+    acceptanceChannelNote: string | null;
+    /**
+     * Acceptanceevidenceref
+     */
+    acceptanceEvidenceRef: string | null;
+    acceptedContact: ContactRef | null;
+    /**
+     * Acceptedrecordedat
+     */
+    acceptedRecordedAt: string | null;
+    acceptedRecordedBy: UserRef | null;
+    /**
      * Availableactions
      */
     availableActions: Array<AvailableAction>;
@@ -2802,6 +2880,10 @@ export type QuotationRevisionDetail = {
      * Currency
      */
     currency: string;
+    /**
+     * Customeracceptedat
+     */
+    customerAcceptedAt: string | null;
     /**
      * Decidedat
      */
@@ -8052,6 +8134,80 @@ export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResp
 };
 
 export type UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponse = UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponses[keyof UpdateRevisionApiV1QuotationsQuotationIdRevisionsRevisionNoPatchResponses];
+
+export type AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostData = {
+    body: QuotationAcceptIn;
+    headers: {
+        /**
+         * 전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.
+         */
+        'Idempotency-Key': string;
+        /**
+         * If-Match
+         *
+         * 낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `"3"` 형식으로 보낸다(`W/"3"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Quotation Id
+         */
+        quotation_id: string;
+        /**
+         * Revision No
+         */
+        revision_no: number;
+    };
+    query?: never;
+    url: '/api/v1/quotations/{quotation_id}/revisions/{revision_no}/actions/accept';
+};
+
+export type AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 없음 또는 범위 밖
+     */
+    404: Problem;
+    /**
+     * 업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)
+     */
+    409: Problem;
+    /**
+     * If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)
+     */
+    412: VersionConflictProblem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+    /**
+     * If-Match 없음 (PRECONDITION_REQUIRED)
+     */
+    428: Problem;
+};
+
+export type AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostError = AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostErrors[keyof AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostErrors];
+
+export type AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationRevisionDetail;
+};
+
+export type AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostResponse = AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostResponses[keyof AcceptApiV1QuotationsQuotationIdRevisionsRevisionNoActionsAcceptPostResponses];
 
 export type ApproveApiV1QuotationsQuotationIdRevisionsRevisionNoActionsApprovePostData = {
     body?: never;

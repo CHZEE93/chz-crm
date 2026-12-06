@@ -288,8 +288,10 @@ def revision_detail(
             revision.submitted_by,
             revision.decided_by,
             revision.sent_recorded_by,
+            revision.accepted_recorded_by,
             *(h.actor_user_id for h in history),
         ],
+        contacts=[revision.accepted_contact_id],
     )
     status = opportunity_status or refs.opportunities[quotation.opportunity_id].status
     now = _now(session)
@@ -336,6 +338,21 @@ def revision_detail(
         close_reason=revision.close_reason,
         expired_effective_at=revision.expired_effective_at,
         expired_recorded_at=revision.expired_recorded_at,
+        accepted_contact=(
+            refs.contacts.get(revision.accepted_contact_id)
+            if revision.accepted_contact_id
+            else None
+        ),
+        acceptance_channel=revision.acceptance_channel,
+        acceptance_channel_note=revision.acceptance_channel_note,
+        customer_accepted_at=revision.customer_accepted_at,
+        accepted_recorded_at=revision.accepted_recorded_at,
+        accepted_recorded_by=refs.optional_user(revision.accepted_recorded_by),
+        acceptance_evidence_ref=(
+            revision.acceptance_evidence_ref
+            if row_level(authorization, "quotation.evidence.read", quotation.owner_user_id)
+            else None
+        ),
         status_history=[
             StatusHistoryEntry(
                 id=h.id,
@@ -375,6 +392,7 @@ def quotation_detail(
         **_item_fields(quotation, latest, refs, now),
         contact=refs.contacts.get(quotation.contact_id) if quotation.contact_id else None,
         accepted_revision_id=quotation.accepted_revision_id,
+        integration=None,
         latest_revision=latest_detail,
         revisions=[_summary(r, quotation, refs, now) for r in revisions],
         available_actions=latest_detail.available_actions,

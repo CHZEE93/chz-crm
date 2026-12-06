@@ -29,6 +29,7 @@ from chz_crm.shared.api_model import (
     ApiModel,
     ApiRequest,
     AvailableAction,
+    IntegrationSummary,
     UserRef,
     VersionedModel,
     raw_text,
@@ -271,6 +272,30 @@ class QuotationWithdrawIn(_ReasonIn):
     사유는 `closeReason`."""
 
 
+AcceptanceChannel = Literal["EMAIL", "SIGNED_DOCUMENT", "PURCHASE_ORDER", "OTHER"]
+#: 증빙 참조 최대 길이(`quotation_revision.acceptance_evidence_ref`, 문서 번호 또는 URL)
+EVIDENCE_REF_MAX = 2048
+
+
+class QuotationAcceptIn(ApiRequest):
+    """`POST …/revisions/{revNo}/actions/accept` — 고객 수락 기록(SENT → ACCEPTED, C-10). `Idempotency-Key` **필수**.
+
+    한 트랜잭션에서 개정 ACCEPTED + 영업기회 WON(`wonAmount` = 공급가액 합) + ERP 수주 요청(PENDING) 생성. 증빙은
+    필드별 422로 한 번에 검증하고, 하나라도 틀리면 셋 다 생기지 않는다. 판정 시각은 서버 기록 시각(유효일 말일까지,
+    기업 시간대). 이미 수락된 개정에 같은 입력(정규화 후)이면 첫 결과 200, 다른 입력이면 409 `ALREADY_ACCEPTED`."""
+
+    #: 이 견적 고객의 활성 담당자(아니면 422 `contactId` `INVALID_CHOICE`)
+    contact_id: UUID
+    channel: AcceptanceChannel
+    #: 채널 메모. `OTHER`면 필수(422 `channelNote` `REQUIRED`), 1000자
+    channel_note: str | None = Field(default=None, max_length=REASON_MAX)
+    #: 실제 수락 시각(시간대 포함). 발송 시각(`sentAt`) 이상·서버 현재 이하(아니면 422 `ACCEPTED_AT_OUT_OF_RANGE`)
+    customer_accepted_at: datetime
+    #: 증빙 참조(문서 번호 또는 URL, 2048자). 비었거나 공백뿐이면 422 `EVIDENCE_REF_REQUIRED`,
+    #: 줄바꿈·제어 문자가 있거나 `http(s)://`로 시작하는데 URL 형식이 아니면 422 `INVALID_FORMAT`
+    evidence_ref: str = Field(max_length=EVIDENCE_REF_MAX)
+
+
 #: 발송 방법 메모 최대 길이(`quotation_revision.sent_channel`)
 SENT_CHANNEL_MAX = 30
 
@@ -413,9 +438,19 @@ class QuotationRevisionDetail(VersionedModel):
     #: 만료 기록(첫 변경 명령에서 1회): 효력 시각 = `expiresAt`, 기록 시각 = 실제 저장 시각. 기록 전에는 null
     expired_effective_at: datetime | None
     expired_recorded_at: datetime | None
+    #: 수락 기록(C-10, 수락 전에는 모두 null): 수락 고객 담당자·채널·채널 메모·실제 수락 시각·서버 기록 시각·기록자
+    accepted_contact: ContactRef | None
+    acceptance_channel: AcceptanceChannel | None
+    acceptance_channel_note: str | None
+    customer_accepted_at: datetime | None
+    accepted_recorded_at: datetime | None
+    accepted_recorded_by: UserRef | None
+    #: 증빙 참조 — `quotation.evidence.read` 권한(소유 담당자 OWN·영업 관리자 COMPANY)이 있을 때만 값, 아니면 null
+    acceptance_evidence_ref: str | None
     status_history: list[StatusHistoryEntry]
     #: 이 개정에 대한 행위(api §3.1). 권한 없는 행위는 빠지고, 상태·규칙 때문에 안 되면 `enabled: false` + `reasonCode`:
-    #: `update`·`save-lines`(DRAFT 편집)·`revise`(새 개정)·`submit`·`approve`·`reject`·`send`·`decline`·`withdraw`
+    #: `update`·`save-lines`(DRAFT 편집)·`revise`(새 개정)·`submit`·`approve`·`reject`·`send`·`accept`·`decline`·
+    #: `withdraw`
     available_actions: list[AvailableAction]
 
 
@@ -451,6 +486,8 @@ class QuotationDetail(QuotationItem):
 
     contact: ContactRef | None
     accepted_revision_id: UUID | None
+    #: ERP 수주 요청 요약(수락된 견적만, 그 밖에는 null) — api §5 `integration`
+    integration: IntegrationSummary | None
     latest_revision: QuotationRevisionDetail
     #: 개정 번호 내림차순
     revisions: list[QuotationRevisionSummary]
