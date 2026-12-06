@@ -215,7 +215,7 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Ac
                 />
               </TabPanel>
               <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
-                <ActivityTab target={{ kind: 'account', id: d.id, label: d.name, accountArchived: archived, accountId: d.id }} />
+                <ActivityTab target={{ kind: 'account', id: d.id, label: d.name, availableActions: d.availableActions, accountId: d.id }} />
               </TabPanel>
             </>
           }
@@ -232,7 +232,7 @@ function FullView({ d, crumbs, recordNav, onTransferred }: HeaderProps & { d: Ac
                   </p>
                 )}
               </RelatedSection>
-              {canReadTask && <OpenTasksPanel target={{ kind: 'account', id: d.id, label: d.name, accountArchived: archived, openTasks: d.relatedCounts.openTasks }} />}
+              {canReadTask && <OpenTasksPanel target={{ kind: 'account', id: d.id, label: d.name, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
         />

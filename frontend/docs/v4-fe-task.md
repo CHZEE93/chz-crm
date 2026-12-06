@@ -80,3 +80,9 @@
 ## 시험
 
 Vitest `tests/task-*.test.tsx`(가짜 응답, 고정 시각 — 현재 날짜 무관), 브라우저 `npm run task-check`(두 테마 × 1440·1100·1024·390, 키보드 흐름). live 시험은 쓰지 않았다.
+
+## 판단 근거가 서버 값으로 (계약 235b84c, V4-BE-b)
+
+- 고객사·Lead·영업기회 상세의 `열린 Task` 패널 `＋ Task`는 **단건 응답의 `add-task`**로만 판단한다: 항목 없음(권한 없음) = 버튼 없음, `enabled:false` = 비활성 + 사유(`ACCOUNT_ARCHIVED` 공용 문구, `TASK_TARGET_CLOSED`는 `종결된 대상에는 새 Task를 만들 수 없습니다.` + 대상 상태), 가능 = 활성. 고객 보관이 종결보다 우선(서버 값). 담당자 상세에는 `add-task`가 없어 패널도 없다. 화면이 레코드 상태로 판단하던 `taskBlockReason`은 없앴다(§6의 `canLinkTask`는 **연결 검색 후보**의 종결 표시용으로만 남는다 — 검색 응답의 상태). 자세한 표·시험: `v4-fe-activity.md` §9.
+- Task 취소 사유는 키 누락·null·빈 문자열·공백 모두 `REASON_REQUIRED`(4a2ff3a), `dueBucket`은 열림이 아닌 `status`와 함께면 `400 INVALID_FILTER` — 화면은 상태가 열림일 때만 보낸다.
+- Task 서랍의 완료·`Task 취소` 성공 뒤 초점은 공통 경로(`useSettleFocus`·`closeSettled`): `후속 Task 만들기`, 없으면 서랍 제목.

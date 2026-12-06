@@ -6,7 +6,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NO_ACTIVITY, READER, feedGets, itemIds, lastFeedQuery, newServer, renderActivity, setupDom, timelineLoaded, type Base } from './helpers/activityEnv';
+import { NO_ACTIVITY, feedGets, itemIds, lastFeedQuery, newServer, renderActivity, setupDom, timelineLoaded, type Base } from './helpers/activityEnv';
 
 beforeEach(setupDom);
 afterEach(() => cleanup());
@@ -50,8 +50,8 @@ describe.each(CASES)('$name 상세 — 활동 탭', (c) => {
     expect(screen.queryByRole('tab', { name: /활동/ })).toBeNull();
   });
 
-  it('기록 권한이 없으면 `＋ 활동 기록`이 없다(타임라인은 본다)', async () => {
-    renderActivity(`${c.path}?tab=activity`, { base: c.base, user: READER });
+  it('서버가 log-activity를 주지 않으면(권한 없음) `＋ 활동 기록`이 없다(타임라인은 본다)', async () => {
+    renderActivity(`${c.path}?tab=activity`, { base: c.base, perms: { activity: false } }); // 서버가 log-activity 항목을 주지 않는다 = 권한 없음
     await timelineLoaded();
     expect(itemIds().length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: '＋ 활동 기록' })).toBeNull();

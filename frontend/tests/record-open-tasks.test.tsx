@@ -7,7 +7,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OpenTasksPanel, allTasksHref, taskBlockReason } from '../src/task/OpenTasksPanel';
+import { OpenTasksPanel, addTaskReason, allTasksHref } from '../src/task/OpenTasksPanel';
 import { MANAGER, newServer, renderActivity, renderPiece, setupDom, timelineLoaded, type Base } from './helpers/activityEnv';
 import { PERM } from '../src/auth/user';
 import { FAKE_USERS } from '../src/auth/fakeUsers';
@@ -21,7 +21,6 @@ const rows = () => [...panel().querySelectorAll<HTMLElement>('.c-task .c-tasklin
 const count = () => panel().querySelector('.p-count')?.textContent;
 const addBtn = () => within(panel()).getByRole('button', { name: '＋ Task' });
 const REP_NO_TASK_READ = { ...FAKE_USERS.SALES_REP, id: 'u-eunsol', name: '지은솔', permissions: FAKE_USERS.SALES_REP.permissions.filter((p) => p !== PERM.taskRead) };
-const REP_NO_TASK_CREATE = { ...FAKE_USERS.SALES_REP, id: 'u-eunsol', name: '지은솔', permissions: FAKE_USERS.SALES_REP.permissions.filter((p) => p !== PERM.taskCreate) };
 
 /** 서랍은 불러오는 동안과 뒤의 틀이 다른 요소라 매번 다시 찾는다 */
 const drawerBtn = (name: string) => waitFor(() => within(document.querySelector<HTMLElement>('.c-drawer')!).getByRole('button', { name }));
@@ -35,14 +34,15 @@ async function open(path: string, base: Base, opts: Parameters<typeof renderActi
 }
 
 describe('보조 함수', () => {
-  it('막는 사유는 한 함수: 종결(Lead·영업기회)과 보관 고객', () => {
-    expect(taskBlockReason({ kind: 'lead', id: 'l', label: 'x', status: 'QUALIFIED' })).toBeNull();
-    expect(taskBlockReason({ kind: 'lead', id: 'l', label: 'x', status: 'CONVERTED' })).toContain('종결된 대상에는 새 Task를 만들 수 없습니다.');
-    expect(taskBlockReason({ kind: 'lead', id: 'l', label: 'x', status: 'DISQUALIFIED' })).toContain('부적격');
-    expect(taskBlockReason({ kind: 'opportunity', id: 'o', label: 'x', status: 'WON' })).toContain('성공');
-    expect(taskBlockReason({ kind: 'opportunity', id: 'o', label: 'x', status: 'LOST' })).toContain('실패');
-    expect(taskBlockReason({ kind: 'account', id: 'a', label: 'x', accountArchived: true })).toBe('보관된 고객입니다.');
-    expect(taskBlockReason({ kind: 'opportunity', id: 'o', label: 'x', status: 'OPEN', availableActions: [{ enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' }] })).toBe('보관된 고객입니다.');
+  it('비활성 사유는 서버 reasonCode에서: 종결은 상태를 덧붙인 짧은 문구, 보관 고객은 공용 문구, 가능·항목 없음은 사유 없음', () => {
+    const off = (reasonCode: string) => ({ action: 'add-task', enabled: false, reasonCode });
+    expect(addTaskReason(off('TASK_TARGET_CLOSED'), 'CONVERTED')).toBe('종결된 대상에는 새 Task를 만들 수 없습니다. (전환 완료)');
+    expect(addTaskReason(off('TASK_TARGET_CLOSED'), 'DISQUALIFIED')).toContain('부적격');
+    expect(addTaskReason(off('TASK_TARGET_CLOSED'), 'WON')).toContain('성공');
+    expect(addTaskReason(off('TASK_TARGET_CLOSED'), 'LOST')).toContain('실패');
+    expect(addTaskReason(off('ACCOUNT_ARCHIVED'), 'LOST')).toBe('보관된 고객입니다.'); // 고객 보관이 종결보다 우선(서버 값)
+    expect(addTaskReason({ action: 'add-task', enabled: true, reasonCode: null }, 'QUALIFIED')).toBeNull();
+    expect(addTaskReason(undefined)).toBeNull();
   });
   it('전체 보기 주소: 그 레코드의 연결 필터, 전체 범위는 권한이 있을 때만', () => {
     expect(allTasksHref({ kind: 'opportunity', id: 'op-1' }, false)).toBe('/tasks?opportunity=op-1');
@@ -112,12 +112,12 @@ describe('열린 Task 패널 — 영업기회 상세', () => {
     await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute('data-focus-key')).toBe('act-add-task'));
   });
 
-  it('권한: task.read가 없으면 패널이 없고, task.create가 없으면 ＋ Task가 없다', async () => {
+  it('권한: task.read가 없으면 패널이 없고, 서버가 add-task를 주지 않으면 ＋ Task가 없다', async () => {
     renderActivity('/opportunities/op-0412', { base: 'opportunity', user: REP_NO_TASK_READ });
     await screen.findByRole('heading', { level: 2, name: '라인 증설' });
     expect(document.querySelector('[data-section="r-tasks"]')).toBeNull();
     cleanup();
-    await open('/opportunities/op-0412', 'opportunity', { user: REP_NO_TASK_CREATE });
+    await open('/opportunities/op-0412', 'opportunity', { perms: { task: false } }); // 서버가 add-task 항목을 주지 않는다 = 권한 없음
     expect(within(panel()).queryByRole('button', { name: '＋ Task' })).toBeNull();
     expect(rows()).toHaveLength(1);
   });
@@ -245,7 +245,7 @@ describe('개발 모드(StrictMode)에서도 미리 채운 연결이 남는다',
     const u = user();
     renderPiece(
       <StrictMode>
-        <OpenTasksPanel target={{ kind: 'account', id: 'a-0031', label: '세림전자' }} />
+        <OpenTasksPanel target={{ kind: 'account', id: 'a-0031', label: '세림전자', availableActions: [{ action: 'add-task', enabled: true, reasonCode: null }] }} />
       </StrictMode>,
     );
     await waitFor(() => expect(document.querySelector('[data-state-region="record-open-tasks"]:not([data-state="loading"])')).toBeTruthy());

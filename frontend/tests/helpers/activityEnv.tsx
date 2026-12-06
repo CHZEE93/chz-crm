@@ -45,6 +45,8 @@ export interface ActivityEnvOpts {
   base?: Base;
   activities?: FakeActivity[];
   server?: FakeActivityServer;
+  /** 서버가 단건 availableActions에 `log-activity`·`add-task`를 주는지(권한 없음 = 항목 없음). 기본 둘 다 준다 */
+  perms?: { activity?: boolean; task?: boolean };
 }
 
 export function newServer(opts: ActivityEnvOpts = {}): FakeActivityServer & { taskServer: FakeTaskServer } {
@@ -52,7 +54,7 @@ export function newServer(opts: ActivityEnvOpts = {}): FakeActivityServer & { ta
   const role = opts.role ?? (opts.user === MANAGER ? 'manager' : 'rep');
   const base = opts.base ?? 'customer';
   const inner = base === 'opportunity' ? createFakeOpportunityServer({ role }) : base === 'lead' ? createFakeLeadServer({ role }) : createFakeCustomerServer({ role });
-  return createCombined(inner, { role, activities: opts.activities });
+  return createCombined(inner, { role, activities: opts.activities, perms: opts.perms });
 }
 
 function providers(server: FakeActivityServer, user: CurrentUser, child: ReactNode) {

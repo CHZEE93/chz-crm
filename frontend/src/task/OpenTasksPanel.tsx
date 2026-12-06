@@ -3,17 +3,19 @@
  *   건수   `relatedCounts.openTasks`가 있으면 그 값, 없으면(null) 조회한 열린 Task 수(total)
  *   목록   기한 순 최대 5건(`GET /tasks?status=OPEN&<연결 키>=<id>&sort=dueAt`) — 제목, 기한, 지남·오늘은 서버 값(isOverdue·dueBucket). 제목 = Task 서랍
  *   전체 보기  Task 목록으로, 그 레코드의 연결 필터가 걸린 URL(`/tasks?opportunity=<id>` 등)
- *   ＋ Task    그 레코드가 연결로 미리 채워진 등록 폼. 막는 사유가 있으면 비활성 + 사유(`taskBlockReason` — 종결 대상은 서버가 TASK_TARGET_CLOSED로 거부, 보관 고객도 막음).
+ *   ＋ Task    그 레코드가 연결로 미리 채워진 등록 폼. 단건 응답 `availableActions`의 `add-task`로만 판단한다 — 항목이 없으면(권한 없음) 버튼 없음,
+ *              `enabled:false`면 비활성 + 사유(ACCOUNT_ARCHIVED·TASK_TARGET_CLOSED), 가능이면 활성. 화면이 레코드 상태로 판단하지 않는다.
  *              이미 있는 Task의 완료·취소는 대상이 종결돼도 서랍에서 할 수 있다
  * 담당자 상세에는 Task 연결이 계약에 없어 이 묶음이 없다. 상태 영역: `record-open-tasks`.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { describeReason } from '../api/errorCatalog';
 import { listQuery } from '../api/query';
 import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
 import { PERM, canAny } from '../auth/user';
-import { activityBlockReason } from '../activity/api';
+import { findAction, type ServerAction } from '../activity/api';
 import { RelatedSection, TaskRow } from '../detail/parts';
 import { useApi } from '../customer/api';
 import { useModalFlow } from '../forms';
@@ -22,7 +24,7 @@ import { EmptyContent, ErrorContent, LoadingBox, stateAttrs } from '../ui/states
 import { useToast } from '../ui/toast';
 import { TaskDrawer } from './TaskDrawer';
 import { TaskFormModal } from './TaskForm';
-import { CLOSED_TARGET_LABEL, RECORD_FILTERS, TASK_REFRESH_KEYS, TASK_RESOURCE, TASK_LIST_PATH, canLinkTask, formatDue, type Task, type TaskLink } from './tasks';
+import { CLOSED_TARGET_LABEL, RECORD_FILTERS, TASK_REFRESH_KEYS, TASK_RESOURCE, TASK_LIST_PATH, formatDue, type Task, type TaskLink } from './tasks';
 
 export const PANEL_REGION = 'record-open-tasks';
 export const PANEL_SIZE = 5;
@@ -42,18 +44,19 @@ export interface OpenTasksTarget {
   id: string;
   /** 등록 폼의 연결 표시(고객사 이름·Lead 회사명·기회명) */
   label: string;
-  /** Lead·영업기회 상태(`CONVERTED`·`DISQUALIFIED`·`WON`·`LOST` = 종결) */
+  /** Lead·영업기회 상태 — 비활성 사유 뒤에 붙이는 설명용(판단에는 쓰지 않는다) */
   status?: string;
-  accountArchived?: boolean;
-  availableActions?: readonly { enabled: boolean; reasonCode: string | null }[];
+  /** 이 레코드의 **단건** 응답 `availableActions` */
+  availableActions?: readonly ServerAction[];
   /** `relatedCounts.openTasks` */
   openTasks?: number | null;
 }
 
-/** 새 Task를 붙일 수 없는 사유(없으면 null). 종결은 화면이 가진 레코드 상태로, 보관 고객은 활동과 같은 판단 */
-export function taskBlockReason(t: OpenTasksTarget): string | null {
-  if (!canLinkTask(t)) return `${PANEL_TEXT.closedTarget}${t.status && CLOSED_TARGET_LABEL[t.status] ? ` (${CLOSED_TARGET_LABEL[t.status]})` : ''}`;
-  return activityBlockReason({ kind: t.kind, id: t.id, label: t.label, accountArchived: t.accountArchived, availableActions: t.availableActions });
+/** `add-task`가 비활성일 때 버튼 옆 사유(없으면 null) — 서버 reasonCode 기준. 종결 사유는 버튼 맥락에 맞게 짧게, 대상 상태를 덧붙인다 */
+export function addTaskReason(action: ServerAction | undefined, status?: string): string | null {
+  if (!action || action.enabled) return null;
+  if (action.reasonCode === 'TASK_TARGET_CLOSED') return `${PANEL_TEXT.closedTarget}${status && CLOSED_TARGET_LABEL[status] ? ` (${CLOSED_TARGET_LABEL[status]})` : ''}`;
+  return describeReason(action.reasonCode);
 }
 
 /** `전체 보기` 주소 — 그 레코드의 연결 필터. 전체 범위를 볼 수 있으면(`task.reassign`) 범위도 전체로 */
@@ -77,9 +80,10 @@ export function OpenTasksPanel({ target }: { target: OpenTasksTarget }) {
   const q = useQuery({
     ...listQuery<ListPage<Task>>(api, TASK_RESOURCE, { page: 1, pageSize: PANEL_SIZE, sort: 'dueAt', filters: { status: 'OPEN', [param]: target.id } }),
   });
-  const canCreate = canAny(user, [PERM.taskCreate]);
+  const addAction = findAction(target.availableActions, 'add-task');
+  const canCreate = !!addAction;
   const canAll = canAny(user, [PERM.taskReassign]);
-  const blocked = taskBlockReason(target);
+  const blocked = addTaskReason(addAction, target.status);
   const items = useMemo(() => q.data?.data.items ?? [], [q.data]);
   const total = q.data?.data.total;
   const count = target.openTasks ?? total;

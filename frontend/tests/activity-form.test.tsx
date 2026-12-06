@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildActivityCreate, buildActivityPatch, activityValuesOf, mapActivityField } from '../src/activity/ActivityForm';
 import type { ActivityTarget } from '../src/activity/api';
-import { activityBlockReason } from '../src/activity/api';
+import { findAction, logActivityReason } from '../src/activity/api';
 import { createFakeActivityServer, type FakeActivityServer } from '../src/dev/activity/fakeActivityServer';
 import { createFakeCustomerServer } from '../src/dev/customer/fakeCustomerServer';
 import { MANAGER, fill, itemIds, newServer, renderActivity, setupDom, timelineLoaded } from './helpers/activityEnv';
@@ -54,10 +54,12 @@ describe('보조 함수', () => {
     expect(mapActivityField('contactId', true)).toBe('contactId');
     expect(mapActivityField('subject')).toBe('subject');
   });
-  it('막는 조건은 한 함수에 — 지금은 보관 고객뿐', () => {
-    expect(activityBlockReason({ kind: 'account', id: 'a', label: 'x', accountArchived: true })).toBe('보관된 고객입니다.');
-    expect(activityBlockReason({ kind: 'lead', id: 'l', label: 'x' })).toBeNull();
-    expect(activityBlockReason({ kind: 'opportunity', id: 'o', label: 'x', availableActions: [{ enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' }] })).toBe('보관된 고객입니다.');
+  it('비활성 사유는 서버 reasonCode에서: 보관 고객은 공용 문구, 비활성 담당자는 버튼 맥락 문구, 가능·항목 없음은 사유 없음', () => {
+    expect(logActivityReason({ action: 'log-activity', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' })).toBe('보관된 고객입니다.');
+    expect(logActivityReason({ action: 'log-activity', enabled: false, reasonCode: 'CONTACT_NOT_IN_ACCOUNT' })).toBe('비활성 담당자에게는 활동을 기록할 수 없습니다.');
+    expect(logActivityReason({ action: 'log-activity', enabled: true, reasonCode: null })).toBeNull();
+    expect(logActivityReason(undefined)).toBeNull();
+    expect(findAction([{ action: 'update', enabled: true, reasonCode: null }], 'log-activity')).toBeUndefined();
   });
 });
 

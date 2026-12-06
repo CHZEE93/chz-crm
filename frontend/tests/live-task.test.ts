@@ -221,6 +221,36 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(e.problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
   });
 
+  it('단건 availableActions의 add-task(235b84c): 가능·Lead 종결(CONVERTED·DISQUALIFIED) TASK_TARGET_CLOSED·영업기회 WON·LOST TASK_TARGET_CLOSED·고객 보관은 ACCOUNT_ARCHIVED(종결보다 우선)·담당자에는 항목 없음·권한 없는 역할은 항목 없음 — 요청 거부와 같은 코드', async () => {
+    const addOf = async (path: string, c: Client = rep) => (await c.api.get<{ availableActions: { action: string; enabled: boolean; reasonCode: string | null }[] }>(path)).data.availableActions.find((a) => a.action === 'add-task');
+    const ok = { action: 'add-task', enabled: true, reasonCode: null };
+    const closed = { action: 'add-task', enabled: false, reasonCode: 'TASK_TARGET_CLOSED' };
+    expect(await addOf(`/accounts/${acc.id}`)).toEqual(ok);
+    expect(await addOf(`/leads/${lead.id}`)).toEqual(ok);
+    expect(await addOf(`/opportunities/${opp.id}`)).toEqual(ok);
+    expect(await addOf(`/leads/${convLead.id}`)).toEqual(closed);
+    const dq = await disqualifyLead(rep, await makeLead(rep, `${tag} 단건 부적격`));
+    expect(await addOf(`/leads/${dq.id}`)).toEqual(closed);
+    const lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 단건 실패기회`));
+    expect(await addOf(`/opportunities/${lost.id}`)).toEqual(closed);
+    // 가능은 요청도 통과, 불가는 같은 코드로 거부
+    expect((await create(rep, { title: `${tag} 단건 확인`, dueDate: '2099-01-01', leadId: lead.id })).status).toBe(201);
+    expect((await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: lost.id }))).problem.code).toBe('TASK_TARGET_CLOSED');
+    // 담당자에는 add-task가 없다(Task는 담당자에 직접 연결되지 않는다)
+    const c = (await rep.api.prepareCreate<{ id: string }>('/contacts', { accountId: acc.id, name: `${tag} 단건 담당자` }).send()).data;
+    expect(await addOf(`/contacts/${c.id}`)).toBeUndefined();
+    // 보관 고객: 고객 보관이 종결보다 우선 — 종결된 영업기회도 ACCOUNT_ARCHIVED
+    const a = await makeAccount(rep, `${tag} 단건 보관`);
+    const o = await makeOpportunity(rep, a.id, `${tag} 단건 보관 기회`);
+    await loseOpportunity(rep, o);
+    await rep.api.prepareAction(`/accounts/${a.id}/actions/archive`, a).send();
+    const archived = { action: 'add-task', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' };
+    expect(await addOf(`/accounts/${a.id}`)).toEqual(archived);
+    expect(await addOf(`/opportunities/${o.id}`)).toEqual(archived);
+    // 권한 없는 역할(운영 관리자: 고객 조회만) — 항목 자체가 없다
+    expect(await addOf(`/accounts/${acc.id}`, admin)).toBeUndefined();
+  });
+
   it('relatedCounts.openTasks: 고객사·Lead·영업기회 단건의 열린 Task 수(목록과 같다), Task를 만들면 는다', async () => {
     const n = async (query: Record<string, string>) => (await list(rep, { ...query, status: 'OPEN' })).total;
     const o = (await rep.api.get<{ relatedCounts: { openTasks: number | null } }>(`/opportunities/${opp.id}`)).data.relatedCounts.openTasks;

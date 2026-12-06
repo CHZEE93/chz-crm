@@ -11,6 +11,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { ApiClient, Submission, Versioned } from '../api/client';
 import { buildListParams, type ListParams } from '../api/list';
+import { describeReason } from '../api/errorCatalog';
 import { queryKeys } from '../api/query';
 import type { ActivityCreateIn, ActivityDetail, ActivityItem, ActivityPatchIn, CursorPageActivityItem } from '../api/generated';
 import { prepareUpdate } from '../customer/api';
@@ -43,28 +44,33 @@ export const LINK_KEY: Record<LinkKind, 'accountId' | 'contactId' | 'leadId' | '
 };
 export const LINK_NOUN: Record<LinkKind, string> = { account: '고객사', contact: '담당자', lead: 'Lead', opportunity: '영업기회' };
 
+/** 단건 응답의 `availableActions` 한 항목 */
+export interface ServerAction {
+  action: string;
+  enabled: boolean;
+  reasonCode: string | null;
+}
+
 /** 활동을 붙이는 레코드(상세 화면이 넘긴다) */
 export interface ActivityTarget {
   kind: LinkKind;
   id: string;
   /** 연결 영역에 보일 이름(고객사 이름·담당자 이름·회사명·기회명) */
   label: string;
-  /** 레코드가 보관 고객에 속하는지 — 막는 사유는 `activityBlockReason`이 정한다 */
-  accountArchived?: boolean;
-  /** 이 레코드의 상세 응답 `availableActions`(보관 고객 사유 판단에 쓴다) */
-  availableActions?: readonly { enabled: boolean; reasonCode: string | null }[];
+  /** 이 레코드의 **단건** 응답 `availableActions` — `log-activity`로 버튼을 그릴지·활성인지 정한다(화면이 레코드 상태로 판단하지 않는다) */
+  availableActions?: readonly ServerAction[];
   /** 고객사 상세에서만 — 담당자를 고를 수 있다(그 고객의 담당자만) */
   accountId?: string;
 }
 
-/**
- * 이 레코드에 새 활동을 붙일 수 없는 사유(없으면 null). **막는 조건은 이 함수 하나에 모은다.**
- * 지금 서버는 보관 고객만 막는다(409 ACCOUNT_ARCHIVED). 전환 완료·부적격 Lead·종료된 영업기회에 붙일 수 있는지는 PM 확인 중 —
- * 바뀌면 여기만 고친다(서버 동작 = 허용을 따른다).
- */
-export function activityBlockReason(t: ActivityTarget): string | null {
-  const archived = t.accountArchived || !!t.availableActions?.some((a) => !a.enabled && a.reasonCode === 'ACCOUNT_ARCHIVED');
-  return archived ? '보관된 고객입니다.' : null;
+/** 서버가 준 행위 항목(없으면 undefined = 권한 없음 → 버튼을 그리지 않는다) */
+export const findAction = (list: readonly ServerAction[] | undefined, name: string): ServerAction | undefined => list?.find((a) => a.action === name);
+
+/** `log-activity`가 비활성일 때 버튼 옆 사유 — 서버 reasonCode를 공용 매핑표 문구로, 버튼 맥락에 어색한 코드만 화면 문구를 둔다 */
+const LOG_ACTIVITY_REASON: Record<string, string> = { CONTACT_NOT_IN_ACCOUNT: '비활성 담당자에게는 활동을 기록할 수 없습니다.' };
+export function logActivityReason(a: ServerAction | undefined): string | null {
+  if (!a || a.enabled) return null;
+  return (a.reasonCode && LOG_ACTIVITY_REASON[a.reasonCode]) || describeReason(a.reasonCode);
 }
 
 // ---------------------------------------------------------------- 목록(cursor 무한 조회)

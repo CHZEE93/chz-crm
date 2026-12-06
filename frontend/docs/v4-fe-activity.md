@@ -125,3 +125,22 @@
 | `INACTIVE_ASSIGNEE`(비활성 구성원 배정) | **미대조** — 시드에 비활성 구성원이 없고 만들 API도 없다 |
 
 **개발 서버 프록시 실제 브라우저 흐름**(`npm run live-activity-flow` → `docs/activity-check/live-flow.md`, 스크린샷 `docs/screenshots/v4fe-live-*.png`): 영업 담당자 로그인 → 고객사 상세에서 활동 기록(통화)·메모 → 타임라인·탭 건수 → 열린 Task 패널에서 Task 등록(고객사 연결 미리 채움)·두 번째 Task → 전체 보기(연결 필터) → 내 할 일에서 완료 → 다른 Task `Task 취소`(사유) → 전환 완료 Lead 상세에서 활동 기록은 되고 `＋ Task`는 비활성 + 사유 → 종결된 Lead의 Task를 완료하며 후속 Task → 실서버 409 → `연결 바꾸기` → 등록. 25단계 통과. **이 흐름에서 개발 모드(StrictMode)에만 나는 결함을 찾아 고쳤다**: Task 등록 폼의 연결 종류 효과가 `첫 실행 건너뛰기` 플래그를 써서, 개발 서버의 효과 이중 실행이 미리 채운 연결(`＋ Task`의 레코드)을 지웠다 → 이전 값과 비교하는 방식으로 고쳤고 StrictMode 시험을 더했다(`활동 기록` 모달의 담당자 선택 효과도 같게). 같은 `첫 실행 건너뛰기` 패턴이 V3 영업기회 폼(`OpportunityForm`의 담당자 선택)에도 있다 — **이번 범위 밖이라 고치지 않았다**(개발 모드에서 수정 모달을 열면 담당자 선택이 비워질 수 있음, 확인 필요).
+
+## 9. 판단 근거가 서버 값으로 바뀐 것 (계약 235b84c, V4-BE-b) · 4a2ff3a 맞춤
+
+- **`＋ 활동 기록`·`＋ Task`는 단건 응답의 `availableActions`로만 판단한다.** 고객·담당자·Lead·영업기회 **단건**에 `log-activity`·`add-task`가 더해진다(목록 항목에는 없다). 항목이 없으면(권한 없음) 버튼을 그리지 않고, `enabled:false`면 비활성(`aria-disabled`) + 사유(버튼 `title`·`aria-describedby`·화면 글자), 가능이면 활성. 화면이 레코드 상태(보관·종결)로 스스로 판단하던 `activityBlockReason`·`taskBlockReason`·`accountArchived`는 없앴다(`src/activity/api.ts`의 `findAction`·`logActivityReason`, `src/task/OpenTasksPanel.tsx`의 `addTaskReason`만 남았다 — 사유 **문구**를 정할 뿐 판단하지 않는다).
+- 사유 문구: `ACCOUNT_ARCHIVED` → 공용 매핑표 `보관된 고객입니다.`. `TASK_TARGET_CLOSED`는 매핑표 문구(`…진행 중인 대상을 선택해주세요.`)가 버튼 맥락에 어색해 화면 문구 `종결된 대상에는 새 Task를 만들 수 없습니다.` + 대상 상태(전환 완료·부적격·성공·실패, 설명용). `CONTACT_NOT_IN_ACCOUNT`(비활성 담당자)는 `비활성 담당자에게는 활동을 기록할 수 없습니다.` 공용 매핑표 기본 문구는 바꾸지 않았다.
+- 표와 화면(`tests/record-actions.test.tsx`가 칸마다 고정): 고객 보관 → 두 행위 `ACCOUNT_ARCHIVED` / 담당자 → `log-activity`만(고객 보관 `ACCOUNT_ARCHIVED`, 비활성 `CONTACT_NOT_IN_ACCOUNT`), Task 패널·버튼 없음 / Lead → `log-activity` 항상 가능, `add-task`는 전환 완료·부적격이면 `TASK_TARGET_CLOSED` / 영업기회 → 고객 보관이면 두 행위 `ACCOUNT_ARCHIVED`(종결보다 우선), 아니면 `add-task`는 성공·실패일 때 `TASK_TARGET_CLOSED`, `log-activity`는 가능. 종결 Lead·영업기회에서 `＋ 활동 기록`이 활성인 것은 서버가 가능으로 주기 때문이다.
+- **헤더 액션·`⋯` 메뉴에는 중복되지 않는다.** 헤더는 화면이 정한 행위 정의(specs)에 있는 것만 그리므로 이 두 action은 나오지 않는다(시험이 헤더 안에 두 버튼·`data-action`이 없음을 확인). 비활성으로 보여 주는 쪽은 탭·패널의 버튼뿐이다.
+- 서버가 가능으로 줬는데 저장 때 409가 오는 경우(그사이 상태가 바뀜)의 기존 처리(공통 배너)는 그대로. 전체 활동 화면·Task 목록의 `＋ 신규 Task`는 대상 단건을 모르므로 지금처럼 서버 응답으로 처리한다(연결 검색 후보의 종결 표시는 검색 응답의 상태로).
+- 가짜 응답: `src/dev/activity/composite.ts`의 `recordActions`가 네 리소스 단건에 표대로 두 행위를 더한다(`perms`로 권한 없음 = 항목 없음).
+- live: `tests/live-activity.test.ts`·`tests/live-task.test.ts`에 단건 두 행위의 실제 값(가능·보관 고객·비활성 담당자·종결 Lead·실패 영업기회·권한 없는 역할, 요청 거부와 같은 코드) 각 1건 — 합 103. V2·V3 live 시험의 `availableActions` 정확 일치 기대는 끝의 두 행위를 반영해 고쳤다.
+
+### 4a2ff3a 맞춤 (Backend가 관찰을 반영해 바꾼 동작)
+
+- Task 취소 사유: 키 누락·null·빈 문자열·공백 **모두 `REASON_REQUIRED`**. 지난번 실제에 맞추느라 가짜 응답에 두었던 `REQUIRED` 구분을 되돌렸다(화면은 처음부터 필드 경로로 사유 칸에 붙여 코드에 의존하지 않는다). live 기대도 하나로.
+- `GET /tasks`의 `dueBucket`은 열린 Task로 한정: 열림이 아닌 `status`와 함께면 `400 INVALID_FILTER`(가짜 응답·live 같게). 화면은 상태가 열림이 아니면 URL에 `due`가 남아 있어도 `dueBucket`을 보내지 않는다(`tests/task-list.test.tsx`).
+- 초점(공통 경로): Task 서랍에서 완료·`Task 취소`가 성공하면 행위 버튼이 모두 비활성이 되므로 `useSettleFocus` + `closeSettled`로 — 다음에 할 수 있는 행위(`후속 Task 만들기`), 없으면 서랍 제목. 열린 Task 패널에서 서랍을 닫았을 때 항목이 사라졌으면 다음 항목, 없으면 `＋ Task`(없으면 `전체 보기`), 서랍을 연 때의 순서로 다음을 정하고 닫힘·재조회가 모두 반영된 첫 커밋에서 옮긴다(시간 지연 없음). 활동 쪽은 행위로 사라지는 요소가 없다(수정은 같은 항목이 남아 연 항목으로 복귀).
+- 영업기회 수정 폼의 담당자 선택(`첫 실행 건너뛰기` 플래그 → StrictMode 이중 실행에서 비워짐)을 Task·활동 폼과 같은 방식(이전 값 비교)으로 고쳤고 StrictMode 시험을 더했다. 같은 패턴 점검: 코드 전체에서 `useRef(true)`·`first.current` 형태는 이 한 곳뿐이었다(Lead 전환 `ConvertDialog`는 이미 이전 값 비교, `ProductForm` 세율 채우기는 한 번 채우는 멱등 동작이라 안전, 고객사·담당자 폼에는 해당 패턴 없음).
+- 한글 줄바꿈: 전역 규칙이 없었다 → `.p-app { word-break: keep-all }` + 본문·배너·토스트·도움말·모달·서랍에만 `overflow-wrap: anywhere`(표 칸에 주면 최소 폭이 줄어 열이 눌린다)를 `crm-ext.css` 끝에 더했다. 벤더 pallet.css는 그대로.
+- `frontend/scripts/run-checks.mjs`의 CHECKS에 `activity-check`·`task-check` 추가(12종).

@@ -268,6 +268,37 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await rep.api.get<{ relatedCounts: { activities: number } }>(`/contacts/${contact.id}`)).data.relatedCounts.activities).toBe(c.relatedCounts.activities! + 1);
   });
 
+  it('단건 availableActions의 log-activity(235b84c): 가능·보관 고객 ACCOUNT_ARCHIVED·비활성 담당자 CONTACT_NOT_IN_ACCOUNT·종결 Lead·실패 영업기회는 가능·권한 없는 역할은 항목 없음 — 가능으로 나온 것은 요청도 통과한다', async () => {
+    const logOf = async (path: string, c: Client = rep) => (await c.api.get<{ availableActions: { action: string; enabled: boolean; reasonCode: string | null }[] }>(path)).data.availableActions.find((a) => a.action === 'log-activity');
+    const ok = { action: 'log-activity', enabled: true, reasonCode: null };
+    expect(await logOf(`/accounts/${acc.id}`)).toEqual(ok);
+    expect(await logOf(`/contacts/${contact.id}`)).toEqual(ok);
+    expect(await logOf(`/leads/${lead.id}`)).toEqual(ok);
+    expect(await logOf(`/opportunities/${opp.id}`)).toEqual(ok);
+    // 종결 대상도 가능(활동은 사후 기록 허용)
+    expect(await logOf(`/leads/${convLead.id}`)).toEqual(ok);
+    const lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 단건 실패기회`));
+    expect(await logOf(`/opportunities/${lost.id}`)).toEqual(ok);
+    // 비활성 담당자
+    const gone = await makeContact(rep, acc.id, `${tag} 단건 비활성`);
+    await rep.api.prepareAction(`/contacts/${gone.id}/actions/deactivate`, gone, { reason: '퇴사' }).send();
+    expect(await logOf(`/contacts/${gone.id}`)).toEqual({ action: 'log-activity', enabled: false, reasonCode: 'CONTACT_NOT_IN_ACCOUNT' });
+    // 보관 고객: 고객·그 담당자·(종결된) 영업기회 모두 ACCOUNT_ARCHIVED
+    const a = await makeAccount(rep, `${tag} 단건 보관`);
+    const c = await makeContact(rep, a.id, `${tag} 단건 보관 담당자`);
+    const o = await makeOpportunity(rep, a.id, `${tag} 단건 보관 기회`);
+    await loseOpportunity(rep, o);
+    await rep.api.prepareAction(`/accounts/${a.id}/actions/archive`, a).send();
+    const archived = { action: 'log-activity', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' };
+    expect(await logOf(`/accounts/${a.id}`)).toEqual(archived);
+    expect(await logOf(`/contacts/${c.id}`)).toEqual(archived);
+    expect(await logOf(`/opportunities/${o.id}`)).toEqual(archived);
+    // 같은 판단으로 요청도 거부된다
+    expect((await failure(act(rep, { activityType: 'CALL', subject: 'x', opportunityId: o.id }))).problem.code).toBe('ACCOUNT_ARCHIVED');
+    // 권한 없는 역할(운영 관리자: 고객 조회는 되지만 activity.create가 없다) — 항목 자체가 없다
+    expect(await logOf(`/accounts/${acc.id}`, admin)).toBeUndefined();
+  });
+
   it('멱등: 같은 Idempotency-Key로 다시 보내면 같은 활동(새 기록 없음)', async () => {
     const sub = rep.api.prepareCreate<ActivityDetail>('/activities', { activityType: 'CALL', accountId: acc.id, subject: `${tag} 멱등` });
     const first = await sub.send();

@@ -247,7 +247,11 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
     const dq = (await prepareDisqualify(rep, l, { reasonCode: noNeed.id, note: '검토 끝' }).send()).data;
     expect(dq).toMatchObject({ status: 'DISQUALIFIED', disqualifyNote: '검토 끝' });
     expect(dq.disqualifyReason).toMatchObject({ id: noNeed.id, code: 'NO_NEED' });
-    expect(dq.availableActions.every((a) => a.enabled === false && a.reasonCode === 'INVALID_STATE_TRANSITION')).toBe(true);
+    // 상태 행위는 모두 읽기 전용; 활동 기록은 가능, Task 추가는 종결 대상이라 TASK_TARGET_CLOSED(235b84c)
+    const lead = dq.availableActions.filter((a) => a.action !== 'log-activity' && a.action !== 'add-task');
+    expect(lead.every((a) => a.enabled === false && a.reasonCode === 'INVALID_STATE_TRANSITION')).toBe(true);
+    expect(actionsOf(dq)['log-activity']).toMatchObject({ enabled: true, reasonCode: null });
+    expect(actionsOf(dq)['add-task']).toMatchObject({ enabled: false, reasonCode: 'TASK_TARGET_CLOSED' });
     expect((await failure(prepareReopen(rep, dq, { reason: '다시' }).send())).problem.status).toBe(403);
     expect((await failure(prepareLeadTransfer(rep, dq, { ownerUserId: managerId }).send())).problem.status).toBe(403);
     const patch = await failure(prepareUpdateLead(rep, dq, { phone: '1' }).send());
@@ -314,7 +318,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
     expect(conv.contact).toMatchObject({ name: '송하준' });
     expect(conv.opportunity).toMatchObject({ name: `전환기회${T}` });
     expect(conv.opportunity!.opportunityNumber).toMatch(/^O-/);
-    expect(first.availableActions.every((a) => !a.enabled)).toBe(true);
+    expect(first.availableActions.filter((a) => a.action !== 'log-activity').every((a) => !a.enabled)).toBe(true); // 활동 기록만 가능(종결 대상에도 기록), 나머지는 읽기 전용·Task 추가는 TASK_TARGET_CLOSED
     const opp = (await rep.get<{ id: string; name: string; sourceLeadId: string; account: { id: string }; expectedAmount: { currency: string; amount: string }; owner: { id: string } }>(`/opportunities/${conv.opportunity!.id}`)).data;
     expect(opp).toMatchObject({ name: `전환기회${T}`, sourceLeadId: l.id, expectedAmount: { currency: 'KRW', amount: '1000000' } });
     expect(opp.account.id).toBe(conv.account!.id);
