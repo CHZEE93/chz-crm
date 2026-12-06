@@ -67,6 +67,8 @@ export interface DataGridProps<T extends RowData> {
   /** `⋯` 빠른 행위. 없거나 빈 배열이면 열을 그리지 않는다 */
   rowMenu?: (row: T) => readonly MenuItem[];
   rowMenuLabel?: (row: T) => string;
+  /** 행 메뉴가 열리고 닫힐 때(열릴 때 단건 조회 등) */
+  onRowMenuOpenChange?: (row: T, open: boolean) => void;
   sort: string;
   onSortChange: (sort: string) => void;
   status: GridStatus;
@@ -96,7 +98,7 @@ function isInteractive(target: EventTarget | null, row: HTMLElement): boolean {
 }
 
 export function DataGrid<T extends RowData>(props: DataGridProps<T>) {
-  const { columns, rows, getRowId, rowTarget, onRowOpen, rowMenu, rowMenuLabel, sort, onSortChange, status, views, containerRef, region } = props;
+  const { columns, rows, getRowId, rowTarget, onRowOpen, rowMenu, rowMenuLabel, onRowMenuOpenChange, sort, onSortChange, status, views, containerRef, region } = props;
   const navigate = useNavigate();
 
   const helper = useMemo(() => createColumnHelper<typeof features, T>(), []);
@@ -257,6 +259,7 @@ export function DataGrid<T extends RowData>(props: DataGridProps<T>) {
                         alignEnd
                         items={items}
                         data-focus-key={`more-${id}`}
+                        onOpenChange={onRowMenuOpenChange ? (open) => onRowMenuOpenChange(row, open) : undefined}
                       >
                         ⋯
                       </MenuButton>
