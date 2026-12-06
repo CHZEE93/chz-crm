@@ -67,7 +67,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const anon = (await import('./helpers/liveClient')).liveClient(base!);
     expect((await failure(anon.api.get('/pipeline-stages'))).problem.status).toBe(401);
     stages = (await get<PipelineStageList>(rep, '/pipeline-stages')).data.items;
-    expect(stages.map((s) => s.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION']);
+    expect(stages.map((s) => s.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']);
     expect(stages.map((s) => s.category)).toEqual(['OPEN', 'OPEN', 'OPEN', 'WON', 'LOST']);
     expect(stages.every((s) => s.isActive && typeof s.label === 'string' && s.label.length > 0)).toBe(true);
     expect(stages.map((s) => s.sortOrder)).toEqual([...stages.map((s) => s.sortOrder)].sort((x, y) => x - y));
@@ -132,7 +132,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const sum = (await get<StageSummaryOut>(rep, '/opportunities/stage-summary', { q: tag, status: 'OPEN' })).data;
     expect(sum.currency).toBe('KRW');
     // 상태 필터에 해당하는 범주의 단계만 온다(OPEN → 진행 단계 3개). 기회 없는 단계는 0
-    expect(sum.items.map((i) => i.stage.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']);
+    expect(sum.items.map((i) => i.stage.stageKey)).toEqual(['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION']);
     expect(sum.items.map((i) => i.count)).toEqual([2, 0, 0]);
     expect(sum.items[0]!.expectedAmount).toEqual({ currency: 'KRW', amount: '97000000' });
     expect(sum.items[1]!.expectedAmount.amount).toBe('0');
@@ -173,7 +173,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     a = cleared.data;
   });
 
-  it('단계 이동: 건너뛰기 허용(검증 → 협상) / 역행은 사유 필수(422 reason:REASON_REQUIRED, 공백도) / 수주·실주 지정 422 stageId:INVALID_CHOICE / 같은 단계 409', async () => {
+  it('단계 이동: 건너뛰기 허용(자격 확인 → 협상) / 역행은 사유 필수(422 reason:REASON_REQUIRED, 공백도) / 수주·실주 지정 422 stageId:INVALID_CHOICE / 같은 단계 409', async () => {
     let r = await act(rep, a, 'change-stage', { stageId: open[2]!.id });
     expect(r.data.stage.stageKey).toBe('NEGOTIATION');
     a = r.data;
