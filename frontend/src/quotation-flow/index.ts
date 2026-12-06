@@ -4,5 +4,4 @@ export { ApprovalInboxPage, APPROVAL_LIST_PATH } from './ApprovalInboxPage';
 export { prepareQuotationAction, prepareRevise, quotationHref, type QuotationVerb } from './api';
 export { ApprovalConfirmDialog, QuotationReasonDialog, ReviseDialog, SendRecordDialog, TotalsBox, FLOW_TEXT } from './dialogs';
 export { ActionNotice, QuotationHeaderActions, useQuotationActions, type ChangeResult, type QuotationActionsProps } from './QuotationActions';
-export { RevisionHistory, StatusChip } from './RevisionHistory';
 export { mapWithdrawField, useAskWithdraw, withdrawBody, WithdrawReasonField } from './WithdrawOnLose';

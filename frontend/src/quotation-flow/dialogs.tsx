@@ -17,7 +17,7 @@ import type { ApiResponse, Submission } from '../api/client';
 import { useCompanySettings } from '../auth/UserContext';
 import { zonedLocalToIso } from '../task/tasks';
 import type { FocusTarget } from '../ui/focus';
-import { prepareQuotationAction, prepareRevise, useApi, type QuotationDetail, type QuotationRevisionDetail, type QuotationVerb } from './api';
+import { lineageRef, prepareQuotationAction, prepareRevise, useApi, type QuotationDetail, type QuotationRevisionDetail, type QuotationVerb } from './api';
 import { ACTION_LABEL } from './actions';
 
 export const FLOW_TEXT = {
@@ -234,7 +234,7 @@ export function ReviseDialog({
   const next = revision.revisionNo + 1;
   const sent = revision.status === 'SENT';
   const r = useRunner<QuotationDetail, string>(
-    (reason) => prepareRevise(api, lineage, { fromRevisionNo: revision.revisionNo, reason }),
+    (reason) => prepareRevise(api, lineageRef(lineage), { fromRevisionNo: revision.revisionNo, reason }),
     (res) => onDone(res.data),
   );
   return (

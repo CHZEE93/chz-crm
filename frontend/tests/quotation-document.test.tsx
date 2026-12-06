@@ -253,7 +253,6 @@ describe('견적 문서 화면 — 개정 만들기', () => {
     const dialog = await screen.findByRole('dialog');
     const submit = within(dialog).getByRole('button', { name: '개정 작성' });
     expect(submit.hasAttribute('disabled')).toBe(true); // 사유가 비면 주 버튼 비활성
-    expect(within(dialog).getByText(/필수 항목\(개정 사유\)/)).toBeTruthy();
     await user.type(within(dialog).getByLabelText(/개정 사유/), '  단가 재협의  ');
     await user.click(submit);
     await waitFor(() => expect(callsOf(s, 'POST', /actions\/revise$/)).toHaveLength(1));

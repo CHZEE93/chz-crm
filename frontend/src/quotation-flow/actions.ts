@@ -122,3 +122,11 @@ export function buildQuotationActions(ctx: ActionContext): QuotationActions {
     notice: blocked ? { action: blocked.action as QuotationActionName, text: blocked.reason ?? '', openOpportunity: blocked.source?.reasonCode === 'STAGE_NOT_ALLOWED' } : null,
   };
 }
+
+/** 저장되지 않은 변경이 있으면 `승인 요청`은 먼저 저장을 요구한다(명세에 규정이 없어 서버 기준(저장된 내용)과 화면 내용이 어긋나지 않게) */
+export const UNSAVED_SUBMIT_REASON = '저장되지 않은 변경이 있습니다. 먼저 임시 저장해주세요.';
+export function blockSubmitWhileUnsaved(actions: QuotationActions, unsaved: number): QuotationActions {
+  const p = actions.primary;
+  if (unsaved <= 0 || !p || p.action !== 'submit' || !p.enabled) return actions;
+  return { ...actions, primary: { ...p, enabled: false, reason: UNSAVED_SUBMIT_REASON }, notice: { action: 'submit', text: UNSAVED_SUBMIT_REASON, openOpportunity: false } };
+}

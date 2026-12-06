@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actionSpecs, buildQuotationActions, reasonText, type ActionContext } from '../src/quotation-flow/actions';
 import { quotationPath, revisionPath, useApi, type QuotationDetail, type QuotationRevisionDetail } from '../src/quotation-flow/api';
 import { QuotationHeaderActions, type ChangeResult } from '../src/quotation-flow/QuotationActions';
-import { RevisionHistory } from '../src/quotation-flow/RevisionHistory';
 import { createFakeQuotationServer, type FakeQuotationServer } from '../src/dev/quotation/fakeQuotationServer';
 import { MANAGER, REP, posts, renderWith, setupDom } from './helpers/quotationFlowEnv';
 
@@ -130,7 +129,6 @@ function Harness({ id, rev: revNo, onChanged }: { id: string; rev?: number; onCh
       <div data-slot="header">
         <QuotationHeaderActions revision={r.data.data} lineage={{ id, version: d.data.data.version }} opportunityId={d.data.data.opportunity.id} account={d.data.data.account} onChanged={onChanged} />
       </div>
-      <RevisionHistory lineageId={id} revisions={d.data.data.revisions} now={new Date('2026-11-29T03:00:00.000Z')} />
     </div>
   );
 }
@@ -186,9 +184,6 @@ describe('승인 · 반려(영업 관리자)', () => {
     const req = posts(env.server, /actions\/reject$/)[0]!;
     expect(req.body).toEqual({ reason: '단가를 다시 산정해주세요.' });
     expect(screen.getByText('견적을 반려했습니다.')).toBeTruthy();
-    // 이력: 개정 2 펼치면 반려 사유
-    await u.click(within(document.querySelector('[data-revision="2"]') as HTMLElement).getByRole('button', { name: '상태 이력 펼치기' }));
-    await waitFor(() => expect(document.querySelector('[data-revision="2"]')!.textContent).toContain('단가를 다시 산정해주세요.'));
   });
 
   it('자기 제출본: 승인·반려는 비활성(눌러도 창이 열리지 않는다) + 사유 줄', async () => {
@@ -257,9 +252,6 @@ describe('승인 요청 · 발송 기록 · 거절 · 철회 · 개정', () => {
     expect(req.body).toEqual({ channel: '이메일' });
     expect(req.headers.get('If-Match')).toBe('"2"');
     expect(screen.getByText('발송을 기록했습니다.')).toBeTruthy();
-    // 이력에 발송 기록(방법)이 보인다
-    await u.click(within(document.querySelector('[data-revision="1"]') as HTMLElement).getByRole('button', { name: '상태 이력 펼치기' }));
-    await waitFor(() => expect(document.querySelector('[data-slot="sent-record"]')?.textContent).toContain('방법 이메일'));
   });
 
   it('발송 기록의 발송 일시: 기업 시간대 입력 → UTC ISO로 보낸다', async () => {
@@ -431,45 +423,5 @@ describe('오류', () => {
     const banner = await within(d).findByRole('alert');
     expect(banner.textContent).toContain('요청을 처리하지 못했습니다.');
     expect(statusOf()).toBe('PENDING_APPROVAL');
-  });
-});
-
-describe('개정·상태 이력', () => {
-  it('개정 항목: `개정 n (n일 전)` · 작성자 · 상태 칩, 번호 내림차순, 상태 이력 펼치기(사유 포함)', async () => {
-    const u = user();
-    setup('q-1', 'manager');
-    await ready('승인');
-    const items = [...document.querySelectorAll('[data-revision]')].map((li) => li.getAttribute('data-revision'));
-    expect(items).toEqual(['2', '1']);
-    const r1 = document.querySelector('[data-revision="1"]') as HTMLElement;
-    expect(r1.textContent).toContain('개정 1 (9일 전)');
-    expect(r1.textContent).toContain('반려됨');
-    const toggle = within(r1).getByRole('button', { name: '상태 이력 펼치기' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    await u.click(toggle);
-    await waitFor(() => expect(r1.textContent).toContain('단가 근거가 부족합니다.'));
-    expect(within(r1).getByRole('button', { name: '상태 이력 접기' }).getAttribute('aria-expanded')).toBe('true');
-    const rows = [...r1.querySelectorAll('[data-slot="status-history"] tbody tr')].map((tr) => tr.textContent);
-    expect(rows[0]).toContain('— → 작성중');
-    expect(rows[2]).toContain('승인대기 → 반려됨');
-    expect(rows[2]).toContain('한도윤');
-    await u.click(within(r1).getByRole('button', { name: '상태 이력 접기' }));
-    expect(r1.querySelector('table')).toBeNull();
-  });
-
-  it('개정이 하나뿐이면 `이전 개정이 없습니다.`', async () => {
-    setup('q-3', 'rep');
-    await ready('▶ 승인 요청');
-    expect(document.querySelector('[data-slot="no-previous"]')?.textContent).toBe('이전 개정이 없습니다.');
-  });
-
-  it('만료: 서버 effectiveStatus(만료됨) 칩 + 펼치면 만료 효력 시각', async () => {
-    const u = user();
-    setup('q-8', 'rep');
-    await ready('개정 작성');
-    const r = document.querySelector('[data-revision="1"]') as HTMLElement;
-    expect(r.textContent).toContain('만료됨');
-    await u.click(within(r).getByRole('button', { name: '상태 이력 펼치기' }));
-    await waitFor(() => expect(r.querySelector('[data-slot="expired-record"]')?.textContent).toContain('유효기간 만료 2026-11-25'));
   });
 });

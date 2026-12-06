@@ -9,7 +9,7 @@
  *
  * 수락(accept)은 `quotation-accept`의 모달이 보낸다(이 폴더는 버튼만 잇는다). 만료·유효기간 판단은 서버의 effectiveStatus·availableActions를 쓴다 — 화면에서 다시 계산하지 않는다.
  */
-import type { ApiClient, Submission, Versioned } from '../api/client';
+import type { ApiClient, Submission } from '../api/client';
 import type {
   QuotationDeclineIn,
   QuotationDetail,
@@ -51,10 +51,8 @@ export function prepareQuotationAction<V extends QuotationVerb>(api: ApiClient, 
   return api.prepareAction<QuotationRevisionDetail>(`${revisionPath(target.quotationId, target.revisionNo)}/actions/${verb}`, { version: target.version }, body[0]);
 }
 
-/** 개정 작성 — If-Match = 계보 version. SENT에서는 철회 + 새 DRAFT를 한 번에 */
-export function prepareRevise(api: ApiClient, lineage: Versioned & { id: string }, body: ReviseIn): Submission<QuotationDetail> {
-  return api.prepareAction<QuotationDetail>(`${quotationPath(lineage.id)}/actions/revise`, lineage, body);
-}
+// 개정 작성(If-Match = 계보 version)은 견적 모듈(`quotation/api`)의 함수를 그대로 쓴다 — 같은 기능을 두 번 만들지 않는다
+export { lineageRef, prepareRevise } from '../quotation/api';
 
 /** 전이가 성공하면 다시 조회할 것: 견적 목록·승인함·단건 + 영업기회(관련 패널의 견적 요약) */
 export const QUOTATION_REFRESH_KEYS = [['quotations'], ['opportunities']] as const;

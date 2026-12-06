@@ -23,7 +23,7 @@ import { useModalFlow } from '../forms';
 import { openStages, usePipelineStages } from '../opportunity/api';
 import { nextActionTarget, useSettleFocus } from '../ui/useSettleFocus';
 import { useToast } from '../ui/toast';
-import { buildQuotationActions, isFlowAction, type QuotationActionName, type QuotationActions } from './actions';
+import { blockSubmitWhileUnsaved, buildQuotationActions, isFlowAction, type QuotationActionName, type QuotationActions } from './actions';
 import { AcceptModal } from '../quotation-accept/AcceptModal';
 import { ApprovalConfirmDialog, FLOW_TEXT, QuotationReasonDialog, ReviseDialog, SendRecordDialog } from './dialogs';
 import { QUOTATION_REFRESH_KEYS, useApi, type QuotationDetail, type QuotationRevisionDetail, type QuotationVerb } from './api';
@@ -38,6 +38,8 @@ export interface QuotationActionsProps {
   account: { id: string; name: string };
   /** 수락 모달 409 `최신 개정 열기`(OPEN_LATEST) — 화면이 최신 개정으로 이동한다 */
   onOpenLatest?: () => void;
+  /** 저장되지 않은 변경 수 — 있으면 `승인 요청`은 먼저 저장을 요구한다 */
+  unsavedChanges?: number;
   /** 발송이 가능한 영업기회 단계의 표시명. 없으면 `GET /pipeline-stages`의 `allowsQuoteSend` 단계를 읽는다 */
   sendStageLabels?: readonly string[];
   onChanged?: (result: ChangeResult) => void;
@@ -48,7 +50,7 @@ function primaryOrFirst(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-slot="record-actions"] .p-btn.primary') ?? nextActionTarget();
 }
 
-export function useQuotationActions({ revision, lineage, opportunityId, account, sendStageLabels, onChanged, onOpenLatest }: QuotationActionsProps) {
+export function useQuotationActions({ revision, lineage, opportunityId, account, sendStageLabels, onChanged, onOpenLatest, unsavedChanges = 0 }: QuotationActionsProps) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -57,7 +59,7 @@ export function useQuotationActions({ revision, lineage, opportunityId, account,
     () => sendStageLabels ?? openStages(stages.data ?? []).filter((s) => s.isActive && s.allowsQuoteSend).map((s) => s.label),
     [sendStageLabels, stages.data],
   );
-  const actions: QuotationActions = useMemo(() => buildQuotationActions({ revision, sendStageLabels: labels }), [revision, labels]);
+  const actions: QuotationActions = useMemo(() => blockSubmitWhileUnsaved(buildQuotationActions({ revision, sendStageLabels: labels }), unsavedChanges), [revision, labels, unsavedChanges]);
 
   const flow = useModalFlow<QuotationActionName>();
   const [expired, setExpired] = useState(false);

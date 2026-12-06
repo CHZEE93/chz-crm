@@ -2,7 +2,6 @@
  * 견적 다이얼로그 (V6-FE-a): 조건 수정 · 개정 만들기 · 신규 견적(영업기회에서).
  *
  *   조건 수정   유효 기한* · 고객 담당자 · 조건 문구 → `PATCH …/revisions/{revNo}`(**개정 version**으로 If-Match, 바뀐 필드만)
- *   개정 만들기  사유* → `POST …/actions/revise` `{ fromRevisionNo, reason }`(**계보 version**으로 If-Match + 새 멱등 키). 성공하면 새 개정으로 이동
  *   신규 견적   유효 기한* · 고객 담당자(비우면 서버가 영업기회의 고객 담당자를 쓴다) · 조건 문구 → `POST /quotations`. 성공하면 견적 문서 화면으로 이동(행은 거기서 편집)
  * 오류: 422 필드는 칸 아래, 412는 입력을 둔 채 `최신 내용 불러오기`, 409(`SECOND_QUOTATION_LINEAGE` 등)는 창 안 배너 + 다음 조치(기존 견적 열기).
  */
@@ -18,7 +17,7 @@ import { DateField, ModalForm, TextAreaField, useAppForm } from '../forms';
 import { LookupSelect } from '../lookups';
 import type { FocusTarget } from '../ui/focus';
 import { useToast } from '../ui/toast';
-import { lineageRef, prepareCreateQuotation, prepareRevise, prepareUpdateRevision, quotationHref, quotationKeys, quotationQuery, revisionRef, useApi, type QuotationDetail, type QuotationRevisionDetail } from './api';
+import { prepareCreateQuotation, prepareUpdateRevision, quotationHref, quotationKeys, quotationQuery, revisionRef, useApi, type QuotationDetail, type QuotationRevisionDetail } from './api';
 
 interface BaseProps {
   onClose: () => void;
@@ -96,48 +95,6 @@ export function ConditionsEditDialog({ detail, rev, onClose, returnFocus, onDone
       <DateField name="validUntil" label="유효 기한" required hint={EDIT_TEXT.validUntilHint} />
       <ContactSelect accountId={detail.account.id} current={detail.contact} />
       <TextAreaField name="terms" label="조건 문구" maxLength={2000} placeholder="거래 조건(납품·결제 등)" />
-    </ModalForm>
-  );
-}
-
-// ---------------------------------------------------------------- 개정 만들기
-
-interface ReviseValues {
-  reason: string;
-}
-
-export const REVISE_TEXT = {
-  title: (no: string) => `${no}의 새 개정을 만듭니다.`,
-  intro: '현재 개정의 내용을 복사한 새 작성중 개정이 만들어지고, 이전 개정은 그대로 남습니다.',
-  reason: '개정 사유',
-  submit: '개정 작성',
-  done: (rev: number) => `개정 ${rev}${eulReul(String(rev))} 작성했습니다.`,
-} as const;
-
-export function ReviseDialog({ detail, onClose, returnFocus, onDone }: BaseProps & { detail: QuotationDetail; onDone?: (d: QuotationDetail) => void }) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [version, setVersion] = useState(detail.version);
-
-  const form = useAppForm<ReviseValues, QuotationDetail>({
-    defaultValues: { reason: '' },
-    // If-Match = 계보 version(개정 version이 아니다)
-    prepare: (v) => prepareRevise(api, lineageRef({ id: detail.id, version }), { fromRevisionNo: detail.latestRevisionNo, reason: v.reason.trim() }),
-    onSuccess: async (res) => {
-      await qc.invalidateQueries({ queryKey: quotationKeys.all });
-      toast(REVISE_TEXT.done(res.data.latestRevisionNo));
-      onDone?.(res.data);
-    },
-    onReload: async () => {
-      const latest = (await qc.fetchQuery({ ...quotationQuery(api, detail.id), staleTime: 0 })).data;
-      setVersion(latest.version);
-    },
-  });
-
-  return (
-    <ModalForm form={form} title={REVISE_TEXT.title(detail.quoteNumber)} submitLabel={REVISE_TEXT.submit} pendingLabel="작성 중…" onClose={onClose} returnFocus={returnFocus} intro={<p className="p-hint">{REVISE_TEXT.intro}</p>}>
-      <TextAreaField name="reason" label={REVISE_TEXT.reason} required maxLength={1000} autoFocus />
     </ModalForm>
   );
 }

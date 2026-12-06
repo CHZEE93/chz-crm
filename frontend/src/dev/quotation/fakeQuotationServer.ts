@@ -214,7 +214,23 @@ export function createFakeQuotationServer({ role = 'rep', lineages = seedLineage
 
   const user = (u: { id: string; name: string }) => ({ id: u.id, name: u.name });
   const lineOut = (r: FakeRevision) =>
-    Array.from({ length: r.lineCount }, (_, i) => ({ id: `ln-${i + 1}`, lineNo: i + 1, productId: `p-${i + 1}`, productCode: `P-100${i + 1}`, productName: `품목 ${i + 1}`, kind: 'ITEM', unit: 'EA', quantity: '1', unitPrice: '1000', discountRate: '0', taxRate: '10', lineNet: '1000', lineTax: '100', lineTotal: '1100' })) as unknown as QuotationRevisionDetail['lines'];
+    Array.from({ length: r.lineCount }, (_, i) => ({
+      id: `ln-${i + 1}`,
+      lineNo: i + 1,
+      productId: `p-${i + 1}`,
+      productCode: `P-100${i + 1}`,
+      productName: `품목 ${i + 1}`,
+      description: null,
+      uomCode: 'EA',
+      quantity: '1.0000',
+      unitPrice: '1000.0000',
+      discountRate: '0.00',
+      taxRate: '10.00',
+      lineNet: '1000',
+      lineTax: '100',
+      lineTotal: '1100',
+      product: { id: `p-${i + 1}`, type: 'GOODS', isActive: true, isSellable: true, basePrice: '1000.0000' },
+    })) as unknown as QuotationRevisionDetail['lines'];
 
   const revDetail = (l: FakeLineage, r: FakeRevision): QuotationRevisionDetail => ({
     id: `${l.id}-r${r.revisionNo}`,

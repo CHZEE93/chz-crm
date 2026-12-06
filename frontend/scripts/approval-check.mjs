@@ -208,7 +208,7 @@ async function main() {
       if (!reachedConfirm) fail('키보드: 반려 확인 버튼에 닿지 못함');
       await page.keyboard.press('Enter');
       await noDialog(page);
-      await page.waitForSelector('[data-slot="quote-title"] ~ [data-chip="quotation-status"]:has-text("반려됨")');
+      await page.waitForSelector('[data-slot="quote-title"] ~ [data-chip="status"]:has-text("반려됨")');
       await page.waitForTimeout(100);
       const afterReject = await active(page);
       steps.push(`반려 뒤 초점(헤더의 다음 행위): ${afterReject}`);
@@ -229,7 +229,7 @@ async function main() {
       if (!reachedOk) fail('키보드: 승인 확인 버튼에 닿지 못함');
       await page.keyboard.press('Enter');
       await noDialog(page);
-      await page.waitForSelector('[data-chip="quotation-status"]:has-text("승인됨")');
+      await page.waitForSelector('[data-chip="status"]:has-text("승인됨")');
       await page.waitForTimeout(100);
       const afterApprove = await active(page);
       steps.push(`승인 뒤 초점(헤더의 다음 행위): ${afterApprove}`);

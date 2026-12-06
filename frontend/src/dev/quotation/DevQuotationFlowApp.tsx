@@ -1,7 +1,7 @@
 /**
  * 견적 전이 예시 화면 — **개발 전용**(개발 서버·devtools 모드 빌드에만 있고 운영 빌드에서는 빠진다). `/dev/quotation-flow`.
  *
- * 견적 문서 화면(V6-FE-a)이 병합되기 전에 전이 행위·다이얼로그·개정·상태 이력을 눌러 보는 자리다. 가짜 응답 계층(고정 시계, 계약 fc3849c 기준)을 쓴다.
+ * 견적 문서 화면(V6-FE-a)이 병합되기 전에 전이 행위·다이얼로그·를 눌러 보는 자리다. 가짜 응답 계층(고정 시계, 계약 fc3849c 기준)을 쓴다.
  * 조건은 주소로 고른다: `?role=manager|rep` · `?q=<계보 id>` · `?rev=<개정 번호>`. 위쪽 목록에서 시나리오(상태·사유)를 바꿔 본다.
  * 헤더의 행위는 실제 화면에 붙일 `QuotationHeaderActions` 그대로다.
  */
@@ -14,7 +14,7 @@ import { ApiProvider } from '../../customer/api';
 import { STATUS_LABEL } from '../../quotation-flow/actions';
 import { quotationPath, revisionPath, useApi, type QuotationDetail, type QuotationRevisionDetail } from '../../quotation-flow/api';
 import { QuotationHeaderActions } from '../../quotation-flow/QuotationActions';
-import { RevisionHistory, StatusChip } from '../../quotation-flow/RevisionHistory';
+import { QuotationStatusChip } from '../../quotation/lists';
 import { LoadingBox } from '../../ui/states';
 import { createFakeQuotationServer, type FakeQuotationServer, type QuotationViewerRole } from './fakeQuotationServer';
 
@@ -22,9 +22,6 @@ const servers: Partial<Record<QuotationViewerRole, FakeQuotationServer>> = {};
 function serverFor(role: QuotationViewerRole): FakeQuotationServer {
   return (servers[role] ??= createFakeQuotationServer({ role }));
 }
-
-/** 시계 고정 — 이력의 `n일 전`이 현재 날짜에 흔들리지 않게 */
-const FIXED_NOW = new Date('2026-11-29T03:00:00.000Z');
 
 function Scenario({ id, rev, role }: { id: string; rev?: number; role: QuotationViewerRole }) {
   const api = useApi();
@@ -45,7 +42,7 @@ function Scenario({ id, rev, role }: { id: string; rev?: number; role: Quotation
         <h2 id="devq-h" style={{ fontSize: 16, margin: 0 }} data-slot="quote-title">
           {d.quoteNumber} 개정 {r.revisionNo}
         </h2>
-        <StatusChip status={r.effectiveStatus} />
+        <QuotationStatusChip status={r.effectiveStatus} />
         <span className="p-spacer" />
         <QuotationHeaderActions
           revision={r}
@@ -60,7 +57,6 @@ function Scenario({ id, rev, role }: { id: string; rev?: number; role: Quotation
       <p className="p-hint" data-slot="quote-meta">
         고객사 {d.account.name} · 기회 {d.opportunity.opportunityNumber} {d.opportunity.name} · 유효기한 {r.validUntil} · 서버 상태 {STATUS_LABEL[r.status]}
       </p>
-      <RevisionHistory lineageId={d.id} revisions={d.revisions} now={FIXED_NOW} />
     </section>
   );
 }

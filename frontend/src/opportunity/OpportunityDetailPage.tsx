@@ -38,6 +38,7 @@ import { CreateQuotationDialog } from '../quotation/QuotationDialogs';
 import { OpportunityQuotationPanel, OpportunityQuotationTab } from '../quotation/OpportunityQuotations';
 import { quotationHref } from '../quotation/api';
 import { TransferDialog } from '../customer/TransferDialog';
+import { AcceptFromOpportunity } from '../quotation-flow/AcceptFromOpportunity';
 import { LoseDialog, ReopenDialog } from './ActionDialogs';
 import { OpportunityFormModal } from './OpportunityForm';
 import { StageHistoryTab } from './StageHistory';
@@ -47,6 +48,7 @@ import { prepareOpportunityAction, usePipelineStages, useApi, type OpportunityDe
 /** 이 화면이 낼 수 있는 행위(서버 이름 = `availableActions[].action`) */
 export const OPPORTUNITY_SPECS: readonly ActionSpec[] = [
   { action: 'update', label: '수정', placement: 'secondary' },
+  { action: 'acceptLatestQuotation', label: '고객 수락 기록', placement: 'primary' },
   { action: 'reopen', label: '재개', placement: 'secondary' },
   { action: 'create-quotation', label: '＋ 견적 작성', placement: 'more' },
   { action: 'transfer', label: '소유자 이관', placement: 'more' },
@@ -101,7 +103,7 @@ function Tracked({ def, api, id, children }: { def: OpportunityListDef; api: Api
   return <>{children(r)}</>;
 }
 
-type Layer = 'edit' | 'lose' | 'reopen' | 'transfer' | 'create-quotation';
+type Layer = 'edit' | 'lose' | 'reopen' | 'transfer' | 'create-quotation' | 'accept';
 
 function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiClient; crumbs: { label: string; to?: string }[]; recordNav: React.ComponentProps<typeof RecordHeader>['recordNav'] }) {
   const qc = useQueryClient();
@@ -137,6 +139,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
     else if (a.action === 'reopen') flow.open('reopen');
     else if (a.action === 'transfer') flow.open('transfer');
     else if (a.action === 'create-quotation') flow.open('create-quotation');
+    else if (a.action === 'acceptLatestQuotation') flow.open('accept');
   };
 
   // 바에 그릴 단계: 활성 진행 단계 + 현재 단계(비활성이어도) + 성공. 실패 단계는 바에 그리지 않는다
@@ -265,7 +268,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
                   </p>
                 )}
               </RelatedSection>
-              {quoteCount !== null && <OpportunityQuotationPanel opportunityId={d.id} count={quoteCount} actions={d.availableActions} onCreate={() => flow.open('create-quotation')} />}
+              {quoteCount !== null && <OpportunityQuotationPanel opportunityId={d.id} count={quoteCount} actions={d.availableActions} onCreate={() => flow.open('create-quotation')} integration={d.integration} />}
               {canAny(me, [PERM.taskRead]) && <OpenTasksPanel target={{ kind: 'opportunity', id: d.id, label: d.name, status: d.status, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
@@ -292,6 +295,17 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
           onClose={flow.close}
           onDone={() => {
             settle();
+            flow.closeSettled();
+          }}
+        />
+      )}
+      {flow.key === 'accept' && (
+        <AcceptFromOpportunity
+          opportunity={d}
+          returnFocus={flow.returnFocus}
+          onClose={flow.close}
+          onDone={() => {
+            settle(); // 수락으로 영업기회가 성공이 된다 — 주 버튼이 사라지므로 초점은 헤더의 다음 요소로
             flow.closeSettled();
           }}
         />
