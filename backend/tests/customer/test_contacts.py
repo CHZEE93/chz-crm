@@ -44,7 +44,11 @@ def test_create_and_detail(env: Env) -> None:
         "accountNumber": acc["accountNumber"],
     }
     assert body["relatedCounts"] == {"activities": 0}  # V4: 활동 모듈이 채운다
-    assert {a["action"] for a in body["availableActions"]} == {"update", "deactivate"}
+    assert {a["action"] for a in body["availableActions"]} == {
+        "update",
+        "deactivate",
+        "log-activity",
+    }
     detail = rep.get(f"{CONTACTS}/{body['id']}")
     assert detail.status_code == 200 and detail.headers["ETag"] == '"1"'
     bad = rep.post(CONTACTS, json={"accountId": acc["id"], "name": "x", "businessEmail": "nope"})
@@ -151,6 +155,7 @@ def test_contacts_of_archived_account_cannot_be_edited(env: Env) -> None:
     assert detail["availableActions"] == [
         {"action": "update", "enabled": False, "reasonCode": "ACCOUNT_ARCHIVED"},
         {"action": "deactivate", "enabled": False, "reasonCode": "ACCOUNT_ARCHIVED"},
+        {"action": "log-activity", "enabled": False, "reasonCode": "ACCOUNT_ARCHIVED"},
     ]
 
 

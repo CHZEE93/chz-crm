@@ -131,6 +131,8 @@ def test_create_detail_and_available_actions(env: Env) -> None:
         {"action": "qualify", "enabled": False, "reasonCode": "LEAD_STEP_SKIPPED"},
         {"action": "disqualify", "enabled": True, "reasonCode": None},
         {"action": "convert", "enabled": False, "reasonCode": "INVALID_STATE_TRANSITION"},
+        {"action": "log-activity", "enabled": True, "reasonCode": None},
+        {"action": "add-task", "enabled": True, "reasonCode": None},
     ]
     detail = rep.get(f"{LEADS}/{body['id']}")
     assert detail.status_code == 200 and detail.headers["ETag"] == '"1"'
@@ -144,6 +146,8 @@ def test_create_detail_and_available_actions(env: Env) -> None:
         "reopen",
         "convert",
         "transfer",
+        "log-activity",
+        "add-task",
     }
 
 

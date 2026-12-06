@@ -97,7 +97,8 @@ def test_create_returns_full_detail_with_location_etag_number_and_audit(env: Env
         "openTasks": 0,
     }
     actions = {a["action"]: a for a in body["availableActions"]}
-    assert set(actions) == {"update", "archive", "add-contact"}  # 재활성화·이관 권한 없음
+    # 재활성화·이관 권한 없음. log-activity·add-task는 V4-BE-b
+    assert set(actions) == {"update", "archive", "add-contact", "log-activity", "add-task"}
     assert [a for a, _ in audit_actions(env, "A", body["id"])] == ["account.create"]
 
 

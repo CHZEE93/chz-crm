@@ -59,6 +59,8 @@ def test_create_defaults_first_open_stage_and_returns_detail(env: Env) -> None:
         "update": (True, None),
         "change-stage": (True, None),
         "lose": (True, None),
+        "log-activity": (True, None),  # V4-BE-b
+        "add-task": (True, None),
     }
     got = rep.get(f"{OPPS}/{body['id']}")
     assert got.status_code == 200
@@ -201,6 +203,8 @@ def test_stage_moves_lose_reopen_transfer_and_history(env: Env) -> None:
         "update": (False, "INVALID_STATE_TRANSITION"),
         "change-stage": (False, "INVALID_STATE_TRANSITION"),
         "lose": (False, "INVALID_STATE_TRANSITION"),
+        "log-activity": (True, None),  # V4-BE-b: 종결 기회에도 활동은 사후 기록
+        "add-task": (False, "TASK_TARGET_CLOSED"),
     }
 
     # 재개: 영업 담당자는 권한 없음(403), 관리자는 사유 필수
