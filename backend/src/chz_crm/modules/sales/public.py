@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
+from chz_crm.shared.api_model import AvailableAction
 from chz_crm.shared.hooks import HookPoint
 
 
@@ -259,6 +260,34 @@ OPPORTUNITY_RELATED_COUNTER: HookPoint[OpportunityRelatedCounter] = HookPoint(
 )
 
 
+@runtime_checkable
+class RelatedActionProvider(Protocol):
+    """Lead·영업기회 단건 `availableActions`에 하류(활동·Task) 행위를 보탠다(api §3.1, V4-BE-b).
+
+    Lead는 상류가 읽은 상태만 넘기고, 영업기회는 고객 보관 여부를 구현이 `customer`로 확인한다.
+    """
+
+    def lead_actions(
+        self, session: Session, *, lead_id: UUID, lead_status: str, authorization: iam.Authorization
+    ) -> Sequence[AvailableAction]: ...
+
+    def opportunity_actions(
+        self,
+        session: Session,
+        *,
+        opportunity_id: UUID,
+        account_id: UUID,
+        opportunity_status: str,
+        authorization: iam.Authorization,
+    ) -> Sequence[AvailableAction]: ...
+
+
+#: 선택 훅(V4-BE-b): 활동 모듈이 `log-activity`·`add-task`를 등록한다. 등록이 없으면 두 행위는 나타나지 않는다.
+RELATED_ACTION_PROVIDER: HookPoint[RelatedActionProvider] = HookPoint(
+    "sales.RelatedActionProvider", RelatedActionProvider
+)
+
+
 from chz_crm.modules.sales.application.activity_links import (  # noqa: E402
     LeadLink,
     OpportunityLink,
@@ -330,6 +359,7 @@ def source_lead_ids(session: Session, opportunity_ids: Sequence[UUID]) -> dict[U
 __all__ = [
     "LEAD_RELATED_COUNTER",
     "OPPORTUNITY_RELATED_COUNTER",
+    "RELATED_ACTION_PROVIDER",
     "LeadLink",
     "LeadRelatedCounter",
     "NewOpportunity",
@@ -337,6 +367,7 @@ __all__ = [
     "OpportunityRef",
     "OpportunityRelatedCounter",
     "OwnedSalesRecords",
+    "RelatedActionProvider",
     "account_related_counter",
     "base_currency_change_guard",
     "code_usage_guard",

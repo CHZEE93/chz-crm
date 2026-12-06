@@ -35,8 +35,10 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     customer.ACCOUNT_ARCHIVE_GUARD,
     customer.ACCOUNT_RELATED_COUNTER,
     customer.CONTACT_RELATED_COUNTER,
+    customer.RELATED_ACTION_PROVIDER,
     sales.LEAD_RELATED_COUNTER,
     sales.OPPORTUNITY_RELATED_COUNTER,
+    sales.RELATED_ACTION_PROVIDER,
 )
 
 
@@ -88,6 +90,13 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
         sales.OPPORTUNITY_RELATED_COUNTER,
         activity.opportunity_related_counter(),
         provider="activity",
+    )
+    # V4-BE-b: 단건 availableActions의 `log-activity`·`add-task`(구현이 없으면 두 행위는 나타나지 않는다)
+    registry.register(
+        customer.RELATED_ACTION_PROVIDER, activity.customer_related_actions(), provider="activity"
+    )
+    registry.register(
+        sales.RELATED_ACTION_PROVIDER, activity.sales_related_actions(), provider="activity"
     )
     registry.register(
         iam.BASE_CURRENCY_CHANGE_GUARD, sales.base_currency_change_guard(), provider="sales"

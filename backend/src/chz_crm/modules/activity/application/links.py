@@ -45,6 +45,16 @@ class Links:
     opportunity_id: UUID | None
 
 
+def lead_closed(status: str) -> bool:
+    """새 Task를 받을 수 없는 Lead 상태인가(`link_state_rejection`과 `availableActions`가 같이 쓴다)."""
+    return status in LEAD_CLOSED
+
+
+def opportunity_closed(status: str) -> bool:
+    """새 Task를 받을 수 없는 영업기회 상태인가(진행 중이 아니면 성공·실패)."""
+    return status != OPPORTUNITY_OPEN
+
+
 def link_state_rejection(
     session: Session,
     authorization: iam.Authorization,
@@ -62,7 +72,7 @@ def link_state_rejection(
     """
     if not new_task:
         return
-    if lead is not None and lead.status in LEAD_CLOSED:
+    if lead is not None and lead_closed(lead.status):
         related: list[RelatedRef] = []
         if lead.status == "CONVERTED" and lead.converted_opportunity_id is not None:
             opp = sales.resolve_opportunity(session, authorization, lead.converted_opportunity_id)
@@ -78,7 +88,7 @@ def link_state_rejection(
             "전환되었거나 부적격으로 종료된 Lead에는 새 작업을 만들 수 없습니다. 진행 중인 영업기회에 등록해 주세요.",
             related,
         )
-    if opportunity is not None and opportunity.status != OPPORTUNITY_OPEN:
+    if opportunity is not None and opportunity_closed(opportunity.status):
         raise err.task_target_closed(
             "성공 또는 실패로 종료된 영업기회에는 새 작업을 만들 수 없습니다. 진행 중인 대상에 등록해 주세요."
         )
