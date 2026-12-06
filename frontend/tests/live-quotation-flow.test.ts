@@ -8,7 +8,7 @@
  * 반복 실행 가능: 실행마다 고유한 고객·기회·상품을 만든다. 시계를 조작하지 않는다 — 유효기간 경과(QUOTATION_EXPIRED)는 만들 수 없어 대조하지 않는다.
  * 증빙 참조 등 입력은 가상 값이다.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { ApiError } from '../src/api';
 import type { OpportunityDetail, PageQuotationItem, PipelineStageList, QuotationDetail, QuotationRevisionDetail } from '../src/api/generated';
 import { prepareOpportunityAction } from '../src/opportunity/api';
@@ -69,7 +69,8 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     return { opp, q: await getQuote(q.id, c) };
   }
 
-  it('준비: 로그인 3종(세션 공유), 고객·담당자 둘·상품·단계 목록(allowsQuoteSend)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
@@ -79,6 +80,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
     productId = (await admin.api.prepareCreate<{ id: string }>('/products', { code: `${tag}-P`, name: `${tag} 품목`, type: 'GOODS', uomId, basePrice: '1000.0000', isSellable: true }).send()).data.id;
     stages = (await rep.api.get<PipelineStageList>('/pipeline-stages')).data.items;
+  }, 30_000);
+
+  it('준비: 단계 목록(allowsQuoteSend)', async () => {
     expect(stages.filter((s) => s.allowsQuoteSend).map((s) => s.stageKey).sort()).toEqual(['NEGOTIATION', 'PROPOSAL']);
     expect(stages.find((s) => s.stageKey === 'QUALIFICATION')!.allowsQuoteSend).toBe(false);
   });

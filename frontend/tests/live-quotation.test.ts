@@ -8,7 +8,7 @@
  * **만들 수 없어 대조하지 않은 것**: 작성중이 아닌 개정(승인 대기·반려·철회·발송·수락 — 상태 전이 API는 다음 단위(C-09)라 라이브로 만들 수 없다)에서의
  * `revise` 성공·`QUOTATION_NOT_EDITABLE`·`NOT_LATEST_REVISION`, `quotation.create` 권한이 없는 역할의 `create-quotation` 항목 없음(그런 역할이 영업기회를 읽을 수 없다).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api';
 import type { OpportunityDetail, PageQuotationItem, QuotationCalculateOut, QuotationDetail, QuotationRevisionDetail, QuotationRevisionList } from '../src/api/generated';
 import { calculate, lineageRef, prepareCreateQuotation, preparePutLines, prepareRevise, prepareUpdateRevision, revisionRef } from '../src/quotation/api';
@@ -61,7 +61,8 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   const putLines = (c: Client, q: QuotationDetail | { id: string }, rev: { revisionNo: number; version: number }, lines: unknown[]) =>
     preparePutLines(c.api, revisionRef(q.id, rev), { lines: lines as never }).send();
 
-  it('준비: 로그인 3종, 고객·담당자 둘·영업기회(담당자 지정)·상품 둘 / 운영 관리자는 견적 권한이 없다(목록·생성 403)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
@@ -72,6 +73,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
     goods = await product('G', 'GOODS', '1001.0000');
     service = await product('S', 'SERVICE', '2500.5000');
+  }, 30_000);
+
+  it('준비: 운영 관리자는 견적 권한이 없다(목록·생성 403)', async () => {
     expect((await failure(admin.api.get('/quotations'))).problem.status).toBe(403);
     expect((await failure(prepareCreateQuotation(admin.api, { opportunityId: opp.id, validUntil: FAR }).send())).problem.status).toBe(403);
   });

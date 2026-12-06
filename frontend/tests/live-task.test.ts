@@ -5,7 +5,7 @@
  * 시드 사용자: 영업 담당자(sales-rep)·영업 관리자(sales-manager) = `CRM_LIVE_DEV_PASSWORD`, 운영 관리자 = `CRM_LIVE_ADMIN_*`(Task 권한 없음).
  * 현재 날짜에 의존하지 않는다: 기한은 아주 먼 과거(2001-01-01 = 지연)·먼 미래(2099-…)로 정해, 오늘·이번 주 경계는 건드리지 않는다.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { describeError } from '../src/api';
 import type { TaskDetail, TaskItem } from '../src/api/generated';
 import { liveSignIn } from './helpers/liveClient';
@@ -46,7 +46,8 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   let t1: TaskDetail; // 연체 기한(날짜만), 영업기회 연결
   let t2: TaskDetail; // 미래 기한(시각 포함), Lead 연결
 
-  it('준비: 로그인 3종·구성원·고객·영업기회·Lead·전환 Lead / 운영 관리자는 Task 권한이 없다(403)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
@@ -57,6 +58,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     lead = await makeLead(rep, `${tag} Lead`);
     convLead = await convertLead(rep, await makeLead(rep, `${tag} 전환Lead`, true), repId, tag, registrationNo());
     convOppId = convLead.conversion!.opportunity!.id;
+  }, 30_000);
+
+  it('준비: 운영 관리자는 Task 권한이 없다(403)', async () => {
     expect((await failure(admin.api.get('/tasks'))).problem.status).toBe(403);
   });
 

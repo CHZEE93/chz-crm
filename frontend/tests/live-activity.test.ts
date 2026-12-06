@@ -5,7 +5,7 @@
  * 시드 사용자: 영업 담당자(sales-rep)·영업 관리자(sales-manager) = `CRM_LIVE_DEV_PASSWORD`, 운영 관리자 = `CRM_LIVE_ADMIN_*`(활동 권한 없음).
  * 실행마다 고유한 꼬리표로 고객·담당자·Lead·영업기회를 만들고, 결과는 그 id로만 판정한다(남의 데이터 건수에 기대지 않음).
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { ActivityDetail, ActivityItem, CursorPageActivityItem } from '../src/api/generated';
 import { liveSignIn } from './helpers/liveClient';
 import { convertLead, disqualifyLead, failure, fieldsOf, loseOpportunity, makeAccount, makeContact, makeLead, makeOpportunity, registrationNo, tagOf } from './helpers/liveRecords';
@@ -37,7 +37,8 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
   let convLead: Awaited<ReturnType<typeof convertLead>>;
   let convOppId: string;
 
-  it('준비: 로그인 3종, 고객·담당자·영업기회·Lead(적격→전환)를 만든다 / 운영 관리자는 활동 권한이 없다(403)', async () => {
+  // 준비(로그인·데이터 생성 호출 여러 개)는 시험 본문 5초 제한이 아니라 훅에서 한다 — 같은 컨테이너에서 파일들이 병렬로 돌아 무부하에서도 2~4.4초가 걸렸다(docs/test-load-stability.md)
+  beforeAll(async () => {
     rep = await liveSignIn(base!, repEmail, devPassword!);
     mgr = await liveSignIn(base!, managerEmail, devPassword!);
     admin = await liveSignIn(base!, adminEmail!, adminPassword!);
@@ -51,6 +52,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const me = (await rep.api.get<{ user: { id: string } }>('/auth/me')).data.user.id;
     convLead = await convertLead(rep, q, me, tag, registrationNo());
     convOppId = convLead.conversion!.opportunity!.id;
+  }, 30_000);
+
+  it('준비: 운영 관리자는 활동 권한이 없다(403)', async () => {
     expect((await failure(admin.api.get('/activities'))).problem.status).toBe(403);
   });
 

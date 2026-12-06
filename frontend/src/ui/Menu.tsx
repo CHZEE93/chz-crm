@@ -47,6 +47,8 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  // 메뉴 위치를 잡은 때의 버튼 좌표 — 스크롤로 버튼이 실제로 움직였을 때만 닫는다(아래 onScroll)
+  const anchorRef = useRef<{ top: number; left: number } | null>(null);
 
   const close = (focusButton: boolean) => {
     setOpen(false);
@@ -58,6 +60,7 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
   useLayoutEffect(() => {
     if (!open || !btnRef.current || !menuRef.current) return;
     const r = btnRef.current.getBoundingClientRect();
+    anchorRef.current = { top: r.top, left: r.left };
     const w = menuRef.current.offsetWidth;
     const h = menuRef.current.offsetHeight;
     let left = alignEnd ? r.right - w : r.left;
@@ -96,6 +99,11 @@ export function MenuButton({ items, menuLabel, buttonLabel, className, children,
     };
     const onScroll = (e: Event) => {
       if (menuRef.current?.contains(e.target as Node)) return;
+      // 스크롤 이벤트는 다음 프레임에 전달된다 — 메뉴를 열기 전에 끝난 스크롤(방금 버튼에 초점이 가며 행이 보이게 밀린 것)의
+      // 이벤트가 메뉴가 열린 뒤 도착해도 버튼이 제자리면 닫지 않는다. 메뉴는 fixed라 버튼이 움직였을 때만 떨어진다
+      const a = anchorRef.current;
+      const r = btnRef.current?.getBoundingClientRect();
+      if (a && r && Math.abs(r.top - a.top) < 0.5 && Math.abs(r.left - a.left) < 0.5) return;
       close(false);
     };
     const onResize = () => close(false);
