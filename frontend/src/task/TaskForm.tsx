@@ -19,7 +19,7 @@ import { LookupSelect, memberLabel, useAssignableMembers } from '../lookups';
 import type { FocusTarget } from '../ui/focus';
 import { useApi } from '../customer/api';
 import { DueFields, dueBody, emptyDue, type DueValues } from './DueFields';
-import { LINK_KIND_LABEL, formatDue, preparePatchTask, prepareCreateTask, TASK_RESOURCE, type Task, type TaskCreateIn, type TaskDetail, type TaskLink } from './tasks';
+import { CLOSED_TARGET_LABEL, LINK_KIND_LABEL, canLinkTask, formatDue, preparePatchTask, prepareCreateTask, TASK_RESOURCE, type Task, type TaskCreateIn, type TaskDetail, type TaskLink } from './tasks';
 
 type LinkKind = TaskLink['kind'];
 type LinkChoice = 'none' | LinkKind;
@@ -78,6 +78,11 @@ export function TaskFormModal(props: TaskFormModalProps) {
     link: prefill?.link ? { value: prefill.link.id, label: prefill.link.label } : null,
   }));
   const [latestNote, setLatestNote] = useState<string | null>(null);
+  /** 후속 Task의 원본 연결이 종결이라 서버가 거부하면(409 TASK_TARGET_CLOSED) 연결을 직접 고르게 푼다 */
+  const [freeLinks, setFreeLinks] = useState(false);
+  /** 거부 뒤 로 연결을 바꾼 횟수 — 종류 전환 때 선택을 비우는 규칙이 이 바꿈은 건너뛰게 한다 */
+  const [swap, setSwap] = useState(0);
+  const fixedLinks = !!followUp && !freeLinks;
 
   const form = useAppForm<Values, TaskDetail>({
     defaultValues: initial,
@@ -92,8 +97,8 @@ export function TaskFormModal(props: TaskFormModalProps) {
       const body: TaskCreateIn = { title: t(v.title), ...dueBody(v, timezone) };
       if (t(v.description)) body.description = t(v.description);
       if (v.ownerUserId && v.ownerUserId !== user.id) body.ownerUserId = v.ownerUserId;
-      if (followUp) {
-        body.reopenedFromTaskId = followUp.taskId;
+      if (followUp) body.reopenedFromTaskId = followUp.taskId;
+      if (fixedLinks) {
         if (followUp.opportunity) body.opportunityId = followUp.opportunity.id;
         if (followUp.lead) body.leadId = followUp.lead.id;
         if (followUp.account) body.accountId = followUp.account.id;
@@ -150,7 +155,7 @@ export function TaskFormModal(props: TaskFormModalProps) {
           {latestNote}
         </p>
       )}
-      <ServerHints me={user.id} />
+      <ServerHints me={user.id} onTargetClosed={() => followUp && setFreeLinks(true)} />
       <TextField name="title" label="제목" required maxLength={200} autoFocus />
       {!edit && <DueFields />}
       {!edit &&
@@ -173,14 +178,15 @@ export function TaskFormModal(props: TaskFormModalProps) {
             <span className="p-hint">영업 담당자는 본인에게만 배정할 수 있습니다.</span>
           </div>
         ))}
-      {!edit && (followUp ? <FixedLinks followUp={followUp} /> : <LinkFields lockedKind={prefill?.link?.kind} />)}
+      {!edit && (fixedLinks ? <FixedLinks followUp={followUp} /> : <LinkFields lockedKind={prefill?.link?.kind} swap={swap} />)}
+      {!edit && <ClosedTargetHint onSwap={() => setSwap((n) => n + 1)} />}
       <TextAreaField name="description" label="메모" maxLength={2000} />
     </ModalForm>
   );
 }
 
 /** 서버가 필드 없이 준 거부를 해당 칸 아래에도 표시(배너는 그대로 남는다) */
-function ServerHints({ me }: { me: string }) {
+function ServerHints({ me, onTargetClosed }: { me: string; onTargetClosed: () => void }) {
   const form = useFormScope();
   const problem = form.problem;
   const { setError, getValues } = form.methods;
@@ -190,7 +196,13 @@ function ServerHints({ me }: { me: string }) {
     const message = problem.display.message;
     if (code === 'INACTIVE_ASSIGNEE') setError('ownerUserId', { type: 'server', message });
     else if (code === 'ACCOUNT_ARCHIVED') setError('link', { type: 'server', message });
+    else if (code === 'TASK_TARGET_CLOSED') {
+      onTargetClosed();
+      setError('link', { type: 'server', message });
+    }
     else if (code === 'FORBIDDEN' && problem.display.status === 403 && (getValues('ownerUserId') as string) !== me) setError('ownerUserId', { type: 'server', message });
+    // onTargetClosed는 상태 갱신자만 부른다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problem, setError, getValues, me]);
   return null;
 }
@@ -219,30 +231,43 @@ const KIND_OPTIONS: readonly (Option & { perm: typeof PERM.opportunityRead | typ
   { value: 'account', label: LINK_KIND_LABEL.account, perm: PERM.accountRead },
 ];
 
-function LinkFields({ lockedKind }: { lockedKind?: LinkKind }) {
+function LinkFields({ lockedKind, swap }: { lockedKind?: LinkKind; swap: number }) {
   const api = useApi();
   const user = useCurrentUser();
   const { methods } = useFormScope();
   const kind = useWatch({ control: methods.control, name: 'linkKind' }) as LinkChoice;
   const first = useRef(true);
+  const lastSwap = useRef(swap);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (lastSwap.current !== swap) {
+      lastSwap.current = swap; // `연결 바꾸기`로 종류와 대상을 함께 바꾼 경우는 비우지 않는다
+      return;
+    }
     methods.setValue('link', null, { shouldDirty: true }); // 종류를 바꾸면 고른 대상을 비운다
-  }, [kind, methods]);
+  }, [kind, swap, methods]);
   const options = KIND_OPTIONS.filter((o) => (lockedKind ? o.value === lockedKind : !o.perm || canAny(user, [o.perm])));
 
   const search = async (q: string, signal: AbortSignal): Promise<readonly ComboOption[]> => {
     const query = { q: q.trim() || undefined, pageSize: 20 };
     if (kind === 'opportunity') {
-      const r = await api.get<{ items: { id: string; name: string; opportunityNumber: string }[] }>('/opportunities', { query: { ...query, sort: 'name' }, signal });
-      return r.data.items.map((o) => ({ value: o.id, label: o.name, detail: o.opportunityNumber }));
+      const r = await api.get<{ items: { id: string; name: string; opportunityNumber: string; status?: string }[] }>('/opportunities', { query: { ...query, sort: 'name' }, signal });
+      // 성공·실패(종결) 영업기회는 새 Task를 붙일 수 없다(서버 409 TASK_TARGET_CLOSED) — 종결 표시와 함께 선택을 막는다
+      return r.data.items.map((o) => {
+        const closed = !canLinkTask({ kind: 'opportunity', status: o.status });
+        return { value: o.id, label: o.name, detail: closed ? `${o.opportunityNumber} · 종결(${CLOSED_TARGET_LABEL[o.status ?? ''] ?? ''})` : o.opportunityNumber, disabled: closed };
+      });
     }
     if (kind === 'lead') {
-      const r = await api.get<{ items: { id: string; companyName: string; contactName: string | null }[] }>('/leads', { query, signal });
-      return r.data.items.map((l) => ({ value: l.id, label: l.companyName, detail: l.contactName ?? undefined }));
+      const r = await api.get<{ items: { id: string; companyName: string; contactName: string | null; status?: string }[] }>('/leads', { query, signal });
+      // 전환 완료·부적격 Lead도 마찬가지
+      return r.data.items.map((l) => {
+        const closed = !canLinkTask({ kind: 'lead', status: l.status });
+        return { value: l.id, label: l.companyName, detail: closed ? `종결(${CLOSED_TARGET_LABEL[l.status ?? ''] ?? ''})` : (l.contactName ?? undefined), disabled: closed };
+      });
     }
     const r = await api.get<{ items: { id: string; name: string; accountNumber: string }[] }>('/accounts', { query: { ...query, status: 'ACTIVE', sort: 'name' }, signal });
     return r.data.items.map((a) => ({ value: a.id, label: a.name, detail: a.accountNumber }));
@@ -262,5 +287,50 @@ function LinkFields({ lockedKind }: { lockedKind?: LinkKind }) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * 409 `TASK_TARGET_CLOSED`(종결된 대상에 새 Task) — 연결 칸 아래 안내. `related[]`에 진행 중 영업기회가 있으면(전환 완료 Lead의 연결 기회)
+ * `'<이름>'(으)로 연결 바꾸기` 버튼 한 번으로 연결 종류·대상을 그 영업기회로 바꾼다(다시 저장은 `등록`). 없으면 `진행 중인 대상을 선택하세요.` 안내만.
+ */
+function ClosedTargetHint({ onSwap }: { onSwap: () => void }) {
+  const form = useFormScope();
+  const problem = form.problem;
+  const [swapped, setSwapped] = useState<string | null>(null);
+  const { setValue, clearErrors } = form.methods;
+  if (!problem || problem.display.code !== 'TASK_TARGET_CLOSED') {
+    return swapped ? (
+      <p className="p-hint" role="status" data-slot="link-swapped">
+        연결을 「{swapped}」(으)로 바꿨습니다. 등록을 눌러 저장하세요.
+      </p>
+    ) : null;
+  }
+  const open = problem.display.related.filter((r) => r.type === 'opportunity');
+  return (
+    <div className="c-closed-target" data-slot="closed-target">
+      {open.length === 0 ? (
+        <p className="p-hint">진행 중인 대상을 선택하세요.</p>
+      ) : (
+        open.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            className="p-btn outline"
+            data-action="swap-link"
+            onClick={() => {
+              onSwap();
+              setValue('linkKind', 'opportunity', { shouldDirty: true });
+              setValue('link', { value: r.id, label: r.label }, { shouldDirty: true });
+              clearErrors('link');
+              form.dismissProblem();
+              setSwapped(r.label);
+            }}
+          >
+            {`'${r.label}'(으)로 연결 바꾸기`}
+          </button>
+        ))
+      )}
+    </div>
   );
 }

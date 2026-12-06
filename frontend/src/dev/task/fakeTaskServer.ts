@@ -25,10 +25,15 @@ export const MEMBERS = [
 ];
 
 const OPPS = [
-  { id: 'op-0412', name: '라인 증설', opportunityNumber: 'OP-0412' },
-  { id: 'op-0413', name: '공조 설비 개선', opportunityNumber: 'OP-0413' },
+  { id: 'op-0412', name: '라인 증설', opportunityNumber: 'OP-0412', status: 'OPEN' },
+  { id: 'op-0413', name: '공조 설비 개선', opportunityNumber: 'OP-0413', status: 'OPEN' },
+  { id: 'op-0420', name: '수주 완료 건', opportunityNumber: 'OP-0420', status: 'WON' },
 ];
-const LEADS = [{ id: 'ld-101', companyName: '한빛정밀', contactName: '오세진' }];
+const LEADS = [
+  { id: 'ld-101', companyName: '한빛정밀', contactName: '오세진', status: 'QUALIFIED' },
+  { id: 'ld-conv', companyName: '전환된 상사', contactName: null, status: 'CONVERTED' },
+  { id: 'ld-dq', companyName: '부적격 상사', contactName: null, status: 'DISQUALIFIED' },
+];
 const ACCOUNTS = [
   { id: 'ac-1', name: '세림전자', accountNumber: 'AC-0001' },
   { id: 'ac-2', name: '우진어패럴', accountNumber: 'AC-0002' },
@@ -185,6 +190,13 @@ export function createFakeTaskServer({ role = 'rep', tasks = seedTasks() }: { ro
       if (role === 'rep' && body.ownerUserId && body.ownerUserId !== me.id) return problem(403, 'FORBIDDEN');
       if (body.ownerUserId === INACTIVE.id) return problem(409, 'INACTIVE_ASSIGNEE');
       if (body.accountId === 'ac-archived') return problem(409, 'ACCOUNT_ARCHIVED');
+      // 종결 대상(전환 완료·부적격 Lead, 성공·실패 영업기회)에는 새 Task 불가 — 연결 대상 중 하나라도 종결이면 거부. 전환된 Lead면 연결된 진행 중 영업기회를 related로
+      const lead = LEADS.find((l) => l.id === body.leadId);
+      const opp = OPPS.find((o) => o.id === body.opportunityId);
+      if ((lead && (lead.status === 'CONVERTED' || lead.status === 'DISQUALIFIED')) || (opp && opp.status !== 'OPEN')) {
+        const related = lead?.status === 'CONVERTED' ? [{ type: 'opportunity', id: OPPS[0]!.id, label: OPPS[0]!.name }] : [];
+        return problem(409, 'TASK_TARGET_CLOSED', { nextAction: 'CHOOSE_OPEN_TARGET', related });
+      }
       const owner = MEMBERS.find((m) => m.userId === (body.ownerUserId ?? me.id));
       const t: FakeTask = {
         id: `t-${++seq}`,

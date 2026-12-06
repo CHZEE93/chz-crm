@@ -45,6 +45,13 @@
 - 수정: 제목·메모만(계약 `TaskPatchIn`), If-Match. 기한·담당은 각 행위로.
 - 오류 매핑: 422 필드(`title`·`dueDate`·`dueAt`·`ownerUserId`, `accountId`/`leadId`/`opportunityId` → 연결 칸), 409 `INACTIVE_ASSIGNEE` → 담당 칸, 409 `ACCOUNT_ARCHIVED` → 연결 칸(배너도 함께), 412 → 최신 내용 불러오기.
 
+## 종결 대상에 새 Task (계약 32cf45b — 409 TASK_TARGET_CLOSED, nextAction CHOOSE_OPEN_TARGET)
+
+- 전환 완료·부적격 Lead, 성공·실패 영업기회(연결 대상 중 하나라도)에 `POST /tasks`는 거부된다. 고객은 보관(ACCOUNT_ARCHIVED)만. 이미 있던 Task의 행위(완료·취소·기한 변경·재배정·수정)는 대상이 종결돼도 막히지 않는다 — 화면도 막지 않는다.
+- 오류 매핑표(`api/errorCatalog.ts`): 문구 `종결된 대상에는 새 Task를 만들 수 없습니다. 진행 중인 대상을 선택해주세요.`(원인 + 다음 조치), 표시 = 연결 칸(field), `CHOOSE_OPEN_TARGET` = 화면이 처리(버튼 이름 없음). screen-spec §10 표에는 아직 없다 — 문서 반영은 Architect 묶음.
+- 등록 폼: 409가 오면 연결 칸 아래에 같은 문구(+ 배너). `related[]`에 진행 중 영업기회가 있으면 `'<이름>'(으)로 연결 바꾸기` 버튼 한 번으로 연결 종류·대상을 그 영업기회로 바꾼다(저장은 `등록`을 다시 누른다). 비면 `진행 중인 대상을 선택하세요.` 안내만. 후속 Task의 원본 연결이 종결이라 거부되면 읽기 전용 연결이 풀려 직접 고를 수 있다(원본 참조는 유지).
+- 연결 검색: 응답에 상태가 있어(영업기회 `status` WON·LOST, Lead `status` CONVERTED·DISQUALIFIED) 종결 대상은 `… 종결` 표시와 함께 보이되 고를 수 없다(공통 `ComboOption.disabled` 추가). 고객은 활성만 검색.
+
 ## 상태 영역 이름(`data-state-region`)
 
 `task-list`(목록: loading·empty·no-results·error) · `task-detail`(서랍 본문) · `owner-select`(구성원 조회: loading·error·ready) · `toast`(공통).
@@ -56,7 +63,11 @@
 3. 서랍 상태를 URL(`?task=`)에 둔다. 닫으면 `replace`로 목록 조건만 남긴다. 닫은 뒤 초점은 연 요소 → 그 행 링크 → 첫 행 링크 → `＋ 신규 Task` 순.
 4. 완료 확인 창은 screen-spec §8 규정대로 둔다(체크·서랍 공통). 완료한 행이 빠진 뒤 초점은 다음 행의 완료 체크(없으면 `＋ 신규 Task`).
 5. 지연 표시 글자 `지남`(요청 지시). 서랍 상태 칩 `열림|완료|취소` + 지연·오늘 칩.
-6. 새 Task를 붙일 수 있는 대상 조건은 `canLinkTask` 한 곳(지금은 항상 허용 — 서버 동작).
+6. 새 Task를 붙일 수 있는 대상 조건은 `canLinkTask` 한 곳(32cf45b 이후: 종결 Lead·영업기회 거부 — 검색 후보를 막는 데 쓴다. 서버 거부는 409로도 처리).
+
+## 건드린 공통 파일
+
+`src/app/routes.tsx`(Task 경로 한 줄) · `src/auth/user.ts`(PERM: taskCreate·taskComplete·taskReassign) · `src/auth/fakeUsers.ts`·`scripts/mock-auth.mjs`(영업 역할에 task.create·task.complete, 관리자에 task.reassign) · `src/api/errorCatalog.ts`(TASK_TARGET_CLOSED·CHOOSE_OPEN_TARGET) · `src/forms/Combobox.tsx`(`disabled` 후보) · `src/styles/crm-ext.css`(Task 조각 CSS) · `eslint.config.js`·`package.json`(task-check) · `tests/shell.test.tsx`(Task는 더 이상 자리 표시 아님) · `tests/error-catalog.test.ts`.
 
 ## 계약에 없어 뺀 것 · 문서와 계약의 차이
 

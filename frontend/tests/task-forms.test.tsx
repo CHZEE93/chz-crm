@@ -158,6 +158,83 @@ describe('등록', () => {
   });
 });
 
+describe('종결 대상(409 TASK_TARGET_CLOSED, 계약 32cf45b)', () => {
+  const lead = { kind: 'lead' as const, id: 'ld-conv', label: '전환된 상사' };
+  const newWith = async (prefill: { link?: { kind: 'lead' | 'opportunity'; id: string; label: string } }) => {
+    const env = renderTaskModal((close) => <TaskFormModal mode="create" prefill={prefill} onClose={close} onSaved={close} />);
+    return { ...env, d: await screen.findByRole('dialog', { name: 'Task를 등록합니다.' }) };
+  };
+
+  it('연결 검색: 종결된 영업기회·Lead는 종결 표시와 함께 보이되 선택할 수 없다', async () => {
+    const u = user();
+    const { d } = await newForm();
+    await u.click(within(d).getByRole('radio', { name: '영업기회' }));
+    await u.click(within(d).getByRole('combobox', { name: /연결할 영업기회/ }));
+    await u.paste('건');
+    const won = await screen.findByRole('option', { name: /수주 완료 건/ });
+    expect(won.getAttribute('aria-disabled')).toBe('true');
+    expect(won.textContent).toContain('종결(성공)');
+    await u.click(won);
+    expect((within(d).getByRole('combobox', { name: /연결할 영업기회/ }) as HTMLInputElement).value).not.toBe('수주 완료 건'); // 선택되지 않는다
+    await u.click(within(d).getByRole('radio', { name: 'Lead' }));
+    await u.click(within(d).getByRole('combobox', { name: /연결할 Lead/ }));
+    await u.paste('상사');
+    expect((await screen.findByRole('option', { name: /전환된 상사/ })).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('option', { name: /부적격 상사/ }).textContent).toContain('종결(부적격)');
+  });
+
+  it('전환 완료 Lead → 409: 연결 칸에 안내 + related의 진행 중 영업기회로 `연결 바꾸기` 한 번 → 영업기회로 다시 저장', async () => {
+    const u = user();
+    const { server, d } = await newWith({ link: lead });
+    await u.type(within(d).getByLabelText('제목'), '전환 후 확인');
+    setDate(d, '기한', '2026-12-04');
+    await u.click(submitBtn(d));
+    const field = await within(d).findByRole('combobox', { name: /연결할 Lead/ });
+    await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    expect(d.querySelector('[data-field-error]')?.textContent).toBe('종결된 대상에는 새 Task를 만들 수 없습니다. 진행 중인 대상을 선택해주세요.');
+    const swap = within(d).getByRole('button', { name: "'라인 증설'(으)로 연결 바꾸기" });
+    await u.click(swap);
+    const combo = within(d).getByRole('combobox', { name: /연결할 영업기회/ }) as HTMLInputElement;
+    expect(combo.value).toBe('라인 증설');
+    expect(combo.getAttribute('aria-invalid')).toBeNull();
+    expect(d.querySelector('[data-slot="link-swapped"]')?.textContent).toContain('라인 증설');
+    await u.click(submitBtn(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const bodies = posts(server, /^\/tasks$/).map((r) => r.body);
+    expect(bodies[0]).toMatchObject({ leadId: 'ld-conv' });
+    expect(bodies[1]).toEqual({ title: '전환 후 확인', dueDate: '2026-12-04', opportunityId: 'op-0412' });
+  });
+
+  it('related가 비면(성공한 영업기회 등) 버튼 없이 `진행 중인 대상을 선택하세요.` 안내만', async () => {
+    const u = user();
+    const { d } = await newWith({ link: { kind: 'opportunity', id: 'op-0420', label: '수주 완료 건' } });
+    await u.type(within(d).getByLabelText('제목'), 'X');
+    setDate(d, '기한', '2026-12-04');
+    await u.click(submitBtn(d));
+    await waitFor(() => expect(d.querySelector('[data-slot="closed-target"]')).toBeTruthy());
+    expect(d.querySelector('[data-slot="closed-target"]')?.textContent).toBe('진행 중인 대상을 선택하세요.');
+    expect(within(d).queryByRole('button', { name: /연결 바꾸기/ })).toBeNull();
+    await waitFor(() => expect(d.querySelector('[data-field-error]')?.textContent ?? '').toContain('종결된 대상'));
+  });
+
+  it('후속 Task의 원본 연결이 종결이면 연결을 직접 고르게 풀린다(원본 참조는 유지)', async () => {
+    const u = user();
+    const followUp = { taskId: 't-9', title: '원본', opportunity: null, lead: { id: 'ld-conv', companyName: '전환된 상사' }, account: null };
+    const { server } = renderTaskModal((close) => <TaskFormModal mode="create" prefill={{ followUpOf: followUp }} onClose={close} onSaved={close} />);
+    const d = await screen.findByRole('dialog', { name: '후속 Task를 등록합니다.' });
+    expect(d.querySelector('[data-slot="links-fixed"]')).toBeTruthy();
+    await u.type(within(d).getByLabelText('제목'), '후속');
+    setDate(d, '기한', '2026-12-04');
+    await u.click(submitBtn(d));
+    await waitFor(() => expect(d.querySelector('[data-slot="links-fixed"]')).toBeNull());
+    await u.click(within(d).getByRole('button', { name: "'라인 증설'(으)로 연결 바꾸기" }));
+    await u.click(submitBtn(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts(server, /^\/tasks$/).at(-1)!.body).toEqual({ title: '후속', dueDate: '2026-12-04', reopenedFromTaskId: 't-9', opportunityId: 'op-0412' });
+  });
+
+});
+
 describe('수정', () => {
   it('제목·메모만 수정(기한·담당·연결은 안내), 412는 입력을 둔 채 최신 내용 불러오기', async () => {
     const u = user();

@@ -663,6 +663,7 @@ a.p-btn { text-decoration: none; }
 .p-app .c-task-chips { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .p-app .c-sec-h { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
 .p-app .c-memo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-app .c-combo-opt[aria-disabled="true"] { color: var(--p-text-2); cursor: not-allowed; }
 .p-app .c-check-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .p-app .c-drawer-f .c-actions { margin-left: auto; }
 .p-app [data-state-region="task-list"] .p-table td, .p-app [data-state-region="task-list"] .p-table th { white-space: normal; overflow-wrap: anywhere; }

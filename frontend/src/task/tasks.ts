@@ -156,13 +156,17 @@ export function taskLinks(t: Pick<Task, 'opportunity' | 'lead' | 'account'>): Ta
 export const LINK_KIND_LABEL: Record<TaskLink['kind'], string> = { opportunity: '영업기회', lead: 'Lead', account: '고객사' };
 
 /**
- * 새 Task를 붙일 수 있는 연결 대상인가. 지금은 서버 동작을 따라 항상 허용한다(보관 고객만 서버가 409 ACCOUNT_ARCHIVED로 막는다).
- * 전환 완료·부적격 Lead, 종료된 영업기회에 막을지는 PM 결정 뒤 이 함수만 바꾼다.
+ * 새 Task를 붙일 수 있는 연결 대상인가(계약 32cf45b, Domain Expert 판정): 전환 완료·부적격 Lead와 성공·실패 영업기회는 거부(409 TASK_TARGET_CLOSED).
+ * 고객은 종결 상태가 없고 보관 고객만 서버가 409 ACCOUNT_ARCHIVED로 막는다(검색이 활성 고객만 준다). 막는 조건은 이 함수 한 곳이다.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function canLinkTask(_target: { kind: TaskLink['kind']; status?: string }): boolean {
+export function canLinkTask(target: { kind: TaskLink['kind']; status?: string }): boolean {
+  if (target.kind === 'opportunity') return target.status !== 'WON' && target.status !== 'LOST';
+  if (target.kind === 'lead') return target.status !== 'CONVERTED' && target.status !== 'DISQUALIFIED';
   return true;
 }
+
+/** 종결 대상의 표시 사유(연결 검색 후보의 보조 글자) */
+export const CLOSED_TARGET_LABEL: Record<string, string> = { WON: '성공', LOST: '실패', CONVERTED: '전환 완료', DISQUALIFIED: '부적격' };
 
 // ---------------------------------------------------------------- 호출
 
