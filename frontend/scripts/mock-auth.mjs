@@ -4,10 +4,10 @@
 // 권한 묶음은 api-conventions §3.2·ui-sitemap §2.3의 메뉴 노출에 필요한 것만(역할 4종).
 
 const COMPANY = { id: '0192a8f0-0000-7000-8000-000000000001', name: '데모 기업(가상)' };
-const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'opportunity.read', 'opportunity.create', 'opportunity.update', 'opportunity.change_stage', 'opportunity.lose', 'account.read', 'account.create', 'contact.read', 'contact.create', 'activity.read', 'activity.create', 'quotation.read', 'quotation.create', 'catalog.read'];
+const SALES_COMMON = ['task.read', 'report.read', 'lead.read', 'lead.create', 'opportunity.read', 'opportunity.create', 'opportunity.update', 'opportunity.change_stage', 'opportunity.lose', 'account.read', 'account.create', 'contact.read', 'contact.create', 'activity.read', 'activity.create', 'task.create', 'task.complete', 'quotation.read', 'quotation.create', 'catalog.read'];
 const FULL = {
   SALES_REP: SALES_COMMON,
-  SALES_MANAGER: [...SALES_COMMON, 'quotation.approve'],
+  SALES_MANAGER: [...SALES_COMMON, 'quotation.approve', 'task.reassign'],
   ADMIN: ['account.read', 'account.create', 'contact.read', 'contact.create', 'catalog.read', 'catalog.manage', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
   INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
 };

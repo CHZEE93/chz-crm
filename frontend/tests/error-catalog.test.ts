@@ -179,6 +179,17 @@ describe('409 업무 규칙 문구 (screen-spec §10 표, PM 결정 — FE-03c)'
     expect(d.known).toBe(true);
   });
 
+  // V4-FE-b(계약 32cf45b): 종결 대상에 새 Task — screen-spec §10 표에는 아직 없어(문서 반영은 Architect 묶음) 위 표 밖에서 고정한다
+  it('TASK_TARGET_CLOSED: 원인 + 다음 조치 문구, 연결 칸(field) 표시, 버튼 없음(CHOOSE_OPEN_TARGET은 화면이 related로 처리), related 전달', () => {
+    const d = describeError(err(409, 'TASK_TARGET_CLOSED', { detail: '서버 문구', nextAction: 'CHOOSE_OPEN_TARGET', related: [{ type: 'opportunity', id: 'o-1', label: '라인 증설' }] }));
+    expect(d.message).toBe('종결된 대상에는 새 Task를 만들 수 없습니다. 진행 중인 대상을 선택해주세요.');
+    expect(d.display).toBe('field');
+    expect(d.action).toMatchObject({ nextAction: 'CHOOSE_OPEN_TARGET', effect: 'fixFields', label: null });
+    expect(d.related).toEqual([{ type: 'opportunity', id: 'o-1', label: '라인 증설' }]);
+    expect(d.traceId).toBeTruthy();
+    expect(d.known).toBe(true);
+  });
+
   // CI 프론트 이미지에는 docs/ux가 없다(scripts/ci.sh는 api-conventions.md만 넣음) — 저장소에서 돌 때만 대조한다
   const SPEC = new URL('../../docs/ux/screen-spec-draft.md', import.meta.url);
   it.skipIf(!existsSync(SPEC))('문구는 screen-spec §10 표와 글자까지 같다(문서가 있을 때)', () => {
