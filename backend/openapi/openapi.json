@@ -5409,6 +5409,28 @@
             "title": "Status",
             "type": "string"
           },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedat"
+          },
+          "submittedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updatedAt": {
             "format": "date-time",
             "title": "Updatedat",
@@ -5439,6 +5461,8 @@
           "account",
           "opportunity",
           "owner",
+          "submittedBy",
+          "submittedAt",
           "createdBy",
           "createdAt",
           "updatedAt",
@@ -5544,6 +5568,28 @@
             "title": "Status",
             "type": "string"
           },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedat"
+          },
+          "submittedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updatedAt": {
             "format": "date-time",
             "title": "Updatedat",
@@ -5574,6 +5620,8 @@
           "account",
           "opportunity",
           "owner",
+          "submittedBy",
+          "submittedAt",
           "createdBy",
           "createdAt",
           "updatedAt"
@@ -16143,7 +16191,7 @@
     },
     "/api/v1/quotations": {
       "get": {
-        "description": "견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`.",
+        "description": "견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`.\n\n`status` = 저장 상태, `effectiveStatus` = 유효 상태(만료 반영 — 항목의 `effectiveStatus`와 같은 규칙, 서버 시각\n기준). 승인함은 `effectiveStatus=PENDING_APPROVAL&sort=submittedAt`. `submittedAt` 정렬(최신 개정의 제출 시각)은\n미제출(null)이 오름차순에서 마지막, 내림차순에서 처음이다.",
         "operationId": "list_quotations_api_v1_quotations_get",
         "parameters": [
           {
@@ -16170,7 +16218,7 @@
             }
           },
           {
-            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
+            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, submittedAt, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
             "in": "query",
             "name": "sort",
             "required": false,
@@ -16339,6 +16387,60 @@
             "description": "status IN — 쉼표 구분 값(반복 가능), 최대 100개.",
             "in": "query",
             "name": "status[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "effectiveStatus 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "effectiveStatus",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "DRAFT",
+                  "PENDING_APPROVAL",
+                  "APPROVED",
+                  "REJECTED",
+                  "SENT",
+                  "ACCEPTED",
+                  "DECLINED",
+                  "WITHDRAWN",
+                  "EXPIRED"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "effectiveStatus ne.",
+            "in": "query",
+            "name": "effectiveStatus[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED",
+                "SENT",
+                "ACCEPTED",
+                "DECLINED",
+                "WITHDRAWN",
+                "EXPIRED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "effectiveStatus IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "effectiveStatus[in]",
             "required": false,
             "schema": {
               "type": "string"

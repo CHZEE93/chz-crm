@@ -2584,6 +2584,11 @@ export type QuotationDetail = {
      */
     status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
     /**
+     * Submittedat
+     */
+    submittedAt: string | null;
+    submittedBy: UserRef | null;
+    /**
      * Updatedat
      */
     updatedAt: string;
@@ -2651,6 +2656,11 @@ export type QuotationItem = {
      * Status
      */
     status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+    /**
+     * Submittedat
+     */
+    submittedAt: string | null;
+    submittedBy: UserRef | null;
     /**
      * Updatedat
      */
@@ -7582,7 +7592,7 @@ export type ListQuotationsApiV1QuotationsGetData = {
          */
         pageSize?: number;
         /**
-         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
+         * 정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, expiresAt, latestGrandTotal, latestSubtotal, quoteNumber, submittedAt, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.
          */
         sort?: string;
         /**
@@ -7637,6 +7647,18 @@ export type ListQuotationsApiV1QuotationsGetData = {
          * status IN — 쉼표 구분 값(반복 가능), 최대 100개.
          */
         'status[in]'?: string;
+        /**
+         * effectiveStatus 일치. 같은 키를 반복하면 IN.
+         */
+        effectiveStatus?: Array<'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED'>;
+        /**
+         * effectiveStatus ne.
+         */
+        'effectiveStatus[ne]'?: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+        /**
+         * effectiveStatus IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'effectiveStatus[in]'?: string;
         /**
          * quoteNumber 일치. 같은 키를 반복하면 IN.
          */

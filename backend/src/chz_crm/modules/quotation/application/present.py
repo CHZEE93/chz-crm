@@ -131,6 +131,8 @@ def _item_fields(
         "account": refs.accounts[q.account_id],
         "opportunity": refs.opportunity(q.opportunity_id),
         "owner": refs.user(q.owner_user_id),
+        "submitted_by": refs.optional_user(latest.submitted_by),
+        "submitted_at": latest.submitted_at,
         "created_by": refs.user(q.created_by),
         "created_at": q.created_at,
         "updated_at": q.updated_at,
@@ -147,7 +149,10 @@ def quotation_items(
         company_id,
         accounts=[q.account_id for q in rows],
         opportunities=[q.opportunity_id for q in rows],
-        users=[u for q in rows for u in (q.owner_user_id, q.created_by)],
+        users=[
+            *(u for q in rows for u in (q.owner_user_id, q.created_by)),
+            *(r.submitted_by for r in latest.values()),
+        ],
     )
     now = _now(session)
     return [QuotationItem(**_item_fields(q, latest[q.id], refs, now)) for q in rows]
@@ -399,7 +404,12 @@ def quotation_detail(
         quotation.company_id,
         accounts=[quotation.account_id],
         opportunities=[quotation.opportunity_id],
-        users=[quotation.owner_user_id, quotation.created_by, *(r.created_by for r in revisions)],
+        users=[
+            quotation.owner_user_id,
+            quotation.created_by,
+            latest.submitted_by,
+            *(r.created_by for r in revisions),
+        ],
         contacts=[quotation.contact_id],
     )
     now = _now(session)

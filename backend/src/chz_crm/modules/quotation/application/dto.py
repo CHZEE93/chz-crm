@@ -473,6 +473,9 @@ class QuotationItem(VersionedModel):
     account: AccountRefOut
     opportunity: QuotationOpportunityRef
     owner: UserRef
+    #: 최신 개정의 제출자·제출 시각(승인함). 아직 제출되지 않은 개정(DRAFT 등)은 null
+    submitted_by: UserRef | None
+    submitted_at: datetime | None
     created_by: UserRef
     created_at: datetime
     updated_at: datetime

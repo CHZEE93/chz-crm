@@ -114,7 +114,11 @@ def build_router() -> APIRouter:
         query: Annotated[ListQuery, Depends(service.QUOTATION_LIST.parse_request)],
         uow: UnitOfWorkDep,
     ) -> JSONResponse:
-        """견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`."""
+        """견적 계보 목록(최신 개정 기준)·검색(`q`: 견적 번호). 고객·기회 상세 견적 탭은 `accountId`·`opportunityId`.
+
+        `status` = 저장 상태, `effectiveStatus` = 유효 상태(만료 반영 — 항목의 `effectiveStatus`와 같은 규칙, 서버 시각
+        기준). 승인함은 `effectiveStatus=PENDING_APPROVAL&sort=submittedAt`. `submittedAt` 정렬(최신 개정의 제출 시각)은
+        미제출(null)이 오름차순에서 마지막, 내림차순에서 처음이다."""
 
         def fn(s: Any) -> dict[str, Any]:
             rows, total = service.list_quotations(s, query, auth)
