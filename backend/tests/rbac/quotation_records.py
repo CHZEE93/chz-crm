@@ -33,6 +33,10 @@ QUOTATION_SEARCH = "RB-Q-"
 VALID_UNTIL = (T0 + timedelta(days=30)).date()
 _SUBMITTED = ("PENDING_APPROVAL", "APPROVED", "SENT")
 _DECIDED = ("APPROVED", "SENT")
+#: 수락(C-10) 요청의 고객 담당자(SENT 레코드의 고객에 만든다)·실제 수락 시각(발송 T0-1h 이상, 현재 T0 이하)
+ACCEPT_CONTACT_NAME = "RBAC 수락 담당자"
+PRODUCT_CODE = "RB-P-QUOTE"
+ACCEPTED_AT = (T0 - timedelta(minutes=30)).isoformat()
 
 
 def insert_quotation(world: World, company_id: UUID, owner_user_id: UUID, status: str) -> Record:
@@ -43,6 +47,7 @@ def insert_quotation(world: World, company_id: UUID, owner_user_id: UUID, status
         from sqlalchemy import select
 
         from chz_crm.modules.catalog.infrastructure.models import Product
+        from chz_crm.modules.customer.infrastructure.models import Contact
         from chz_crm.modules.iam.infrastructure.reference_models import UnitOfMeasure
         from chz_crm.modules.sales.infrastructure.models import PipelineStage
         from chz_crm.modules.sales.infrastructure.opportunity_models import Opportunity
@@ -53,15 +58,18 @@ def insert_quotation(world: World, company_id: UUID, owner_user_id: UUID, status
                 select(PipelineStage.id).where(PipelineStage.stage_key == "PROPOSAL")
             )
         uom = s.scalars(select(UnitOfMeasure).order_by(UnitOfMeasure.id).limit(1)).one()
-        product = Product(
-            code=f"RB-P-{new_id().hex[-12:]}",
-            name="RBAC 견적 품목",
-            type="GOODS",
-            uom_id=uom.id,
-            base_price=Decimal("1000"),
-        )
-        s.add(product)
-        s.flush()
+        # 기업당 품목 1개를 같이 쓴다(공용 목록이 한 페이지를 넘지 않게)
+        product = s.scalars(select(Product).where(Product.code == PRODUCT_CODE)).one_or_none()
+        if product is None:
+            product = Product(
+                code=PRODUCT_CODE,
+                name="RBAC 견적 품목",
+                type="GOODS",
+                uom_id=uom.id,
+                base_price=Decimal("1000"),
+            )
+            s.add(product)
+            s.flush()
         valid_until: date = VALID_UNTIL
         q = Quotation(
             quote_number=f"{QUOTATION_SEARCH}{new_id().hex[-12:]}",
@@ -98,6 +106,20 @@ def insert_quotation(world: World, company_id: UUID, owner_user_id: UUID, status
         if status == "SENT":
             rev.sent_at = T0 - timedelta(hours=1)
             rev.sent_recorded_by = owner_user_id
+            exists = s.scalar(
+                select(Contact.id).where(
+                    Contact.account_id == opp.account_id, Contact.name == ACCEPT_CONTACT_NAME
+                )
+            )
+            if exists is None:
+                s.add(
+                    Contact(
+                        account_id=opp.account_id,
+                        name=ACCEPT_CONTACT_NAME,
+                        status="ACTIVE",
+                        owner_user_id=owner_user_id,
+                    )
+                )
         s.add(rev)
         s.flush()
         s.add(
@@ -134,3 +156,27 @@ def seed(world: World, owners: list[tuple[UUID, UUID]]) -> None:
     for company_id, owner in owners:
         for status in ("DRAFT", "WITHDRAWN"):
             world.records.append(insert_quotation(world, company_id, owner, status))
+
+
+def acceptance_contact(world: World, member: Any, record: Record | None) -> UUID:
+    """그 견적 고객의 활성 담당자 id. 보이지 않으면(다른 기업·범위 밖) 임의 id — 403·404가 먼저다."""
+    if record is None:
+        return new_id()
+    tenant = TenantContext(company_id=member.company_id, user_id=member.user_id)
+
+    def find(s: Any) -> UUID | None:
+        from sqlalchemy import select
+
+        from chz_crm.modules.customer.infrastructure.models import Contact
+
+        account_id = s.scalar(select(Quotation.account_id).where(Quotation.id == record.id))
+        if account_id is None:
+            return None
+        found: UUID | None = s.scalar(
+            select(Contact.id)
+            .where(Contact.account_id == account_id, Contact.name == ACCEPT_CONTACT_NAME)
+            .limit(1)
+        )
+        return found
+
+    return world.run_as(tenant, find) or new_id()

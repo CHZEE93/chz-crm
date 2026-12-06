@@ -292,7 +292,7 @@ def _expired_rejection() -> Rejected:
     )
 
 
-def _refuse(
+def refuse(
     session: Session, target: RevisionTarget, reason: str, problems: Sequence[rules.SubmitProblem]
 ) -> Rejected:
     quotation, revision = target.quotation, target.revision
@@ -343,7 +343,7 @@ def apply(
     )
     reason = rules.block_reason(action, facts)
     if reason is not None:
-        return _refuse(session, target, reason, problems)
+        return refuse(session, target, reason, problems)
 
     to_status = rules.TRANSITIONS[action][1]
     if action == SUBMIT:

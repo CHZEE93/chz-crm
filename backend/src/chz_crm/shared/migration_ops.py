@@ -161,7 +161,13 @@ def enable_worker_claim(table: str, conn: Connection | None = None) -> None:
     멱등이다(F-02c): 점유 정책은 지우고(`DROP POLICY IF EXISTS`) 다시 만들어 항상 한 벌이고, UPDATE 권한은
     테이블 수준 REVOKE(컬럼 권한까지 회수) 뒤 현재 컬럼 목록으로 다시 준다. 처음 부를 때(0004)는 지울 정책이
     없어 결과가 이전과 같다.
+
+    **열린 트랜잭션 안에서만** 부른다(Architect 권고, V6 C-10): 정책 삭제·재생성과 권한 회수·재부여가 한 트랜잭션이어야
+    중간 상태(정책 없음·UPDATE 권한 없음)가 다른 세션에 보이지 않는다. 트랜잭션 밖(autocommit)이면 실패한다.
     """
+    bind_check = conn if conn is not None else op.get_bind()
+    if not bind_check.in_transaction():
+        raise RuntimeError(f"enable_worker_claim({table})는 열린 트랜잭션 안에서만 부른다")
     _run_statements(rls.worker_claim_reset_statements(table), conn)
     _run_statements(rls.worker_claim_statements(table), conn)
     bind = conn if conn is not None else op.get_bind()

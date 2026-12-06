@@ -229,6 +229,46 @@ def _expire(ctx: ScenarioContext) -> UUID:
     return _revision_id(ctx, quotation_id)
 
 
+def _accept(ctx: ScenarioContext) -> UUID:
+    """C-10: 실제 수락 경로(개정 ACCEPTED + 기회 WON + 수주 요청) — 감사는 개정에 남는다."""
+    from chz_crm.composition import build_hook_registry
+    from chz_crm.modules.customer.infrastructure.models import Contact
+    from chz_crm.modules.quotation.application import acceptance
+    from chz_crm.modules.quotation.application.dto import QuotationAcceptIn
+
+    quotation_id = _sent(ctx)
+
+    def contact(s: Any) -> UUID:
+        q = s.get(Quotation, quotation_id)
+        row = Contact(
+            account_id=q.account_id,
+            name="감사 시나리오 담당자",
+            status="ACTIVE",
+            owner_user_id=ctx.tenant.user_id,
+        )
+        s.add(row)
+        s.flush()
+        return row.id  # type: ignore[no-any-return]
+
+    contact_id = ctx.uow().run(contact)
+    auth = authorization(ctx)
+
+    def fn(s: Any) -> Any:
+        target = acceptance.load_for_accept(s, auth, quotation_id, 1)
+        body = QuotationAcceptIn.model_validate(
+            {
+                "contactId": str(contact_id),
+                "channel": "EMAIL",
+                "customerAcceptedAt": target.revision.sent_at.isoformat(),
+                "evidenceRef": "PO-AUDIT-0001",
+            }
+        )
+        return acceptance.accept(s, auth, target, body, hooks=build_hook_registry())
+
+    ctx.uow().run(fn)
+    return _revision_id(ctx, quotation_id)
+
+
 def _owner_sync(ctx: ScenarioContext) -> UUID:
     assert ctx.peer_user_id is not None
     quotation_id = create(ctx)
@@ -248,6 +288,7 @@ SCENARIOS: list[tuple[str, Callable[[ScenarioContext], UUID]]] = [
     ("quotation.approve", _approve),
     ("quotation.reject", _reject),
     ("quotation.send", _send),
+    ("quotation.accept", _accept),
     ("quotation.decline", _decline),
     ("quotation.withdraw", _withdraw),
     ("quotation.expire", _expire),

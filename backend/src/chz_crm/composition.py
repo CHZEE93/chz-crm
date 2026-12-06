@@ -21,6 +21,7 @@ from chz_crm.modules.activity import public as activity
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
+from chz_crm.modules.integration import public as integration
 from chz_crm.modules.quotation import public as quotation
 from chz_crm.modules.sales import public as sales
 from chz_crm.shared.config import Settings
@@ -42,6 +43,9 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     sales.RELATED_ACTION_PROVIDER,
     sales.OPPORTUNITY_LOSE_HOOK,
     sales.OPPORTUNITY_OWNER_CHANGED_HOOK,
+    sales.OPPORTUNITY_INTEGRATION_SUMMARY,
+    quotation.QUOTATION_ACCEPTED_HANDLER,
+    quotation.INTEGRATION_SUMMARY_PROVIDER,
 )
 
 
@@ -131,6 +135,22 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
         sales.OPPORTUNITY_OWNER_CHANGED_HOOK,
         quotation.opportunity_owner_changed_hook(),
         provider="quotation",
+    )
+    # V6 C-10: 수락 → 수주 요청·Outbox(필수, 연동이 구현), 견적·기회 단건 연동 요약
+    registry.register(
+        quotation.QUOTATION_ACCEPTED_HANDLER,
+        integration.quotation_accepted_handler(),
+        provider="integration",
+    )
+    registry.register(
+        quotation.INTEGRATION_SUMMARY_PROVIDER,
+        integration.sales_order_summary(),
+        provider="integration",
+    )
+    registry.register(
+        sales.OPPORTUNITY_INTEGRATION_SUMMARY,
+        integration.sales_order_summary(),
+        provider="integration",
     )
 
 

@@ -94,6 +94,24 @@ def transition_not_allowed(status: str, opportunity_status: str) -> ApiError:
     )
 
 
+def already_accepted(quotation: Any) -> ApiError:
+    """이미 수락된 개정에 다른 입력으로 수락(rules §7 업무 멱등). `related`에 견적(조회한 사람은 범위 안)."""
+    return ApiError(
+        409,
+        "ALREADY_ACCEPTED",
+        "Conflict",
+        detail="이미 다른 내용으로 수락이 기록된 견적입니다.",
+        next_action="OPEN_RESULT",
+        related=[
+            RelatedRef(
+                type="quotation",
+                id=str(quotation.id),
+                label=f"{quotation.quote_number} v{quotation.latest_revision_no}",
+            )
+        ],
+    )
+
+
 def self_decision() -> ApiError:
     """자기 결정 금지(dm §3.3, V-09): 제출자 본인은 승인·반려할 수 없다(제출자는 철회를 쓴다)."""
     return ApiError(

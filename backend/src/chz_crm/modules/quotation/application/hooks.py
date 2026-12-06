@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer import public as customer
 from chz_crm.modules.iam import public as iam
-from chz_crm.modules.quotation.application import transitions
+from chz_crm.modules.quotation.application import transition_rules, transitions
 from chz_crm.modules.quotation.application.access import QUOTATION_SCOPE, row_level
 from chz_crm.modules.quotation.application.quotations import (
     count_visible,
@@ -52,6 +52,8 @@ from chz_crm.shared.locking import LockMode, lock_row
 from chz_crm.shared.tenancy import scope_of
 
 CREATE_QUOTATION = "create-quotation"
+#: 영업기회 단건의 고객 수락 바로가기(api §3.1 — 이름은 문서 그대로)
+ACCEPT_LATEST = "acceptLatestQuotation"
 
 
 def _now(session: Session) -> datetime:
@@ -104,11 +106,41 @@ class RelatedActions:
             reason = "ACCOUNT_ARCHIVED"
         elif opportunity_status != "OPEN":
             reason = "INVALID_STATE_TRANSITION"
-        elif lineage_of_opportunity(session, opportunity_id) is not None:
+        lineage = lineage_of_opportunity(session, opportunity_id)
+        if reason is None and lineage is not None:
             reason = "SECOND_QUOTATION_LINEAGE"
-        return [
+        actions = [
             AvailableAction(action=CREATE_QUOTATION, enabled=reason is None, reason_code=reason)
         ]
+        accept = self._accept_latest(session, lineage, opportunity_status, authorization)
+        if accept is not None:
+            actions.append(accept)
+        return actions
+
+    @staticmethod
+    def _accept_latest(
+        session: Session,
+        lineage: Quotation | None,
+        opportunity_status: str,
+        authorization: iam.Authorization,
+    ) -> AvailableAction | None:
+        """고객 수락 바로가기(api §3.1, DE 화면 규칙 1): 계보가 있고 수락 권한이 있을 때만 항목. 판정은 견적 개정의
+        `accept`와 같은 함수 — 최신·유효한 SENT일 때만 enabled. 대상은 그 기회의 유일 계보의 최신 개정."""
+        if lineage is None or not row_level(
+            authorization, "quotation.accept", lineage.owner_user_id
+        ):
+            return None
+        latest = find_revision(session, lineage.id, lineage.latest_revision_no)
+        facts = transitions.facts_of(
+            lineage,
+            latest,
+            opportunity_open=opportunity_status == "OPEN",
+            stage_allows_send=True,
+            actor=authorization.user_id,
+            now=_now(session),
+        )
+        reason = transition_rules.block_reason(transition_rules.ACCEPT, facts)
+        return AvailableAction(action=ACCEPT_LATEST, enabled=reason is None, reason_code=reason)
 
 
 #: 계보의 최신 개정이 이 저장 상태이고 만료 전(`now < latest_expires_at`)이면 "유효한 미결 견적"(DE 인수 기준 A·D).

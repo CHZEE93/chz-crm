@@ -276,6 +276,12 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
         owner_module="quotation",
     ),
     AuditAction(
+        "quotation.accept",
+        "quotation_revision",
+        "고객 수락 기록(SENT → ACCEPTED, 기회 Won·수주 요청과 한 트랜잭션)",
+        owner_module="quotation",
+    ),
+    AuditAction(
         "quotation.decline",
         "quotation_revision",
         "고객 거절 기록(SENT → DECLINED, 사유)",

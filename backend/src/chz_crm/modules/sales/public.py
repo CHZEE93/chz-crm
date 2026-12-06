@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.public import CodeUsageGuard, CompanyReferenceProvider
-from chz_crm.shared.api_model import AvailableAction
+from chz_crm.shared.api_model import AvailableAction, IntegrationSummary
 from chz_crm.shared.hooks import HookPoint, HookRejection
 
 
@@ -341,6 +341,35 @@ OPPORTUNITY_OWNER_CHANGED_HOOK: HookPoint[OpportunityOwnerChangedHook] = HookPoi
 )
 
 
+@runtime_checkable
+class IntegrationSummaryProvider(Protocol):
+    """수락 개정의 ERP 수주 요청 요약(api §5 `integration`). 연동(integration)이 구현한다 — 상류(sales·quotation)는
+    연동을 import하지 않는다. 요청이 없으면 None. 읽기만 한다(V6 C-10)."""
+
+    def summary(
+        self, session: Session, *, source_revision_id: UUID
+    ) -> IntegrationSummary | None: ...
+
+
+#: 선택 훅(V6 C-10): 영업기회 단건 `integration`(Won 기회의 수락 개정 기준). 등록이 없으면 null
+OPPORTUNITY_INTEGRATION_SUMMARY: HookPoint[IntegrationSummaryProvider] = HookPoint(
+    "sales.OpportunityIntegrationSummary", IntegrationSummaryProvider
+)
+
+
+def lock_opportunity_for_update(session: Session, opportunity_id: UUID) -> OpportunityLink:
+    """견적 수락 트랜잭션의 첫 업무 잠금 `opportunity FOR UPDATE`(rules §3.2) — 뒤이어 `mark_won`이 같은 행을 바꾼다.
+    없음·다른 기업 404. 범위 검사 없음(호출자가 견적 범위로 확인했다)."""
+    from chz_crm.modules.sales.application import activity_links
+    from chz_crm.modules.sales.infrastructure.opportunity_models import Opportunity
+    from chz_crm.shared.locking import LockMode, lock_row
+
+    opportunity = lock_row(session, Opportunity, opportunity_id, LockMode.UPDATE)
+    if opportunity is None:
+        raise iam.not_found()
+    return activity_links.opportunity_link_of(opportunity)
+
+
 def stage_allows_quote_send(session: Session, opportunity_id: UUID) -> bool:
     """기회의 현재 단계가 견적 발송 허용(`allows_quote_send`, 제안·협상)인가. 범위 검사 없음 — 호출자가 기회를
     `FOR SHARE`로 잠근 뒤 부른다(단계 변경 `FOR UPDATE`와 직렬화, rules §3.2). 없는 기회는 False."""
@@ -438,10 +467,12 @@ def source_lead_ids(session: Session, opportunity_ids: Sequence[UUID]) -> dict[U
 
 __all__ = [
     "LEAD_RELATED_COUNTER",
+    "OPPORTUNITY_INTEGRATION_SUMMARY",
     "OPPORTUNITY_LOSE_HOOK",
     "OPPORTUNITY_OWNER_CHANGED_HOOK",
     "OPPORTUNITY_RELATED_COUNTER",
     "RELATED_ACTION_PROVIDER",
+    "IntegrationSummaryProvider",
     "LeadLink",
     "LeadRelatedCounter",
     "NewOpportunity",
@@ -459,6 +490,7 @@ __all__ = [
     "is_opportunity_visible",
     "lead_links",
     "lock_lead_shared",
+    "lock_opportunity_for_update",
     "lock_opportunity_shared",
     "loss_reason_code_usage_guard",
     "mark_won",

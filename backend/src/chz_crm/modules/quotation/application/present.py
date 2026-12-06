@@ -45,8 +45,9 @@ from chz_crm.modules.quotation.infrastructure.models import (
     QuotationStatusHistory,
 )
 from chz_crm.modules.sales import public as sales
-from chz_crm.shared.api_model import AvailableAction, UserRef
+from chz_crm.shared.api_model import AvailableAction, IntegrationSummary, UserRef
 from chz_crm.shared.decimals import currency_minor_unit, format_decimal
+from chz_crm.shared.hooks import HookRegistry
 from chz_crm.shared.tenancy import scope_of
 
 UPDATE = "update"
@@ -370,8 +371,26 @@ def revision_detail(
     )
 
 
+def integration_summary(
+    session: Session, quotation: Quotation, hooks: HookRegistry | None
+) -> IntegrationSummary | None:
+    """수락된 견적의 수주 요청 요약(`INTEGRATION_SUMMARY_PROVIDER`, 연동이 구현 — V6 C-10)."""
+    from chz_crm.modules.quotation.public import INTEGRATION_SUMMARY_PROVIDER
+
+    if hooks is None or quotation.accepted_revision_id is None:
+        return None
+    for provider in hooks.implementations(INTEGRATION_SUMMARY_PROVIDER):
+        found = provider.summary(session, source_revision_id=quotation.accepted_revision_id)
+        if found is not None:
+            return found
+    return None
+
+
 def quotation_detail(
-    session: Session, authorization: iam.Authorization, quotation: Quotation
+    session: Session,
+    authorization: iam.Authorization,
+    quotation: Quotation,
+    hooks: HookRegistry | None = None,
 ) -> QuotationDetail:
     revisions = service.revisions_of(session, quotation.id)
     latest = next(r for r in revisions if r.revision_no == quotation.latest_revision_no)
@@ -392,7 +411,7 @@ def quotation_detail(
         **_item_fields(quotation, latest, refs, now),
         contact=refs.contacts.get(quotation.contact_id) if quotation.contact_id else None,
         accepted_revision_id=quotation.accepted_revision_id,
-        integration=None,
+        integration=integration_summary(session, quotation, hooks),
         latest_revision=latest_detail,
         revisions=[_summary(r, quotation, refs, now) for r in revisions],
         available_actions=latest_detail.available_actions,

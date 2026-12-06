@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
 from chz_crm.modules.iam import public as iam
@@ -78,7 +78,7 @@ def _auth(ctx: CommandContext) -> iam.Authorization:
 
 
 def _detail_result(ctx: CommandContext, quotation: Any, *, status: int = 200) -> CommandResult:
-    body = present.quotation_detail(ctx.session, _auth(ctx), quotation)
+    body = present.quotation_detail(ctx.session, _auth(ctx), quotation, ctx.hooks)
     location = f"/api/v1{QUOTATIONS}/{quotation.id}" if status == 201 else None
     return CommandResult(
         body,
@@ -129,6 +129,7 @@ def build_router() -> APIRouter:
         responses=problem_responses(401, 403, 404),
     )
     def get_quotation(
+        request: Request,
         quotation_id: UUID,
         auth: Annotated[iam.Authorization, Depends(QUOTATION_READ)],
         uow: UnitOfWorkDep,
@@ -136,7 +137,8 @@ def build_router() -> APIRouter:
         """견적 계보 단건(`ETag` = 계보 `version`): 머리 정보·참조·최신 개정(행·합계)·개정 목록·`availableActions`."""
 
         def fn(s: Any) -> QuotationDetail:
-            return present.quotation_detail(s, auth, service.get_quotation(s, quotation_id, auth))
+            quotation = service.get_quotation(s, quotation_id, auth)
+            return present.quotation_detail(s, auth, quotation, request.app.state.hooks)
 
         body = uow.run(fn)
         return versioned_response(body, body.version)

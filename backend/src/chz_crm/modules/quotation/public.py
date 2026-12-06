@@ -12,8 +12,18 @@ C-07 금액 계산 (순수 함수, `domain.pricing`):
 
 C-08 견적 계보·개정·라인: API는 `quotation.api.routes`, 상류 훅 구현(탭 건수·`create-quotation`·기준 통화 가드)은
 아래 함수로 composition root가 등록한다.
-C-09 상태 전이(`application.transitions`)와 보관 가드·Lost 훅·이관 훅 구현. 수락은 C-10.
+C-09 상태 전이(`application.transitions`)와 보관 가드·Lost 훅·이관 훅 구현.
+C-10 수락(`application.acceptance`): 이벤트 `QuotationAccepted`·필수 훅 `QUOTATION_ACCEPTED_HANDLER`(연동이 구현),
+단건 연동 요약 훅 `INTEGRATION_SUMMARY_PROVIDER`.
 """
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Protocol, runtime_checkable
+from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 from chz_crm.modules.customer.public import AccountArchiveGuard, AccountRelatedCounter
 from chz_crm.modules.iam import public as iam
@@ -33,6 +43,76 @@ from chz_crm.modules.quotation.domain.pricing import (
     calculate_quotation,
 )
 from chz_crm.modules.sales import public as sales
+from chz_crm.shared.hooks import HookPoint
+
+# ---------------------------------------------------------------- V6 C-10: 수락 이벤트·훅 (하류 integration이 구현)
+
+
+@dataclass(frozen=True)
+class AcceptedLine:
+    """수락 개정의 행(스냅샷 값 그대로). 금액은 저장된 정본(통화 자릿수로 반올림된 값)."""
+
+    line_no: int
+    product_id: UUID
+    product_code: str
+    product_name: str
+    uom_code: str
+    quantity: Decimal
+    unit_price: Decimal
+    discount_rate: Decimal
+    line_net: Decimal
+    tax_rate: Decimal
+    line_tax: Decimal
+
+
+@dataclass(frozen=True)
+class QuotationAccepted:
+    """도메인 이벤트: 견적 개정 수락(dm §3.3 수락 트랜잭션, rules §4). 상업 스냅샷을 만드는 데 필요한 값을 담는다.
+
+    수락 고객 담당자·증빙 참조는 담지 않는다(이벤트·ERP 요청에 넣지 않는다, FR 인수 기준 D·G)."""
+
+    quotation_id: UUID
+    quote_number: str
+    revision_id: UUID
+    revision_no: int
+    revision_version: int
+    opportunity_id: UUID
+    account_id: UUID
+    currency: str
+    subtotal: Decimal
+    tax_total: Decimal
+    grand_total: Decimal
+    rounding_mode: str
+    tax_calc_mode: str
+    valid_until: date
+    acceptance_channel: str
+    customer_accepted_at: datetime
+    accepted_recorded_at: datetime
+    accepted_by: UUID
+    lines: tuple[AcceptedLine, ...]
+
+
+@runtime_checkable
+class QuotationAcceptedHandler(Protocol):
+    """수락 트랜잭션 안에서(같은 세션) ERP 수주 요청(`integration_request`, 상업 스냅샷·`event_id` 고정)과 Outbox
+    `crm.quotation.accepted`를 기록한다. 예외를 내면 수락·Won 전체가 롤백된다(DE D6 원자성)."""
+
+    def handle(self, session: Session, event: QuotationAccepted) -> None: ...
+
+
+#: 필수 훅(rules §4, v1.0.5): 연동이 구현한다. 미등록이면 앱 시작 실패(수락 기록이 조용히 빠지지 않게)
+QUOTATION_ACCEPTED_HANDLER: HookPoint[QuotationAcceptedHandler] = HookPoint(
+    "quotation.QuotationAcceptedHandler",
+    QuotationAcceptedHandler,
+    required=True,
+    required_providers=("integration",),
+)
+
+#: 선택 훅(V6 C-10): 견적 단건 `integration`(수락 개정의 수주 요청 요약). Protocol은 sales와 같다
+INTEGRATION_SUMMARY_PROVIDER: HookPoint[sales.IntegrationSummaryProvider] = HookPoint(
+    "quotation.IntegrationSummaryProvider", sales.IntegrationSummaryProvider
+)
+
 
 # ---------------------------------------------------------------- V6 C-08: 상류 훅 구현 (composition root가 등록)
 
@@ -88,16 +168,21 @@ def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
 
 __all__ = [
     "AMOUNT_MAX",
+    "INTEGRATION_SUMMARY_PROVIDER",
     "MAX_LINES",
     "QUANTITY_MAX",
+    "QUOTATION_ACCEPTED_HANDLER",
     "RATE_MAX",
     "ROUNDING_MODE",
     "TAX_CALC_MODE",
     "UNIT_PRICE_MAX",
+    "AcceptedLine",
     "LineInput",
     "PricedLine",
     "PricingFieldError",
     "PricingPrecisionError",
+    "QuotationAccepted",
+    "QuotationAcceptedHandler",
     "QuotationPricing",
     "account_archive_guard",
     "account_related_counter",
