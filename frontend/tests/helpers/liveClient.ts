@@ -61,6 +61,9 @@ export async function liveSignIn(base: string, email: string, password: string) 
     if (c.getCookie()) return c;
   }
   try {
+    // 잠금을 잡은 사이에 앞선 파일이 이미 로그인을 마쳤을 수 있다(확인 → 잠금 사이의 틈) — 다시 확인해 같은 사용자의 중복 로그인을 막는다.
+    // 같은 IP의 로그인은 분당 20회 제한이라 live 단계 전체가 17회 안팎으로 빠듯하다(파일이 늘면 이 틈이 429로 드러난다).
+    if (mine && (await reuse())) return c;
     const me = (await c.api.post<MeOut>('/auth/login', { email, password })).data;
     c.setCsrf(me.csrfToken);
     try {
