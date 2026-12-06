@@ -39,11 +39,11 @@ describe('견적 문서 화면 — 헤더·개정', () => {
     expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector('[data-slot="quotation-totals"]')).toBeTruthy();
     // 서버 합계 그대로: 라인 2건(10 × 5,200,000 / 10 × 2,400,000) → 공급가액 76,000,000
-    expect(document.querySelector('[data-total="subtotal"] dd')?.textContent).toContain('76,000,000');
-    expect(document.querySelector('[data-total="grandTotal"] dd')?.textContent).toContain('83,600,000');
+    expect(document.querySelector('[data-total="subtotal"] .amt')?.textContent).toContain('76,000,000');
+    expect(document.querySelector('[data-total="grandTotal"] .amt')?.textContent).toContain('83,600,000');
     // 이 단위에는 상태 전이 버튼이 없다
     for (const name of [/승인/, /발송/, /수락/, /거절/, /철회/, /제출/]) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent!.trim())).toEqual(['문서', '개정 이력']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent!.trim())).toEqual(['견적서', '개정·상태 이력']);
   });
 
   it('개정 선택은 URL: 기본 최신 개정, 메뉴로 이전 개정을 고르면 ?rev=n, 이전 개정은 읽기 전용 + 최신 개정 열기', async () => {
@@ -68,7 +68,7 @@ describe('견적 문서 화면 — 헤더·개정', () => {
     expect(document.querySelector('[data-slot="readonly-reason"]')?.textContent).toContain('최신 개정이 아닙니다');
     expect(document.querySelector('[data-slot="older-revision"]')?.textContent).toBe('최신 개정은 개정 2입니다.');
     expect(callsOf(s, 'GET', /\/revisions\/1$/)).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: '수정' })).toBeNull();
+    expect(document.querySelector('[data-action="update"]')?.getAttribute('aria-disabled')).toBe('true'); // 이전 개정은 수정 불가(사유와 함께 비활성)
     // 헤더의 최신 개정 열기(링크) → ?rev 없음
     await user.click(screen.getAllByRole('link', { name: '최신 개정 열기' })[0]!);
     await waitFor(() => expect(router.state.location.search).toBe(''));
@@ -87,7 +87,7 @@ describe('견적 문서 화면 — 헤더·개정', () => {
     const s = createQuotationServer(TWO);
     const { router } = renderQuotation(s, `/quotes/${QID}`);
     await ready();
-    await user.click(screen.getByRole('tab', { name: '개정 이력' }));
+    await user.click(screen.getByRole('tab', { name: '개정·상태 이력' }));
     expect(router.state.location.search).toBe('?tab=history');
     const rows = [...document.querySelectorAll('[data-slot="revision-history"] > li')];
     expect(rows.map((r) => (r as HTMLElement).dataset.revision)).toEqual(['2', '1']);
@@ -116,7 +116,7 @@ describe('견적 문서 화면 — availableActions 경우별', () => {
     await ready();
     expect(document.querySelector('[data-slot="lines-edit"]')).toBeTruthy();
     expect(screen.getByRole('button', { name: '수정' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '개정 만들기' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /개정 작성/ })).toBeNull();
     expect(document.querySelector('[data-slot="readonly-reason"]')).toBeNull();
   });
 
@@ -126,7 +126,7 @@ describe('견적 문서 화면 — availableActions 경우별', () => {
     await ready();
     expect(document.querySelector('[data-slot="lines-edit"]')).toBeNull();
     expect(document.querySelector('[data-slot="readonly-reason"]')?.textContent).toContain('작성중 상태에서만 수정할 수 있습니다.');
-    expect(screen.getAllByRole('button', { name: '개정 만들기' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /개정 작성/ }).length).toBeGreaterThan(0);
   });
 
   it('update가 비활성이면 버튼은 비활성 + 사유', async () => {
@@ -249,9 +249,9 @@ describe('견적 문서 화면 — 개정 만들기', () => {
     const s = createQuotationServer([{ revisionNo: 1, status: 'REJECTED', lines: [makeLine(1)], version: 9 }]);
     const { router } = renderQuotation(s, `/quotes/${QID}`);
     await ready();
-    await user.click(screen.getAllByRole('button', { name: '개정 만들기' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /개정 작성/ })[0]!);
     const dialog = await screen.findByRole('dialog');
-    const submit = within(dialog).getByRole('button', { name: '개정 만들기' });
+    const submit = within(dialog).getByRole('button', { name: '개정 작성' });
     expect(submit.hasAttribute('disabled')).toBe(true); // 사유가 비면 주 버튼 비활성
     expect(within(dialog).getByText(/필수 항목\(개정 사유\)/)).toBeTruthy();
     await user.type(within(dialog).getByLabelText(/개정 사유/), '  단가 재협의  ');
@@ -274,11 +274,11 @@ describe('견적 문서 화면 — 개정 만들기', () => {
     const s = createQuotationServer([{ revisionNo: 1, status: 'REJECTED', lines: [makeLine(1)] }], { reviseReasonRequired: true });
     renderQuotation(s, `/quotes/${QID}`);
     await ready();
-    await user.click(screen.getAllByRole('button', { name: '개정 만들기' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /개정 작성/ })[0]!);
     const dialog = await screen.findByRole('dialog');
     const reason = within(dialog).getByLabelText(/개정 사유/);
     await user.type(reason, '사유');
-    await user.click(within(dialog).getByRole('button', { name: '개정 만들기' }));
+    await user.click(within(dialog).getByRole('button', { name: '개정 작성' }));
     await waitFor(() => expect(within(dialog).getByText('사유를 입력해주세요.')).toBeTruthy());
     expect(document.activeElement).toBe(reason);
     expect(screen.getByRole('dialog')).toBeTruthy(); // 창은 그대로

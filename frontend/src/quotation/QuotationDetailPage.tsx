@@ -15,7 +15,7 @@ import { describeError, describeReason, type ErrorAction } from '../api/errorCat
 import { isApiErrorOf } from '../api/problem';
 import { formatDecimal } from '../api/decimal';
 import { useCompanySettings } from '../auth/UserContext';
-import { Defs, DetailLoadFrame } from '../customer/detailParts';
+import { DetailLoadFrame } from '../customer/detailParts';
 import { accountPath } from '../customer/api';
 import { DASH, dayIn } from '../customer/lists';
 import { HeaderActions, resolveActions, type ActionSpec, type ResolvedAction } from '../detail/actions';
@@ -37,14 +37,12 @@ import { useNow } from './now';
 import { ConditionsEditDialog, ReviseDialog } from './QuotationDialogs';
 import { baselineOf } from './useLineCalc';
 
-const SPECS: readonly ActionSpec[] = [
-  { action: 'update', label: '수정', placement: 'secondary' },
-  { action: 'revise', label: '개정 만들기', placement: 'primary' },
-];
+// 헤더 액션은 개정 작성뿐이다(이 단위에는 상태 전이가 없다). 수정은 견적 조건 카드 머리, 임시 저장은 편집 표가 헤더 자리에 그린다
+const SPECS: readonly ActionSpec[] = [{ action: 'revise', label: '▶ 개정 작성', placement: 'primary' }];
 
 const TABS: readonly TabDef[] = [
-  { id: 'document', label: '문서' },
-  { id: 'history', label: '개정 이력' },
+  { id: 'document', label: '견적서' },
+  { id: 'history', label: '개정·상태 이력' },
 ];
 
 /** `?rev=n` → 개정 번호(양의 정수만) */
@@ -105,6 +103,8 @@ function Loaded({
   const idPrefix = useTabIds();
   const [tab, selectTab] = useTabParam(TABS);
   const [, setSp] = useSearchParams();
+  /** 헤더 액션 줄 안의 자리 — 편집 표가 저장되지 않은 변경 n건과 임시 저장을 여기에 그린다 */
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const flow = useModalFlow<Flow>();
   const settle = useSettleFocus({ open: flow.key !== null, version: detail.version });
 
@@ -112,12 +112,11 @@ function Loaded({
   const isLatest = rev ? rev.isLatest : true;
   const currency = detail.currency;
   const specs: readonly ActionSpec[] = isLatest ? SPECS : [{ action: 'open-latest', label: '최신 개정 열기', placement: 'primary', local: true, to: quotationHref(detail.id) }];
-  // 수정은 열어 둔 개정의 행위, 개정 만들기는 최신 개정의 행위(계보 단건의 availableActions)
-  const actions = resolveActions(specs, isLatest ? [...(rev ?? detail.latestRevision).availableActions.filter((a) => a.action === 'update'), ...detail.availableActions.filter((a) => a.action === 'revise')] : []);
+  // 개정 작성은 최신 개정의 행위(계보 단건의 availableActions)
+  const actions = resolveActions(specs, isLatest ? detail.availableActions.filter((a) => a.action === 'revise') : []);
 
   const onAction = (a: ResolvedAction) => {
-    if (a.action === 'update') flow.open('edit');
-    else if (a.action === 'revise') flow.open('revise');
+    if (a.action === 'revise') flow.open('revise');
   };
 
   const selectRevision = (no: number) => {
@@ -167,12 +166,21 @@ function Loaded({
         title={detail.quoteNumber}
         titleId="rec-name"
         status={status}
-        actions={<HeaderActions actions={actions} onAction={onAction} />}
+        actions={<HeaderActions actions={actions} onAction={onAction} lead={<span className="c-q-lead" ref={setHeaderSlot} />} />}
+        error={
+          isLatest ? undefined : (
+            <InfoBanner>
+              <span data-slot="older-revision">최신 개정은 개정 {detail.latestRevisionNo}입니다.</span>{' '}
+              <Link className="p-link" to={quotationHref(detail.id)} data-action="open-latest">
+                열기
+              </Link>
+            </InfoBanner>
+          )
+        }
         fields={[
           { label: '고객사', value: <Link className="p-link" to={accountPath(detail.account.id)}>{detail.account.name}</Link> },
           { label: '영업기회', value: <Link className="p-link" to={opportunityPath(detail.opportunity.id)}>{detail.opportunity.opportunityNumber} {detail.opportunity.name}</Link> },
-          { label: '담당', value: detail.owner.name ?? DASH },
-          { label: '유효 기한', value: shown.validUntil },
+          { label: '유효기한', value: shown.validUntil },
           {
             label: '합계',
             value: (
@@ -181,11 +189,12 @@ function Loaded({
               </>
             ),
           },
+          { label: '작성', value: detail.createdBy.name ?? DASH, hideSm: true },
         ]}
       >
         <section className="p-card c-rec-main c-qmain" aria-label="견적 내용">
           <Tabs tabs={TABS} selectedId={tab} onSelect={selectTab} label="견적 내용" idPrefix={idPrefix} />
-          <TabPanel idPrefix={idPrefix} id="document" selected={tab === 'document'}>
+          <TabPanel idPrefix={idPrefix} id="document" selected={tab === 'document'} keepMounted>
             {rev === null ? (
               revQuery?.isError ? (
                 <div {...stateAttrs('error', 'quotation-revision')}>
@@ -197,11 +206,11 @@ function Loaded({
                 </div>
               )
             ) : (
-              <DocumentTab detail={detail} rev={rev} api={api} tz={tz} onReload={reload} onNextAction={onNextAction} onSaved={reload} onOpenRevise={() => flow.open('revise')} />
+              <DocumentTab detail={detail} rev={rev} api={api} tz={tz} onReload={reload} onNextAction={onNextAction} onSaved={reload} onOpenRevise={() => flow.open('revise')} onEdit={() => flow.open('edit')} headerSlot={headerSlot} />
             )}
           </TabPanel>
           <TabPanel idPrefix={idPrefix} id="history" selected={tab === 'history'}>
-            {tab === 'history' && <HistoryTab detail={detail} api={api} tz={tz} />}
+            {tab === 'history' && <HistoryTab detail={detail} api={api} tz={tz} now={now} />}
           </TabPanel>
         </section>
       </RecordHeader>
@@ -266,6 +275,8 @@ function DocumentTab({
   onSaved,
   onNextAction,
   onOpenRevise,
+  onEdit,
+  headerSlot,
 }: {
   detail: QuotationDetail;
   rev: QuotationRevisionDetail;
@@ -275,67 +286,75 @@ function DocumentTab({
   onSaved: () => Promise<void>;
   onNextAction: (a: ErrorAction, e: unknown) => void;
   onOpenRevise: () => void;
+  onEdit: () => void;
+  headerSlot: HTMLElement | null;
 }) {
   const wide = useWide();
   const reason = readOnlyReason(detail, rev);
   const editable = reason === null;
-  const olderBanner = !rev.isLatest;
+  const update = rev.availableActions.find((a) => a.action === 'update');
+  const updateReason = update && !update.enabled ? describeReason(update.reasonCode) : null;
   return (
     <div className="c-qdoc" data-slot="quotation-document">
-      {olderBanner && (
-        <InfoBanner>
-          <span data-slot="older-revision">최신 개정은 개정 {detail.latestRevisionNo}입니다.</span>{' '}
-          <Link className="p-link" to={quotationHref(detail.id)} data-action="open-latest">
-            열기
-          </Link>
-        </InfoBanner>
-      )}
-      <section className="p-card c-qcond" aria-labelledby="q-cond-h">
+      <section className="p-card" aria-labelledby="q-cond-h">
         <div className="p-card-h">
           <h2 id="q-cond-h">견적 조건</h2>
+          <span className="p-spacer" />
+          {update && (
+            <button className="p-link" type="button" onClick={() => !updateReason && onEdit()} aria-disabled={updateReason ? true : undefined} title={updateReason ?? undefined} data-action="update" data-focus-key="act-update">
+              수정
+            </button>
+          )}
         </div>
-        <Defs
-          items={[
-            { label: '유효 기한', value: rev.validUntil },
-            { label: '고객 담당자', value: detail.contact?.name },
-            { label: '조건 문구', value: rev.terms ? <span className="c-qterms">{rev.terms}</span> : null },
-            { label: '작성', value: `${rev.createdBy.name ?? DASH} · ${dayIn(rev.createdAt, tz)}` },
-          ]}
-        />
+        <dl className="c-kv c-cols2">
+          <dt>유효기한</dt>
+          <dd>{rev.validUntil}</dd>
+          <dt>거래 조건</dt>
+          <dd>{rev.terms ? <span className="c-qterms">{rev.terms}</span> : DASH}</dd>
+          <dt>고객 담당자</dt>
+          <dd>{detail.contact?.name ?? DASH}</dd>
+          <dt>통화</dt>
+          <dd>
+            {rev.currency} ({rev.currency === 'KRW' ? '원' : rev.currency})
+          </dd>
+        </dl>
       </section>
       {editable && wide ? (
-        <LineEditor api={api} quotationId={detail.id} rev={rev} onSaved={() => onSaved()} onReload={onReload} onNextAction={onNextAction} />
+        <LineEditor api={api} quotationId={detail.id} rev={rev} onSaved={() => onSaved()} onReload={onReload} onNextAction={onNextAction} headerSlot={headerSlot} />
       ) : (
-        <ReadOnlyLines detail={detail} rev={rev} reason={reason} narrow={editable && !wide} onOpenRevise={onOpenRevise} />
+        <ReadOnlyLines detail={detail} rev={rev} reason={reason} narrow={editable && !wide} onOpenRevise={onOpenRevise} tz={tz} />
       )}
     </div>
   );
 }
 
-function ReadOnlyLines({ detail, rev, reason, narrow, onOpenRevise }: { detail: QuotationDetail; rev: QuotationRevisionDetail; reason: ReturnType<typeof readOnlyReason>; narrow: boolean; onOpenRevise: () => void }) {
+/** 잠긴 견적·좁은 폭: 입력 칸이 글자로 바뀐 표 + 카드 머리의 사유(작성중 상태에서만 수정할 수 있습니다. 등) */
+function ReadOnlyLines({ detail, rev, reason, narrow, onOpenRevise }: { detail: QuotationDetail; rev: QuotationRevisionDetail; reason: ReturnType<typeof readOnlyReason>; narrow: boolean; onOpenRevise: () => void; tz?: string }) {
   const baseline = baselineOf(rev, rev.lines.map(editLineOf));
   return (
-    <section className="p-card c-qcard" aria-labelledby="q-lines-h" data-state-region="quotation-lines" data-state={rev.lines.length === 0 ? 'empty' : undefined}>
-      <div className="p-card-h c-qhead">
-        <h2 id="q-lines-h">
-          품목 <span data-slot="line-count">{rev.lines.length} / {MAX_LINES}</span>
-        </h2>
+    <section className="p-card" aria-labelledby="q-lines-h" data-state-region="quotation-lines" data-state={rev.lines.length === 0 ? 'empty' : undefined}>
+      <div className="p-card-h">
+        <h2 id="q-lines-h">품목</h2>
+        <span className="p-count" data-slot="line-count">
+          {rev.lines.length} / {MAX_LINES}
+        </span>
+        <span className="p-spacer" />
+        {reason && (
+          <span className="c-lock" data-slot="readonly-reason">
+            {reason.text}{' '}
+            {reason.action === 'latest' && (
+              <Link className="p-link" to={quotationHref(detail.id)} data-action="open-latest-reason">
+                최신 개정 열기
+              </Link>
+            )}
+            {reason.action === 'revise' && (
+              <button className="p-link" type="button" onClick={onOpenRevise} data-action="revise-reason">
+                개정 작성
+              </button>
+            )}
+          </span>
+        )}
       </div>
-      {reason && (
-        <p className="p-hint c-qro" data-slot="readonly-reason">
-          {reason.text}{' '}
-          {reason.action === 'latest' && (
-            <Link className="p-link" to={quotationHref(detail.id)} data-action="open-latest-reason">
-              최신 개정 열기
-            </Link>
-          )}
-          {reason.action === 'revise' && (
-            <button className="p-link" type="button" onClick={onOpenRevise} data-action="revise-reason">
-              개정 만들기
-            </button>
-          )}
-        </p>
-      )}
       {narrow && <NarrowNote />}
       <LinesReadOnly lines={rev.lines} currency={rev.currency} />
       <TotalsBox currency={rev.currency} totals={baseline.totals} phase="idle" />
@@ -345,15 +364,17 @@ function ReadOnlyLines({ detail, rev, reason, narrow, onOpenRevise }: { detail: 
 
 // ---------------------------------------------------------------- 개정 이력 탭
 
-function HistoryTab({ detail, api, tz }: { detail: QuotationDetail; api: ApiClient; tz?: string }) {
+function HistoryTab({ detail, api, tz, now }: { detail: QuotationDetail; api: ApiClient; tz?: string; now: Date }) {
   return (
     <section className="p-card" aria-labelledby="q-hist-h" data-state-region="quotation-history">
       <div className="p-card-h">
-        <h2 id="q-hist-h">개정 이력</h2>
+        <h2 id="q-hist-h">개정·상태 이력</h2>
+        <span className="p-count">{detail.revisions.length}개 개정</span>
+        <span className="p-hint">승인·반려·철회 사유 포함. 조회만으로는 이력이 생기지 않습니다.</span>
       </div>
       <ul className="c-qhist" data-slot="revision-history">
         {detail.revisions.map((r) => (
-          <HistoryItem key={r.id} detail={detail} r={r} api={api} tz={tz} />
+          <HistoryItem key={r.id} detail={detail} r={r} api={api} tz={tz} now={now} />
         ))}
       </ul>
       {detail.revisions.length === 1 && <p className="p-hint c-qhist-note">이전 개정이 없습니다.</p>}
@@ -361,7 +382,13 @@ function HistoryTab({ detail, api, tz }: { detail: QuotationDetail; api: ApiClie
   );
 }
 
-function HistoryItem({ detail, r, api, tz }: { detail: QuotationDetail; r: QuotationRevisionSummary; api: ApiClient; tz?: string }) {
+/** n일 전 — 기업 시간대의 달력 날짜 차(주입한 시각 기준) */
+function daysAgo(iso: string, now: Date, tz?: string): string {
+  const d = (Date.parse(dayIn(now.toISOString(), tz)) - Date.parse(dayIn(iso, tz))) / 86_400_000;
+  return d <= 0 ? '오늘' : `${Math.round(d)}일 전`;
+}
+
+function HistoryItem({ detail, r, api, tz, now }: { detail: QuotationDetail; r: QuotationRevisionSummary; api: ApiClient; tz?: string; now: Date }) {
   const [open, setOpen] = useState(false);
   const isLatest = r.revisionNo === detail.latestRevisionNo;
   // 최신 개정의 이력은 단건 응답에 있다. 다른 개정은 펼칠 때 개정 단건을 읽는다
@@ -371,7 +398,7 @@ function HistoryItem({ detail, r, api, tz }: { detail: QuotationDetail; r: Quota
   return (
     <li data-revision={r.revisionNo}>
       <div className="c-qhist-h">
-        <b>개정 {r.revisionNo}</b>
+        <b>개정 {r.revisionNo}</b> <span className="p-hint">({daysAgo(r.createdAt, now, tz)})</span>
         <QuotationStatusChip status={r.effectiveStatus} />
         <span className="p-hint">
           {r.createdBy.name ?? DASH} · {dayIn(r.createdAt, tz)} · 유효 기한 {r.validUntil} · 합계 {formatDecimal(r.grandTotal)} {detail.currency === 'KRW' ? '원' : detail.currency}

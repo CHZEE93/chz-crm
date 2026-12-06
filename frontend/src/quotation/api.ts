@@ -216,3 +216,11 @@ export function metaOfProduct(p: ProductItem): LineMeta {
 
 /** 지금 카탈로그에서 고를 수 없는 품목(비활성 또는 판매 불가)인가 */
 export const isUnsellable = (m: LineMeta | null) => !!m && (!m.isActive || !m.isSellable);
+
+// ---------------------------------------------------------------- 품목 검색(새 행 추가)
+
+/** 새 행으로 고를 수 있는 상품 — 활성이고 판매 가능한 것만(계약에 판매 가능 필터가 없어 응답에서 거른다) */
+export async function searchSellableProducts(api: ApiClient, q: string, signal?: AbortSignal): Promise<ProductItem[]> {
+  const res = await api.get<{ items: ProductItem[] }>('/products', { query: { q: q.trim() || undefined, isActive: true, pageSize: 50, sort: 'code' }, signal });
+  return res.data.items.filter((p) => p.isSellable && p.isActive);
+}

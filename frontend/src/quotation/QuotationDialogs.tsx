@@ -110,7 +110,7 @@ export const REVISE_TEXT = {
   title: (no: string) => `${no}의 새 개정을 만듭니다.`,
   intro: '현재 개정의 내용을 복사한 새 작성중 개정이 만들어지고, 이전 개정은 그대로 남습니다.',
   reason: '개정 사유',
-  submit: '개정 만들기',
+  submit: '개정 작성',
   done: (rev: number) => `개정 ${rev}${eulReul(String(rev))} 작성했습니다.`,
 } as const;
 
@@ -136,7 +136,7 @@ export function ReviseDialog({ detail, onClose, returnFocus, onDone }: BaseProps
   });
 
   return (
-    <ModalForm form={form} title={REVISE_TEXT.title(detail.quoteNumber)} submitLabel={REVISE_TEXT.submit} pendingLabel="만드는 중…" onClose={onClose} returnFocus={returnFocus} intro={<p className="p-hint">{REVISE_TEXT.intro}</p>}>
+    <ModalForm form={form} title={REVISE_TEXT.title(detail.quoteNumber)} submitLabel={REVISE_TEXT.submit} pendingLabel="작성 중…" onClose={onClose} returnFocus={returnFocus} intro={<p className="p-hint">{REVISE_TEXT.intro}</p>}>
       <TextAreaField name="reason" label={REVISE_TEXT.reason} required maxLength={1000} autoFocus />
     </ModalForm>
   );

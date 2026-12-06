@@ -438,21 +438,23 @@ async function main() {
       const { ctx, page } = await newPage(browser, 'light', 1440, msgs, 'keyboard', state);
       await page.goto(`${base}/quotes/${QID}`, { waitUntil: 'networkidle' });
       await page.waitForSelector('[data-slot="lines-edit"]');
-      await page.getByRole('button', { name: /행 추가/ }).focus();
+      const searched = async (text, code) => {
+        await page.getByRole('combobox', { name: '품목 검색' }).focus();
+        await page.keyboard.type(text);
+        await page.waitForSelector(`[role="option"][data-product="${code}"]`);
+        await page.waitForFunction(() => !document.querySelector('[data-slot="searching"]'));
+      };
+      // 1) 표 위 검색으로 추가: 입력 → 후보 → Enter → 초점이 새 행 수량 칸
+      await searched('S-2001', 'S-2001');
+      await page.screenshot({ path: path.join(SHOTS, 'quotation-search-popover-light-1440.png') });
       await page.keyboard.press('Enter');
       const afterAdd = await active(page);
-      steps.push(`행 추가(Enter) 뒤 초점: ${afterAdd}`);
-      if (!afterAdd.includes('3행 품목')) fail(`키보드: 행 추가 뒤 초점이 새 행 품목 칸이 아님(${afterAdd})`);
-      await page.keyboard.type('S-2001');
-      await page.waitForSelector('[role="option"]');
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(() => document.querySelectorAll('[data-slot="lines-edit"] tbody tr')[2]?.querySelector('td[data-col="uom"]')?.textContent?.trim() === '식');
+      steps.push(`검색 입력 + Enter 뒤 초점: ${afterAdd}`);
+      if (!afterAdd.includes('3행 수량')) fail(`키보드: 검색으로 추가한 뒤 초점이 새 행 수량 칸이 아님(${afterAdd})`);
       const price = await page.getByLabel('3행 단가').inputValue();
       steps.push(`품목 선택 후 단가 기본값: ${price}`);
       if (price !== '2,600,000') fail(`키보드: 단가 기본값이 기준가가 아님(${price})`);
-      await page.keyboard.press('Tab'); // 설명
-      await page.keyboard.press('Tab'); // 수량
-      steps.push(`Tab 두 번 뒤 초점: ${await active(page)}`);
+      // 2) 수량 → 단가 → 할인
       await page.keyboard.press('Control+A');
       await page.keyboard.type('3');
       await page.keyboard.press('Tab');
@@ -464,30 +466,55 @@ async function main() {
       // 서버 계산 반영: 3 × 2,500,000 × 0.95 = 7,125,000
       await page.waitForFunction(() => document.querySelectorAll('[data-slot="lines-edit"] tbody tr')[2]?.querySelector('td[data-col="lineNet"]')?.textContent?.trim() === '7,125,000');
       steps.push('서버 계산 반영: 3행 공급가액 7,125,000');
-      const unsaved = await page.locator('[data-slot="unsaved-note"]').textContent();
-      steps.push(`저장 전 표시: ${unsaved}`);
+      steps.push(`저장 전 표시(헤더): ${await page.locator('.c-rh-title [data-slot="unsaved-note"]').textContent()}`);
       await page.screenshot({ path: path.join(SHOTS, 'quotation-lines-edited-light-1440.png'), fullPage: true });
-      await page.getByRole('button', { name: '저장', exact: true }).focus();
+      // 3) 카탈로그 서랍으로 추가(키보드)
+      await page.getByRole('button', { name: '카탈로그에서 추가' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('[role="dialog"] [data-product="P-1010"]');
+      steps.push(`서랍 첫 초점: ${await active(page)}`);
+      await page.locator('[role="dialog"] [data-product="P-1010"]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot="lines-edit"] tbody tr').length === 4);
+      steps.push(`서랍 푸터: ${await page.locator('[data-slot="catalog-added"]').textContent()}`);
+      await page.screenshot({ path: path.join(SHOTS, 'quotation-catalog-drawer-light-1440.png') });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.c-drawer', { state: 'detached' });
+      const afterDrawer = await active(page);
+      steps.push(`서랍을 닫은 뒤 초점: ${afterDrawer}`);
+      if (!afterDrawer.includes('카탈로그에서 추가')) fail(`키보드: 서랍을 닫은 뒤 초점이 버튼으로 돌아오지 않음(${afterDrawer})`);
+      // 4) 임시 저장(헤더)
+      await page.getByRole('button', { name: '임시 저장' }).focus();
       await page.keyboard.press('Enter');
       await page.waitForSelector('[data-slot="unsaved-note"]', { state: 'detached' });
       steps.push(`저장 후 변경 표시 없음, 3행 id: ${await page.locator('[data-slot="lines-edit"] tbody tr').nth(2).getAttribute('data-line-id')}`);
       if (!(await page.locator('.p-toast', { hasText: '견적을 저장했습니다.' }).count())) fail('키보드: 저장 토스트 없음');
-      // 서버에서 반려된 개정(전이는 이번 단위에 없다 — 스크립트가 서버 상태를 바꾼다) → 개정 만들기
+      // 5) 행 삭제 → 되돌리기(토스트 버튼)
+      await page.getByRole('button', { name: '4행 삭제' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot="lines-edit"] tbody tr').length === 3);
+      steps.push(`삭제 뒤 초점: ${await active(page)}`);
+      await page.screenshot({ path: path.join(SHOTS, 'quotation-delete-undo-light-1440.png') });
+      await page.getByRole('button', { name: '되돌리기' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot="lines-edit"] tbody tr').length === 4);
+      steps.push(`되돌린 뒤 초점: ${await active(page)} · 행 수 4(원래 위치)`);
+      // 서버에서 반려된 개정(전이는 이번 단위에 없다 — 스크립트가 서버 상태를 바꾼다) → 개정 작성
       state.revisions[0].status = 'REJECTED';
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForSelector('[data-slot="lines-readonly"]');
-      await page.getByRole('button', { name: '개정 만들기' }).first().focus();
+      await page.getByRole('button', { name: /개정 작성/ }).first().focus();
       await page.keyboard.press('Enter');
       await page.waitForSelector('[role="dialog"]:not([hidden])');
-      steps.push(`개정 만들기 창 첫 초점: ${await active(page)}`);
+      steps.push(`개정 작성 창 첫 초점: ${await active(page)}`);
       await page.keyboard.type('단가 재협의');
-      await page.getByRole('dialog').getByRole('button', { name: '개정 만들기' }).focus();
+      await page.getByRole('dialog').getByRole('button', { name: '개정 작성', exact: true }).focus();
       await page.keyboard.press('Enter');
       await page.waitForSelector('[role="dialog"]:not([hidden])', { state: 'detached' });
       await page.waitForSelector('button:has-text("개정 2")');
       const back = await active(page);
-      steps.push(`개정 만들기 뒤 상태 칩: ${await page.locator('.c-rh-title [data-chip="status"]').textContent()}, 초점: ${back}`);
-      if (back === 'body:' || back === 'none') fail(`키보드: 개정 만들기를 닫은 뒤 초점을 잃음(${back})`);
+      steps.push(`개정 작성 뒤 상태 칩: ${await page.locator('.c-rh-title [data-chip="status"]').textContent()}, 초점: ${back}`);
+      if (back === 'body:' || back === 'none') fail(`키보드: 개정 작성을 닫은 뒤 초점을 잃음(${back})`);
       await page.waitForSelector('[data-slot="lines-edit"]');
       steps.push('새 개정(작성중)은 다시 편집 표');
       await page.screenshot({ path: path.join(SHOTS, 'quotation-revised-light-1440.png'), fullPage: true });

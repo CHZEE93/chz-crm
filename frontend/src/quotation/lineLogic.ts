@@ -1,7 +1,8 @@
 /**
  * 견적 행 편집의 순수 함수 (V6-FE-a). 금액은 계산하지 않는다 — 문자열 비교·정리만 한다(Number 변환 없음).
  */
-import { toLineIn, type EditLine } from './api';
+import type { ProductItem } from '../api/generated';
+import { metaOfProduct, toLineIn, type EditLine } from './api';
 
 /** Decimal 문자열의 끝 0·끝 점 제거: `5200000.0000` → `5200000`, `12.50` → `12.5`. 값은 같다(문자열 처리) */
 export function trimZeros(s: string): string {
@@ -54,4 +55,9 @@ export function newLineKey(): string {
 
 export function blankLine(): EditLine {
   return { key: newLineKey(), id: null, product: null, description: '', quantity: '1', unitPrice: '', discountRate: '', meta: null };
+}
+
+/** 고른 상품으로 새 행 — 수량 1, 단가 = 카탈로그 기준가(끝 0만 정리한 문자열) */
+export function lineFromProduct(p: ProductItem): EditLine {
+  return { key: newLineKey(), id: null, product: { value: p.id, label: `${p.code} ${p.name}` }, description: '', quantity: '1', unitPrice: trimZeros(p.basePrice), discountRate: '', meta: metaOfProduct(p) };
 }
