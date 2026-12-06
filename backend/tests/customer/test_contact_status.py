@@ -48,7 +48,8 @@ def test_owner_deactivates_with_a_reason_and_manager_reactivates(env: Env) -> No
     assert _actions(body) == {
         "update": (False, "INVALID_STATE_TRANSITION"),
         "deactivate": (False, "INVALID_STATE_TRANSITION"),
-        "log-activity": (False, "CONTACT_NOT_IN_ACCOUNT"),  # V4-BE-b: 비활성 담당자에는 새 연결 불가
+        # V4-BE-b: 비활성 담당자에는 새 연결 불가
+        "log-activity": (False, "CONTACT_NOT_IN_ACCOUNT"),
     }
     audit = dict(audit_actions(env, "A", contact["id"]))
     assert audit["contact.deactivate"]["context"]["reason"] == "이직했습니다"

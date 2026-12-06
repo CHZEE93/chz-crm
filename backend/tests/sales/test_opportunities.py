@@ -62,7 +62,7 @@ def test_create_defaults_first_open_stage_and_returns_detail(env: Env) -> None:
         "log-activity": (True, None),  # V4-BE-b
         "add-task": (True, None),
     }
-    got =rep.get(f"{OPPS}/{body['id']}")
+    got = rep.get(f"{OPPS}/{body['id']}")
     assert got.status_code == 200
     assert got.json() == body
 
