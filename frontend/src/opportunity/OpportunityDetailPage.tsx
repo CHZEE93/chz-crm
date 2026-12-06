@@ -12,7 +12,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
 import type { ApiClient } from '../api/client';
 import { detailQuery } from '../api/query';
 import { describeError } from '../api/errorCatalog';
@@ -34,6 +34,9 @@ import { useToast } from '../ui/toast';
 import { accountPath, contactPath } from '../customer/api';
 import { Defs, DetailLoadFrame } from '../customer/detailParts';
 import { useSettleFocus } from '../ui/useSettleFocus';
+import { CreateQuotationDialog } from '../quotation/QuotationDialogs';
+import { OpportunityQuotationPanel, OpportunityQuotationTab } from '../quotation/OpportunityQuotations';
+import { quotationHref } from '../quotation/api';
 import { TransferDialog } from '../customer/TransferDialog';
 import { LoseDialog, ReopenDialog } from './ActionDialogs';
 import { OpportunityFormModal } from './OpportunityForm';
@@ -45,6 +48,7 @@ import { prepareOpportunityAction, usePipelineStages, useApi, type OpportunityDe
 export const OPPORTUNITY_SPECS: readonly ActionSpec[] = [
   { action: 'update', label: '수정', placement: 'secondary' },
   { action: 'reopen', label: '재개', placement: 'secondary' },
+  { action: 'create-quotation', label: '＋ 견적 작성', placement: 'more' },
   { action: 'transfer', label: '소유자 이관', placement: 'more' },
   { action: 'lose', label: '실패 처리', placement: 'path', danger: true },
 ];
@@ -97,7 +101,7 @@ function Tracked({ def, api, id, children }: { def: OpportunityListDef; api: Api
   return <>{children(r)}</>;
 }
 
-type Layer = 'edit' | 'lose' | 'reopen' | 'transfer';
+type Layer = 'edit' | 'lose' | 'reopen' | 'transfer' | 'create-quotation';
 
 function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiClient; crumbs: { label: string; to?: string }[]; recordNav: React.ComponentProps<typeof RecordHeader>['recordNav'] }) {
   const qc = useQueryClient();
@@ -105,7 +109,14 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const tz = useCompanySettings()?.timezone;
   const idPrefix = useTabIds();
   const me = useCurrentUser();
-  const tabs: readonly TabDef[] = canAny(me, [PERM.activityRead]) ? [TABS[0]!, { id: 'activity', label: '활동', count: d.relatedCounts.activities }, ...TABS.slice(1)] : TABS;
+  // 견적 탭·패널은 견적 읽기 권한이 있고 서버가 견적 건수를 줄 때만(null = 견적 모듈 전) — screen-spec §5
+  const quoteCount = canAny(me, [PERM.quotationRead]) ? d.relatedCounts.quotations : null;
+  const tabs: readonly TabDef[] = [
+    TABS[0]!,
+    ...(canAny(me, [PERM.activityRead]) ? [{ id: 'activity', label: '활동', count: d.relatedCounts.activities }] : []),
+    ...(quoteCount !== null ? [{ id: 'quotation', label: '견적', count: quoteCount }] : []),
+    ...TABS.slice(1),
+  ];
   const [tab, selectTab] = useTabParam(tabs);
   const flow = useModalFlow<Layer>();
   const settle = useSettleFocus({ open: flow.key !== null, version: d.version });
@@ -114,6 +125,8 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<unknown>(null);
   const [moveDialogError, setMoveDialogError] = useState<unknown>(null);
+  // 신규 견적이 409(이미 계보가 있음)일 때 `기존 견적 열기` — 창을 먼저 내린 뒤 이동한다(<Navigate>는 창이 사라진 커밋의 효과로 이동)
+  const [existingQuotation, setExistingQuotation] = useState<string | null>(null);
 
   const actions = resolveActions(specsFor(d.status), d.availableActions);
   const changeStage = d.availableActions.find((a) => a.action === 'change-stage');
@@ -123,6 +136,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
     else if (a.action === 'lose') flow.open('lose');
     else if (a.action === 'reopen') flow.open('reopen');
     else if (a.action === 'transfer') flow.open('transfer');
+    else if (a.action === 'create-quotation') flow.open('create-quotation');
   };
 
   // 바에 그릴 단계: 활성 진행 단계 + 현재 단계(비활성이어도) + 성공. 실패 단계는 바에 그리지 않는다
@@ -224,6 +238,9 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
               <TabPanel idPrefix={idPrefix} id="activity" selected={tab === 'activity'}>
                 <ActivityTab target={{ kind: 'opportunity', id: d.id, label: d.name, availableActions: d.availableActions }} />
               </TabPanel>
+              <TabPanel idPrefix={idPrefix} id="quotation" selected={tab === 'quotation'}>
+                {tab === 'quotation' && <OpportunityQuotationTab opportunityId={d.id} actions={d.availableActions} onCreate={() => flow.open('create-quotation')} />}
+              </TabPanel>
               <TabPanel idPrefix={idPrefix} id="history" selected={tab === 'history'}>
                 {tab === 'history' && <StageHistoryTab id={d.id} />}
               </TabPanel>
@@ -248,6 +265,7 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
                   </p>
                 )}
               </RelatedSection>
+              {quoteCount !== null && <OpportunityQuotationPanel opportunityId={d.id} count={quoteCount} actions={d.availableActions} onCreate={() => flow.open('create-quotation')} />}
               {canAny(me, [PERM.taskRead]) && <OpenTasksPanel target={{ kind: 'opportunity', id: d.id, label: d.name, status: d.status, availableActions: d.availableActions, openTasks: d.relatedCounts.openTasks }} />}
             </RelatedPanel>
           }
@@ -278,6 +296,18 @@ function Loaded({ d, api, crumbs, recordNav }: { d: OpportunityDetail; api: ApiC
           }}
         />
       )}
+      {flow.key === 'create-quotation' && (
+        <CreateQuotationDialog
+          opportunity={d}
+          returnFocus={flow.returnFocus}
+          onClose={flow.close}
+          onOpenExisting={(id) => {
+            setExistingQuotation(id);
+            flow.close();
+          }}
+        />
+      )}
+      {existingQuotation && flow.key === null && <Navigate to={quotationHref(existingQuotation)} />}
       {flow.key === 'transfer' && <TransferDialog target={{ kind: 'opportunity', detail: d }} returnFocus={flow.returnFocus} onClose={flow.close} onDone={flow.close} />}
     </div>
   );

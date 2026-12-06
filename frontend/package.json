@@ -38,6 +38,7 @@
     "activity-check": "node scripts/activity-check.mjs",
     "catalog-check": "node scripts/catalog-check.mjs",
     "task-check": "node scripts/task-check.mjs",
+    "quotation-check": "node scripts/quotation-check.mjs",
     "live-activity-flow": "node scripts/live-activity-flow.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs"
   },
