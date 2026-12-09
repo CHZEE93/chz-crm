@@ -40,6 +40,7 @@
     "catalog-check": "node scripts/catalog-check.mjs",
     "task-check": "node scripts/task-check.mjs",
     "approval-check": "node scripts/approval-check.mjs",
+    "dashboard-check": "node scripts/dashboard-check.mjs",
     "accept-check": "node scripts/accept-check.mjs",
     "quotation-check": "node scripts/quotation-check.mjs",
     "live-activity-flow": "node scripts/live-activity-flow.mjs",

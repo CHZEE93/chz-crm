@@ -45,6 +45,7 @@ import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
 import { ApprovalInboxPage } from '../quotation-flow/ApprovalInboxPage';
 import { QUOTATION_SCREENS } from '../quotation';
+import { DashboardPage } from '../dashboard/DashboardPage';
 import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
 import { RecordHeader } from '../shell/RecordHeader';
@@ -72,6 +73,8 @@ function ScreenPage() {
   // V5-FE 상품 카탈로그
   if (screen.path === 'products') return <ProductListPage />;
   if (screen.path === 'products/:id') return <ProductDetailPage />;
+  // V8-FE 대시보드(집계 4종 조회)
+  if (screen.path === 'dashboard') return <DashboardPage />;
   // V4-FE-b Task 목록(서랍 상세)
   if (screen.path === 'tasks') return <TaskListPage />;
   // V6-FE-b 견적 승인함(목록 뷰 — 행을 열면 견적 화면)
