@@ -52,6 +52,18 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
   );
   // 조회(lookups: 구성원·코드값)도 — 목록 필터(`담당자 ⌄`·`분류 ⌄`)가 화면을 열 때 부른다. 빈 선택지로 답한다.
   await ctx.route(/\/api\/v1\/lookups\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
+  // 대시보드(V8-FE)도 — 셸 확인이 메뉴 경로를 모두 열 때 집계 4종을 조회한다. 빈 집계로 답한다(화면 확인은 scripts/dashboard-check.mjs가 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/reports\/(pipeline-summary|close-performance|owner-performance|quotation-summary)(\?|$)/, (route) => {
+    const key = new URL(route.request().url()).pathname.split('/').pop();
+    const head = { asOf: '2026-12-09T05:05:00.000Z', definition: '빈 집계(점검용 대역)', periodFrom: null, periodTo: null };
+    const bodies = {
+      'pipeline-summary': { ...head, stages: [], totalCount: 0, totalAmounts: [] },
+      'close-performance': { ...head, won: { count: 0, amounts: [] }, lost: { count: 0, amounts: [] }, successRate: null, lostReasons: [] },
+      'owner-performance': { ...head, owners: [] },
+      'quotation-summary': { ...head, statuses: [], totalCount: 0 },
+    };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bodies[key]) });
+  });
   await ctx.route(/\/api\/v1\/pipeline-stages(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
   await ctx.route(/\/api\/v1\/opportunities\/stage-summary(\?|$)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ currency: 'KRW', items: [], total: 0 }) }),
