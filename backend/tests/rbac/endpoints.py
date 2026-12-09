@@ -1002,3 +1002,13 @@ QUOTATION_ENDPOINTS.extend(
 )
 
 ENDPOINTS.extend(QUOTATION_ENDPOINTS)
+
+# ---------------------------------------------------------------- V8 대시보드 집계 (C-13)
+# 읽기 전용 집계: 권한 report.read(O/C). 행 범위는 기회·견적 목록과 같은 스코프 함수이고 값 검증은 tests/reporting.
+
+REPORT_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"/api/v1/reports/{name}", "report.read", Kind.OTHER)
+    for name in ("pipeline-summary", "close-performance", "owner-performance", "quotation-summary")
+]
+
+ENDPOINTS.extend(REPORT_ENDPOINTS)
