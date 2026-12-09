@@ -1,6 +1,7 @@
 # CHZ CRM — Data Model / ERD
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3.2(`opportunity_stage_history.loss_reason_code`, Lead 상태 이력 = `audit_log`, Lead 필수 항목 = 회사명), §3.3(견적 전이표 철회 주체 = 견적 소유자, `decline` 권한). 근거: V2-BE, V3-BE, V6-BE — 구현된 내용 기재.
 - v1.0.9 · 2026-12-05 · P3-0a 상세 패널 API·대비 예외 — §3.2(`account.primary_contact_id`, 같은 고객 소속 복합 FK), §3.3(`quotation.latest_subtotal`·`latest_grand_total` 목록용 파생 값, 파생 값 갱신 규칙). 근거: P3-0a.
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §1.1(기업 컬럼 예외에 `login_throttle`), §3.1(`login_throttle` 신규, IAM 세 테이블 `created_at`·`updated_at`, `user_session.revoked_reason`, 기본 membership 부분 유일 인덱스, `company_membership` `UNIQUE(company_id, id)`, `role_permission.access_level`·scope CHECK, 역할 테이블 런타임 쓰기 범위, 다른 기업·없는 사용자 소유자 지정), §3.4(`security_event` 컬럼: `email_attempted` → `email_hmac`·`email_masked`, `outcome`·`trace_id`, 추가 전용). 근거: F-04, F-04b, F-05, F-06, F-06b.
 - v1.0.2 · 2026-11-30 · F-01 기술 사실 확인 반영 — §1.2 ISO 4217 자릿수 확인, §1.3 Decimal 기본 컨텍스트와 C-07 전용 컨텍스트, §1.1 UUIDv7 생성 수단, §6 미확인 정리. 근거: tech-facts-verification.md (8362723).
@@ -188,7 +189,7 @@ erDiagram
   pipeline { uuid id PK; string name; boolean is_default; boolean is_active }
   pipeline_stage { uuid id PK; uuid pipeline_id FK; string stage_key "QUALIFICATION|PROPOSAL|NEGOTIATION|WON|LOST"; string label; int sort_order; string category "OPEN|WON|LOST"; boolean allows_quote_send; boolean is_active }
   opportunity { uuid id PK; string opportunity_number; string name; uuid account_id FK "생성 후 변경 불가"; uuid primary_contact_id; uuid pipeline_id FK; uuid stage_id FK; string status "OPEN|WON|LOST"; numeric expected_amount; date expected_close_date; uuid last_open_stage_id; timestamptz closed_at; uuid closed_owner_user_id; numeric won_amount; uuid won_quotation_revision_id "FK 없음"; uuid loss_reason_code; string close_note; uuid source_lead_id; uuid owner_user_id; uuid owner_team_id; jsonb custom_fields; int version }
-  opportunity_stage_history { uuid id PK; uuid opportunity_id FK; uuid from_stage_id; uuid to_stage_id; string from_status; string to_status; string transition "ADVANCE|REGRESS|WIN|LOSE|REOPEN|TRANSFER"; string reason; uuid owner_user_id_snapshot; numeric amount_snapshot; timestamptz changed_at; uuid changed_by }
+  opportunity_stage_history { uuid id PK; uuid opportunity_id FK; uuid from_stage_id; uuid to_stage_id; string from_status; string to_status; string transition "ADVANCE|REGRESS|WIN|LOSE|REOPEN|TRANSFER"; string reason; uuid loss_reason_code "LOSE 이력의 실패 사유(code_value 복합 FK)"; uuid owner_user_id_snapshot; numeric amount_snapshot; timestamptz changed_at; uuid changed_by }
   opportunity_contact { uuid opportunity_id FK; uuid contact_id FK; string role }
   activity { uuid id PK; string activity_type "CALL|EMAIL|VISIT|MEETING|NOTE"; string subject; text body; timestamptz occurred_at; int duration_min; uuid account_id; uuid contact_id; uuid lead_id; uuid opportunity_id; uuid owner_user_id; uuid owner_team_id; int version }
   task { uuid id PK; string title; text description; timestamptz due_at; boolean due_date_only; timestamptz completed_at; string status "OPEN|DONE|CANCELLED"; string cancel_reason; uuid reopened_from_task_id; uuid account_id; uuid lead_id; uuid opportunity_id; uuid owner_user_id "담당자"; uuid owner_team_id; int version }
@@ -217,6 +218,7 @@ erDiagram
 #### Lead
 
 - 상태 `[DE B1, Frontend 규칙 3]`: `NEW → CONTACTING → QUALIFIED → CONVERTED`(종결). **NEW → QUALIFIED 직접 이동은 차단**(반드시 CONTACTING을 거친다). NEW/CONTACTING/QUALIFIED → `DISQUALIFIED`(사유 필수). DISQUALIFIED → CONTACTING은 영업 관리자 + 사유.
+- (v1.0.14, V2-BE 구현 기준) **상태 이력은 `audit_log`로 남긴다** — 전이마다 감사 기록(상태 [이전, 이후] + 사유), Lead 전용 상태 이력 테이블은 두지 않는다. 생성 시 필수 항목은 **회사명(`company_name`)뿐**이다.
 - **전환** `[DE B2, 인수 기준 B]`: QUALIFIED만. 한 트랜잭션에서 Account(재사용/신규) · Contact(재사용/신규) · Opportunity 생성 + Lead CONVERTED + 링크 + 이력. 재사용하는 고객·연락처의 기존 값은 갱신하지 않는다. 실패 시 전체 롤백.
   - 잠금: `lead FOR UPDATE` → 재사용 고객 `account FOR SHARE` (규칙 문서 §3.2).
   - **업무 멱등** (V-13, 규칙 문서 §7): 정규화된 전환 입력의 해시를 `conversion_input_hash`에, 결과 ID를 `conversion_result`에 저장. 이미 전환된 Lead에 같은 입력이 오면 첫 결과를 200으로 반환(권한 재검사), 다른 입력이면 409 `ALREADY_CONVERTED` + 권한 안의 결과 링크. 키가 달라도 입력이 같으면 200이다. 기본값은 첫 요청에서 확정해 저장한다.
@@ -290,21 +292,22 @@ erDiagram
 stateDiagram-v2
   [*] --> DRAFT
   DRAFT --> PENDING_APPROVAL: submit (작성자, 유효일 이내 — 아니면 422, 비활성 품목 없음)
-  DRAFT --> WITHDRAWN: withdraw (작성자, 사유) / 기회 Lost 자동
+  DRAFT --> WITHDRAWN: withdraw (견적 소유자, 사유) / 기회 Lost 자동
   PENDING_APPROVAL --> APPROVED: approve (영업 관리자, 제출자 본인 불가)
   PENDING_APPROVAL --> REJECTED: reject (영업 관리자, 사유, 제출자 본인 불가)
-  PENDING_APPROVAL --> WITHDRAWN: withdraw (제출자 또는 영업 관리자, 사유)
+  PENDING_APPROVAL --> WITHDRAWN: withdraw (견적 소유자, 사유)
   APPROVED --> SENT: send (만료 전, 기회 단계 allows_quote_send)
-  APPROVED --> WITHDRAWN: withdraw (사유)
+  APPROVED --> WITHDRAWN: withdraw (견적 소유자, 사유)
   SENT --> ACCEPTED: accept (증빙, 만료 전)
-  SENT --> DECLINED: decline (사유)
-  SENT --> WITHDRAWN: withdraw (사유)
+  SENT --> DECLINED: decline (quotation.accept 권한, 사유)
+  SENT --> WITHDRAWN: withdraw (견적 소유자, 사유)
   PENDING_APPROVAL --> EXPIRED: 만료 후 첫 변경 명령에서 기록
   APPROVED --> EXPIRED: 〃
   SENT --> EXPIRED: 〃
   ACCEPTED --> [*]
 ```
 
+- **철회 주체** (v1.0.14, V6-BE 구현 기준): `withdraw`는 **견적 소유자** — 권한 `quotation.withdraw` + 행 범위(영업 담당자 OWN, 영업 관리자 COMPANY). 대상 DRAFT·PENDING_APPROVAL·APPROVED·SENT. 견적 소유자는 기회 소유자를 따르고 이관 시 새 소유자다(ADR-013). 작성자·제출자 여부로 판단하지 않는다. 고객 거절 `decline`은 권한 `quotation.accept`(같은 행 범위).
 - 새 개정: `REJECTED/WITHDRAWN/DECLINED/EXPIRED` 버전에서 복사해 새 DRAFT. `SENT`에서 즉시 개정 = WITHDRAWN + 새 DRAFT를 한 트랜잭션으로.
 - 자기 결정 금지: `CHECK (decided_by IS NULL OR decided_by <> submitted_by)` — **승인과 반려 모두** 적용 (V-09). 제출자는 반려 대신 철회를 쓴다.
 - **DRAFT와 만료 (확정, DE 동의 + Backend T-5)**: DRAFT → EXPIRED 전이는 없다. 유효일이 지난 DRAFT는 DRAFT 그대로 두고 `valid_until`을 고쳐 다시 쓴다(새 개정 불필요). 만료 검사는 **제출(submit) 시점**에 한다 — `now >= expires_at`이면 422 `VALID_UNTIL_PASSED`(입력을 고치면 해결되므로 422, 만료 이력은 남기지 않음). 목록·보관 차단 판정에서 유효일이 지난 DRAFT는 "유효한 미결 견적"이 아니다.
