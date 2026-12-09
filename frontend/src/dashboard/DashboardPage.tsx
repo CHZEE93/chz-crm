@@ -51,12 +51,12 @@ export function moneyText(amounts: readonly Money[]): string {
   return amounts.map((m) => (m.currency === 'KRW' ? `${formatMoney(m.amount, m.currency)}원` : `${formatMoney(m.amount, m.currency)} ${m.currency}`)).join(' · ');
 }
 
-/** `"0.5000"` → `50.00%` — 서버 값의 소수점만 옮긴다(다시 계산하지 않는다) */
+/** 서버 소수 문자열(`"0.5000"`) → 퍼센트 한 자리(`50.0%`). 소수점을 옮기고 자리 맞춤만 한다(비율을 다시 계산하지 않는다) */
 export function ratePercent(rate: string): string {
   const [i = '0', f = ''] = rate.split('.');
-  const frac = (f + '0000').slice(0, 4);
-  const int = `${i}${frac.slice(0, 2)}`.replace(/^0+(?=\d)/, '');
-  return `${int}.${frac.slice(2)}%`;
+  const hundredths = BigInt(i + (f + '0000').slice(0, 4)); // 0.6667 → 6667(= 66.67%)
+  const tenths = (hundredths + 5n) / 10n; // 반올림해 한 자리
+  return `${tenths / 10n}.${tenths % 10n}%`;
 }
 
 const amountIn = (amounts: readonly Money[], currency: string) => amounts.find((m) => m.currency === currency)?.amount;
@@ -229,6 +229,11 @@ function CloseBody({ data }: { data: CloseSummary }) {
         <div className="c-dash-stat">
           <span className="c-dash-k">성공률</span>
           <b className="c-dash-big">{data.successRate === null ? DASHBOARD_TEXTS.noRate : ratePercent(data.successRate)}</b>
+          {data.successRate !== null && (
+            <span data-slot="rate-basis">
+              성공 {formatCount(data.won.count)} / 종료 {formatCount(data.won.count + data.lost.count)}
+            </span>
+          )}
         </div>
       </div>
       <h3 className="c-dash-sub">실패 사유</h3>

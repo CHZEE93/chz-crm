@@ -138,10 +138,11 @@ describe('표시 값', () => {
     expect(moneyText([])).toBe('—');
   });
   it('성공률은 서버 문자열의 소수점만 옮긴다', () => {
-    expect(ratePercent('0.5000')).toBe('50.00%');
-    expect(ratePercent('0.0625')).toBe('6.25%');
-    expect(ratePercent('1.0000')).toBe('100.00%');
-    expect(ratePercent('0.0000')).toBe('0.00%');
+    expect(ratePercent('0.5000')).toBe('50.0%');
+    expect(ratePercent('0.6667')).toBe('66.7%');
+    expect(ratePercent('0.0625')).toBe('6.3%');
+    expect(ratePercent('1.0000')).toBe('100.0%');
+    expect(ratePercent('0.0000')).toBe('0.0%');
   });
 });
 
@@ -191,7 +192,8 @@ describe('대시보드 화면', () => {
     const stats = document.querySelector('[data-slot="close-stats"]')!.textContent!;
     expect(stats).toContain('1건');
     expect(stats).toContain('200,000원');
-    expect(stats).toContain('50.00%');
+    expect(stats).toContain('50.0%');
+    expect(stats).toContain('성공 1 / 종료 2');
     expect(document.querySelector('[data-slot="lost-reasons"]')!.textContent).toContain('가격');
     cleanup();
     renderDash(server({ 'close-performance': json({ ...CLOSE, won: { count: 0, amounts: [] }, lost: { count: 2, amounts: [] }, successRate: null, lostReasons: [] }) }));
