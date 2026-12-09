@@ -20,6 +20,7 @@ from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.lookups import router as lookup_router
 from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.modules.quotation.api.routes import build_router as build_quotation_router
+from chz_crm.modules.reporting.api.routes import build_router as build_reporting_router
 from chz_crm.modules.sales.api.lead_routes import build_router as build_lead_router
 from chz_crm.modules.sales.api.opportunity_routes import build_router as build_opportunity_router
 from chz_crm.ops import health
@@ -132,6 +133,7 @@ def create_app(
     app.include_router(build_opportunity_router(), prefix=API_PREFIX)  # V3 영업기회 (C-04)
     app.include_router(build_activity_router(), prefix=API_PREFIX)  # V4 활동·Task (C-05)
     app.include_router(build_quotation_router(), prefix=API_PREFIX)  # V6 견적 (C-08)
+    app.include_router(build_reporting_router(), prefix=API_PREFIX)  # V8 대시보드 집계 (C-13)
     app.include_router(
         lookup_router, prefix=API_PREFIX
     )  # V1-BE-b 입력 폼 조회 (구성원·코드·단위·세율)

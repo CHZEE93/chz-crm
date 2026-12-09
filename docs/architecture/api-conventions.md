@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
 - v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
 - v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
 - v1.0.12 · 2026-12-06 · V4-BE 활동·Task — §6.2(409 `TASK_TARGET_CLOSED` 신규, `nextAction` `CHOOSE_OPEN_TARGET`: 종결된 Lead·영업기회에 새 Task 연결 거부 — Domain Expert 판정·PM 결정, 활동은 사후 기록 허용). 근거: V4-BE.
@@ -373,6 +374,7 @@ F-07 공통 모듈(`shared/error_codes.py`·`decimals.py`·`listing.py`·`concur
 - `GET /reports/pipeline-summary`, `/reports/close-performance`, `/reports/customer-summary`, `/reports/quotation-summary`.
 - **집계 API는 해당 목록과 같은 필터 파라미터를 받는다**(범위, 담당자, 예상 수주일, 검색어 등 — Frontend §2.5-1). 서버는 목록과 같은 조회 함수로 집계해 열 머리 숫자와 카드가 어긋나지 않게 한다.
 - 응답에 `asOf`, 지표 정의 코드. 정의는 data-model §5.
+- (v1.0.15, V8-BE) **구현된 경로와 집계 정의.** 모두 읽기 전용 GET, 권한 `report.read`(영업 담당자 OWN·영업 관리자 COMPANY, 없으면 403), 행 범위는 기회·견적 목록과 같은 스코프 함수(담당자는 자기 소유만). 공통 쿼리 `from`·`to`(`YYYY-MM-DD`, 기업 시간대 날짜, **양끝 포함**, 둘 다 선택; 형식 오류·`from > to`는 422 필드 오류). 금액은 `Money`(통화 + 고정 자릿수 문자열) 목록으로 통화별 묶음이고 통화 간 합산이 없다(기회는 기업 기준 통화 한 묶음). `pipeline-summary`: 진행(OPEN) 기회의 현재 단계별 건수·`expectedAmount` 합, `from`/`to` = 예상 수주일(날짜가 있으면 예상 수주일이 없는 기회는 제외). `close-performance`: 종료일(`closedAt`)이 `[from 00:00, to 다음 날 00:00)`(기업 시간대)인 Won·Lost 건수와 금액(Won = `wonAmount`, Lost = `expectedAmount`), 성공률 = Won/(Won+Lost) 소수 4자리 문자열(분모 0이면 `null`), Lost 사유별 건수. `owner-performance`: 같은 기간의 Won 건수·금액을 종료 시 담당자(`closedOwnerUserId`) 기준으로, 진행 건수는 현재 소유자 기준(기간 무관). `quotation-summary`: 계보별 최신 개정의 유효 상태(`effectiveStatus`, 만료 반영 — 견적 목록과 같은 식·서버 Clock)별 건수, 날짜 필터 없음(현재 스냅샷), 모든 상태를 0 포함해 반환. 미구현: `customer-summary`(고객 현황), 기간 내 수락 수.
 
 ## 11. MVP에서 빼는 것
 

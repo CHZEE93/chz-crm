@@ -465,6 +465,59 @@ def source_lead_ids(session: Session, opportunity_ids: Sequence[UUID]) -> dict[U
     return activity_links.source_lead_ids(session, opportunity_ids)
 
 
+from chz_crm.modules.sales.application.dashboard import (  # noqa: E402
+    ClosedSummary as DashboardClosedSummary,
+)
+from chz_crm.modules.sales.application.dashboard import (  # noqa: E402
+    LossReasonCount as DashboardLossReasonCount,
+)
+from chz_crm.modules.sales.application.dashboard import (  # noqa: E402
+    OwnerTotal as DashboardOwnerTotal,
+)
+from chz_crm.modules.sales.application.dashboard import (  # noqa: E402
+    StageTotal as DashboardStageTotal,
+)
+
+
+def dashboard_open_by_stage(
+    session: Session,
+    authorization: iam.Authorization,
+    *,
+    close_from: date | None,
+    close_to: date | None,
+) -> list[DashboardStageTotal]:
+    """대시보드: 진행 기회의 단계별 건수·예상 금액 합(영업기회 목록과 같은 스코프, V8 C-13)."""
+    from chz_crm.modules.sales.application import dashboard
+
+    return dashboard.open_by_stage(session, authorization, close_from=close_from, close_to=close_to)
+
+
+def dashboard_closed_summary(
+    session: Session,
+    authorization: iam.Authorization,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+) -> DashboardClosedSummary:
+    """대시보드: 기간(`closed_at` ∈ [start, end)) Won·Lost 건수·금액, Lost 사유별 건수."""
+    from chz_crm.modules.sales.application import dashboard
+
+    return dashboard.closed_summary(session, authorization, start=start, end=end)
+
+
+def dashboard_owner_totals(
+    session: Session,
+    authorization: iam.Authorization,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+) -> list[DashboardOwnerTotal]:
+    """대시보드: 담당자별 Won 건수·금액(종료 시 담당자)과 현재 진행 건수."""
+    from chz_crm.modules.sales.application import dashboard
+
+    return dashboard.owner_totals(session, authorization, start=start, end=end)
+
+
 __all__ = [
     "LEAD_RELATED_COUNTER",
     "OPPORTUNITY_INTEGRATION_SUMMARY",
@@ -472,6 +525,10 @@ __all__ = [
     "OPPORTUNITY_OWNER_CHANGED_HOOK",
     "OPPORTUNITY_RELATED_COUNTER",
     "RELATED_ACTION_PROVIDER",
+    "DashboardClosedSummary",
+    "DashboardLossReasonCount",
+    "DashboardOwnerTotal",
+    "DashboardStageTotal",
     "IntegrationSummaryProvider",
     "LeadLink",
     "LeadRelatedCounter",
@@ -487,6 +544,9 @@ __all__ = [
     "base_currency_change_guard",
     "code_usage_guard",
     "create_opportunity",
+    "dashboard_closed_summary",
+    "dashboard_open_by_stage",
+    "dashboard_owner_totals",
     "is_opportunity_visible",
     "lead_links",
     "lock_lead_shared",

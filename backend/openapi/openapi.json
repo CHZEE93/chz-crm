@@ -1596,6 +1596,101 @@
         "title": "ChangeStageIn",
         "type": "object"
       },
+      "CloseSummary": {
+        "description": "기간 내 종료(`closed_at`, 기업 시간대 양끝 포함) Won·Lost. 성공률 = Won/(Won+Lost), 분모 0이면 null",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "lost": {
+            "$ref": "#/components/schemas/ClosedBucket"
+          },
+          "lostReasons": {
+            "items": {
+              "$ref": "#/components/schemas/LossReasonSummary"
+            },
+            "title": "Lostreasons",
+            "type": "array"
+          },
+          "periodFrom": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodfrom"
+          },
+          "periodTo": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodto"
+          },
+          "successRate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Successrate"
+          },
+          "won": {
+            "$ref": "#/components/schemas/ClosedBucket"
+          }
+        },
+        "required": [
+          "asOf",
+          "definition",
+          "periodFrom",
+          "periodTo",
+          "won",
+          "lost",
+          "successRate",
+          "lostReasons"
+        ],
+        "title": "CloseSummary",
+        "type": "object"
+      },
+      "ClosedBucket": {
+        "properties": {
+          "amounts": {
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "amounts"
+        ],
+        "title": "ClosedBucket",
+        "type": "object"
+      },
       "CodeRef": {
         "properties": {
           "code": {
@@ -3385,6 +3480,35 @@
         "title": "LoseIn",
         "type": "object"
       },
+      "LossReasonSummary": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "codeId": {
+            "format": "uuid",
+            "title": "Codeid",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codeId",
+          "code",
+          "label",
+          "count"
+        ],
+        "title": "LossReasonSummary",
+        "type": "object"
+      },
       "MeCompanyOut": {
         "properties": {
           "id": {
@@ -4060,6 +4184,90 @@
         "title": "OpportunityTransferIn",
         "type": "object"
       },
+      "OwnerPerformance": {
+        "properties": {
+          "openCount": {
+            "title": "Opencount",
+            "type": "integer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "wonAmounts": {
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            },
+            "title": "Wonamounts",
+            "type": "array"
+          },
+          "wonCount": {
+            "title": "Woncount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user",
+          "wonCount",
+          "wonAmounts",
+          "openCount"
+        ],
+        "title": "OwnerPerformance",
+        "type": "object"
+      },
+      "OwnerSummary": {
+        "description": "담당자별 Won(종료 시 담당자, 기간 내 종료)과 현재 진행 건수(기간 무관).",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "owners": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerPerformance"
+            },
+            "title": "Owners",
+            "type": "array"
+          },
+          "periodFrom": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodfrom"
+          },
+          "periodTo": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodto"
+          }
+        },
+        "required": [
+          "asOf",
+          "definition",
+          "periodFrom",
+          "periodTo",
+          "owners"
+        ],
+        "title": "OwnerSummary",
+        "type": "object"
+      },
       "Page_LeadItem_": {
         "properties": {
           "items": {
@@ -4399,6 +4607,73 @@
           "isActive"
         ],
         "title": "PipelineStageOut",
+        "type": "object"
+      },
+      "PipelineSummary": {
+        "description": "진행(OPEN) 기회의 단계별 건수·예상 금액. `from`/`to` = 예상 수주일(양끝 포함).",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "periodFrom": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodfrom"
+          },
+          "periodTo": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodto"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageSummary"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "totalAmounts": {
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            },
+            "title": "Totalamounts",
+            "type": "array"
+          },
+          "totalCount": {
+            "title": "Totalcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asOf",
+          "definition",
+          "periodFrom",
+          "periodTo",
+          "stages",
+          "totalCount",
+          "totalAmounts"
+        ],
+        "title": "PipelineSummary",
         "type": "object"
       },
       "Problem": {
@@ -6526,6 +6801,57 @@
         "title": "QuotationSendIn",
         "type": "object"
       },
+      "QuotationStatusCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "QuotationStatusCount",
+        "type": "object"
+      },
+      "QuotationSummary": {
+        "description": "계보별 최신 개정의 유효 상태(만료 반영)별 건수. 현재 스냅샷, 날짜 필터 없음. 모든 상태를 담는다.",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/QuotationStatusCount"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "totalCount": {
+            "title": "Totalcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asOf",
+          "definition",
+          "statuses",
+          "totalCount"
+        ],
+        "title": "QuotationSummary",
+        "type": "object"
+      },
       "QuotationWithdrawIn": {
         "additionalProperties": false,
         "description": "`POST …/revisions/{revNo}/actions/withdraw` — 철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN).\n사유는 `closeReason`.",
@@ -6867,6 +7193,48 @@
           "category"
         ],
         "title": "StageRef",
+        "type": "object"
+      },
+      "StageSummary": {
+        "properties": {
+          "amounts": {
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sortOrder": {
+            "title": "Sortorder",
+            "type": "integer"
+          },
+          "stageId": {
+            "format": "uuid",
+            "title": "Stageid",
+            "type": "string"
+          },
+          "stageKey": {
+            "title": "Stagekey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stageId",
+          "stageKey",
+          "label",
+          "sortOrder",
+          "count",
+          "amounts"
+        ],
+        "title": "StageSummary",
         "type": "object"
       },
       "StageSummaryItem": {
@@ -18822,6 +19190,334 @@
         "summary": "Replace Lines",
         "tags": [
           "quotation"
+        ]
+      }
+    },
+    "/api/v1/reports/close-performance": {
+      "get": {
+        "description": "기간 내 Won·Lost 건수·금액(통화별)·성공률·Lost 사유별 건수. `from`/`to` = 종료일(기업 시간대).",
+        "operationId": "close_performance_api_v1_reports_close_performance_get",
+        "parameters": [
+          {
+            "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "From"
+            }
+          },
+          {
+            "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Close Performance",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/api/v1/reports/owner-performance": {
+      "get": {
+        "description": "담당자별 Won 건수·금액(종료 시 담당자, 종료일 기준)과 현재 진행 건수.",
+        "operationId": "owner_performance_api_v1_reports_owner_performance_get",
+        "parameters": [
+          {
+            "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "From"
+            }
+          },
+          {
+            "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Owner Performance",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/api/v1/reports/pipeline-summary": {
+      "get": {
+        "description": "진행(OPEN) 기회의 단계별 건수·예상 금액 합(통화별). `from`/`to` = 예상 수주일.",
+        "operationId": "pipeline_summary_api_v1_reports_pipeline_summary_get",
+        "parameters": [
+          {
+            "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "시작일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "From"
+            }
+          },
+          {
+            "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "종료일(YYYY-MM-DD, 기업 시간대, 포함)",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Pipeline Summary",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/api/v1/reports/quotation-summary": {
+      "get": {
+        "description": "계보별 최신 개정의 유효 상태(만료 반영)별 건수(현재 스냅샷).",
+        "operationId": "quotation_summary_api_v1_reports_quotation_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Quotation Summary",
+        "tags": [
+          "reporting"
         ]
       }
     },

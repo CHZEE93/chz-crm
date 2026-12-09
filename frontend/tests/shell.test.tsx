@@ -93,7 +93,7 @@ describe('라우트 등록 (ui-sitemap §4)', () => {
   // 영업기회(V3-FE)·Lead(V2-FE)도 실제 화면 — tests/opportunity-*.test.tsx·lead-*.test.tsx가 다룬다
   // Task(V4-FE-b)도 실제 화면 — tests/task-*.test.tsx가 다룬다
   // 견적(V6-FE-a)의 목록·문서 화면과 승인함(V6-FE-b)도 실제 화면 — tests/quotation-*.test.tsx · approval-inbox.test.tsx
-  const REAL = new Set(['/quotes', '/quotes/Q-1?rev=2', '/quotes/approvals', '/tasks', '/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/opportunities?view=kanban', '/opportunities/O-1', '/leads', '/leads/L-1', '/activities']);
+  const REAL = new Set(['/quotes', '/quotes/Q-1?rev=2', '/quotes/approvals', '/tasks', '/accounts', '/accounts/A-1', '/contacts', '/contacts/C-1', '/opportunities?view=kanban', '/opportunities/O-1', '/leads', '/leads/L-1', '/activities', '/dashboard']);
   it.each(SITEMAP.filter(([p]) => p !== '/settings' && !REAL.has(p) && !p.startsWith('/products')))('%s → 셸 안에 제목 "%s" + 준비 중 자리 표시', (path, title) => {
     renderAt(path);
     expect(h1().textContent).toBe(title);

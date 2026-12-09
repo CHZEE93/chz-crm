@@ -692,6 +692,54 @@ export type ChangeStageIn = {
 };
 
 /**
+ * CloseSummary
+ *
+ * 기간 내 종료(`closed_at`, 기업 시간대 양끝 포함) Won·Lost. 성공률 = Won/(Won+Lost), 분모 0이면 null
+ */
+export type CloseSummary = {
+    /**
+     * Asof
+     */
+    asOf: string;
+    /**
+     * Definition
+     */
+    definition: string;
+    lost: ClosedBucket;
+    /**
+     * Lostreasons
+     */
+    lostReasons: Array<LossReasonSummary>;
+    /**
+     * Periodfrom
+     */
+    periodFrom: string | null;
+    /**
+     * Periodto
+     */
+    periodTo: string | null;
+    /**
+     * Successrate
+     */
+    successRate: string | null;
+    won: ClosedBucket;
+};
+
+/**
+ * ClosedBucket
+ */
+export type ClosedBucket = {
+    /**
+     * Amounts
+     */
+    amounts: Array<Money>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * CodeRef
  */
 export type CodeRef = {
@@ -1563,6 +1611,28 @@ export type LoseIn = {
 };
 
 /**
+ * LossReasonSummary
+ */
+export type LossReasonSummary = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Codeid
+     */
+    codeId: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * MeCompanyOut
  */
 export type MeCompanyOut = {
@@ -1863,6 +1933,53 @@ export type OpportunityTransferIn = {
 };
 
 /**
+ * OwnerPerformance
+ */
+export type OwnerPerformance = {
+    /**
+     * Opencount
+     */
+    openCount: number;
+    user: UserRef;
+    /**
+     * Wonamounts
+     */
+    wonAmounts: Array<Money>;
+    /**
+     * Woncount
+     */
+    wonCount: number;
+};
+
+/**
+ * OwnerSummary
+ *
+ * 담당자별 Won(종료 시 담당자, 기간 내 종료)과 현재 진행 건수(기간 무관).
+ */
+export type OwnerSummary = {
+    /**
+     * Asof
+     */
+    asOf: string;
+    /**
+     * Definition
+     */
+    definition: string;
+    /**
+     * Owners
+     */
+    owners: Array<OwnerPerformance>;
+    /**
+     * Periodfrom
+     */
+    periodFrom: string | null;
+    /**
+     * Periodto
+     */
+    periodTo: string | null;
+};
+
+/**
  * Page[LeadItem]
  */
 export type PageLeadItem = {
@@ -2082,6 +2199,42 @@ export type PipelineStageOut = {
      * Stagekey
      */
     stageKey: 'QUALIFICATION' | 'PROPOSAL' | 'NEGOTIATION' | 'WON' | 'LOST';
+};
+
+/**
+ * PipelineSummary
+ *
+ * 진행(OPEN) 기회의 단계별 건수·예상 금액. `from`/`to` = 예상 수주일(양끝 포함).
+ */
+export type PipelineSummary = {
+    /**
+     * Asof
+     */
+    asOf: string;
+    /**
+     * Definition
+     */
+    definition: string;
+    /**
+     * Periodfrom
+     */
+    periodFrom: string | null;
+    /**
+     * Periodto
+     */
+    periodTo: string | null;
+    /**
+     * Stages
+     */
+    stages: Array<StageSummary>;
+    /**
+     * Totalamounts
+     */
+    totalAmounts: Array<Money>;
+    /**
+     * Totalcount
+     */
+    totalCount: number;
 };
 
 /**
@@ -3122,6 +3275,44 @@ export type QuotationSendIn = {
 };
 
 /**
+ * QuotationStatusCount
+ */
+export type QuotationStatusCount = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * QuotationSummary
+ *
+ * 계보별 최신 개정의 유효 상태(만료 반영)별 건수. 현재 스냅샷, 날짜 필터 없음. 모든 상태를 담는다.
+ */
+export type QuotationSummary = {
+    /**
+     * Asof
+     */
+    asOf: string;
+    /**
+     * Definition
+     */
+    definition: string;
+    /**
+     * Statuses
+     */
+    statuses: Array<QuotationStatusCount>;
+    /**
+     * Totalcount
+     */
+    totalCount: number;
+};
+
+/**
  * QuotationWithdrawIn
  *
  * `POST …/revisions/{revNo}/actions/withdraw` — 철회(DRAFT·PENDING_APPROVAL·APPROVED·SENT → WITHDRAWN).
@@ -3313,6 +3504,36 @@ export type StageRef = {
      * Stagekey
      */
     stageKey: 'QUALIFICATION' | 'PROPOSAL' | 'NEGOTIATION' | 'WON' | 'LOST';
+};
+
+/**
+ * StageSummary
+ */
+export type StageSummary = {
+    /**
+     * Amounts
+     */
+    amounts: Array<Money>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Sortorder
+     */
+    sortOrder: number;
+    /**
+     * Stageid
+     */
+    stageId: string;
+    /**
+     * Stagekey
+     */
+    stageKey: string;
 };
 
 /**
@@ -8762,6 +8983,177 @@ export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutRes
 };
 
 export type ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponse = ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponses[keyof ReplaceLinesApiV1QuotationsQuotationIdRevisionsRevisionNoLinesPutResponses];
+
+export type ClosePerformanceApiV1ReportsClosePerformanceGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * From
+         *
+         * 시작일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        from?: string | null;
+        /**
+         * To
+         *
+         * 종료일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/reports/close-performance';
+};
+
+export type ClosePerformanceApiV1ReportsClosePerformanceGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type ClosePerformanceApiV1ReportsClosePerformanceGetError = ClosePerformanceApiV1ReportsClosePerformanceGetErrors[keyof ClosePerformanceApiV1ReportsClosePerformanceGetErrors];
+
+export type ClosePerformanceApiV1ReportsClosePerformanceGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CloseSummary;
+};
+
+export type ClosePerformanceApiV1ReportsClosePerformanceGetResponse = ClosePerformanceApiV1ReportsClosePerformanceGetResponses[keyof ClosePerformanceApiV1ReportsClosePerformanceGetResponses];
+
+export type OwnerPerformanceApiV1ReportsOwnerPerformanceGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * From
+         *
+         * 시작일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        from?: string | null;
+        /**
+         * To
+         *
+         * 종료일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/reports/owner-performance';
+};
+
+export type OwnerPerformanceApiV1ReportsOwnerPerformanceGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type OwnerPerformanceApiV1ReportsOwnerPerformanceGetError = OwnerPerformanceApiV1ReportsOwnerPerformanceGetErrors[keyof OwnerPerformanceApiV1ReportsOwnerPerformanceGetErrors];
+
+export type OwnerPerformanceApiV1ReportsOwnerPerformanceGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: OwnerSummary;
+};
+
+export type OwnerPerformanceApiV1ReportsOwnerPerformanceGetResponse = OwnerPerformanceApiV1ReportsOwnerPerformanceGetResponses[keyof OwnerPerformanceApiV1ReportsOwnerPerformanceGetResponses];
+
+export type PipelineSummaryApiV1ReportsPipelineSummaryGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * From
+         *
+         * 시작일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        from?: string | null;
+        /**
+         * To
+         *
+         * 종료일(YYYY-MM-DD, 기업 시간대, 포함)
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/reports/pipeline-summary';
+};
+
+export type PipelineSummaryApiV1ReportsPipelineSummaryGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type PipelineSummaryApiV1ReportsPipelineSummaryGetError = PipelineSummaryApiV1ReportsPipelineSummaryGetErrors[keyof PipelineSummaryApiV1ReportsPipelineSummaryGetErrors];
+
+export type PipelineSummaryApiV1ReportsPipelineSummaryGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelineSummary;
+};
+
+export type PipelineSummaryApiV1ReportsPipelineSummaryGetResponse = PipelineSummaryApiV1ReportsPipelineSummaryGetResponses[keyof PipelineSummaryApiV1ReportsPipelineSummaryGetResponses];
+
+export type QuotationSummaryApiV1ReportsQuotationSummaryGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/quotation-summary';
+};
+
+export type QuotationSummaryApiV1ReportsQuotationSummaryGetErrors = {
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+    /**
+     * 입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)
+     */
+    422: Problem;
+};
+
+export type QuotationSummaryApiV1ReportsQuotationSummaryGetError = QuotationSummaryApiV1ReportsQuotationSummaryGetErrors[keyof QuotationSummaryApiV1ReportsQuotationSummaryGetErrors];
+
+export type QuotationSummaryApiV1ReportsQuotationSummaryGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotationSummary;
+};
+
+export type QuotationSummaryApiV1ReportsQuotationSummaryGetResponse = QuotationSummaryApiV1ReportsQuotationSummaryGetResponses[keyof QuotationSummaryApiV1ReportsQuotationSummaryGetResponses];
 
 export type ListTasksApiV1TasksGetData = {
     body?: never;

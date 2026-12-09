@@ -166,6 +166,15 @@ def base_currency_change_guard() -> iam.BaseCurrencyChangeGuard:
     return QuotationBaseCurrencyGuard()
 
 
+def dashboard_status_counts(
+    session: Session, authorization: iam.Authorization, now: datetime
+) -> dict[str, int]:
+    """대시보드: 계보별 최신 개정의 유효 상태(만료 반영, 목록 `effectiveStatus`와 같은 식)별 건수(V8 C-13)."""
+    from chz_crm.modules.quotation.application import dashboard
+
+    return dashboard.effective_status_counts(session, authorization, now)
+
+
 __all__ = [
     "AMOUNT_MAX",
     "INTEGRATION_SUMMARY_PROVIDER",
@@ -188,6 +197,7 @@ __all__ = [
     "account_related_counter",
     "base_currency_change_guard",
     "calculate_quotation",
+    "dashboard_status_counts",
     "opportunity_lose_hook",
     "opportunity_owner_changed_hook",
     "opportunity_related_counter",

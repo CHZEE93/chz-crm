@@ -796,3 +796,39 @@ a.p-btn { text-decoration: none; }
 .p-app .c-erp-ref { font-size: 12px; overflow-wrap: anywhere; }
 .p-app .c-evidence-ref { overflow-wrap: anywhere; white-space: pre-wrap; }
 .p-app .c-accept-evidence .c-kv { padding-top: 4px; }
+
+/* ------------------------------------------------------------------------------------------------
+ * 대시보드(V8-FE, screen-spec §9.1) — 영역 카드 + 가로 막대(장식, 값은 옆 글자·표에 있다). 색은 토큰만.
+ * 영역: 기간 필터 · 파이프라인 · 성공·실패 · 담당자별 · 견적 현황. 좁은 폭(1100 미만)은 한 열.
+ * ---------------------------------------------------------------------------------------------- */
+.c-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.p-app .c-dash > .c-dash-filter, .p-app .c-dash > [data-area="dashboard-pipeline"] { grid-column: 1 / -1; }
+.p-app .c-dash-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; }
+.p-app .c-dash-step { display: inline-flex; align-items: center; gap: 8px; }
+.p-app .c-dash-custom { display: inline-flex; flex-wrap: wrap; gap: 8px 12px; }
+.p-app .c-dash-custom label { display: inline-flex; align-items: center; gap: 6px; }
+.p-app .c-dash-tz { color: var(--p-text-2); font-size: 12px; }
+.p-app .c-dash-invalid { flex-basis: 100%; margin: 0; color: var(--c-text-error); }
+.p-app .c-dash-card { padding: 0; min-width: 0; }
+.p-app .c-dash-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 12px 14px 8px; }
+.p-app .c-dash-head h2 { font-size: 16px; font-weight: 700; margin: 0; }
+.p-app .c-dash-note, .p-app .c-dash-asof, .p-app .c-dash-k { color: var(--p-text-2); font-size: 12px; }
+.p-app .c-dash-body { padding: 0 14px 12px; min-width: 0; }
+.p-app .c-dash-def { margin: 0; padding: 8px 14px 12px; color: var(--p-text-2); font-size: 12px; border-top: 1px solid var(--p-line); }
+.p-app .c-dash-msg { margin: 0; }
+.p-app .c-dash-total { margin: 0 0 8px; }
+.p-app .c-dash-sub { font-size: 13px; font-weight: 700; margin: 14px 0 6px; }
+.c-dash-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.p-app .c-dash-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--p-line); border-radius: var(--p-r-ctl); min-width: 0; overflow-wrap: anywhere; }
+.p-app .c-dash-big { font-size: 20px; line-height: 1.2; }
+.p-app .c-dash-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.p-app .c-dash-table th, .p-app .c-dash-table td { text-align: left; padding: 6px 8px; vertical-align: middle; font-weight: 400; }
+.p-app .c-dash-table thead th { font-weight: 600; color: var(--p-text-2); font-size: 12px; }
+.p-app .c-dash-table tbody th { font-weight: 600; }
+.p-app .c-dash-table td { min-width: 0; }
+.p-app .c-dash-bar { display: block; height: 8px; border-radius: 4px; background: var(--p-line); overflow: hidden; margin-bottom: 3px; min-width: 60px; }
+.p-app .c-dash-bar > i { display: block; height: 100%; background: var(--c-chart-1); border-radius: 4px; }
+.p-app .c-dash-val { overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .c-dash { grid-template-columns: minmax(0, 1fr); }
+}
