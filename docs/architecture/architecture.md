@@ -1,6 +1,7 @@
 # CHZ CRM — Architecture Document
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect, 초안 2026-11-29)
+- v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §6.3(활동 조회 근거에 조회자가 보는 영업기회의 원본 Lead 활동 추가, 목록·상세·`relatedCounts`가 같은 스코프 함수). 근거: V4-BE 설계 이탈 수용(계약 de45e33).
 - v1.0.8 · 2026-12-02 · PHASE 2 검수 판단 일괄 반영(DOC-P2) — §4.3(`security_event` 기록 = iam 선언·audit 구현 훅, audit는 조회만), §6.1(로그인 실패 제한·CSRF·요청마다 활성 재확인), §6.2(`role_permission.access_level`), §7(live-contract CI 필수, 운영 문서 경로 비활성). 근거: F-04, F-05, F-06.
 - v1.0.5 · 2026-11-30 · F-09 검수 판단 반영 — §4.2(레이어 규칙: application → infrastructure 허용, api → infrastructure 금지, domain의 FastAPI·Starlette 금지), §4.3(의존 허용 = 상류 전체, audit → iam 허용, Integration은 동기 훅 구독, 훅 등록 지점 `composition.py`), §7(CI 프론트엔드 단계, 이미지 접두사). 근거: F-09 (05398a6).
 - v1.0.4 · 2026-11-30 · 권한 목록 확정(FE-03a 검수)
@@ -187,6 +188,7 @@ flowchart TD
 - 소유 개념을 갖는 엔터티: Account, Contact, Lead, Opportunity, Activity, Task, Quotation. 각자 `owner_user_id`(→ `company_membership` 복합 FK), `owner_team_id`(P1). 소유자 변경은 `transfer` 행위로만(영업 관리자, V-26).
 - 스코프 함수는 행 조건과 함께 **접근 수준**(FULL / SUMMARY / NONE)을 돌려준다. 다른 담당자의 활성 고객·연락처는 SUMMARY(코드·표시명·활성, 담당자 이름·업무 이메일·업무 전화)로만 나간다. 보관 고객은 소유자·관리 권한자만 본다 `[DE A-1, 인수 기준 G]`.
 - 하위 레코드 규칙: Quotation은 기회의 소유자를 **항상 따라간다**(동기 훅). Activity는 ① 자기 소유 ② **OWN 범위로 볼 수 있는 기회·Lead에 연결된 것**만 조회한다. 공유 조회(SUMMARY)로만 보이는 Account는 근거가 되지 않는다 — v0.2 규칙은 Account COMPANY 조회와 합쳐져 사실상 전사 공개가 되었기에 수정(V-06). 정책은 리소스별 단일 스코프 함수 한 곳에 둔다.
+  - (v1.0.14, V4-BE) 활동 조회 근거 ③: **조회자가 OWN(영업 관리자는 COMPANY) 범위로 보는 영업기회의 `source_lead_id`에 연결된 활동**(원본 Lead 활동). 기회 타임라인이 원본 Lead 활동을 포함하므로 같은 근거로 본다. 공유 고객(SUMMARY)을 거쳐서는 여전히 노출되지 않는다. 기회가 이관되면 근거는 새 소유자를 따른다(이전 소유자는 ①·② 근거가 없으면 더 보지 못함). 활동 목록·단건 상세·각 단건의 `relatedCounts` 활동 건수는 모두 이 같은 스코프 함수를 쓴다(건수 = 같은 조회자가 관련 패널 표준 필터로 부른 목록 건수).
 - 스코프 함수는 목록·상세·검색·집계·중복 후보·연동 상태 조회 **모두**가 거친다. 2개 기업 + 역할별 사용자 fixture로 교차 호출하는 공통 권한 테스트를 둔다 `[DE S10·S11]`.
 - TEAM 범위와 팀 계층은 P1. 테이블·컬럼만 둔다. P1에서 "여러 팀 소속 사용자의 레코드에 어느 팀을 기록하는가(주 팀), 팀 이동 시 기존 레코드는 그대로"를 정한다.
 - 적용 위치: application 서비스가 `AccessPolicy`로 범위 조건을 만들어 리포지토리 쿼리에 주입. 단건 조회·수정도 동일 조건으로 조회해 **권한 없는 레코드는 404**(존재 노출 방지). 권한(행위) 자체가 없으면 403.

@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
 - v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
 - v1.0.12 · 2026-12-06 · V4-BE 활동·Task — §6.2(409 `TASK_TARGET_CLOSED` 신규, `nextAction` `CHOOSE_OPEN_TARGET`: 종결된 Lead·영업기회에 새 Task 연결 거부 — Domain Expert 판정·PM 결정, 활동은 사후 기록 허용). 근거: V4-BE.
 - v1.0.11 · 2026-12-06 · V3-BE-b — §6.3(사유 필드 누락·빈값은 `REASON_REQUIRED`로 통일, 영업기회 재개·Lead 재개·담당자 비활성/재활성 등). 근거: V3-BE-b, Frontend 실서버 대조.
@@ -48,7 +49,7 @@
 - 행위 목록:
   - Lead: `start-contact`(NEW→CONTACTING), `qualify`(CONTACTING→QUALIFIED, **NEW에서 직접 불가**), `disqualify`(사유), `reopen`(영업 관리자, 사유), `convert`, `transfer`(영업 관리자)
   - Opportunity: `change-stage` `{ stageId, reason? }`(역행 시 reason 필수), `lose` `{ lossReasonCode, note?, withdrawQuotation?: { reason } }`(유효한 미결 견적이 있으면 같은 트랜잭션에서 철회 후 Lost — DE 규칙 2), `reopen` `{ reason, targetStageId? }`(영업 관리자), `transfer` `{ ownerUserId }`(영업 관리자). **`win`은 없다** — Won은 견적 `accept`의 결과.
-  - Quotation 버전: `POST /quotations/{id}/revisions/{revNo}/actions/{submit|approve|reject|send|accept|decline|withdraw}`. 새 개정: `POST /quotations/{id}/actions/revise` `{ fromRevisionNo, reason }`(SENT에서 호출하면 철회 + 새 DRAFT 일괄).
+  - Quotation 버전: `POST /quotations/{id}/revisions/{revNo}/actions/{submit|approve|reject|send|accept|decline|withdraw}`. 새 개정: `POST /quotations/{id}/actions/revise` `{ fromRevisionNo, reason }`(SENT에서 호출하면 철회 + 새 DRAFT 일괄). `withdraw`(사유)는 **견적 소유자**가 한다 — 권한 `quotation.withdraw` + 행 범위(영업 담당자 OWN, 영업 관리자 COMPANY), 대상 DRAFT·PENDING_APPROVAL·APPROVED·SENT. 견적 소유자는 기회 소유자를 따르고 이관 시 새 소유자다(ADR-013). 고객 거절 `decline`(사유)은 권한 `quotation.accept`(v1.0.14, dm §3.3 전이표).
   - 견적 라인: `PUT /quotations/{id}/revisions/{revNo}/lines` — **개정 단위 일괄 교체**(DRAFT만, `If-Match`는 개정 version, 성공 시 개정 version +1). 행별 API는 두지 않는다(Frontend §4-3, V-05). 행 세율은 서버가 채우고 요청 값은 받지 않는다(DE 규칙 5).
   - 계산 미리보기: `POST /quotations/calculate` — 저장 없음. 라인 0건·빈 칸도 받는다. **항상 200**으로 응답하고(본문 자체가 JSON으로 해석되지 않을 때만 400), 다음 규칙을 따른다(Frontend 동의 조건, 확정):
     - `errors[]`의 형태·필드 경로(`lines[2].quantity`)·코드는 **저장 API의 422 응답과 같다**. 같은 검증 함수를 쓴다.
@@ -56,11 +57,11 @@
     - 문서 한도(합계 금액·200행) 초과도 `errors[]`(경로는 `totals` 또는 `lines`)로 알리고 합계는 `null`.
     - (v1.0.8, FE-03b) 금액 형식: 금액 필드는 **Decimal 문자열**(§5 자릿수 규칙)이고 통화는 응답의 `currency` 필드 하나로 함께 준다 — 금액마다 `{ amount, currency }` Money 객체로 감싸지 않는다. 실제 요청·응답 필드 계약은 PHASE 3 견적 수직 단위에서 정한다.
   - Task: `complete`, `cancel`(사유), `change-due`(본인 담당 열린 Task — 영업 담당자 허용), `reassign`(영업 관리자). 일반 PATCH는 제목·설명만.
-  - Account: `archive`, `reactivate`(운영 관리자), `transfer`(영업 관리자). Contact: `transfer`(영업 관리자).
+  - Account: `archive`, `reactivate`(운영 관리자), `transfer`(영업 관리자). Contact: `transfer`(영업 관리자), `deactivate`(사유, 소유자 또는 영업 관리자 — 권한 `contact.deactivate`, 보관 고객의 담당자면 409 `ACCOUNT_ARCHIVED`, 대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정 해제), `reactivate`(사유, 영업 관리자 — 권한 `contact.reactivate`, 보관 고객이면 409 `ACCOUNT_ARCHIVED`, 해제된 대표 지정은 되살리지 않음)(v1.0.14, V1-BE-b·V3-BE-b 구현 기준).
   - Product(카탈로그): 생성·수정(`PATCH`)·`deactivate`·`activate`는 권한 `catalog.manage` — **기본 역할 중 운영 관리자(`ADMIN`)만** 보유(기준 정보 관리). 조회(`catalog.read`)는 모든 역할. 견적 라인에서는 활성·선택 가능 품목만 선택. ERP 도입 후(ADR-015) ERP 원본 필드는 읽기 전용.
   - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
 - 물리 삭제 `DELETE`는 쓰지 않는다(라인은 일괄 교체로 처리).
-- 조회용 참조 값 경로(`GET /lookups/assignable-members`·`/lookups/code-sets/{code}/values`·`/lookups/units-of-measure`·`/lookups/tax-rates`)는 인증만 필요하다(권한 없음, 모든 역할이 읽는다). 같은 기업 값만 나가며 구성원 항목은 사용자 id·표시 이름·역할뿐이다(v1.0.10, V1-BE-b).
+- 조회용 참조 값 경로(`GET /lookups/assignable-members`·`/lookups/code-sets/{code}/values`·`/lookups/units-of-measure`·`/lookups/tax-rates`)는 인증만 필요하다(권한 없음, 모든 역할이 읽는다). 같은 기업 값만 나가며 구성원 항목은 사용자 id·표시 이름·역할뿐이다(v1.0.10, V1-BE-b). 파이프라인 단계 조회 `GET /pipeline-stages`(기본 파이프라인 단계, 정렬 순·비활성 포함 — Kanban 열과 단계 이동·재개 대상 `stageId`)도 같이 인증만 필요하다(v1.0.14, V3-BE).
 
 ### 3.1 `availableActions` (Frontend §3)
 
@@ -74,10 +75,15 @@
 ]
 ```
 
-- 같은 domain 전이표·권한·규칙 함수에서 만든다(규칙이 서버 한 곳에만 있음). `reasonCode`는 §6의 등록된 오류 코드 중 **사용자가 할 일을 알려 주는 것**(409 한정 아님, 예: `STAGE_NOT_ALLOWED`·`VALID_UNTIL_PASSED`·`INACTIVE_PRODUCT`·`QUOTATION_INCOMPLETE`)이다. 범용 `VALIDATION_ERROR`·`BAD_REQUEST`는 사유로 쓰지 않는다(v1.0.13).
+- 같은 domain 전이표·권한·규칙 함수에서 만든다(규칙이 서버 한 곳에만 있음). `reasonCode`는 §6의 **등록된 구체 오류 코드** 중 사용자가 할 일을 알려 주는 것(409·422 계열 포함, 예: `STAGE_NOT_ALLOWED`·`VALID_UNTIL_PASSED`·`INACTIVE_PRODUCT`·`QUOTATION_INCOMPLETE`)이다. 범용 `VALIDATION_ERROR`·`BAD_REQUEST`는 사유로 쓰지 않는다(v1.0.13, 문구 v1.0.14).
 - 권한이 아예 없는 행위는 목록에서 뺀다(존재 노출 최소화). 권한은 있는데 상태·규칙 때문에 안 되는 행위는 `enabled: false` + 사유.
 - 목록 항목에는 넣지 않는다. 기회 목록의 Kanban 이동처럼 단순한 경우는 권한 + 단계 `category`로 화면이 판단한다.
 - 기회 단건에는 고객 수락 기록 바로가기를 위한 `acceptLatestQuotation` 항목을 넣는다: 최신·유효한 SENT 버전이 있고 수락 권한이 있을 때만 `enabled: true`, 대상 버전 참조 포함(DE 규칙 1).
+- (v1.0.14, V4-BE) 관련 레코드 바로가기 행위: 고객·Lead·영업기회 단건에는 `log-activity`(활동 기록)·`add-task`(Task 추가), 담당자(Contact) 단건에는 `log-activity`만 넣는다(Task는 담당자에 직접 연결하지 않는다). 권한(`activity.create`·`task.create`)이 없으면 항목을 뺀다. 판정은 실제 생성(`POST /activities`·`POST /tasks`)의 연결 검사와 같은 순서·같은 규칙 함수다.
+  - `ACCOUNT_ARCHIVED`: 고객이 보관됨(고객 단건, 담당자의 소속 고객, 영업기회의 고객) — 두 행위 모두 비활성.
+  - `CONTACT_NOT_IN_ACCOUNT`: 담당자 단건에서 담당자가 활성이 아님 — `log-activity` 비활성.
+  - `TASK_TARGET_CLOSED`: Lead(전환 완료·부적격)·영업기회(성공·실패)가 종결됨 — `add-task`만 비활성. 활동은 사후 기록을 허용하므로 `log-activity`는 그대로.
+  - 영업기회의 고객이 조회 범위 밖이면 실제 요청이 404이므로 두 행위를 모두 뺀다.
 
 ### 3.2 권한 목록과 기본 역할
 
@@ -215,6 +221,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 - `traceId`는 화면에 "요청 참조"로 보여도 되는 값이다(요청 추적용 난수, 내부 정보 없음 — Frontend §2.2-3 답) `[DE G4]`. 형식은 **32자리 16진 난수**다(v1.0.2. v1.0 예시의 16자리는 예시였다). 같은 값이 응답 헤더 `X-Trace-Id`와 구조화 로그의 `traceId`에 들어간다. **요청의 `X-Trace-Id`는 받지 않고 서버가 요청마다 항상 새로 만든다**(클라이언트가 로그의 추적 ID를 위조하지 못하게). 분산 추적 헤더(W3C `traceparent`) 수용은 관측성 확장 때 결정한다.
 - `related`: `[{ "type": "quotation", "id": "uuid", "label": "Q-2026-000123 v2" }]` 고정 형식(Frontend §2.2-1). 권한 범위 밖 리소스는 넣지 않는다.
 - 없는 레코드와 다른 기업·범위 밖 레코드는 **같은 404 본문**을 쓴다 `[DE 인수 기준 G]`.
+- (v1.0.14, V2-BE) 422 `errors[].field` 경로는 요청 본문의 필드 이름과 배열 첨자만 쓴다(`lines[0].quantity`). 판별 유니온의 태그(검증기가 내부적으로 붙이는 대문자 분기 이름)는 경로에 넣지 않는다.
 - (v1.0.8, FE-03b) `traceId`는 OpenAPI에서 **필수 문자열**이다(`null` 없음). `code`·`nextAction`은 OpenAPI 열거값으로 노출한다(§1).
 - **`nextAction` 공통 값** (v1.0.8, FE-03b 검수 판단): §6.2 표의 409 값 외에 아래를 쓴다.
 
@@ -242,7 +249,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | 422 | `VALIDATION_ERROR` + `errors[].code`, `IDEMPOTENCY_KEY_REUSED` | 입력을 고치면 해결 — **필드 검증**(JSON으로는 해석된 본문의 값 오류). 깨진 JSON은 400 |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` 없음 |
 | 429 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 로그인 시도 제한, 둘 다 `Retry-After` 포함, `nextAction` `RETRY_LATER`(v1.0.9, P3-0a — PM 결정, Architect 동의). **`ACCOUNT_LOCKED`** = 계정 잠금(24시간 창 안 연속 20회 실패 → 1분 잠금). 없는 계정도 같은 기준으로 잠기고 **같은 `ACCOUNT_LOCKED` 본문**(계정 존재 비노출, F-04 결정). **`RATE_LIMITED`** = IP 과다 시도(IP당 분당 20회 초과). (v1.0.8까지는 둘 다 `RATE_LIMITED`, §9) |
-| 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만 |
+| 500 | `INTERNAL_ERROR` | 상세 노출 금지, `traceId`만. (v1.0.14, V6-BE) 견적 제출 시 저장 금액과 서버 재계산 금액이 다르면 사용자가 고칠 수 없는 내부 불일치로 500 + 전체 롤백 — `traceId`와 내부 사유를 ERROR 로그에 남기고 운영 경보 대상이다(응답에는 내부 정보 없음, `availableActions` 사유도 아님) |
 | 503 | `SERVICE_UNAVAILABLE` | 헬스 검사에서 DB 연결 불가 등 일시적 서비스 불가 (v1.0.2) |
 
 구분 원칙: 데이터를 다시 보면 해결 → 412, 다른 업무 행위가 먼저 필요 → 409, 입력을 고치면 해결 → 422.
