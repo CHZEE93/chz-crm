@@ -22,6 +22,7 @@ import { useCompanySettings } from '../auth/UserContext';
 import { useApi } from '../customer/api';
 import { RefreshButton, SegmentFilter, formatCount } from '../list/ListParts';
 import { STATUS_LABEL } from '../quotation/api';
+import { ForbiddenState } from '../pages/states';
 import { ErrorContent, LoadingBox, StateRegion, type StateKind } from '../ui/states';
 import { useReport, type CloseSummary, type OwnerSummary, type PipelineSummary, type QuotationSummary, type ReportRange } from './api';
 import { customInvalid, periodFromParams, periodLabel, periodOfKind, periodToParams, shiftAt, type Period, type PeriodKind } from './period';
@@ -37,6 +38,22 @@ export const DASHBOARD_TEXTS = {
   quotationScope: '현재 시점 · 기간 필터 적용 안 함',
   invalidRange: '시작일이 종료일보다 늦을 수 없습니다.',
 } as const;
+
+/**
+ * 서버 `definition`은 지표 정의 **코드**다(`PIPELINE_OPEN_BY_EXPECTED_CLOSE_V1` 등, 본문은 data-model §5). ⓘ에는 정의 본문(screen-spec §9.1 표)을 보인다.
+ * 모르는 코드(새 정의 버전)는 코드 글자를 그대로 보이지 않고 ⓘ 줄을 만들지 않는다. 문장으로 온 값은 그대로 쓴다.
+ */
+export const DEFINITION_TEXT: Readonly<Record<string, string>> = {
+  PIPELINE_OPEN_BY_EXPECTED_CLOSE_V1: '접근 가능한 열린 기회의 고유 건수와 예상 공급가액 합. 단계별 값은 현재 단계로 나눈 것으로 영업기회 목록·Kanban과 같다. 기간은 예상 수주일 기준.',
+  CLOSED_BY_CLOSED_AT_V1: '기간 내 종료 시각 기준. 금액은 수락 견적의 공급가액(ERP 주문 금액과 별개). 재개된 실패는 제외. 성공률 = 성공 / (성공 + 실패), 분모가 0이면 자료 없음.',
+  OWNER_CLOSED_OWNER_V1: '종료 시 담당자 기준 성공 건수·금액. 진행 중은 기간과 무관한 현재 담당 건수.',
+  QUOTATION_LATEST_EFFECTIVE_STATUS_V1: '계보별 최신 개정의 유효 상태(만료 반영)별 건수. 현재 시점이며 기간 필터는 적용하지 않는다.',
+};
+export function definitionText(definition: string): string | null {
+  const known = DEFINITION_TEXT[definition];
+  if (known) return known;
+  return /^[A-Z0-9_]+$/.test(definition) ? null : definition;
+}
 
 const KIND_OPTIONS = [
   { value: 'month', label: '월별' },
@@ -132,7 +149,7 @@ function Area<T extends { asOf: string; definition: string }>({ region, title, t
       <StateRegion kind={kind} region={region} className="c-dash-body">
         {body}
       </StateRegion>
-      {data && kind === 'success' && <p className="c-dash-def">ⓘ {data.definition}</p>}
+      {data && kind === 'success' && definitionText(data.definition) && <p className="c-dash-def">ⓘ {definitionText(data.definition)}</p>}
     </section>
   );
 }
@@ -305,7 +322,7 @@ function QuotationBody({ data }: { data: QuotationSummary }) {
 
 // ---------------------------------------------------------------- 기간 필터
 
-function PeriodBar({ period, today, tz, onChange, onRefresh }: { period: Period; today: string; tz?: string; onChange: (p: Period) => void; onRefresh: () => void }) {
+function PeriodBar({ period, today, tz, message, onChange, onRefresh }: { period: Period; today: string; tz?: string; message?: string; onChange: (p: Period) => void; onRefresh: () => void }) {
   const stepper = period.kind === 'month' || period.kind === 'quarter';
   const step = (d: number) => {
     if (period.kind !== 'month' && period.kind !== 'quarter') return;
@@ -341,12 +358,12 @@ function PeriodBar({ period, today, tz, onChange, onRefresh }: { period: Period;
       <span className="c-dash-tz">{tz ?? ''}</span>
       <span className="c-spacer" />
       <RefreshButton onRefresh={onRefresh} />
-      {customInvalid(period) && (
+      {message && (
         <p className="c-dash-invalid" role="alert">
           <span className="c-ico-danger" aria-hidden="true">
             ⚠
           </span>{' '}
-          {DASHBOARD_TEXTS.invalidRange}
+          {message}
         </p>
       )}
     </section>
@@ -371,15 +388,28 @@ export function DashboardPage() {
   const close = useReport<CloseSummary>(api, 'close-performance', range, !invalid);
   const owners = useReport<OwnerSummary>(api, 'owner-performance', range, !invalid);
   const quotations = useReport<QuotationSummary>(api, 'quotation-summary', range);
-  const disabled = invalid ? DASHBOARD_TEXTS.invalidRange : undefined;
+  const errors = [pipeline, close, owners, quotations].map((q) => q.error).filter(isApiError);
+  // 한 권한(report.read)이라 403은 영역이 아니라 화면 전체의 일이다 — 영역마다 같은 문구를 되풀이하지 않는다
+  const forbidden = errors.find((e) => e.status === 403);
+  // 서버 422(from/to 필드 오류, 예: OUT_OF_RANGE)는 기간 필터 아래에 보인다(화면은 제출 전에 막지만 서버가 먼저 거절하면)
+  const serverRange = [pipeline, close, owners].map((q) => q.error).filter(isApiError).flatMap((e) => (e.status === 422 ? e.problem.errors : [])).find((f) => f.field === 'from' || f.field === 'to')?.message;
+  const rangeMessage = invalid ? DASHBOARD_TEXTS.invalidRange : serverRange;
+  const disabled = rangeMessage;
   const setPeriod = (p: Period) => setSp(periodToParams(p, today), { replace: true });
+  if (forbidden) {
+    return (
+      <div className="c-page c-dash" data-screen="dashboard">
+        <ForbiddenState traceId={forbidden.traceId ?? undefined} />
+      </div>
+    );
+  }
   return (
     <div className="c-page c-dash" data-screen="dashboard">
-      <PeriodBar period={period} today={today} tz={tz} onChange={setPeriod} onRefresh={() => void qc.invalidateQueries({ queryKey: ['reports'] })} />
+      <PeriodBar period={period} today={today} tz={tz} message={rangeMessage} onChange={setPeriod} onRefresh={() => void qc.invalidateQueries({ queryKey: ['reports'] })} />
       <Area region="dashboard-pipeline" title="파이프라인 현황" titleId="dash-pipeline" note="예상 수주일 기준" query={pipeline} tz={tz} disabled={disabled} isEmpty={(d) => d.totalCount === 0}>
         {(d) => <PipelineBody data={d} baseCurrency={baseCurrency} linkStages={period.kind === 'all'} />}
       </Area>
-      <Area region="dashboard-close" title="성공·실패 요약" titleId="dash-close" note="종료일 기준" query={close} tz={tz} disabled={disabled} isEmpty={(d) => d.won.count === 0 && d.lost.count === 0}>
+      <Area region="dashboard-close" title="성공·실패 요약" titleId="dash-close" note="종료일 기준" query={close} tz={tz} disabled={disabled} isEmpty={() => false}>
         {(d) => <CloseBody data={d} />}
       </Area>
       <Area region="dashboard-owners" title="담당자별 실적" titleId="dash-owners" note="종료 시 담당자 기준" query={owners} tz={tz} disabled={disabled} isEmpty={(d) => d.owners.length === 0}>

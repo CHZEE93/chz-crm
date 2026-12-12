@@ -121,6 +121,15 @@ describe('기간 계산(순수)', () => {
     expect(shiftAt('month', '2026-01', -1)).toBe('2025-12');
     expect(shiftAt('quarter', '2026-Q4', 1)).toBe('2027-Q1');
   });
+  it('주소의 직접 입력 날짜는 달력에 있는 날짜만 받는다(형식 오류·없는 날짜는 빈 칸)', () => {
+    const at = (q: string) => periodFromParams(new URLSearchParams(q), '2026-12-09');
+    expect(at('period=custom&from=abc&to=2026-12-31')).toMatchObject({ kind: 'custom', from: '', to: '2026-12-31' });
+    expect(at('period=custom&from=2026-13-45&to=2026-12-31').from).toBe('');
+    expect(at('period=custom&from=2026-02-30&to=2026-12-31').from).toBe('');
+    expect(at('period=custom&from=2026-00-10&to=2026-12-31').from).toBe('');
+    expect(at('period=custom&from=2024-02-29&to=2026-12-31').from).toBe('2024-02-29');
+    expect(customInvalid(at('period=custom&from=2026-13-45&to=2026-12-01'))).toBe(false);
+  });
   it('기본값은 주입한 오늘의 이번 달, URL에는 기본값을 쓰지 않는다', () => {
     const p = periodFromParams(new URLSearchParams(), '2026-12-09');
     expect(p).toMatchObject({ kind: 'month', at: '2026-12', from: '2026-12-01', to: '2026-12-31' });
@@ -238,21 +247,62 @@ describe('대시보드 화면', () => {
     expect(fx.calls.some((c) => c.url.includes('pipeline-summary'))).toBe(false);
   });
 
-  it('영역 단위 상태: 한 영역이 실패·권한 없음이어도 나머지는 그려진다', async () => {
+  it('영역 단위 상태: 한 영역이 실패·없음이어도 나머지는 그려진다(종료 0건이어도 성공률 자료 없음으로 그린다)', async () => {
     renderDash(
       server({
-        'pipeline-summary': json(problem(500, 'INTERNAL_ERROR'), 500),
-        'owner-performance': json(problem(403, 'FORBIDDEN'), 403),
+        'pipeline-summary': problem(500, 'INTERNAL_ERROR'),
+        'owner-performance': json({ ...OWNERS, owners: [] }),
         'close-performance': json({ ...CLOSE, won: { count: 0, amounts: [] }, lost: { count: 0, amounts: [] }, successRate: null, lostReasons: [] }),
       }),
     );
     await waitFor(() => expect(region('dashboard-quotations').getAttribute('data-state')).toBe('success'));
     await waitFor(() => expect(region('dashboard-pipeline').getAttribute('data-state')).toBe('error'));
     expect(region('dashboard-pipeline').querySelector('[data-action="retry"]')).toBeTruthy();
-    await waitFor(() => expect(region('dashboard-owners').getAttribute('data-state')).toBe('error'));
-    expect(region('dashboard-owners').textContent).toContain('이 화면을 볼 권한이 없습니다.');
-    await waitFor(() => expect(region('dashboard-close').getAttribute('data-state')).toBe('empty'));
-    expect(region('dashboard-close').textContent).toContain('해당 기간의 데이터가 없습니다.');
+    await waitFor(() => expect(region('dashboard-owners').getAttribute('data-state')).toBe('empty'));
+    expect(region('dashboard-owners').textContent).toContain('해당 기간의 데이터가 없습니다.');
+    await waitFor(() => expect(region('dashboard-close').getAttribute('data-state')).toBe('success'));
+    const stats = region('dashboard-close').querySelector('[data-slot="close-stats"]')!.textContent!;
+    expect(stats).toContain('0건');
+    expect(stats).toContain('자료 없음');
+    expect(region('dashboard-close').querySelector('[data-slot="rate-basis"]')).toBeNull();
+  });
+
+  it('권한 없음(403)은 영역마다 되풀이하지 않고 화면 단위로 한 번 — 요청 참조 포함', async () => {
+    renderDash(server({ 'pipeline-summary': problem(403, 'FORBIDDEN'), 'close-performance': problem(403, 'FORBIDDEN'), 'owner-performance': problem(403, 'FORBIDDEN'), 'quotation-summary': problem(403, 'FORBIDDEN') }));
+    await waitFor(() => expect(region('page').getAttribute('data-error')).toBe('forbidden'));
+    expect(document.body.textContent!.match(/이 화면을 볼 권한이 없습니다\./g)).toHaveLength(1);
+    expect(document.querySelector('[data-area]')).toBeNull();
+    expect(region('page').textContent).toContain('요청 참조');
+  });
+
+  it('서버 422(from 필드 OUT_OF_RANGE)는 기간 필터 아래에 서버 문구로 보인다', async () => {
+    const err = () => problem(422, 'VALIDATION_ERROR', { errors: [{ field: 'from', code: 'OUT_OF_RANGE', message: '시작일은 종료일보다 늦을 수 없습니다.' }] });
+    renderDash(server({ 'pipeline-summary': err, 'close-performance': err, 'owner-performance': err }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('시작일은 종료일보다 늦을 수 없습니다.'));
+    expect(document.querySelector('[data-slot="period"]')!.contains(screen.getByRole('alert'))).toBe(true);
+    await waitFor(() => expect(region('dashboard-quotations').getAttribute('data-state')).toBe('success'));
+    expect(region('dashboard-pipeline').textContent).not.toContain('집계를 불러오지 못했습니다.');
+  });
+
+  it('ⓘ 설명: 서버 definition 코드를 정의 본문(§9.1)으로 바꿔 보이고, 모르는 코드는 코드 글자를 노출하지 않는다', async () => {
+    const codes = { 'pipeline-summary': PIPELINE, 'close-performance': CLOSE, 'owner-performance': OWNERS, 'quotation-summary': QUOTES };
+    const withCode = (key: keyof typeof codes, definition: string) => json({ ...codes[key], definition });
+    renderDash(
+      server({
+        'pipeline-summary': withCode('pipeline-summary', 'PIPELINE_OPEN_BY_EXPECTED_CLOSE_V1'),
+        'close-performance': withCode('close-performance', 'CLOSED_BY_CLOSED_AT_V1'),
+        'owner-performance': withCode('owner-performance', 'OWNER_CLOSED_OWNER_V1'),
+        'quotation-summary': withCode('quotation-summary', 'QUOTATION_FUTURE_V9'),
+      }),
+    );
+    await waitFor(() => expect(region('dashboard-quotations').getAttribute('data-state')).toBe('success'));
+    await waitFor(() => expect(region('dashboard-owners').getAttribute('data-state')).toBe('success'));
+    const defs = [...document.querySelectorAll('.c-dash-def')].map((e) => e.textContent!);
+    expect(defs).toHaveLength(3);
+    expect(defs[0]).toContain('예상 수주일');
+    expect(defs[1]).toContain('성공 / (성공 + 실패)');
+    expect(defs[2]).toContain('종료 시 담당자');
+    expect(document.body.textContent).not.toMatch(/[A-Z]+_[A-Z0-9_]+_V\d/);
   });
 
   it('로딩 문구', async () => {
