@@ -156,14 +156,31 @@ class SalesOrderDelivery:
         self.recover_expired()
         done = 0
         for request_id, company_id in self.due_keys():
-            claimed = self.claim(request_id, company_id)
-            if claimed is None:
-                continue
-            done += 1
-            outcome = self.deliver(claimed)
-            if outcome is not None:
-                self.record(claimed, outcome)
+            try:
+                done += self.process(request_id, company_id)
+            except Exception:
+                # 한 건의 실패(트랜잭션은 롤백됨)가 묶음의 다른 요청을 막지 않는다. 그 건은 상태 그대로 남아
+                # 다음 폴링에 다시 시도되거나(점유 전 실패) 점유 만료로 회수된다(점유 후 실패).
+                logger.exception(
+                    "sales order processing failed",
+                    extra={
+                        "fields": {
+                            "event": "integration.delivery.error",
+                            "requestId": str(request_id),
+                        }
+                    },
+                )
         return done
+
+    def process(self, request_id: UUID, company_id: UUID) -> int:
+        """한 건: 점유 → 전달 → 결과 기록. 점유했으면 1."""
+        claimed = self.claim(request_id, company_id)
+        if claimed is None:
+            return 0
+        outcome = self.deliver(claimed)
+        if outcome is not None:
+            self.record(claimed, outcome)
+        return 1
 
     # ------------------------------------------------------------ 공통
 

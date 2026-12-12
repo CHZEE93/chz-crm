@@ -419,3 +419,20 @@ def test_two_companies_delivered_in_own_context(rig: Rig) -> None:
         )
     )
     assert seen == []
+
+
+def test_one_broken_request_does_not_block_the_batch(rig: Rig) -> None:
+    """점유 중 예외(깨진 스냅샷 흉내)가 나도 같은 폴링의 다른 요청은 처리된다. 깨진 건은 상태 그대로(롤백)."""
+    from chz_crm.modules.integration.infrastructure.models import IntegrationRequest
+
+    broken, good = rig.accepted(), rig.accepted()
+    rig.map_all(good)
+
+    def corrupt(s: Any) -> None:
+        s.get(IntegrationRequest, broken).commercial_snapshot = {"lines": []}
+
+    rig.env.run_as(rig.tenant(), corrupt)
+    rig.delivery().run_once()
+    assert rig.row(broken).status == "PENDING"
+    assert rig.attempts(broken) == []
+    assert rig.row(good).status == "SUCCEEDED"

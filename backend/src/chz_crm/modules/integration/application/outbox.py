@@ -122,13 +122,22 @@ class OutboxDelivery:
         self.recover_expired()
         done = 0
         for event_id, company_id in self.due_keys():
-            claimed = self.claim(event_id, company_id)
-            if claimed is None:
-                continue
-            done += 1
-            outcome = self.deliver(claimed)
-            if outcome is not None:
-                self.record(claimed, *outcome)
+            try:
+                claimed = self.claim(event_id, company_id)
+                if claimed is None:
+                    continue
+                done += 1
+                outcome = self.deliver(claimed)
+                if outcome is not None:
+                    self.record(claimed, *outcome)
+            except Exception:
+                # 한 건의 실패가 묶음의 다른 이벤트를 막지 않는다(그 건은 다음 폴링·점유 만료 회수)
+                logger.exception(
+                    "outbox event processing failed",
+                    extra={
+                        "fields": {"event": "integration.outbox.error", "eventId": str(event_id)}
+                    },
+                )
         return done
 
     # ------------------------------------------------------------ 공통
