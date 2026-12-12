@@ -250,6 +250,7 @@ export const FIELD_CODES: Readonly<Record<string, FieldCodeDef>> = {
   REGISTRATION_NO_INVALID_CHAR: { display: 'field', messageKey: null },
   ACCEPTED_AT_OUT_OF_RANGE: { display: 'field', messageKey: null },
   EVIDENCE_REF_REQUIRED: { display: 'field', messageKey: null },
+  EXTERNAL_ID_ALREADY_LINKED: { display: 'field', messageKey: null }, // V7: 매핑 정정 — 이미 다른 고객·품목에 연결된 ERP ID(서버 문구)
 };
 
 /** 상태 코드별 기본 표시(알 수 없는 코드) */

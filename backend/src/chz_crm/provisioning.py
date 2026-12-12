@@ -42,6 +42,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.pool import NullPool
 
+from chz_crm.composition import registered_metadata
 from chz_crm.modules.iam import public as iam
 from chz_crm.modules.sales import public as sales
 from chz_crm.shared.clock import Clock, SystemClock
@@ -200,6 +201,8 @@ def main(argv: Sequence[str] | None = None, clock: Clock | None = None) -> int:
     끝나면 기업별 요약(코드셋·코드값·세율·단위·역할·권한·단계 수)을 출력하고, 0인 항목이 있으면 종료 코드 1.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # API·Worker와 같은 조립 지점의 모델 등록(모든 모듈 ORM 모델 — 테이블 이름 FK가 풀리도록)
+    registered_metadata()
     parser = argparse.ArgumentParser(prog="python -m chz_crm.provisioning")
     parser.add_argument("command", nargs="?", default="companies", choices=COMMANDS)
     args = parser.parse_args(argv)

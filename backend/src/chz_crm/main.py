@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from chz_crm.composition import build_hook_registry
+from chz_crm.composition import assemble, registered_metadata
 from chz_crm.modules.activity.api.routes import build_router as build_activity_router
 from chz_crm.modules.audit.api.routes import build_router as build_audit_router
 from chz_crm.modules.catalog.api.routes import build_router as build_catalog_router
@@ -21,6 +21,7 @@ from chz_crm.modules.iam import public as iam
 from chz_crm.modules.iam.api.admin_routes import build_router as build_admin_router
 from chz_crm.modules.iam.api.lookups import router as lookup_router
 from chz_crm.modules.iam.api.routes import install_auth
+from chz_crm.modules.integration.api.routes import build_router as build_integration_router
 from chz_crm.modules.quotation.api.routes import build_router as build_quotation_router
 from chz_crm.modules.reporting.api.routes import build_router as build_reporting_router
 from chz_crm.modules.sales.api.lead_routes import build_router as build_lead_router
@@ -93,8 +94,12 @@ def create_app(
 ) -> FastAPI:
     # 동기 훅(rules §4): 필수 훅이 빠졌으면 MissingHookError로 시작하지 않는다. DB 연결보다 먼저 확인한다.
     settings = settings or Settings()  # 값은 환경 변수에서 (DB 연결 없음)
-    hooks = hooks if hooks is not None else build_hook_registry(settings)
-    hooks.validate()
+    # 조립 지점(composition): ORM 모델 전체 등록 + 훅 등록 + 필수 훅 검사 — Worker 진입점과 같다
+    if hooks is None:
+        hooks = assemble(settings)
+    else:
+        registered_metadata()
+        hooks.validate()
     clock = clock or SystemClock()
     owns_database = database is None
     database = database or Database(settings)
@@ -136,6 +141,7 @@ def create_app(
     app.include_router(build_activity_router(), prefix=API_PREFIX)  # V4 활동·Task (C-05)
     app.include_router(build_quotation_router(), prefix=API_PREFIX)  # V6 견적 (C-08)
     app.include_router(build_reporting_router(), prefix=API_PREFIX)  # V8 대시보드 집계 (C-13)
+    app.include_router(build_integration_router(), prefix=API_PREFIX)  # V7 ERP 연동 (C-11·C-12)
     app.include_router(build_admin_router(), prefix=API_PREFIX)  # V9 시스템 관리 (C-14)
     app.include_router(build_audit_router(), prefix=API_PREFIX)  # V9 감사 기록 조회
     app.include_router(

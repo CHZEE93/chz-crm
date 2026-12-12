@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, cast, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -48,6 +48,7 @@ from chz_crm.shared.command import (
 )
 from chz_crm.shared.concurrency import versioned_response
 from chz_crm.shared.errors import ApiError
+from chz_crm.shared.listing import parse_sort_choice
 from chz_crm.shared.openapi import problem_responses
 from chz_crm.shared.uow import UnitOfWorkDep
 
@@ -188,7 +189,13 @@ def build_router() -> APIRouter:
         ] = None,
         status: Annotated[admin_users.StatusFilter | None, Query()] = None,
         role: Annotated[RoleCode | None, Query()] = None,
-        sort: Annotated[admin_users.UserSort, Query()] = "displayName",
+        sort: Annotated[
+            str,
+            Query(
+                description="정렬 키 하나: `displayName`(기본)·`email`·`createdAt`. "
+                "허용 밖은 400 INVALID_SORT.",
+            ),
+        ] = "displayName",
         page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
         page_size: Annotated[int, Query(alias="pageSize", ge=1)] = 50,
     ) -> AdminUserPage:
@@ -198,6 +205,11 @@ def build_router() -> APIRouter:
                 400, "PAGE_SIZE_EXCEEDED", "Bad Request", detail="pageSize는 200 이하여야 합니다."
             )
 
+        sort_key = cast(
+            admin_users.UserSort,
+            parse_sort_choice(sort, get_args(admin_users.UserSort), "displayName"),
+        )
+
         def fn(s: Session) -> AdminUserPage:
             rows, total = admin_users.list_users(
                 s,
@@ -205,7 +217,7 @@ def build_router() -> APIRouter:
                 q=q,
                 status=status,
                 role=role,
-                sort=sort,
+                sort=sort_key,
                 page=page,
                 page_size=page_size,
             )

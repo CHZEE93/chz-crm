@@ -113,6 +113,21 @@ def test_list_filters_search_and_page(env: Env) -> None:
     assert reps and all("SALES_REP" in i["roles"] for i in reps)
 
 
+def test_list_invalid_sort_is_400_invalid_sort_like_other_lists(env: Env) -> None:
+    """정렬 키 오류는 다른 목록(`ListSpec`)과 같은 400 `INVALID_SORT`(422 아님, PM 결정 2026-12-12)."""
+    admin = env.user("A", "admin")
+    for bad in ("name", "-email", "displayName,email"):
+        res = admin.get(USERS, sort=bad)
+        assert res.status_code == 400, (bad, res.text)
+        body = res.json()
+        assert body["code"] == "INVALID_SORT"
+        assert body["errors"][0]["field"] == "sort"
+        assert body["errors"][0]["code"] == "SORT_NOT_ALLOWED"
+    for good in ("displayName", "email", "createdAt"):
+        assert admin.get(USERS, sort=good).status_code == 200, good
+    assert admin.get(USERS).status_code == 200  # 기본 displayName
+
+
 # ---------------------------------------------------------------- 생성
 
 

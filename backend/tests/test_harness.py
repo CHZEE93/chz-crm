@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, text
 
+from chz_crm.devtools import migrations_check as mc
 from chz_crm.shared.db import Database
 
 
@@ -17,7 +19,8 @@ def test_runs_on_real_postgresql(database: Database, admin_engine: Engine) -> No
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert version_num >= 180000
     assert dbname.startswith("crm_test_")
-    assert head == "0018"  # V9 관리 버전 컬럼 (0017 V6 견적 다음)
+    # 번호를 하드코딩하지 않는다(병행 브랜치 재번호): 저장소의 단일 head와 같으면 된다
+    assert head == ScriptDirectory.from_config(mc.alembic_config()).get_current_head()
 
 
 def test_default_harness_connects_as_crm_app(settings, runtime_credentials) -> None:  # type: ignore[no-untyped-def]

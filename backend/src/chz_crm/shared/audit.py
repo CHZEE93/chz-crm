@@ -306,6 +306,19 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
         "견적 소유자 동기화(영업기회 이관)",
         owner_module="quotation",
     ),
+    # V7 ERP 연동 (C-11·C-12)
+    AuditAction(
+        "integration.retry",
+        "integration_request",
+        "수주 요청 수동 재개(ACTION_REQUIRED·RETRYABLE_FAILURE → PENDING, 사유, 자동 재시도 0)",
+        owner_module="integration",
+    ),
+    AuditAction(
+        "integration.mapping.update",
+        "external_ref",
+        "ERP 매핑 등록·정정(고객·품목·단위, 변경 전후, 요청 참조)",
+        owner_module="integration",
+    ),
     # V9 시스템 관리 (사용자·역할·기업 설정·공통 코드). 비밀번호는 어떤 기록에도 없다.
     AuditAction("membership.create", "company_membership", "사용자 생성", owner_module="iam"),
     AuditAction(

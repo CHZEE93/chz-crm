@@ -37,6 +37,9 @@ MASKED_FIELDS: frozenset[str] = frozenset(
     {
         "acceptance_evidence_ref",  # 견적 수락 증빙 참조(문서 번호·URL) — quotation.evidence.read 전용
         "acceptance_input_hash",  # 견적 수락 입력 해시 — 증빙 입력의 지문
+        # V7 ERP 연동(integration_request — 감사 행위 integration.retry): 멱등 키·상업 스냅샷(고객 식별·주소·금액)
+        "idempotency_key",
+        "commercial_snapshot",
     }
 )
 #: 2) 이름에 들어 있으면 가리는 조각: 연락처 + 증빙·해시. (비밀번호·토큰 등은 `shared.audit.SENSITIVE_FIELD_PARTS`가

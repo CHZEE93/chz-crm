@@ -175,6 +175,7 @@ class SalesOrderSummary:
         if row is None:
             return None
         return IntegrationSummary(
+            request_id=row.id,
             status=row.status,
             action_code=row.action_code,
             external_order_ref=row.external_order_ref,

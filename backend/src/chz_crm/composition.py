@@ -17,6 +17,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import MetaData
+
+from chz_crm import models as orm_models
 from chz_crm.modules.activity import public as activity
 from chz_crm.modules.audit.application.security_events import SecurityEventWriter
 from chz_crm.modules.customer import public as customer
@@ -38,6 +41,7 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     customer.ACCOUNT_RELATED_COUNTER,
     customer.CONTACT_RELATED_COUNTER,
     customer.RELATED_ACTION_PROVIDER,
+    customer.CUSTOMER_CHANGED_HANDLER,
     sales.LEAD_RELATED_COUNTER,
     sales.OPPORTUNITY_RELATED_COUNTER,
     sales.RELATED_ACTION_PROVIDER,
@@ -152,6 +156,31 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
         integration.sales_order_summary(),
         provider="integration",
     )
+    # V7 C-12: 고객 생성·연동 대상 변경·보관·재활성화 → Outbox `crm.customer.*`(필수, 연동이 구현)
+    registry.register(
+        customer.CUSTOMER_CHANGED_HANDLER,
+        integration.customer_changed_handler(),
+        provider="integration",
+    )
+
+
+def registered_metadata() -> MetaData:
+    """모든 모듈의 ORM 모델이 올라간 metadata(`chz_crm.models`). 이 모듈을 import하면 등록된다.
+
+    모델 사이에는 테이블 이름으로만 가리키는 FK가 있다(예: `integration_request` → `quotation_revision`, 모듈 경계상
+    import 없음). 프로세스에 한쪽 모델만 올라가 있으면 flush 때 `NoReferencedTableError`가 나므로, 진입점(API·Worker)은
+    모두 이 조립 지점을 거친다."""
+    return orm_models.target_metadata
+
+
+def assemble(settings: Settings | None = None) -> HookRegistry:
+    """진입점 공통 조립: ORM 모델 전체 등록 + 훅 등록 + 필수 훅 검사(빠지면 `MissingHookError` — 시작하지 않는다).
+
+    API(`chz_crm.main.create_app`)와 Worker(`python -m chz_crm.worker`)가 같은 함수를 부른다."""
+    registered_metadata()
+    registry = build_hook_registry(settings)
+    registry.validate()
+    return registry
 
 
 def build_hook_registry(settings: Settings | None = None) -> HookRegistry:

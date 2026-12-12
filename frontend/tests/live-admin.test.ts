@@ -90,7 +90,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const p2 = (await admin.api.get<AdminUserPage>('/admin/users', { query: { pageSize: 1, page: 2, sort: 'email' } })).data;
     expect(p1.items[0]!.email < p2.items[0]!.email).toBe(true);
     expect((await failure(admin.api.get('/admin/users', { query: { pageSize: 201 } }))).problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
-    expect((await failure(admin.api.get('/admin/users', { query: { sort: 'passwordHash' } }))).problem).toMatchObject({ status: 422 });
+    expect((await failure(admin.api.get('/admin/users', { query: { sort: 'passwordHash' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
   });
 
   it('역할 선택지 4종과 availableActions: 자기 자신은 SELF_CHANGE_FORBIDDEN, 다른 활성 사용자는 가능', async () => {

@@ -9,12 +9,12 @@ import { createApiClient } from '../src/api/client';
 import { PERM } from '../src/auth/user';
 import { UserProvider } from '../src/auth/UserContext';
 import { OPPORTUNITY_ID, QUOTATION_ID, createFakeAcceptServer } from '../src/dev/quotation-accept/fakeAcceptServer';
-import { AcceptanceEvidenceCard, ERP_TEXT, ErpActionBanner, ErpStatusChip, INTEGRATION_PATH, findLatestRevisionRef, useCanOpenIntegration, type IntegrationSummary, type QuotationRevisionDetail } from '../src/quotation-accept';
+import { AcceptanceEvidenceCard, ERP_TEXT, ErpActionBanner, ErpStatusChip, findLatestRevisionRef, useCanOpenIntegration, type IntegrationSummary, type QuotationRevisionDetail } from '../src/quotation-accept';
 import { REP } from './helpers/acceptEnv';
 
 afterEach(() => cleanup());
 
-const summary = (o: Partial<IntegrationSummary> = {}): IntegrationSummary => ({ status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false, ...o });
+const summary = (o: Partial<IntegrationSummary> = {}): IntegrationSummary => ({ requestId: 'req-0001', status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false, ...o });
 const withUser = (ui: React.ReactNode) => <UserProvider initialUser={REP}>{ui}</UserProvider>;
 const inRouter = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -60,7 +60,7 @@ describe('ERP 요청 상태 칩', () => {
 
   it('연동 운영 권한이 있을 때만 칩이 연동 요청 화면 링크 — 없으면 글자 칩(링크 없음)', () => {
     const { unmount } = inRouter(<ErpStatusChip integration={summary()} canOpenIntegration />);
-    expect(screen.getByRole('link').getAttribute('href')).toBe(INTEGRATION_PATH);
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/admin/integrations?request=req-0001');
     unmount();
     inRouter(<ErpStatusChip integration={summary()} canOpenIntegration={false} />);
     expect(screen.queryByRole('link')).toBeNull();
@@ -91,11 +91,12 @@ describe('ERP 조치 필요 배너', () => {
     const { unmount } = inRouter(<ErpActionBanner integration={summary({ status: 'ACTION_REQUIRED', actionCode: 'UNMAPPED_PRODUCT' })} requestRef="req-77" />);
     const banner = document.querySelector('[data-slot="erp-action-banner"]')!;
     expect(banner.textContent).toContain('ERP 수주 요청에 조치가 필요합니다. 수락과 성공 처리는 유지됩니다. (요청 참조 req-77)');
-    expect(banner.textContent).toContain('UNMAPPED_PRODUCT');
+    expect(banner.textContent).toContain('수주 요청에 조치가 필요합니다. (UNMAPPED_PRODUCT)'); // 표에 없는 코드: 일반 문구 + 코드
+    expect(banner.textContent).toContain('연동 운영자에게 문의해주세요.'); // 권한 없음 — 글자만 + 문의 안내
     expect(screen.queryByRole('link')).toBeNull();
     unmount();
     inRouter(<ErpActionBanner integration={summary({ status: 'ACTION_REQUIRED' })} canOpenIntegration />);
-    expect(screen.getByRole('link').getAttribute('href')).toBe(INTEGRATION_PATH);
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/admin/integrations?request=req-0001');
     expect(document.querySelector('[data-slot="erp-action-banner"]')!.textContent).not.toContain('요청 참조');
   });
 

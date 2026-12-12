@@ -1,6 +1,9 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.20 · 2026-12-12 · `GET /admin/users` 정렬 키 오류를 422 `VALIDATION_ERROR`(INVALID_CHOICE)에서 다른 목록과 같은 400 `INVALID_SORT`(`errors[]` `sort`·`SORT_NOT_ALLOWED`)로(§3.3·§4). 근거: PM 결정(2026-12-12, Frontend 대조).
+- v1.0.19 · 2026-12-12 · V7-BE 매핑 정정 — §6.2 422 업무 세부 코드 `EXTERNAL_ID_ALREADY_LINKED` 신설(ERP ID가 다른 고객·품목에 이미 연결됨, `UNIQUE(company_id, system, target_id, entity_type, external_id)`). 근거: PM 승인(2026-12-12). (develop 병합 때 v1.0.17·v1.0.18에서 다시 매김)
+- v1.0.18 · 2026-12-12 · V7-BE ERP 연동 — §3(연동 요청 목록 cursor·단건 `availableActions` = `retry`·`update-mappings`, 재개 본문 `{ reason }` 필수), §6.2(`INTEGRATION_NOT_RETRYABLE` 적용 범위: 재개는 ACTION_REQUIRED·RETRYABLE_FAILURE 밖 전부, 매핑 정정은 PROCESSING·SUCCEEDED). 근거: V7-BE (C-11), 새 코드 없음. (develop 병합 때 v1.0.16·v1.0.17에서 다시 매김)
 - v1.0.17 · 2026-12-12 · 감사 조회 가림 보강 — §3.3 `GET /audit-logs`(조회 응답의 `changes`에서 견적 수락 증빙 참조 `acceptance_evidence_ref`·입력 해시 `acceptance_input_hash`와 증빙·해시 이름 키도 `***`로 가림. `quotation.evidence.read` 보유 여부와 무관, 증빙은 견적 화면 전용 경로). 값만 바뀌며 OpenAPI 스키마 변경 없음. 근거: Frontend 실서버 대조 보고, 보안 수정.
 - v1.0.16 · 2026-12-12 · V9-BE 시스템 관리 — §3.3(신규: `/admin/users`·`/admin/roles`·`/admin/company`·`/admin/code-sets`·`/audit-logs` 경로·행위·권한·`If-Match`·`Idempotency-Key`), §6.2(409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`SYSTEM_CODE_PROTECTED`·`CODE_IN_USE`·`BASE_CURRENCY_LOCKED`·`EMAIL_ALREADY_REGISTERED` 신규). 근거: V9-BE, PM·Architect 결정. 설계 이탈: 비활성화 시 소유 레코드 이관 가드(훅)는 코드에 없어 만들지 않음 — 후속 백로그.
 - v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
@@ -62,7 +65,7 @@
   - Task: `complete`, `cancel`(사유), `change-due`(본인 담당 열린 Task — 영업 담당자 허용), `reassign`(영업 관리자). 일반 PATCH는 제목·설명만.
   - Account: `archive`, `reactivate`(운영 관리자), `transfer`(영업 관리자). Contact: `transfer`(영업 관리자), `deactivate`(사유, 소유자 또는 영업 관리자 — 권한 `contact.deactivate`, 보관 고객의 담당자면 409 `ACCOUNT_ARCHIVED`, 대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정 해제), `reactivate`(사유, 영업 관리자 — 권한 `contact.reactivate`, 보관 고객이면 409 `ACCOUNT_ARCHIVED`, 해제된 대표 지정은 되살리지 않음)(v1.0.14, V1-BE-b·V3-BE-b 구현 기준).
   - Product(카탈로그): 생성·수정(`PATCH`)·`deactivate`·`activate`는 권한 `catalog.manage` — **기본 역할 중 운영 관리자(`ADMIN`)만** 보유(기준 정보 관리). 조회(`catalog.read`)는 모든 역할. 견적 라인에서는 활성·선택 가능 품목만 선택. ERP 도입 후(ADR-015) ERP 원본 필드는 읽기 전용.
-  - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
+  - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). 재개 본문 `{ reason }`(필수, 422 `REASON_REQUIRED`). 단건 `availableActions`: `retry`·`update-mappings`(v1.0.18). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
 - 물리 삭제 `DELETE`는 쓰지 않는다(라인은 일괄 교체로 처리).
 - 조회용 참조 값 경로(`GET /lookups/assignable-members`·`/lookups/code-sets/{code}/values`·`/lookups/units-of-measure`·`/lookups/tax-rates`)는 인증만 필요하다(권한 없음, 모든 역할이 읽는다). 같은 기업 값만 나가며 구성원 항목은 사용자 id·표시 이름·역할뿐이다(v1.0.10, V1-BE-b). 파이프라인 단계 조회 `GET /pipeline-stages`(기본 파이프라인 단계, 정렬 순·비활성 포함 — Kanban 열과 단계 이동·재개 대상 `stageId`)도 같이 인증만 필요하다(v1.0.14, V3-BE).
 
@@ -155,7 +158,7 @@
 | 리소스 | 경로 | 권한 | 비고 |
 |---|---|---|---|
 | 역할 선택지 | `GET /admin/roles` | `admin.user.manage` | MVP 고정 4종 `{ items: [{ code, name }] }` — 사용자 생성·역할 배정 폼의 조회(lookup) 경로 |
-| 사용자 | `GET /admin/users`(`q`·`status`·`role`·`sort`=`displayName`\|`email`\|`createdAt`·`page`·`pageSize`) · `GET /admin/users/{id}` | `admin.user.manage` | `id` = 사용자 id, `version` = membership 버전. 응답에 비밀번호·해시 없음 |
+| 사용자 | `GET /admin/users`(`q`·`status`·`role`·`sort`=`displayName`\|`email`\|`createdAt`(키 하나, 허용 밖은 400 `INVALID_SORT` — v1.0.20)·`page`·`pageSize`) · `GET /admin/users/{id}` | `admin.user.manage` | `id` = 사용자 id, `version` = membership 버전. 응답에 비밀번호·해시 없음 |
 | 사용자 생성 | `POST /admin/users` `{ email, displayName, password, roles[] }` → 201 | `admin.user.manage` | 초기 비밀번호는 최소 12자(응답·감사·로그에 남지 않음). 이미 있는 이메일은 409 `EMAIL_ALREADY_REGISTERED` |
 | 사용자 수정 | `PATCH /admin/users/{id}` `{ displayName? }` | `admin.user.manage` | 상태·역할은 PATCH로 바꾸지 않는다 |
 | 역할 배정 | `PUT /admin/users/{id}/roles` `{ roles[] }`(전체 교체) | `admin.role.manage` | `iam.assign_roles`. 바뀌면 그 사용자의 세션을 모두 무효화. 마지막 활성 ADMIN의 ADMIN 제거 409 `LAST_ADMIN_REQUIRED`, 자기 자신 409 `SELF_CHANGE_FORBIDDEN` |
@@ -301,7 +304,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `TASK_CLOSED` | 완료·취소된 Task 조작 | `CREATE_FOLLOW_UP` |
 | `TASK_TARGET_CLOSED` | 종결된 Lead(전환 완료·부적격)·영업기회(성공·실패)에 **새 Task**를 연결하려 함(연결 대상 중 하나라도 종결이면 거부). 활동은 해당 없음(사후 기록 허용). 이미 있던 Task의 완료·취소·기한 변경·재배정은 막지 않는다. 전환된 Lead면 `related`에 연결된 진행 중 영업기회(조회 범위 안) | `CHOOSE_OPEN_TARGET` |
 | `INACTIVE_ASSIGNEE` | 비활성 사용자 배정. (v1.0.8, F-05) **다른 기업 사용자·없는 사용자를 소유자·담당자로 지정해도 같은 코드** — 존재를 드러내지 않는다 | `CHOOSE_ASSIGNEE` |
-| `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
+| `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING(·PENDING) 요청 재시도, PROCESSING·SUCCEEDED 요청 매핑 정정(v1.0.18) | `RELOAD` |
 | `LAST_ADMIN_REQUIRED` | 마지막 활성 운영 관리자(ADMIN)의 비활성화·ADMIN 역할 제거(v1.0.16, V9-BE). `availableActions` 사유로도 쓴다 | — |
 | `SELF_CHANGE_FORBIDDEN` | 자기 자신의 비활성화·역할 변경(v1.0.16, V9-BE). `availableActions` 사유로도 쓴다 | — |
 | `SYSTEM_CODE_PROTECTED` | 시스템 코드값 삭제, 시스템 코드값의 `code`·`requiresNote` 변경(v1.0.16, V9-BE) | — |
@@ -309,7 +312,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `BASE_CURRENCY_LOCKED` | 금액 데이터(영업기회·견적)가 있어 기준 통화 변경 불가(v1.0.16, V9-BE) | — |
 | `EMAIL_ALREADY_REGISTERED` | 사용자 생성 시 이미 등록된 이메일(v1.0.16, V9-BE) | — |
 
-**422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
+**422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`, `EXTERNAL_ID_ALREADY_LINKED`(연동 매핑 정정: ERP ID가 같은 대상 ERP의 다른 고객·품목에 이미 연결됨, v1.0.19). 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
 
 **422 `errors[].code` 임시 규칙 (v1.0.2, F-01 구현 be72aac)**: F-01에서는 요청 검증 오류를 누락 = `REQUIRED`, 그 밖은 Pydantic 오류 유형 이름을 대문자로 바꾼 값(예: `missing` → `REQUIRED`, `decimal_max_places` → `DECIMAL_MAX_PLACES`)으로 냈다. → **v1.0.6: F-07 (733627d)에서 매핑을 완료해 이 임시 규칙은 폐기한다.** 코드 체계는 §6.3.
 

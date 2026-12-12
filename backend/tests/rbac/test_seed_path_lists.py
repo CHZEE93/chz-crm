@@ -45,14 +45,17 @@ LISTS: dict[str, str] = {
     "/api/v1/contacts": "contact.read",
     "/api/v1/products": "catalog.read",
     "/api/v1/quotations": "quotation.read",  # V6 견적 목록 (영업 역할 메뉴)
+    "/api/v1/integration/requests": "integration.read",  # V7 연동 요청 목록 (연동 운영자 메뉴)
 }
+#: 영업 역할 메뉴의 목록(연동 요청 제외)
+SALES_LISTS = tuple(p for p, perm in LISTS.items() if not perm.startswith("integration."))
 
 #: 역할별 메뉴의 목록 화면(ui-sitemap §2.3). 권한표와 별개로 고정한다(표 자체가 틀어져도 잡는다).
 MENU_LISTS: dict[Role, tuple[str, ...]] = {
-    Role.SALES_REP: tuple(LISTS),
-    Role.SALES_MANAGER: tuple(LISTS),
+    Role.SALES_REP: SALES_LISTS,
+    Role.SALES_MANAGER: SALES_LISTS,
     Role.ADMIN: ("/api/v1/accounts", "/api/v1/contacts", "/api/v1/products"),
-    Role.INTEGRATION_OPERATOR: ("/api/v1/products",),
+    Role.INTEGRATION_OPERATOR: ("/api/v1/products", "/api/v1/integration/requests"),
 }
 
 #: 입력 폼·필터가 쓰는 코드셋(비어 있으면 화면 선택지가 없다)

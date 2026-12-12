@@ -18,11 +18,11 @@ const SPECS: ActionSpec[] = [{ action: 'accept', label: '▶ 고객 수락 기�
 const STATUS_LABEL: Record<string, string> = { SENT: '발송됨', ACCEPTED: '수락됨' };
 const ERP_STATES: ReadonlyArray<IntegrationSummary | null> = [
   null,
-  { status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false },
-  { status: 'PROCESSING', actionCode: null, externalOrderRef: null, isMock: false },
-  { status: 'SUCCEEDED', actionCode: null, externalOrderRef: 'SO-2026-0412', isMock: true },
-  { status: 'RETRYABLE_FAILURE', actionCode: null, externalOrderRef: null, isMock: false },
-  { status: 'ACTION_REQUIRED', actionCode: 'UNMAPPED_PRODUCT', externalOrderRef: null, isMock: false },
+  { requestId: 'dev-request-0001', status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false },
+  { requestId: 'dev-request-0001', status: 'PROCESSING', actionCode: null, externalOrderRef: null, isMock: false },
+  { requestId: 'dev-request-0001', status: 'SUCCEEDED', actionCode: null, externalOrderRef: 'SO-2026-0412', isMock: true },
+  { requestId: 'dev-request-0001', status: 'RETRYABLE_FAILURE', actionCode: null, externalOrderRef: null, isMock: false },
+  { requestId: 'dev-request-0001', status: 'ACTION_REQUIRED', actionCode: 'UNMAPPED_PRODUCT', externalOrderRef: null, isMock: false },
 ];
 
 /** 고정 시각(서버 시각 15:00 KST 기준)을 현재로 쓴다 — 화면 점검이 현재 날짜에 의존하지 않게 */

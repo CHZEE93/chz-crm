@@ -323,12 +323,14 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
       expect(other.problem).toMatchObject({ status: 409, code: 'ALREADY_ACCEPTED' });
     });
 
-    it('수락 결과: 영업기회 성공(WON) + integration PENDING, 계보 ACCEPTED', async () => {
+    it('수락 결과: 영업기회 성공(WON) + integration 요약(requestId, 전달 Worker가 이미 처리했을 수 있어 상태는 진행 중인 값), 계보 ACCEPTED', async () => {
       const o = (await rep.api.get<OpportunityDetail>(`/opportunities/${acceptedOppId}`)).data;
       expect(o.status).toBe('WON');
-      expect(o.integration).toMatchObject({ status: 'PENDING' });
+      // ci.sh live 단계에는 전달 Worker가 떠 있어 수락 직후 PENDING이 이미 PROCESSING·ACTION_REQUIRED로 바뀌었을 수 있다 — 요약이 있고 같은 요청을 가리키는 것만 대조한다
+      expect(['PENDING', 'PROCESSING', 'ACTION_REQUIRED']).toContain(o.integration?.status);
       const lineage = await getQuote(acceptedQuoteId);
-      expect(lineage.integration).toMatchObject({ status: 'PENDING' });
+      expect(lineage.integration?.requestId).toBeTruthy();
+      expect(lineage.integration?.requestId).toBe(o.integration?.requestId);
       expect(lineage.status).toBe('ACCEPTED');
     });
 

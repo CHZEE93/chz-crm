@@ -9,7 +9,7 @@ const FULL = {
   SALES_REP: SALES_COMMON,
   SALES_MANAGER: [...SALES_COMMON, 'quotation.approve', 'task.reassign'],
   ADMIN: ['account.read', 'account.create', 'contact.read', 'contact.create', 'catalog.read', 'catalog.manage', 'admin.user.manage', 'admin.role.manage', 'admin.company.manage', 'admin.code.manage', 'admin.pipeline.manage', 'audit.read'],
-  INTEGRATION_OPERATOR: ['integration.read', 'integration.mapping.manage', 'catalog.read'],
+  INTEGRATION_OPERATOR: ['integration.read', 'integration.retry', 'integration.mapping.manage', 'catalog.read'],
 };
 // 고객사·담당자 확인(customer-check)의 가짜 구성원 목록과 같은 id — 소유자 기본값이 선택지와 겹치게
 const ID = { SALES_REP: 'u-eunsol', SALES_MANAGER: 'u-manager', ADMIN: 'u-admin' };
@@ -64,6 +64,12 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
     };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bodies[key]) });
   });
+  // ERP 연동 요청(V7-FE)도 — 셸 확인이 메뉴 경로를 모두 열 때 `/admin/integrations`가 목록(cursor)을 조회한다. 빈 목록으로 답한다(화면 확인은 scripts/integration-check.mjs가 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/integration\/requests\/summary(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: 0, byStatus: ['PENDING', 'PROCESSING', 'SUCCEEDED', 'RETRYABLE_FAILURE', 'ACTION_REQUIRED'].map((status) => ({ status, count: 0 })) }) }),
+  );
+  await ctx.route(/\/api\/v1\/integration\/requests(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], nextCursor: null }) }));
+
   // 시스템 관리(V9-FE)도 — 셸 확인이 메뉴 경로를 모두 열 때 관리 조회를 부른다. 빈 응답(기업 설정만 가상 한 건)으로 답한다(화면 확인은 scripts/admin-check.mjs가 이 응답을 덮어쓴다).
   await ctx.route(/\/api\/v1\/(admin\/(users|roles|company|code-sets)|audit-logs)(\?|$)/, (route) => {
     const p = new URL(route.request().url()).pathname;

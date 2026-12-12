@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from chz_crm.composition import build_hook_registry
 from chz_crm.modules.iam.infrastructure.reference_models import CodeSet, CodeValue
 from chz_crm.modules.sales.application import lead_conversion, leads
 from chz_crm.modules.sales.application.lead_dto import (
@@ -161,6 +162,7 @@ def convert(ctx: ScenarioContext, lead_id: UUID) -> None:
             now=ctx.uow().now,
             allocate_account_number=_number,
             allocate_opportunity_number=_number,
+            hooks=build_hook_registry(),
         )
 
     ctx.uow().run(fn)

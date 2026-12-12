@@ -23,6 +23,7 @@ from chz_crm.shared.model import new_id
 from tests.rbac import (
     activity_records,
     customer_records,
+    integration_records,
     lead_records,
     opportunity_records,
     quotation_records,
@@ -1242,3 +1243,62 @@ for _i, _e in enumerate(ENDPOINTS):
             ok=_e.ok,
             record_status=_e.record_status,
         )
+
+# ---------------------------------------------------------------- V7 ERP 연동 (C-11·C-12)
+# 권한표 C(연동 운영자만). 소유자 없는 리소스 — 같은 기업 전체. 범위 안 성공은 ACTION_REQUIRED 새 레코드로.
+
+INTEGRATION_REQUESTS = "/api/v1/integration/requests"
+
+INTEGRATION_REQUEST = Resource(
+    name=integration_records.INTEGRATION_REQUEST,
+    read_permission="integration.read",
+    list_path=INTEGRATION_REQUESTS,
+    summary_fields=frozenset(),  # 요약 수준 없음
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+INTEGRATION_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"{INTEGRATION_REQUESTS}/summary", "integration.read", Kind.OTHER),
+    Endpoint(
+        "GET",
+        INTEGRATION_REQUESTS,
+        "integration.read",
+        Kind.LIST,
+        INTEGRATION_REQUEST,
+        build=lambda w, m, r: Call(params={"limit": "200"}),
+    ),
+    Endpoint(
+        "GET",
+        f"{INTEGRATION_REQUESTS}/{{request_id}}",
+        "integration.read",
+        Kind.DETAIL,
+        INTEGRATION_REQUEST,
+    ),
+    Endpoint(
+        "PUT",
+        f"{INTEGRATION_REQUESTS}/{{request_id}}/mappings",
+        "integration.mapping.manage",
+        Kind.COMMAND,
+        INTEGRATION_REQUEST,
+        build=lambda w, m, r: Call(
+            json={"customer": {"erpCustomerId": f"ERP-RB-{new_id().hex[-10:]}"}},
+            headers=_if_match(r),
+        ),
+        record_status="ACTION_REQUIRED",
+    ),
+    Endpoint(
+        "POST",
+        f"{INTEGRATION_REQUESTS}/{{request_id}}/actions/retry",
+        "integration.retry",
+        Kind.COMMAND,
+        INTEGRATION_REQUEST,
+        build=lambda w, m, r: Call(
+            json={"reason": "RBAC 재시도"},
+            headers={**_if_match(r), "Idempotency-Key": f"rbac-retry-{new_id().hex}"},
+        ),
+        record_status="ACTION_REQUIRED",
+    ),
+]
+
+ENDPOINTS.extend(INTEGRATION_ENDPOINTS)

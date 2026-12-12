@@ -41,6 +41,8 @@
     "task-check": "node scripts/task-check.mjs",
     "approval-check": "node scripts/approval-check.mjs",
     "dashboard-check": "node scripts/dashboard-check.mjs",
+    "integration-check": "node scripts/integration-check.mjs",
+    "live-integration-flow": "node scripts/live-integration-flow.mjs",
     "admin-check": "node scripts/admin-check.mjs",
     "live-admin-flow": "node scripts/live-admin-flow.mjs",
     "accept-check": "node scripts/accept-check.mjs",
