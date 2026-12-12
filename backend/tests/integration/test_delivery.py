@@ -24,6 +24,16 @@ from tests.conftest import T0
 from tests.integration.conftest import Rig, erp_customer_id, erp_item_id
 
 
+def poll_until(rig: Rig, done: Any, polls: int = 30) -> None:
+    """전체 폴링(run_once)을 조건이 될 때까지. 같은 세션 DB에 앞 모듈의 큐 행이 남아 있어 한 묶음에 안 들 수 있다."""
+    d = rig.delivery()
+    for _ in range(polls):
+        d.run_once()
+        if done():
+            return
+    raise AssertionError("폴링 후에도 조건이 되지 않았다")
+
+
 def _run(rig: Rig, request_id: UUID, scenario: str = "ACCEPT", **kw: Any) -> SalesOrderDelivery:
     """그 요청 하나만 처리(같은 모듈 DB의 다른 테스트 요청을 건드리지 않게). 전체 폴링은 run_once 테스트에서."""
     d = rig.delivery(scenario, **kw)
@@ -402,7 +412,7 @@ def test_two_companies_delivered_in_own_context(rig: Rig) -> None:
     a_id, b_id = rig.accepted("A"), rig.accepted("B")
     rig.map_all(a_id, "A")
     rig.map_all(b_id, "B")
-    rig.delivery().run_once()  # 전체 폴링(교차 기업 후보 → 기업별 컨텍스트)
+    poll_until(rig, lambda: rig.row(a_id, "A").status == rig.row(b_id, "B").status == "SUCCEEDED")
     a, b = rig.row(a_id, "A"), rig.row(b_id, "B")
     assert (a.status, b.status) == ("SUCCEEDED", "SUCCEEDED")
     [att_a] = rig.attempts(a_id, "A")
@@ -432,7 +442,10 @@ def test_one_broken_request_does_not_block_the_batch(rig: Rig) -> None:
         s.get(IntegrationRequest, broken).commercial_snapshot = {"lines": []}
 
     rig.env.run_as(rig.tenant(), corrupt)
-    rig.delivery().run_once()
-    assert rig.row(broken).status == "PENDING"
-    assert rig.attempts(broken) == []
-    assert rig.row(good).status == "SUCCEEDED"
+    poll_until(rig, lambda: rig.row(good).status == "SUCCEEDED")
+    # 깨진 건은 실패 1회로 기록되어(백오프) 다음 폴링의 맨 앞을 차지하지 않는다
+    row = rig.row(broken)
+    assert (row.status, row.auto_attempts) == ("RETRYABLE_FAILURE", 1)
+    assert row.next_attempt_at == rig.clock.now() + timedelta(seconds=60)
+    [attempt] = rig.attempts(broken)
+    assert (attempt.result, attempt.resolved_mapping) == ("RETRYABLE_ERROR", None)

@@ -66,6 +66,7 @@ logger = logging.getLogger("chz_crm.integration.delivery")
 EVENT_VERSION = 1
 AGGREGATE_TYPE = "sales_order_request"
 CLAIM_EXPIRED_ERROR = "점유 만료(Worker 중단 또는 결과 미상) — 다음 시도는 주문 조회부터"
+INTERNAL_ERROR = "CRM 내부 처리 오류(전달 전) — 로그의 traceId로 확인"
 
 JitterFn = Callable[[int], int]
 
@@ -159,8 +160,9 @@ class SalesOrderDelivery:
             try:
                 done += self.process(request_id, company_id)
             except Exception:
-                # 한 건의 실패(트랜잭션은 롤백됨)가 묶음의 다른 요청을 막지 않는다. 그 건은 상태 그대로 남아
-                # 다음 폴링에 다시 시도되거나(점유 전 실패) 점유 만료로 회수된다(점유 후 실패).
+                # 한 건의 실패(그 트랜잭션은 롤백됨)가 묶음의 다른 요청을 막지 않는다. 점유 뒤 실패는 점유 만료로
+                # 회수된다. 점유 중 실패는 `fail_unclaimable`이 실패 1회로 기록한다 — 그대로 두면 같은 행이
+                # 매 폴링 맨 앞에 다시 뽑혀 묶음을 채우고 다른 요청을 굶긴다.
                 logger.exception(
                     "sales order processing failed",
                     extra={
@@ -170,6 +172,18 @@ class SalesOrderDelivery:
                         }
                     },
                 )
+                try:
+                    self.fail_unclaimable(request_id, company_id)
+                except Exception:
+                    logger.exception(
+                        "could not record claim failure",
+                        extra={
+                            "fields": {
+                                "event": "integration.delivery.error",
+                                "requestId": str(request_id),
+                            }
+                        },
+                    )
         return done
 
     def process(self, request_id: UUID, company_id: UUID) -> int:
@@ -181,6 +195,47 @@ class SalesOrderDelivery:
         if outcome is not None:
             self.record(claimed, outcome)
         return 1
+
+    def fail_unclaimable(self, request_id: UUID, company_id: UUID) -> bool:
+        """점유 단계에서 예외가 난 요청(아직 점유 대상 상태)을 실패 1회로 기록한다: 시도 행(RETRYABLE_ERROR,
+        매핑 없음) + 백오프, 소진이면 ACTION_REQUIRED(`RETRY_EXHAUSTED`) — 운영자 화면에 드러난다."""
+        now = self.clock.now()
+
+        def fn(s: Session) -> bool:
+            row = s.scalars(
+                select(IntegrationRequest)
+                .where(
+                    IntegrationRequest.id == request_id,
+                    IntegrationRequest.status.in_([st.value for st in CLAIMABLE]),
+                )
+                .with_for_update(skip_locked=True)
+            ).one_or_none()
+            if row is None:
+                return False
+            prior = (
+                s.scalar(
+                    select(func.max(IntegrationAttempt.attempt_no)).where(
+                        IntegrationAttempt.request_id == row.id
+                    )
+                )
+                or 0
+            )
+            attempt = IntegrationAttempt(
+                request_id=row.id,
+                attempt_no=prior + 1,
+                trigger=AttemptTrigger.AUTO.value,
+                started_at=now,
+                finished_at=now,
+                result=AttemptResult.RETRYABLE_ERROR.value,
+                error=INTERNAL_ERROR,
+            )
+            s.add(attempt)
+            self._fail(row, attempt, now, INTERNAL_ERROR)
+            s.flush()
+            return True
+
+        failed: bool = self.database.unit_of_work(now=now, tenant=self._tenant(company_id)).run(fn)
+        return failed
 
     # ------------------------------------------------------------ 공통
 
