@@ -310,6 +310,7 @@ function Loaded({
               <ErpActionBanner
                 integration={detail.integration}
                 canOpenIntegration={canOpenIntegration}
+                requestRef={`${detail.quoteNumber} 개정 ${shown.revisionNo}`}
               />
             </>
           ) : (

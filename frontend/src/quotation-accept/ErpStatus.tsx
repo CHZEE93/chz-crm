@@ -5,22 +5,47 @@
  *                   · 재시도 대기 `ERP 재시도 대기`(주황 글자) · 조치 필요 `ERP 조치 필요`(살구색 칩). `integration`이 null이면 아무것도 그리지 않는다(수락 전).
  *   안내           재시도 대기 `자동으로 다시 시도합니다.`(칩 옆 글자) · 조치 필요 → `ErpActionBanner`(핵심 필드 아래)
  *   링크           칩은 연동 운영 권한(`integration.read`)이 있을 때만 `ERP 연동 요청` 화면으로 가는 링크다(`canOpenIntegration`). 없으면 글자 칩(영업 담당자는 요약만 본다).
- * 값은 서버가 준 것만 쓴다 — 상태를 화면에서 추측하지 않는다. 계약의 요약에는 요청 id가 없어 `요청 참조`는 호출부가 아는 값(`requestRef`)을 넘길 때만 붙는다.
+ * 값은 서버가 준 것만 쓴다 — 상태를 화면에서 추측하지 않는다. `요청 참조`는 견적 번호 + 개정 번호(PM 결정) — 호출부가 `requestRef`로 넘긴다. 링크는 요약의 `requestId`로 그 요청을 연다.
  */
 import { Link } from 'react-router';
 import { useCurrentUser } from '../auth/UserContext';
 import { PERM } from '../auth/user';
+import { integrationRequestPath } from '../integration/api';
 import type { IntegrationStatus, IntegrationSummary } from './api';
 
+/** 연동 요청 화면 목록 경로(요청 id를 모를 때). 요약에 `requestId`가 있으면 `integrationRequestPath(id)`로 그 요청의 서랍을 연다 */
 export const INTEGRATION_PATH = '/admin/integrations';
 
+/**
+ * 조치 사유 코드별 사용자에게 보일 한 줄 — integration-contract §5.0 표(v1.0.14). 영업 담당자는 이 요약과 문의 안내만 본다(§7.4).
+ * 표에 없는 코드는 일반 문구 + 코드 병기.
+ */
+export const ACTION_SUMMARY: Readonly<Record<string, string>> = {
+  UNMAPPED_CUSTOMER: 'ERP에서 이 고객을 찾을 수 없습니다.',
+  UNMAPPED_ITEM: 'ERP에서 견적 품목을 찾을 수 없습니다.',
+  UOM_MISMATCH: '견적의 판매 단위와 ERP 품목 단위가 일치하지 않습니다.',
+  AMOUNT_MISMATCH: 'ERP가 계산한 금액이 고객 수락 견적과 일치하지 않습니다.',
+  REJECTED: 'ERP가 수주 요청을 거부했습니다.',
+  RETRY_EXHAUSTED: '자동 재시도 3회 후에도 ERP 수주 처리를 완료하지 못했습니다.',
+};
+export const GENERIC_ACTION = '수주 요청에 조치가 필요합니다.';
+
+/** 조치 사유 한 줄(알 수 없는 코드는 일반 문구 + 코드) */
+export function actionSummaryOf(code: string): string {
+  return ACTION_SUMMARY[code] ?? `${GENERIC_ACTION} (${code})`;
+}
+
 export const ERP_TEXT = {
-  chip: { PENDING: 'ERP 요청 대기', PROCESSING: 'ERP 처리중', SUCCEEDED: 'ERP 성공', RETRYABLE_FAILURE: 'ERP 재시도 대기', ACTION_REQUIRED: 'ERP 조치 필요' } satisfies Record<IntegrationStatus, string>,
+  chip: { PENDING: 'ERP 요청 대기', PROCESSING: 'ERP 처리중', SUCCEEDED: 'ERP 성공', RETRYABLE_FAILURE: 'ERP 재시도 대기', ACTION_REQUIRED: 'ERP 조치 필요' } satisfies Record<
+    IntegrationStatus,
+    string
+  >,
   mock: '모의 주문',
   orderRef: '외부 주문 참조',
   retry: '자동으로 다시 시도합니다.',
   banner: 'ERP 수주 요청에 조치가 필요합니다. 수락과 성공 처리는 유지됩니다.',
   actionReason: '조치 사유',
+  contactOperator: '연동 운영자에게 문의해주세요.',
   openLabel: 'ERP 연동 요청 화면에서 확인',
 } as const;
 
@@ -57,7 +82,7 @@ export function ErpStatusChip({ integration, canOpenIntegration = false }: ErpSt
   return (
     <span className="c-erp-status" data-slot="erp-status">
       {canOpenIntegration ? (
-        <Link className="c-erp-link" to={INTEGRATION_PATH} aria-label={`${label} — ${ERP_TEXT.openLabel}`} data-slot="erp-link">
+        <Link className="c-erp-link" to={integrationRequestPath(integration.requestId)} aria-label={`${label} — ${ERP_TEXT.openLabel}`} data-slot="erp-link">
           {chip}
         </Link>
       ) : (
@@ -104,14 +129,15 @@ export function ErpActionBanner({ integration, canOpenIntegration = false, reque
         </span>
         {integration.actionCode && (
           <span data-slot="erp-action-code">
-            {ERP_TEXT.actionReason}: {integration.actionCode}
+            {ERP_TEXT.actionReason}: {actionSummaryOf(integration.actionCode)}
           </span>
         )}
+        {!canOpenIntegration && <span data-slot="erp-contact">{ERP_TEXT.contactOperator}</span>}
       </div>
       <span className="p-spacer" />
       {canOpenIntegration && (
         <span className="c-banner-actions">
-          <Link className="p-btn" to={INTEGRATION_PATH} data-action="open-integration">
+          <Link className="p-btn" to={integrationRequestPath(integration.requestId)} data-action="open-integration">
             {ERP_TEXT.openLabel}
           </Link>
         </span>

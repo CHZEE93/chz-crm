@@ -1,0 +1,46 @@
+# V7-FE 실서버 브라우저 흐름(개발 프록시 → 실제 백엔드 + 전달 Worker)
+
+실행 2026-12-12T04:49:42.146Z
+
+- 확인: 역할별 로그인(UI) 4회: 운영 관리자·영업 관리자·영업 담당자·연동 운영자
+- 확인: 시드: 견적 Q-2026-000012 개정 1 수락 → integration 요약 PENDING, requestId 있음
+- 확인: Worker 처리: ACTION_REQUIRED · UNMAPPED_CUSTOMER · 시도 1회
+- 확인: 영업 담당자 견적 헤더 칩: ⚠ ERP 조치 필요
+- 확인: 배너 요청 참조 = 견적 번호 + 개정: Q-2026-000012 개정 1
+- 확인: 배너 조치 사유 = integration-contract §5.0 표 문구(코드 문자열 아님)
+- 확인: 권한 없는 영업 담당자: 문의 안내
+- 확인: 칩·배너 링크 없음(integration.read 없음 — 글자만)
+- 확인: 코드 문자열이 화면에 나오지 않음
+- 확인: 연동 운영자: 메뉴 `ERP 연동 요청` 보임
+- 확인: 머리 총 건수(summary): 12건
+- 확인: 머리 `조치 필요 n건`
+- 확인: 검색 Q-2026-000012 → 1행, 첫 열 Q-2026-000012 개정 1
+- 확인: 서랍 배너: 서버 actionMessage + actionGuidance
+- 확인: 서랍 배너 세부 항목·요청 참조(Q-2026-000012 개정 1)
+- 확인: 서랍에 요청 uuid가 글자로 나오지 않음
+- 확인: 시도 이력 표시
+- 확인: 다른 고객(연동흐름 고객 mxjxnm96)의 요청에 ERP ID 연결(준비) → 200
+- 확인: 422 EXTERNAL_ID_ALREADY_LINKED — 칸 아래 서버 문구: 이 ERP ID는 다른 고객에 이미 연결되어 있습니다.
+- 확인: 초점이 오류 칸으로
+- 확인: 고객 매핑 저장(형식 밖 ID도 저장됨 — 전달 때 판정)
+- 확인: 재시도 시도 구분 = 수동 재개(MANUAL_RESUME), 결과 ACTION_REQUIRED
+- 확인: 412(다른 곳에서 먼저 정정, 서버 version 7 → 이후): 창 안 배너 + 최신 내용 불러오기
+- 확인: 412 뒤 같은 입력으로 저장 성공(입력 유지)
+- 확인: 고객 매핑 후: UNMAPPED_ITEM · 시도 3회
+- 확인: 서랍 배너가 품목 사유로 갱신: ERP에서 견적 품목을 찾을 수 없습니다.
+- 확인: 행 매핑 등록 저장
+- 확인: Worker 전달 → SUCCEEDED, 외부 주문 참조 SO-MOCK-000005, 모의 주문 true
+- 확인: 서랍: 외부 주문 참조 + 모의 주문
+- 확인: 성공 요청: 재시도 비활성 + 사유
+- 확인: 성공 요청: 매핑 버튼 없음(INTEGRATION_NOT_RETRYABLE 사유)
+- 확인: 성공 요청 매핑 정정 → 409 INTEGRATION_NOT_RETRYABLE
+- 확인: 영업 담당자 견적 칩: ERP 성공SO-MOCK-000005모의 주문
+- 확인: 조치 필요 배너 사라짐
+- 확인: 영업기회 상세 견적 패널: ERP 성공SO-MOCK-000005모의 주문
+- 확인: 영업 담당자: 메뉴 `ERP 연동 요청` 숨김
+- 확인: 영업 담당자 주소 직접 접근: 권한 없음 화면
+- 확인: requestId 딥링크도 권한 없음
+- 확인: 영업 담당자 requestId 단건 API → 403
+- 확인: 연동 운영자 서랍·목록 링크는 연동 화면 안으로만: ["/admin/integrations?request=01a26895-9d9a-731f-af1e-8249c687306f","/admin/integrations?request=01a26895-21ca-73de-99b9-4f11a46549a0","/admin/integrations?request=01a26894-a31c-7484-8b4f-586d8273072c","/admin/integrations?request=01a26894-1b17-7078-900c-c26fa1dd43da","/admin/integrations?request=01a26893-6d3f-77e9-a36c-a00a209805bc","/admin/integrations?request=01a26892-930d-70d3-9def-a2ec82561b72","/admin/integrations?request=01a26891-bc50-73e7-afc3-29586950f848","/admin/integrations?request=01a26891-6526-714f-b5df-2f63e7b9924a","/admin/integrations?request=01a2688e-ab61-7128-a41c-0efc7b12ec3b","/admin/integrations?request=01a2688e-a85e-7177-a6a2-77f7a4045f2b","/admin/integrations?request=01a2688e-66db-7776-b8df-4163a734e54e","/admin/integrations?request=01a2688e-6448-7696-b618-de1f655254ed"]
+- 확인: 콘솔 오류·경고 0건 
+- 확인: URL에 키·해시·이벤트 식별자 없음

@@ -26,14 +26,17 @@
 - **매핑 등록·정정**: ⚠ 창 하나가 대상 하나(고객 한 줄 `대상 고객 ID*` 또는 품목 한 행 `대상 Item*` · `동등 단위*`). 현재 값이 채워져 열리고 바꾸지 않으면 저장할 수 없다. `이 매핑은 이후 다른 요청에도 적용됩니다.`와 `수량 환산이 필요한 매핑은 여기서 처리할 수 없습니다.`(동등 단위 칸 아래 안내)를 둔다. `If-Match` = 요청 version, 멱등 키는 보내지 않는다(선택 헤더). 422는 서버 필드 메시지를 해당 칸 아래에(`EXTERNAL_ID_ALREADY_LINKED` 포함 — 코드 문구에 기대지 않는다).
 - 성공 뒤: 서랍은 응답 본문(서버 값)으로 바뀌고 목록은 재조회, 초점은 `ui/useSettleFocus`로 서랍 요약(`#integration-summary`). 서랍을 닫으면(Esc·✕·뒤로가기) 연 행의 링크로.
 
-## 연결 방법 (견적·영업기회 화면 — 결합 단계에서)
+## 연결됨 (견적·영업기회 화면, 결합 단계)
 
-이 단위는 견적·영업기회 화면 파일을 건드리지 않았다. 계약 16e8b50부터 견적·영업기회 응답의 `integration` 요약에 **`requestId`**(uuid)가 있다.
+- `quotation-accept/ErpStatus.tsx`의 `ErpStatusChip`·`ErpActionBanner`가 견적 헤더(`QuotationDetailPage`)와 영업기회 상세의 견적 패널(`OpportunityQuotations`)에서 쓰인다. 링크는 `integrationRequestPath(integration.requestId)` = `/admin/integrations?request=<requestId>`이고 **`integration.read`가 있을 때만 활성**(`useCanOpenIntegration`), 없으면 글자 칩이다(권한 없는 사용자가 그 주소를 열면 화면·API 모두 403).
+- 배너의 `(요청 참조 …)`는 그 화면의 견적 번호 + 개정 번호(예: `Q-2026-000009 개정 1`). 조치 사유는 요약의 `actionCode`를 integration-contract §5.0 표의 한 줄(`ACTION_SUMMARY`)로 보인다 — 표에 없는 코드는 `수주 요청에 조치가 필요합니다. (코드)`. 연동 권한이 없으면 `연동 운영자에게 문의해주세요.`를 덧붙인다(영업 담당자는 요약만 본다, §7.4).
+- **갱신**: 명세에 자동 갱신 규정이 없어 폴링을 만들지 않았다. 열어 둔 화면은 창에 다시 초점이 올 때(조회 기본값)·화면 재진입·새로고침(↻는 연동 요청 목록, 견적 화면은 다시 열기)에서 서버 값으로 바뀐다.
+- 연동 운영자 서랍·목록의 링크는 연동 화면 안으로만 간다(견적 본문·증빙·영업 메모 링크 없음).
 
-1. `ErpStatusChip`·`ErpActionBanner`의 링크 `to`를 `INTEGRATION_PATH` 대신 `integrationRequestPath(integration.requestId)` = `/admin/integrations?request=<requestId>`로 바꾼다 — 목록 위에 그 요청의 서랍이 열린다(새로고침·링크 공유 동일). 함수는 `src/integration`(`index.ts`)에서 가져온다.
-2. 링크는 `integration.read`가 있을 때만 활성이다(명세 §7.4 — 기존 `useCanOpenIntegration`). 권한 없는 사용자가 그 주소를 직접 열면 화면이 권한 없음(403)이다.
-3. 요청 id를 모르는 곳이 있으면 `integrationRevisionPath(revisionId)`(`?revision=`)로 그 개정의 요청만 걸러 볼 수 있다.
-4. 칩·배너의 상태 이름·모양은 이미 목록·서랍과 같은 컴포넌트라 따로 맞출 것이 없다. 배너의 `(요청 참조 …)`는 uuid가 아니라 견적 번호 + 개정으로 쓴다.
+## 실서버 대조 (7734c23, 자기 compose 프로젝트)
+
+- `tests/live-integration.test.ts` 11건 — **전달 Worker 없이**(ci.sh live 단계는 api만 띄운다) 생성·목록·건수·단건·권한·매핑 정정(PENDING에서 허용)·재개 거부를 대조한다. 비동기 전달 결과(성공·조치 필요·재시도 대기)에 기대는 단언은 넣지 않았다.
+- `scripts/live-integration-flow.mjs`(`npm run live-integration-flow`, 수동) — Worker(모의 ERP `ACCEPT`)까지 붙여 매핑 없음 → 조치 필요 → 매핑 정정(412 포함) → 재시도 → 성공 + 모의 주문, 영업 담당자 칩 변화, 권한을 한 번 통과한다. 결과 `docs/integration-check/live-flow.md`, 스크린샷 `docs/screenshots/integration-live-*.png`.
 
 ## 결정·미포함
 

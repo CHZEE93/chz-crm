@@ -42,6 +42,7 @@
     "approval-check": "node scripts/approval-check.mjs",
     "dashboard-check": "node scripts/dashboard-check.mjs",
     "integration-check": "node scripts/integration-check.mjs",
+    "live-integration-flow": "node scripts/live-integration-flow.mjs",
     "accept-check": "node scripts/accept-check.mjs",
     "quotation-check": "node scripts/quotation-check.mjs",
     "live-activity-flow": "node scripts/live-activity-flow.mjs",
