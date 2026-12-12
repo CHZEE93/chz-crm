@@ -109,6 +109,17 @@ def update(
                 detail="견적·영업기회 등 금액 데이터가 있어 기준 통화를 바꿀 수 없습니다.",
             ) from None
         raise invalid_many([("", "INVALID_VALUE", exc.message)]) from None
-    if (company.name, company.base_currency, company.timezone) != before:
-        record_audit(session, "company.update", company)
+    after = (company.name, company.base_currency, company.timezone)
+    if after != before:
+        record_audit(
+            session,
+            "company.update",
+            entity_id=company.id,
+            changes={
+                name: (old, new)
+                for name, old, new in zip(
+                    ("name", "base_currency", "timezone"), before, after, strict=True
+                )
+            },
+        )
     return _view(session, company)

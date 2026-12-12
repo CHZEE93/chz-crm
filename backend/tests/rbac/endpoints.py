@@ -17,6 +17,7 @@ import enum
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
 
 from chz_crm.shared.model import new_id
 from tests.rbac import (
@@ -95,6 +96,8 @@ class Endpoint:
     path_fill: str | None = None
     #: 레코드 id 뒤에 남는 경로 자리표시자의 고정 값(예: 견적 개정 번호 `{"revision_no": "1"}`)
     fills: dict[str, str] = field(default_factory=dict)
+    #: 경로에 레코드 id 외에 다른 id가 필요하면(코드값: 그룹 id + 값 id) 레코드 id → 실제 경로
+    path_for: Callable[[UUID], str] | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -1012,3 +1015,230 @@ REPORT_ENDPOINTS: list[Endpoint] = [
 ]
 
 ENDPOINTS.extend(REPORT_ENDPOINTS)
+
+# ---------------------------------------------------------------- V9 시스템 관리·감사 조회
+# 공용 레코드의 소유자는 관리 권한 없는 사용자 — 관리자 호출이 공용 레코드를 바꾸지 않는다(admin_records.py).
+# 값·규칙 검증은 tests/admin.
+
+ADMIN = "/api/v1/admin"
+
+ADMIN_USER = Resource(
+    name="admin_user",
+    read_permission="admin.user.manage",
+    list_path=f"{ADMIN}/users",
+    summary_fields=frozenset(),
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+ADMIN_CODE_SET = Resource(
+    name="admin_code_set",
+    read_permission="admin.code.manage",
+    list_path=f"{ADMIN}/code-sets",
+    summary_fields=frozenset(),
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+ADMIN_CODE_VALUE = Resource(
+    name="admin_code_value",
+    read_permission="admin.code.manage",
+    list_path=f"{ADMIN}/code-sets",
+    summary_fields=frozenset(),
+    summary_eligible=lambda r: False,
+    level_of=lambda item: "FULL",
+)
+
+
+def _value_path(suffix: str = "") -> Callable[[UUID], str]:
+    from tests.rbac.admin_records import VALUE_SET
+
+    def path(value_id: UUID) -> str:
+        return f"{ADMIN}/code-sets/{VALUE_SET.get(value_id, new_id())}/values/{value_id}{suffix}"
+
+    return path
+
+
+def _new_user_body(world: World, member: Member, record: Record | None) -> Call:
+    return Call(
+        json={
+            "email": f"created-{new_id().hex[-12:]}@rbac.test",
+            "displayName": "새 가상 사용자",
+            "password": "rbac-initial-pw-000",
+            "roles": ["SALES_REP"],
+        }
+    )
+
+
+def _new_value_body(world: World, member: Member, record: Record | None) -> Call:
+    return Call(json={"code": f"N_{new_id().hex[-12:].upper()}", "label": "새 코드"})
+
+
+def _json_if_match(body: dict[str, Any] | None = None) -> Builder:
+    return lambda w, m, r: Call(json=body, headers=_if_match(r))
+
+
+#: 회사 설정 호출은 항상 낡은 버전으로 보낸다 — 관리자가 403 검사에서 부를 때도 공용 기업 설정이 바뀌지 않는다(412)
+_STALE = {"If-Match": '"999999"'}
+
+ADMIN_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"{ADMIN}/roles", "admin.user.manage", Kind.OTHER),
+    Endpoint("GET", f"{ADMIN}/users", "admin.user.manage", Kind.LIST, ADMIN_USER),
+    Endpoint("GET", f"{ADMIN}/users/{{user_id}}", "admin.user.manage", Kind.DETAIL, ADMIN_USER),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/users",
+        "admin.user.manage",
+        Kind.CREATE,
+        ADMIN_USER,
+        build=_new_user_body,
+        ok=201,
+    ),
+    Endpoint(
+        "PATCH",
+        f"{ADMIN}/users/{{user_id}}",
+        "admin.user.manage",
+        Kind.COMMAND,
+        ADMIN_USER,
+        build=_json_if_match({"displayName": "바꾼 이름"}),
+    ),
+    Endpoint(
+        "PUT",
+        f"{ADMIN}/users/{{user_id}}/roles",
+        "admin.role.manage",
+        Kind.COMMAND,
+        ADMIN_USER,
+        build=_json_if_match({"roles": ["SALES_MANAGER"]}),
+    ),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/users/{{user_id}}/actions/deactivate",
+        "admin.user.manage",
+        Kind.COMMAND,
+        ADMIN_USER,
+        build=_json_if_match(),
+    ),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/users/{{user_id}}/actions/reactivate",
+        "admin.user.manage",
+        Kind.COMMAND,
+        ADMIN_USER,
+        build=_json_if_match(),
+        record_status="INACTIVE",
+    ),
+    Endpoint("GET", f"{ADMIN}/company", "admin.company.manage", Kind.OTHER),
+    Endpoint(
+        "PATCH",
+        f"{ADMIN}/company",
+        "admin.company.manage",
+        Kind.OTHER,
+        build=lambda w, m, r: Call(json={"name": "바꾼 기업명"}, headers=_STALE),
+    ),
+    Endpoint("GET", f"{ADMIN}/code-sets", "admin.code.manage", Kind.OTHER),
+    Endpoint(
+        "GET",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values",
+        "admin.code.manage",
+        Kind.OTHER,
+        ADMIN_CODE_SET,
+    ),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values",
+        "admin.code.manage",
+        Kind.CREATE,
+        ADMIN_CODE_SET,
+        build=_new_value_body,
+        ok=201,
+    ),
+    Endpoint(
+        "GET",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values/{{value_id}}",
+        "admin.code.manage",
+        Kind.DETAIL,
+        ADMIN_CODE_VALUE,
+        path_for=_value_path(),
+    ),
+    Endpoint(
+        "PATCH",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values/{{value_id}}",
+        "admin.code.manage",
+        Kind.COMMAND,
+        ADMIN_CODE_VALUE,
+        build=_json_if_match({"label": "바꾼 코드명"}),
+        path_for=_value_path(),
+    ),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values/{{value_id}}/actions/activate",
+        "admin.code.manage",
+        Kind.COMMAND,
+        ADMIN_CODE_VALUE,
+        build=_json_if_match(),
+        record_status="INACTIVE",
+        path_for=_value_path("/actions/activate"),
+    ),
+    Endpoint(
+        "POST",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values/{{value_id}}/actions/deactivate",
+        "admin.code.manage",
+        Kind.COMMAND,
+        ADMIN_CODE_VALUE,
+        build=_json_if_match(),
+        path_for=_value_path("/actions/deactivate"),
+    ),
+    Endpoint(
+        "DELETE",
+        f"{ADMIN}/code-sets/{{code_set_id}}/values/{{value_id}}",
+        "admin.code.manage",
+        Kind.COMMAND,
+        ADMIN_CODE_VALUE,
+        build=_json_if_match(),
+        ok=204,
+        path_for=_value_path(),
+    ),
+    Endpoint(
+        "GET",
+        "/api/v1/audit-logs",
+        "audit.read",
+        Kind.OTHER,
+    ),
+]
+
+ENDPOINTS.extend(ADMIN_ENDPOINTS)
+
+
+def _user_json_if_match(body: dict[str, Any] | None = None) -> Builder:
+    """사용자(membership) 버전은 비활성 레코드가 2라서 실제 값을 읽어 보낸다."""
+
+    def build(world: World, member: Member, record: Record | None) -> Call:
+        if record is None:
+            return Call(json=body)
+        from chz_crm.modules.iam.application import admin_users
+
+        def version(s: Any) -> int:
+            row = admin_users.get_row(s, company_id=member.company_id, user_id=record.id)
+            return row.membership.version if row is not None else 1
+
+        v = world.run_as(member.tenant, version)
+        return Call(json=body, headers={"If-Match": f'"{v}"'})
+
+    return build
+
+
+for _i, _e in enumerate(ENDPOINTS):
+    if _e.resource is ADMIN_USER and _e.kind is Kind.COMMAND:
+        _build = {
+            "PATCH": {"displayName": "바꾼 이름"},
+            "PUT": {"roles": ["SALES_MANAGER"]},
+            "POST": None,
+        }[_e.method]
+        ENDPOINTS[_i] = Endpoint(
+            _e.method,
+            _e.path,
+            _e.access,
+            _e.kind,
+            _e.resource,
+            build=_user_json_if_match(_build),
+            ok=_e.ok,
+            record_status=_e.record_status,
+        )

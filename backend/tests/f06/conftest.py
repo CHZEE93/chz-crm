@@ -109,3 +109,13 @@ def admin_audit_count(admin_engine: Engine, company_id: UUID) -> int:
             text("SELECT count(*) FROM audit_log WHERE company_id = :c"), {"c": company_id}
         ).scalar_one()
         return value
+
+
+@pytest.fixture(autouse=True)
+def _admin_audit_owner_engine(owner_engine: Engine) -> Iterator[None]:
+    """V9 관리 감사 시나리오가 기본 역할을 시드하는 데 쓴다(시드 경로 전용 연결)."""
+    from tests.admin import audit_scenarios
+
+    audit_scenarios.OWNER_ENGINE = owner_engine
+    yield
+    audit_scenarios.OWNER_ENGINE = None

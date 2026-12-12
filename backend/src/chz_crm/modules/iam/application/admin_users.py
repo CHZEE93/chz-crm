@@ -22,6 +22,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from chz_crm.modules.iam.application import auth_service, rbac_admin
 from chz_crm.modules.iam.domain.auth import mask_email, normalize_email
@@ -243,6 +244,13 @@ def action_state(session: Session, authorization: Authorization, row: UserRow) -
 # ------------------------------------------------------------------ 변경
 
 
+def _touch(membership: CompanyMembership, now: datetime) -> None:
+    """membership을 갱신 대상으로 표시해 버전을 올린다. 같은 시각 값이어도(고정 Clock·같은 마이크로초) UPDATE가 나가게
+    `updated_at`을 변경으로 강제한다 — 표시명·역할처럼 membership 컬럼이 아닌 변경도 `If-Match` 버전을 올려야 한다."""
+    membership.updated_at = now
+    flag_modified(membership, "updated_at")
+
+
 def create_user(
     session: Session,
     *,
@@ -289,7 +297,12 @@ def create_user(
     record_audit(
         session,
         "membership.create",
-        membership,
+        entity_id=membership.id,
+        changes={
+            "status": (None, ACTIVE),
+            "displayName": (None, display_name),
+            "roles": (None, [r.value for r in wanted]),
+        },
         context=AuditContext(
             extra={
                 "userId": str(user.id),
@@ -309,7 +322,7 @@ def update_user(
         user = repo.get_user(session, row.user.id, for_update=True) or row.user
         user.display_name = display_name
         user.updated_at = now
-        row.membership.updated_at = now  # 버전 +1
+        _touch(row.membership, now)
         session.flush()
         record_audit(
             session,
@@ -343,7 +356,7 @@ def assign_roles(
         session, company_id=row.membership.company_id, user_id=row.user.id, roles=wanted, now=now
     )
     if changed:
-        row.membership.updated_at = now  # 버전 +1
+        _touch(row.membership, now)
         session.flush()
         record_audit(
             session,
@@ -369,7 +382,8 @@ def deactivate(session: Session, row: UserRow, *, actor_user_id: UUID, now: date
     record_audit(
         session,
         "membership.deactivate",
-        row.membership,
+        entity_id=row.membership.id,
+        changes={"status": (ACTIVE, INACTIVE)},
         context=AuditContext(extra={"userId": str(row.user.id)}),
     )
     return row
@@ -380,12 +394,13 @@ def reactivate(session: Session, row: UserRow, *, now: datetime) -> UserRow:
         raise _conflict(INVALID_TRANSITION, "재활성화할 수 없는 사용자입니다.")
     row.membership.status = ACTIVE
     row.membership.deactivated_at = None
-    row.membership.updated_at = now
+    _touch(row.membership, now)
     session.flush()
     record_audit(
         session,
         "membership.reactivate",
-        row.membership,
+        entity_id=row.membership.id,
+        changes={"status": (INACTIVE, ACTIVE)},
         context=AuditContext(extra={"userId": str(row.user.id)}),
     )
     return row

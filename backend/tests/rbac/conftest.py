@@ -26,6 +26,7 @@ from tests.conftest import T0, guarded, make_settings, role_credentials, role_ur
 from tests.f04.conftest import PASSWORD, create_account
 from tests.rbac import (
     activity_records,
+    admin_records,
     customer_records,
     lead_records,
     opportunity_records,
@@ -216,6 +217,10 @@ def world(test_db_url: URL) -> Iterator[World]:
         )
         for ckey in COMPANY_KEYS:
             # 상품 레코드의 소유자 = catalog.manage 없는 사용자: 403 테스트가 공용 레코드를 바꾸지 않게 한다
+            admin_records.seed(
+                w,
+                [(w.member(ckey, "integration").company_id, w.member(ckey, "integration").user_id)],
+            )
             creator = w.member(ckey, "integration")
             for status in ("ACTIVE", "INACTIVE"):
                 w.records.append(insert_product(w, creator.company_id, creator.user_id, status))
