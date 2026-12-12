@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.17 · 2026-12-12 · 감사 조회 가림 보강 — §3.3 `GET /audit-logs`(조회 응답의 `changes`에서 견적 수락 증빙 참조 `acceptance_evidence_ref`·입력 해시 `acceptance_input_hash`와 증빙·해시 이름 키도 `***`로 가림. `quotation.evidence.read` 보유 여부와 무관, 증빙은 견적 화면 전용 경로). 값만 바뀌며 OpenAPI 스키마 변경 없음. 근거: Frontend 실서버 대조 보고, 보안 수정.
 - v1.0.16 · 2026-12-12 · V9-BE 시스템 관리 — §3.3(신규: `/admin/users`·`/admin/roles`·`/admin/company`·`/admin/code-sets`·`/audit-logs` 경로·행위·권한·`If-Match`·`Idempotency-Key`), §6.2(409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`SYSTEM_CODE_PROTECTED`·`CODE_IN_USE`·`BASE_CURRENCY_LOCKED`·`EMAIL_ALREADY_REGISTERED` 신규). 근거: V9-BE, PM·Architect 결정. 설계 이탈: 비활성화 시 소유 레코드 이관 가드(훅)는 코드에 없어 만들지 않음 — 후속 백로그.
 - v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
 - v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
@@ -162,7 +163,7 @@
 | 기업 설정 | `GET·PATCH /admin/company` `{ name?, baseCurrency?, timezone? }` | `admin.company.manage` | 기준 통화는 견적·영업기회가 있으면 409 `BASE_CURRENCY_LOCKED`. 시간대·통화 검증 실패는 422(필드별 `INVALID_CHOICE`) — 로캘·`settings`는 읽기 전용 |
 | 코드 그룹 | `GET /admin/code-sets` | `admin.code.manage` | `{ items: [{ id, code, name, isSystem, valueCount }] }` |
 | 코드값 | `GET /admin/code-sets/{setId}/values` · `GET …/values/{id}` · `POST …/values` · `PATCH …/values/{id}` `{ code?, label?, requiresNote?, sortOrder? }` · `POST …/values/{id}/actions/activate`\|`deactivate` · `DELETE …/values/{id}` → 204 | `admin.code.manage` | 시스템 그룹 값의 `code`·`requiresNote` 변경과 삭제는 409 `SYSTEM_CODE_PROTECTED`, 사용 중인 코드 삭제는 409 `CODE_IN_USE`(비활성화만). `availableActions`: `update`·`activate`·`deactivate`·`delete` |
-| 감사 조회 | `GET /audit-logs`(cursor: `limit`·`cursor` → `nextCursor`) | `audit.read` | 읽기 전용. 필터 `occurredAt[gte\|lt]`(기간)·`actorUserId`·`entityType`·`entityId`·`action`, 정렬 `-occurredAt`(기본, 동률 `id`). 항목: `id, occurredAt, actor{id,name}, actorType, action, entityType, entityId, changes, reason, requestRef, traceId`. 민감 키(비밀번호·토큰 등)는 기록 시 제외되고, 조회에서도 연락처(`email`·`phone`)·민감 키 값은 `***`로 가린다 |
+| 감사 조회 | `GET /audit-logs`(cursor: `limit`·`cursor` → `nextCursor`) | `audit.read` | 읽기 전용. 필터 `occurredAt[gte\|lt]`(기간)·`actorUserId`·`entityType`·`entityId`·`action`, 정렬 `-occurredAt`(기본, 동률 `id`). 항목: `id, occurredAt, actor{id,name}, actorType, action, entityType, entityId, changes, reason, requestRef, traceId`. 민감 키(비밀번호·토큰 등)는 기록 시 제외되고, 조회에서도 연락처(`email`·`phone`·`mobile`)·증빙(`acceptance_evidence_ref`)·해시(`acceptance_input_hash`)·민감 키 값은 `***`로 가린다(누구에게나, `quotation.evidence.read`가 있어도 풀지 않는다. 가림 목록은 코드 `audit_logs.MASKED_FIELDS`·`MASKED_NAME_PARTS` 한 곳, 값만 가리고 DB 원문은 그대로) |
 
 `availableActions`(사용자): `update`·`assign-roles`·`deactivate`·`reactivate`, 불가 사유 `reasonCode`는 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`INVALID_STATE_TRANSITION`.
 
