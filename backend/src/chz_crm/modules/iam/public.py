@@ -492,6 +492,19 @@ def ensure_system_user(conn: Connection, *, now: datetime) -> UUID:
     return reference_seed.ensure_system_user(conn, now=now)
 
 
+def system_user_id(session: Session) -> UUID:
+    """시드된 SYSTEM 행위자(`app_user.is_system`)의 id — Worker 작업의 `created_by`·`updated_by`(V7 C-11).
+
+    읽기만 한다(만들지 않는다). 없으면 시드 누락이므로 `LookupError`."""
+    from chz_crm.modules.iam.application.reference_seed import SYSTEM_USER_EMAIL
+    from chz_crm.modules.iam.infrastructure import identity_repository
+
+    user = identity_repository.find_user_by_email(session, SYSTEM_USER_EMAIL)
+    if user is None or not user.is_system:
+        raise LookupError("시스템 사용자가 시드되지 않았다 (python -m chz_crm.provisioning)")
+    return user.id
+
+
 def seed_company_reference(
     conn: Connection, *, company_id: UUID, actor_user_id: UUID, now: datetime
 ) -> None:
@@ -767,6 +780,7 @@ __all__ = [
     "seed_company_reference",
     "seed_company_roles",
     "seed_dev_users",
+    "system_user_id",
     "tax_rate_refs",
     "unit_of_measure_refs",
     "unlock_account",

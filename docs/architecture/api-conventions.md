@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.16 · 2026-12-12 · V7-BE ERP 연동 — §3(연동 요청 목록 cursor·단건 `availableActions` = `retry`·`update-mappings`, 재개 본문 `{ reason }` 필수), §6.2(`INTEGRATION_NOT_RETRYABLE` 적용 범위: 재개는 ACTION_REQUIRED·RETRYABLE_FAILURE 밖 전부, 매핑 정정은 PROCESSING·SUCCEEDED). 근거: V7-BE (C-11), 새 코드 없음.
 - v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
 - v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
 - v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
@@ -60,7 +61,7 @@
   - Task: `complete`, `cancel`(사유), `change-due`(본인 담당 열린 Task — 영업 담당자 허용), `reassign`(영업 관리자). 일반 PATCH는 제목·설명만.
   - Account: `archive`, `reactivate`(운영 관리자), `transfer`(영업 관리자). Contact: `transfer`(영업 관리자), `deactivate`(사유, 소유자 또는 영업 관리자 — 권한 `contact.deactivate`, 보관 고객의 담당자면 409 `ACCOUNT_ARCHIVED`, 대표 담당자였다면 같은 트랜잭션에서 고객의 대표 지정 해제), `reactivate`(사유, 영업 관리자 — 권한 `contact.reactivate`, 보관 고객이면 409 `ACCOUNT_ARCHIVED`, 해제된 대표 지정은 되살리지 않음)(v1.0.14, V1-BE-b·V3-BE-b 구현 기준).
   - Product(카탈로그): 생성·수정(`PATCH`)·`deactivate`·`activate`는 권한 `catalog.manage` — **기본 역할 중 운영 관리자(`ADMIN`)만** 보유(기준 정보 관리). 조회(`catalog.read`)는 모든 역할. 견적 라인에서는 활성·선택 가능 품목만 선택. ERP 도입 후(ADR-015) ERP 원본 필드는 읽기 전용.
-  - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
+  - 연동: `PUT /integration/requests/{id}/mappings`(권한 `integration.mapping.manage`), `POST /integration/requests/{id}/actions/retry`(권한 `integration.retry`). 재개 본문 `{ reason }`(필수, 422 `REASON_REQUIRED`). 단건 `availableActions`: `retry`·`update-mappings`(v1.0.16). **기본 역할 중 두 권한을 가진 역할은 연동 운영자(`INTEGRATION_OPERATOR`)뿐**이다. 영업 역할·운영 관리자는 기본으로 갖지 않는다 (integration-contract §5.3).
 - 물리 삭제 `DELETE`는 쓰지 않는다(라인은 일괄 교체로 처리).
 - 조회용 참조 값 경로(`GET /lookups/assignable-members`·`/lookups/code-sets/{code}/values`·`/lookups/units-of-measure`·`/lookups/tax-rates`)는 인증만 필요하다(권한 없음, 모든 역할이 읽는다). 같은 기업 값만 나가며 구성원 항목은 사용자 id·표시 이름·역할뿐이다(v1.0.10, V1-BE-b). 파이프라인 단계 조회 `GET /pipeline-stages`(기본 파이프라인 단계, 정렬 순·비활성 포함 — Kanban 열과 단계 이동·재개 대상 `stageId`)도 같이 인증만 필요하다(v1.0.14, V3-BE).
 
@@ -280,7 +281,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `TASK_CLOSED` | 완료·취소된 Task 조작 | `CREATE_FOLLOW_UP` |
 | `TASK_TARGET_CLOSED` | 종결된 Lead(전환 완료·부적격)·영업기회(성공·실패)에 **새 Task**를 연결하려 함(연결 대상 중 하나라도 종결이면 거부). 활동은 해당 없음(사후 기록 허용). 이미 있던 Task의 완료·취소·기한 변경·재배정은 막지 않는다. 전환된 Lead면 `related`에 연결된 진행 중 영업기회(조회 범위 안) | `CHOOSE_OPEN_TARGET` |
 | `INACTIVE_ASSIGNEE` | 비활성 사용자 배정. (v1.0.8, F-05) **다른 기업 사용자·없는 사용자를 소유자·담당자로 지정해도 같은 코드** — 존재를 드러내지 않는다 | `CHOOSE_ASSIGNEE` |
-| `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
+| `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING(·PENDING) 요청 재시도, PROCESSING·SUCCEEDED 요청 매핑 정정(v1.0.16) | `RELOAD` |
 
 **422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
 

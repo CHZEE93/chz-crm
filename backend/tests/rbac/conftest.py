@@ -27,6 +27,7 @@ from tests.f04.conftest import PASSWORD, create_account
 from tests.rbac import (
     activity_records,
     customer_records,
+    integration_records,
     lead_records,
     opportunity_records,
     quotation_records,
@@ -207,6 +208,15 @@ def world(test_db_url: URL) -> Iterator[World]:
         )
         # V6 견적 (tests/rbac/quotation_records.py) — 레코드마다 소유자의 새 기회 위에 계보 하나
         quotation_records.seed(
+            w,
+            [
+                (w.member(ckey, okey).company_id, w.member(ckey, okey).user_id)
+                for ckey in COMPANY_KEYS
+                for okey in OWNER_KEYS
+            ],
+        )
+        # V7 연동 요청 (tests/rbac/integration_records.py) — 견적 생성기로 만든 개정을 가리킨다
+        integration_records.seed(
             w,
             [
                 (w.member(ckey, okey).company_id, w.member(ckey, okey).user_id)

@@ -129,15 +129,13 @@ USED_PROBLEM_CODES: set[str] = {
     "ALREADY_ACCEPTED",
     # V6 견적 availableActions 사유 (submit 불가: 라인 0건·필수 누락)
     "QUOTATION_INCOMPLETE",
+    # V7 ERP 연동 (C-11): 재개·매핑 정정 불가 상태(SUCCEEDED·PROCESSING 등)
+    "INTEGRATION_NOT_RETRYABLE",
 }
 
 #: api-conventions §6.2에 문서화됐지만 **아직 구현되지 않아 쓰는 곳이 없는** 409 업무 코드(PHASE 3 등).
 #: 해당 업무 Task가 구현하면 이 목록에서 `USED_PROBLEM_CODES`로 옮긴다. OpenAPI enum에는 둘 다 들어간다.
-UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset(
-    {
-        "INTEGRATION_NOT_RETRYABLE",
-    }
-)
+UNUSED_DOCUMENTED_PROBLEM_CODES: frozenset[str] = frozenset()
 
 #: 등록 목록 전체 = OpenAPI `Problem.code` enum의 단일 원천(api §6). 목록 밖 코드는 `ApiError` 생성 시 거부된다.
 PROBLEM_CODES: set[str] = set(USED_PROBLEM_CODES) | set(UNUSED_DOCUMENTED_PROBLEM_CODES)

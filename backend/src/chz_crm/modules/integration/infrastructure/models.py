@@ -1,4 +1,4 @@
-"""큐 테이블 2개 (data-model §3.4, rules §1·§9). 정의만 있다 — 점유·전달 로직은 이후 Task.
+"""연동 테이블 (data-model §3.4, rules §1·§9). 큐 2개 + 시도 이력·외부 매핑·Mock 주문(V7 C-11, 마이그레이션 0018).
 
 - `integration_request`: 수주 요청의 유일한 전달 큐이자 업무 상태 (V-16). 집계 루트라 `version`.
   `UNIQUE(company_id, request_type, idempotency_key)`, 키 = 수락 버전 ID.
@@ -109,6 +109,110 @@ class IntegrationRequest(CompanyScoped, ClaimQueued, Versioned, Base):
     )
 
 
+ATTEMPT_TRIGGERS = ("AUTO", "MANUAL_RESUME")
+ATTEMPT_RESULTS = (
+    "ACCEPTED",
+    "DUPLICATE",
+    "RETRYABLE_ERROR",
+    "PERMANENT_ERROR",
+    "ACTION_REQUIRED",
+    "CLAIM_EXPIRED",
+)
+EXTERNAL_SYSTEMS = ("ERP", "MES", "WMS")
+EXTERNAL_ENTITY_TYPES = ("CUSTOMER", "PRODUCT", "SALES_ORDER")
+
+
+class IntegrationAttempt(CompanyScoped, Base):
+    """수주 요청 전달 시도 1건 (data-model §3.4, V7 C-11).
+
+    Worker가 점유 트랜잭션에서 만든다(`started_at`·`trigger`·`resolved_mapping` — 그 시도에 쓴 매핑). 결과 기록
+    트랜잭션이 `finished_at`·`result`·`error`를 채운다. 점유 만료 회수는 `result = CLAIM_EXPIRED`로 닫는다.
+    결과가 비어 있는(`result IS NULL`) 시도는 요청이 PROCESSING인 동안 최대 1건이다.
+    """
+
+    __tablename__ = "integration_attempt"
+    __company_table_args__ = (
+        ForeignKeyConstraint(
+            ["company_id", "request_id"],
+            ["integration_request.company_id", "integration_request.id"],
+            name="fk_integration_attempt_request",
+        ),
+        UniqueConstraint("company_id", "request_id", "attempt_no"),
+        CheckConstraint("attempt_no >= 1", name="attempt_no"),
+        CheckConstraint(_in("trigger", ATTEMPT_TRIGGERS), name="trigger"),
+        CheckConstraint(f"result IS NULL OR {_in('result', ATTEMPT_RESULTS)}", name="result"),
+        CheckConstraint("(result IS NULL) = (finished_at IS NULL)", name="finished"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    resolved_mapping: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[str | None] = mapped_column(String(32))
+    #: 조치 사유 코드(결과가 ACTION_REQUIRED·PERMANENT_ERROR·재시도 소진일 때 요청에 남긴 값). 시도 이력 표시용
+    action_code: Mapped[str | None] = mapped_column(String(64))
+    error: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[UUID | None] = mapped_column(Uuid)
+
+
+class ExternalRef(CompanyScoped, Base):
+    """외부 시스템 ID 매핑 (data-model §3.4, integration-contract §5.3·§7). 품목은 Item + UOM 조합.
+
+    수주 요청의 상업 스냅샷에는 들어가지 않는다 — 전달 시점에 조회한다(V-17). 매핑 정정 API가 등록·정정한다.
+    """
+
+    __tablename__ = "external_ref"
+    __company_table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "system",
+            "target_id",
+            "entity_type",
+            "external_id",
+            name="uq_external_ref_external_id",
+        ),
+        UniqueConstraint(
+            "company_id",
+            "system",
+            "target_id",
+            "entity_type",
+            "entity_id",
+            name="uq_external_ref_entity",
+        ),
+        CheckConstraint(_in("system", EXTERNAL_SYSTEMS), name="system"),
+        CheckConstraint(_in("entity_type", EXTERNAL_ENTITY_TYPES), name="entity_type"),
+    )
+
+    system: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    entity_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    external_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    external_code: Mapped[str | None] = mapped_column(String(100))
+    external_uom: Mapped[str | None] = mapped_column(String(32))
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    linked_by: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+
+
+class MockErpOrder(CompanyScoped, Base):
+    """Mock ERP의 모의 주문 (integration-contract §6, data-model §3.4). 키당 1건(`UNIQUE(company_id, idempotency_key)`).
+
+    Mock 어댑터(`integration.infrastructure.mock_erp`)만 쓴다. 운영 어댑터(`http`)에서는 쓰이지 않는다.
+    """
+
+    __tablename__ = "mock_erp_order"
+    __company_table_args__ = (
+        UniqueConstraint("company_id", "idempotency_key"),
+        UniqueConstraint("company_id", "order_ref"),
+    )
+
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    order_ref: Mapped[str] = mapped_column(String(40), nullable=False)
+    commercial_snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 class OutboxEvent(CompanyScoped, ClaimQueued, Base):
     __tablename__ = "outbox_event"
     __company_table_args__ = (
@@ -136,3 +240,12 @@ class OutboxEvent(CompanyScoped, ClaimQueued, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+#: 연동 요청 목록(기업 범위, 생성 시각 순 cursor) — 인덱스 선두 규칙(rules §1) 그대로 `company_id` 선두
+Index(
+    "ix_integration_request_company_id_created_at",
+    IntegrationRequest.company_id,
+    IntegrationRequest.created_at,
+    IntegrationRequest.id,
+)

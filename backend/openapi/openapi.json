@@ -737,6 +737,89 @@
         "title": "AccountSummary",
         "type": "object"
       },
+      "ActionDetailOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActionItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "required": [
+          "message",
+          "items"
+        ],
+        "title": "ActionDetailOut",
+        "type": "object"
+      },
+      "ActionItemOut": {
+        "description": "조치가 필요한 항목(`actionDetail.items`). 고객 또는 라인 번호.",
+        "properties": {
+          "code": {
+            "enum": [
+              "UNMAPPED_CUSTOMER",
+              "UNMAPPED_ITEM",
+              "UOM_MISMATCH",
+              "AMOUNT_MISMATCH",
+              "REJECTED",
+              "RETRY_EXHAUSTED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "lineNo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lineno"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "target": {
+            "enum": [
+              "CUSTOMER",
+              "LINE"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "lineNo",
+          "code",
+          "message"
+        ],
+        "title": "ActionItemOut",
+        "type": "object"
+      },
       "ActivityCreateIn": {
         "additionalProperties": false,
         "description": "활동 기록. 연결 대상 중 하나 이상 필수(없으면 422 `REQUIRED`).",
@@ -1392,6 +1475,110 @@
           "roles"
         ],
         "title": "AssignableMemberOut",
+        "type": "object"
+      },
+      "AttemptOut": {
+        "properties": {
+          "actionCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNMAPPED_CUSTOMER",
+                  "UNMAPPED_ITEM",
+                  "UOM_MISMATCH",
+                  "AMOUNT_MISMATCH",
+                  "REJECTED",
+                  "RETRY_EXHAUSTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actioncode"
+          },
+          "attemptNo": {
+            "title": "Attemptno",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "resolvedMapping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedMappingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ACCEPTED",
+                  "DUPLICATE",
+                  "RETRYABLE_ERROR",
+                  "PERMANENT_ERROR",
+                  "ACTION_REQUIRED",
+                  "CLAIM_EXPIRED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "AUTO",
+              "MANUAL_RESUME"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attemptNo",
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "result",
+          "actionCode",
+          "error",
+          "resolvedMapping"
+        ],
+        "title": "AttemptOut",
         "type": "object"
       },
       "AvailableAction": {
@@ -2594,6 +2781,95 @@
         "title": "CursorPage[ActivityItem]",
         "type": "object"
       },
+      "CursorPage_IntegrationRequestItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRequestItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "CursorPage[IntegrationRequestItem]",
+        "type": "object"
+      },
+      "CustomerMappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "erpCustomerId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Erpcustomerid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "erpCustomerId"
+        ],
+        "title": "CustomerMappingIn",
+        "type": "object"
+      },
+      "CustomerMappingOut": {
+        "properties": {
+          "erpCustomerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erpcustomerid"
+          }
+        },
+        "required": [
+          "erpCustomerId"
+        ],
+        "title": "CustomerMappingOut",
+        "type": "object"
+      },
+      "CustomerRefOut": {
+        "description": "고객 참조(수락 시점 스냅샷 값).",
+        "properties": {
+          "accountNumber": {
+            "title": "Accountnumber",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "accountNumber",
+          "name"
+        ],
+        "title": "CustomerRefOut",
+        "type": "object"
+      },
       "DuplicateAccountProblem": {
         "allOf": [
           {
@@ -2732,6 +3008,429 @@
           "database"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "IntegrationMappingsIn": {
+        "additionalProperties": false,
+        "description": "매핑 등록·정정(§5.3). 공통 매핑 테이블(`external_ref`)에 저장되어 이후 다른 요청에도 쓰인다.\n상업 스냅샷·해시는 바뀌지 않는다. 고객·라인 중 하나 이상.",
+        "properties": {
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerMappingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineMappingIn"
+            },
+            "maxItems": 200,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "title": "IntegrationMappingsIn",
+        "type": "object"
+      },
+      "IntegrationRequestDetail": {
+        "description": "단건(§5.3 `GET /integration/requests/{id}`): 상태, 시도 이력, 마지막 매핑, 조치 항목, availableActions.",
+        "properties": {
+          "actionCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNMAPPED_CUSTOMER",
+                  "UNMAPPED_ITEM",
+                  "UOM_MISMATCH",
+                  "AMOUNT_MISMATCH",
+                  "REJECTED",
+                  "RETRY_EXHAUSTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actioncode"
+          },
+          "actionDetail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionDetailOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actionGuidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actionguidance"
+          },
+          "actionMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actionmessage"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptOut"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "autoAttempts": {
+            "title": "Autoattempts",
+            "type": "integer"
+          },
+          "availableActions": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAction"
+            },
+            "title": "Availableactions",
+            "type": "array"
+          },
+          "claimExpiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimexpiresat"
+          },
+          "commercialHash": {
+            "title": "Commercialhash",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRefOut"
+          },
+          "customerMapping": {
+            "$ref": "#/components/schemas/CustomerMappingOut"
+          },
+          "eventId": {
+            "format": "uuid",
+            "title": "Eventid",
+            "type": "string"
+          },
+          "externalOrderRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Externalorderref"
+          },
+          "grandTotal": {
+            "title": "Grandtotal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "title": "Idempotencykey",
+            "type": "string"
+          },
+          "isMock": {
+            "title": "Ismock",
+            "type": "boolean"
+          },
+          "lastResolvedMapping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedMappingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RequestLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "maxAutoRetries": {
+            "title": "Maxautoretries",
+            "type": "integer"
+          },
+          "nextAttemptAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextattemptat"
+          },
+          "quotation": {
+            "$ref": "#/components/schemas/QuotationRefOut"
+          },
+          "requestType": {
+            "const": "SALES_ORDER",
+            "title": "Requesttype",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "SUCCEEDED",
+              "RETRYABLE_FAILURE",
+              "ACTION_REQUIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targetId": {
+            "title": "Targetid",
+            "type": "string"
+          },
+          "targetSystem": {
+            "const": "ERP",
+            "title": "Targetsystem",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsOut"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "requestType",
+          "targetSystem",
+          "targetId",
+          "status",
+          "actionCode",
+          "autoAttempts",
+          "nextAttemptAt",
+          "externalOrderRef",
+          "isMock",
+          "quotation",
+          "customer",
+          "currency",
+          "grandTotal",
+          "createdAt",
+          "updatedAt",
+          "actionMessage",
+          "actionGuidance",
+          "actionDetail",
+          "maxAutoRetries",
+          "idempotencyKey",
+          "eventId",
+          "commercialHash",
+          "claimExpiresAt",
+          "totals",
+          "customerMapping",
+          "lines",
+          "lastResolvedMapping",
+          "attempts",
+          "availableActions"
+        ],
+        "title": "IntegrationRequestDetail",
+        "type": "object"
+      },
+      "IntegrationRequestItem": {
+        "description": "목록 항목(api §4 — `version` 포함, `availableActions`는 없음).",
+        "properties": {
+          "actionCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNMAPPED_CUSTOMER",
+                  "UNMAPPED_ITEM",
+                  "UOM_MISMATCH",
+                  "AMOUNT_MISMATCH",
+                  "REJECTED",
+                  "RETRY_EXHAUSTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actioncode"
+          },
+          "autoAttempts": {
+            "title": "Autoattempts",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRefOut"
+          },
+          "externalOrderRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Externalorderref"
+          },
+          "grandTotal": {
+            "title": "Grandtotal",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isMock": {
+            "title": "Ismock",
+            "type": "boolean"
+          },
+          "nextAttemptAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextattemptat"
+          },
+          "quotation": {
+            "$ref": "#/components/schemas/QuotationRefOut"
+          },
+          "requestType": {
+            "const": "SALES_ORDER",
+            "title": "Requesttype",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "SUCCEEDED",
+              "RETRYABLE_FAILURE",
+              "ACTION_REQUIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targetId": {
+            "title": "Targetid",
+            "type": "string"
+          },
+          "targetSystem": {
+            "const": "ERP",
+            "title": "Targetsystem",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "id",
+          "requestType",
+          "targetSystem",
+          "targetId",
+          "status",
+          "actionCode",
+          "autoAttempts",
+          "nextAttemptAt",
+          "externalOrderRef",
+          "isMock",
+          "quotation",
+          "customer",
+          "currency",
+          "grandTotal",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "IntegrationRequestItem",
+        "type": "object"
+      },
+      "IntegrationRetryIn": {
+        "additionalProperties": false,
+        "description": "수동 재개(ACTION_REQUIRED·RETRYABLE_FAILURE → PENDING). 사유는 감사에 남는다.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "IntegrationRetryIn",
         "type": "object"
       },
       "IntegrationSummary": {
@@ -3371,6 +4070,78 @@
           "ownerUserId"
         ],
         "title": "LeadTransferIn",
+        "type": "object"
+      },
+      "LineMappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "erpItemId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Erpitemid",
+            "type": "string"
+          },
+          "erpUom": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erpuom"
+          },
+          "lineNo": {
+            "minimum": 1.0,
+            "title": "Lineno",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lineNo",
+          "erpItemId"
+        ],
+        "title": "LineMappingIn",
+        "type": "object"
+      },
+      "LineMappingOut": {
+        "properties": {
+          "erpItemId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erpitemid"
+          },
+          "erpUom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erpuom"
+          },
+          "lineNo": {
+            "title": "Lineno",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lineNo",
+          "erpItemId",
+          "erpUom"
+        ],
+        "title": "LineMappingOut",
         "type": "object"
       },
       "LinkedLeadRef": {
@@ -6154,6 +6925,37 @@
         "title": "QuotationOpportunityRef",
         "type": "object"
       },
+      "QuotationRefOut": {
+        "description": "수락된 견적 개정 참조(스냅샷 값).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quoteNumber": {
+            "title": "Quotenumber",
+            "type": "string"
+          },
+          "revisionId": {
+            "format": "uuid",
+            "title": "Revisionid",
+            "type": "string"
+          },
+          "revisionNo": {
+            "title": "Revisionno",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "quoteNumber",
+          "revisionId",
+          "revisionNo"
+        ],
+        "title": "QuotationRefOut",
+        "type": "object"
+      },
       "QuotationRejectIn": {
         "additionalProperties": false,
         "description": "`POST …/revisions/{revNo}/actions/reject` — 반려(PENDING_APPROVAL → REJECTED). 사유는 `decisionReason`.",
@@ -6934,6 +7736,102 @@
           "reason"
         ],
         "title": "ReopenIn",
+        "type": "object"
+      },
+      "RequestLineOut": {
+        "description": "상업 스냅샷 라인 + 현재 매핑. 운영자가 계약 단위와 매핑 단위를 비교한다(§5.3).",
+        "properties": {
+          "discountRate": {
+            "title": "Discountrate",
+            "type": "string"
+          },
+          "lineNet": {
+            "title": "Linenet",
+            "type": "string"
+          },
+          "lineNo": {
+            "title": "Lineno",
+            "type": "integer"
+          },
+          "lineTax": {
+            "title": "Linetax",
+            "type": "string"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/LineMappingOut"
+          },
+          "productCode": {
+            "title": "Productcode",
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "title": "Productid",
+            "type": "string"
+          },
+          "productName": {
+            "title": "Productname",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "taxRate": {
+            "title": "Taxrate",
+            "type": "string"
+          },
+          "unitPrice": {
+            "title": "Unitprice",
+            "type": "string"
+          },
+          "uomCode": {
+            "title": "Uomcode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lineNo",
+          "productId",
+          "productCode",
+          "productName",
+          "uomCode",
+          "quantity",
+          "unitPrice",
+          "discountRate",
+          "lineNet",
+          "taxRate",
+          "lineTax",
+          "mapping"
+        ],
+        "title": "RequestLineOut",
+        "type": "object"
+      },
+      "ResolvedMappingOut": {
+        "description": "한 시도에 실제로 쓴 매핑(`integration_attempt.resolved_mapping`, 해시 대상 아님 — §3.2 `mapping`).",
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/CustomerMappingOut"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineMappingOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "title": "Resolvedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolvedAt",
+          "customer",
+          "lines"
+        ],
+        "title": "ResolvedMappingOut",
         "type": "object"
       },
       "ReviseIn": {
@@ -8002,6 +8900,29 @@
           "isDefault"
         ],
         "title": "TaxRateOut",
+        "type": "object"
+      },
+      "TotalsOut": {
+        "properties": {
+          "grandTotal": {
+            "title": "Grandtotal",
+            "type": "string"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "taxTotal": {
+            "title": "Taxtotal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subtotal",
+          "taxTotal",
+          "grandTotal"
+        ],
+        "title": "TotalsOut",
         "type": "object"
       },
       "TransferIn": {
@@ -11588,6 +12509,704 @@
         "summary": "Health",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/api/v1/integration/requests": {
+      "get": {
+        "description": "연동 요청 목록(cursor). 검색어 `q` = 견적 번호·고객명·고객 번호·외부 주문 참조.",
+        "operationId": "list_requests_api_v1_integration_requests_get",
+        "parameters": [
+          {
+            "description": "가져올 건수(최대 200). 초과하면 400 PAGE_SIZE_EXCEEDED.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "이전 응답의 nextCursor(불투명 값).",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "정렬 `-a,b`(앞의 `-`는 내림차순). 허용: createdAt, nextAttemptAt, updatedAt. 마지막 기준은 항상 id(없으면 id 오름차순을 붙인다). 허용 밖은 400 INVALID_SORT.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-createdAt",
+              "type": "string"
+            }
+          },
+          {
+            "description": "검색어.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "status 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "PENDING",
+                  "PROCESSING",
+                  "SUCCEEDED",
+                  "RETRYABLE_FAILURE",
+                  "ACTION_REQUIRED"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "status ne.",
+            "in": "query",
+            "name": "status[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "PROCESSING",
+                "SUCCEEDED",
+                "RETRYABLE_FAILURE",
+                "ACTION_REQUIRED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "status IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "status[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "actionCode 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "actionCode",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "UNMAPPED_CUSTOMER",
+                  "UNMAPPED_ITEM",
+                  "UOM_MISMATCH",
+                  "AMOUNT_MISMATCH",
+                  "REJECTED",
+                  "RETRY_EXHAUSTED"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "actionCode ne.",
+            "in": "query",
+            "name": "actionCode[ne]",
+            "required": false,
+            "schema": {
+              "enum": [
+                "UNMAPPED_CUSTOMER",
+                "UNMAPPED_ITEM",
+                "UOM_MISMATCH",
+                "AMOUNT_MISMATCH",
+                "REJECTED",
+                "RETRY_EXHAUSTED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "actionCode IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "actionCode[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sourceRevisionId 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "sourceRevisionId",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "sourceRevisionId ne.",
+            "in": "query",
+            "name": "sourceRevisionId[ne]",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "sourceRevisionId IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "sourceRevisionId[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "isMock 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "isMock",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "boolean"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "createdAt 일치. 같은 키를 반복하면 IN.",
+            "explode": true,
+            "in": "query",
+            "name": "createdAt",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "createdAt ne.",
+            "in": "query",
+            "name": "createdAt[ne]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt gt.",
+            "in": "query",
+            "name": "createdAt[gt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt gte.",
+            "in": "query",
+            "name": "createdAt[gte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt lt.",
+            "in": "query",
+            "name": "createdAt[lt]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt lte.",
+            "in": "query",
+            "name": "createdAt[lte]",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.",
+            "in": "query",
+            "name": "createdAt[in]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_IntegrationRequestItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          }
+        },
+        "summary": "List Requests",
+        "tags": [
+          "integration"
+        ],
+        "x-list-mode": "cursor"
+      }
+    },
+    "/api/v1/integration/requests/{request_id}": {
+      "get": {
+        "description": "연동 요청 단건 + `ETag`(시도 이력·조치 사유·매핑·`availableActions`).",
+        "operationId": "get_request_api_v1_integration_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          }
+        },
+        "summary": "Get Request",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integration/requests/{request_id}/actions/retry": {
+      "post": {
+        "description": "수동 재개(ACTION_REQUIRED·RETRYABLE_FAILURE → PENDING, 자동 재시도 0). 같은 키·같은 상업 스냅샷, 매핑은\n다음 전달 때 새로 읽는다. 그 밖의 상태는 409 `INTEGRATION_NOT_RETRYABLE`. `Idempotency-Key` 필수.",
+        "operationId": "retry_api_v1_integration_requests__request_id__actions_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationRetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Retry",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integration/requests/{request_id}/mappings": {
+      "put": {
+        "description": "ERP 매핑 등록·정정(고객·라인 품목·단위). 공통 매핑 테이블에 저장되어 다른 요청에도 쓰인다. 상업 스냅샷은\n바꾸지 않는다. PROCESSING·SUCCEEDED 요청은 409 `INTEGRATION_NOT_RETRYABLE`. 다른 고객·품목에 이미 연결된\nERP ID·요청에 없는 라인 번호는 422.",
+        "operationId": "update_mappings_api_v1_integration_requests__request_id__mappings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "전송 멱등 키(출력 가능한 ASCII 1~200자, 보통 UUID). 보내기마다 새 키, 응답을 못 받은 같은 본문만 같은 키로 재전송. 같은 키·같은 요청이면 첫 성공 응답을 재생, 같은 키·다른 요청이면 422 IDEMPOTENCY_KEY_REUSED, 앞 요청이 처리 중이면 409 IDEMPOTENCY_IN_PROGRESS.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "낙관적 잠금 버전. 응답의 ETag 또는 본문 version을 `\"3\"` 형식으로 보낸다(`W/\"3\"`도 같은 버전으로 본다). 없으면 428, 버전이 다르면 412(currentVersion 포함), 형식 오류·`*`·여러 태그는 400.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationMappingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "없음 또는 범위 밖"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "업무 규칙 거부·멱등 처리 중 (IDEMPOTENCY_IN_PROGRESS, …)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionConflictProblem"
+                }
+              }
+            },
+            "description": "If-Match 버전 불일치 (VERSION_CONFLICT, currentVersion 포함)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "입력 검증 실패 (VALIDATION_ERROR + errors[].code, IDEMPOTENCY_KEY_REUSED)"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match 없음 (PRECONDITION_REQUIRED)"
+          }
+        },
+        "summary": "Update Mappings",
+        "tags": [
+          "integration"
         ]
       }
     },
