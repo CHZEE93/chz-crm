@@ -45,6 +45,7 @@ import { LEAD_SCREENS } from '../lead';
 import { OPPORTUNITY_SCREENS } from '../opportunity';
 import { ApprovalInboxPage } from '../quotation-flow/ApprovalInboxPage';
 import { QUOTATION_SCREENS } from '../quotation';
+import { IntegrationListPage } from '../integration';
 import { DashboardPage } from '../dashboard/DashboardPage';
 import { TaskListPage } from '../task/TaskListPage';
 import { AppShell } from '../shell/AppShell';
@@ -75,6 +76,8 @@ function ScreenPage() {
   if (screen.path === 'products/:id') return <ProductDetailPage />;
   // V8-FE 대시보드(집계 4종 조회)
   if (screen.path === 'dashboard') return <DashboardPage />;
+  // V7-FE ERP 연동 요청(목록 뷰 + 서랍)
+  if (screen.path === 'admin/integrations') return <IntegrationListPage />;
   // V4-FE-b Task 목록(서랍 상세)
   if (screen.path === 'tasks') return <TaskListPage />;
   // V6-FE-b 견적 승인함(목록 뷰 — 행을 열면 견적 화면)
