@@ -46,7 +46,8 @@
     "live-activity-flow": "node scripts/live-activity-flow.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs",
     "live-quotation-flow": "node scripts/live-quotation-flow.mjs",
-    "live-quotation-transition-flow": "node scripts/live-quotation-transition-flow.mjs"
+    "live-quotation-transition-flow": "node scripts/live-quotation-transition-flow.mjs",
+    "live-dashboard-flow": "node scripts/live-dashboard-flow.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
