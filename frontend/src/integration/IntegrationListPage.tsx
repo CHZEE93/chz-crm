@@ -37,6 +37,7 @@ import {
   detailKey,
   useApi,
   useIntegrationFeed,
+  useIntegrationSummary,
   type ActionCode,
   type IntegrationRequestDetail,
   type IntegrationRequestItem,
@@ -76,16 +77,7 @@ function columns(tz: string | undefined): GridColumn<IntegrationRequestItem>[] {
     {
       id: 'status',
       header: '상태',
-      cell: (r) => (
-        <ErpStatusChip
-          integration={{
-            status: r.status,
-            actionCode: r.actionCode,
-            externalOrderRef: null,
-            isMock: false,
-          }}
-        />
-      ),
+      cell: (r) => <ErpStatusChip integration={{ requestId: r.id, status: r.status, actionCode: r.actionCode, externalOrderRef: null, isMock: false }} />,
     },
     {
       id: 'customer',
@@ -160,6 +152,16 @@ export function IntegrationListPage() {
   const filtered = !!(status || action || q || revision);
   const reset = () => setParams(new URLSearchParams(), { replace: true });
 
+  // 상태별 건수 — 실패하면 건수 자리만 비우고 목록은 그대로
+  const summary = useIntegrationSummary(api, { actionCode: action, q, revisionId: revision });
+  const counts = summary.data?.data;
+  const countOf = (s: string) => (s ? counts?.byStatus.find((c) => c.status === s)?.count : counts?.total);
+  const total = counts?.total;
+  const actionRequired = countOf('ACTION_REQUIRED') ?? 0;
+  const statusTabs = STATUS_TABS.map((t) => {
+    const n = countOf(t.value);
+    return n === undefined ? t : { ...t, label: `${t.label} ${n}` };
+  });
   const feed = useIntegrationFeed(api, {
     status,
     actionCode: action,
@@ -244,7 +246,7 @@ export function IntegrationListPage() {
     },
   });
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: [INTEGRATION_RESOURCE, 'list'] }), qc.invalidateQueries({ queryKey: [INTEGRATION_RESOURCE, 'detail'] })]);
+  const refresh = () => qc.invalidateQueries({ queryKey: [INTEGRATION_RESOURCE] }); // 목록·건수·단건 모두
   const reload = () => void qc.refetchQueries({ queryKey: detailKey(openId ?? ''), exact: true });
   const done = (next: IntegrationRequestDetail, message: string) => {
     if (openId) qc.setQueryData<ApiResponse<IntegrationRequestDetail>>(detailKey(openId), (old) => (old ? { ...old, data: next } : old));
@@ -253,6 +255,7 @@ export function IntegrationListPage() {
     setPending(null);
     toast(message);
     void qc.invalidateQueries({ queryKey: [INTEGRATION_RESOURCE, 'list'] });
+    void qc.invalidateQueries({ queryKey: [INTEGRATION_RESOURCE, 'summary'] });
   };
   const close = () => {
     flow.close();
@@ -271,9 +274,21 @@ export function IntegrationListPage() {
   return (
     <div className="c-page c-fill">
       <section className="p-card c-gridcard" aria-labelledby="intTitle" data-screen="integrations">
-        <ListHead title="ERP 연동 요청" titleId="intTitle" busy={gridStatus === 'refetching'} />
+        <ListHead
+          title="ERP 연동 요청"
+          titleId="intTitle"
+          count={total}
+          busy={gridStatus === 'refetching'}
+          primary={
+            actionRequired ? (
+              <button className="p-btn" type="button" onClick={() => set({ [KEYS.status]: 'ACTION_REQUIRED' })} data-action="show-action-required" data-slot="action-required-count">
+                ⚠ 조치 필요 {actionRequired}건
+              </button>
+            ) : undefined
+          }
+        />
         <FilterBar>
-          <SegmentFilter name="status" label="상태" options={STATUS_TABS} value={status} onChange={(v) => set({ [KEYS.status]: v })} />
+          <SegmentFilter name="status" label="상태" options={statusTabs} value={status} onChange={(v) => set({ [KEYS.status]: v })} />
           <SearchInput value={q} onCommit={(v) => set({ [KEYS.q]: v.trim() })} label="연동 요청 검색" placeholder="견적번호·고객·외부 참조로 검색" />
           <DropFilter name="action" label="조치 사유" options={ACTION_OPTIONS} value={action} onChange={(v) => set({ [KEYS.action]: v })} />
           {revision && (

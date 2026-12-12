@@ -65,6 +65,9 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bodies[key]) });
   });
   // ERP 연동 요청(V7-FE)도 — 셸 확인이 메뉴 경로를 모두 열 때 `/admin/integrations`가 목록(cursor)을 조회한다. 빈 목록으로 답한다(화면 확인은 scripts/integration-check.mjs가 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/integration\/requests\/summary(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: 0, byStatus: ['PENDING', 'PROCESSING', 'SUCCEEDED', 'RETRYABLE_FAILURE', 'ACTION_REQUIRED'].map((status) => ({ status, count: 0 })) }) }),
+  );
   await ctx.route(/\/api\/v1\/integration\/requests(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], nextCursor: null }) }));
   await ctx.route(/\/api\/v1\/pipeline-stages(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
   await ctx.route(/\/api\/v1\/opportunities\/stage-summary(\?|$)/, (route) =>

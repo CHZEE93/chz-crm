@@ -14,7 +14,7 @@ import { REP } from './helpers/acceptEnv';
 
 afterEach(() => cleanup());
 
-const summary = (o: Partial<IntegrationSummary> = {}): IntegrationSummary => ({ status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false, ...o });
+const summary = (o: Partial<IntegrationSummary> = {}): IntegrationSummary => ({ requestId: 'req-0001', status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false, ...o });
 const withUser = (ui: React.ReactNode) => <UserProvider initialUser={REP}>{ui}</UserProvider>;
 const inRouter = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 

@@ -121,7 +121,7 @@ async function main() {
         await drawerReady(page);
         await page.mouse.move(2, 2);
         const h2 = await hscroll(page, `${label} 서랍`);
-        const nb = await drawerFit(page, `${label} 서랍`);
+        await drawerFit(page, `${label} 서랍`);
 
         const n2 = await scan(page, `${label} 서랍`);
         await page.screenshot({ path: path.join(SHOTS, `integration-drawer-${theme}-${width}.png`), fullPage: false });

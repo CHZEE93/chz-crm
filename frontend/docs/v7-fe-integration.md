@@ -1,7 +1,7 @@
 # V7-FE ERP 연동 요청 (`/admin/integrations`)
 
 계약: Backend C-11 계약 커밋 c202731(`/api/v1/integration/requests` 목록·단건·`actions/retry`·`PUT …/mappings`, 권한 `integration.read` · `integration.retry` · `integration.mapping.manage`). 명세: screen-spec §9.3(§7.4 상태 표시·§1·§10·§11), integration-contract §5.0.
-코드: `src/integration/`(`api.ts` 조회·변경·딥링크 경로, `IntegrationListPage.tsx` 목록, `IntegrationDrawer.tsx` 서랍, `dialogs.tsx` 재개·매핑 정정). 시험 `tests/integration-*.test.tsx`, 점검 `npm run integration-check`, 가짜 응답 `scripts/integration-fake.mjs`(시험·점검 공용, 계약 c202731 모양 — **실서버 대조 아님**).
+코드: `src/integration/`(`api.ts` 조회·건수·변경·딥링크 경로, `IntegrationListPage.tsx` 목록, `IntegrationDrawer.tsx` 서랍, `dialogs.tsx` 재개·매핑 정정). 시험 `tests/integration-*.test.tsx`, 점검 `npm run integration-check`, 가짜 응답 `scripts/integration-fake.mjs`(시험·점검 공용, 계약 c202731 모양 — **실서버 대조 아님**).
 
 ## 영역 (`data-state-region`)
 
@@ -12,11 +12,13 @@
 
 ## 화면
 
-- 목록(목록 뷰): 상태 프리셋 탭(`전체 / 대기 / 처리중 / 성공 / 재시도 대기 / 조치 필요`) · 검색(견적번호·고객·외부 참조) · `조치 사유 ⌄` · 열 `요청 ID | 상태 | 견적 | 고객사 | 시도 | 외부 참조 | 요청 시각`(요청 시각만 정렬 — 기본 최신순). 상태 칩은 견적 화면과 **같은 컴포넌트**(`quotation-accept/ErpStatusChip`)다. 모의 주문은 `외부 참조` 열에서 `모의 주문` 칩.
-- cursor 목록이라 서버가 건수를 주지 않는다 → `더 보기` 버튼으로 이어 붙이고(누른 뒤 초점은 새 첫 행) 머리의 건수·`조치 필요 n건` 집계는 그리지 않는다.
-- 서랍(480): 머리 `요청 <id>` + 상태 칩 → 조치 필요 배너(서버 `actionMessage` + `actionGuidance` + 세부 항목 + 시도 횟수 · 마지막 시도 시각 · 요청 참조) → 요약 → 시도 이력 → 매핑(고객 한 줄 + 품목 표, 문제 품목은 `문제` 열) → 푸터 `재시도`. 조치 사유 문구는 서버가 주는 값만 쓴다(화면에서 코드별 문구를 만들지 않는다).
+- 목록(목록 뷰): 머리 `ERP 연동 요청 n건`(+ `⚠ 조치 필요 n건` 버튼 — 누르면 조치 필요 탭) · 상태 프리셋 탭(건수 포함 `전체 6 | 대기 1 | …`) · 검색(견적번호·고객·외부 참조) · `조치 사유 ⌄` · 열 `견적 | 상태 | 고객사 | 시도 | 외부 참조 | 요청 시각`(요청 시각만 정렬 — 기본 최신순). **요청은 견적 번호 + 개정 번호로 가리킨다**(PM 결정 2026-12-12 — 별도 요청 번호·uuid는 화면에 내지 않고 딥링크 경로에만 쓴다). 상태 칩은 견적 화면과 **같은 컴포넌트**(`quotation-accept/ErpStatusChip`). 모의 주문은 `외부 참조` 열에서 `모의 주문` 칩.
+- 건수: `GET /integration/requests/summary`(상태 5종 고정 순서, 0 포함) — 목록과 같은 조건에서 **상태만 뺀다**(`status`를 보내면 400). 검색어·조치 사유·개정 필터가 바뀌면 같은 값으로 다시 조회하고, 재시도·매핑 정정 성공 뒤 목록과 함께 갱신한다. 조회가 실패해도 목록은 보이고 건수 자리만 빈다.
+- 목록은 cursor라 `더 보기` 버튼으로 이어 붙인다(누른 뒤 초점은 새 첫 행).
+- 서랍(480): 머리 `연동 요청 Q-0001 개정 1` + 상태 칩 → 조치 필요 배너(서버 `actionMessage` + `actionGuidance` + 세부 항목 + 시도 횟수 · 마지막 시도 시각 · 요청 참조(= 견적 번호 + 개정)) → 요약 → 시도 이력(`번호·구분` `시작` `결과`) → 매핑(고객 한 줄 + 품목 표) → 푸터 `재시도`. 조치 사유 문구는 서버가 주는 값만 쓴다.
+- 품목 표는 서랍 폭(390 포함)에서 **가로 스크롤 없이** 읽히도록 품목마다 두 줄이다: 윗줄 `품목 코드 | 계약 단위 | 대상 Item | 대상 단위`, 아랫줄 `명칭 … · 문제: …`(줄바꿈) + 행별 `매핑 등록`/`매핑 정정`. 명세 열 중 `명칭`·`문제`는 아랫줄로 내려갔다(값은 그대로).
 - 견적 본문·수락 증빙·영업 메모로 가는 링크는 없다(§9.3). `idempotencyKey`·`eventId`·`commercialHash`는 응답에 있어도 그리지 않는다.
-- 버튼은 서버 `availableActions`로: 항목 없음 = 버튼 없음, `enabled:false` = 비활성 + 사유(`reasonCode` → 오류 매핑표 문구).
+- 버튼은 서버 `availableActions`로: 항목 없음 = 버튼 없음, `enabled:false` = 비활성 + 사유.
 
 ## 운영 행위
 
@@ -26,20 +28,18 @@
 
 ## 연결 방법 (견적·영업기회 화면 — 결합 단계에서)
 
-이 단위는 견적·영업기회 화면 파일을 건드리지 않았다. 연결은 기존 조각(`quotation-accept/ErpStatus`)을 고치는 것으로 끝난다.
+이 단위는 견적·영업기회 화면 파일을 건드리지 않았다. 계약 16e8b50부터 견적·영업기회 응답의 `integration` 요약에 **`requestId`**(uuid)가 있다.
 
-1. `ErpStatusChip`·`ErpActionBanner`의 링크 목적지 `INTEGRATION_PATH`(`/admin/integrations`, 지금은 목록 전체)를 요청으로 좁힌다: 견적·영업기회 응답의 `integration` 요약에는 **요청 id가 없다**(계약 `IntegrationSummary`) — 그래서 두 가지 경로를 준비했다.
-   - 요청 id를 알면: `integrationRequestPath(id)` = `/admin/integrations?request=<id>` — 목록 위에 그 요청의 서랍이 열린다(새로고침·링크 공유 동일).
-   - 모르면(지금 계약): `integrationRevisionPath(revisionId)` = `/admin/integrations?revision=<견적 개정 id>` — 그 개정의 요청만 걸러 보인다(서버 필터 `sourceRevisionId`). 견적 화면은 현재 개정 id를 안다.
-2. 두 함수는 `src/integration`(`index.ts`)에서 가져온다. 링크 활성 조건은 기존 그대로 `integration.read`(`useCanOpenIntegration`).
-3. 칩·배너의 상태 이름·모양은 이미 목록·서랍과 같은 컴포넌트라 따로 맞출 것이 없다.
+1. `ErpStatusChip`·`ErpActionBanner`의 링크 `to`를 `INTEGRATION_PATH` 대신 `integrationRequestPath(integration.requestId)` = `/admin/integrations?request=<requestId>`로 바꾼다 — 목록 위에 그 요청의 서랍이 열린다(새로고침·링크 공유 동일). 함수는 `src/integration`(`index.ts`)에서 가져온다.
+2. 링크는 `integration.read`가 있을 때만 활성이다(명세 §7.4 — 기존 `useCanOpenIntegration`). 권한 없는 사용자가 그 주소를 직접 열면 화면이 권한 없음(403)이다.
+3. 요청 id를 모르는 곳이 있으면 `integrationRevisionPath(revisionId)`(`?revision=`)로 그 개정의 요청만 걸러 볼 수 있다.
+4. 칩·배너의 상태 이름·모양은 이미 목록·서랍과 같은 컴포넌트라 따로 맞출 것이 없다. 배너의 `(요청 참조 …)`는 uuid가 아니라 견적 번호 + 개정으로 쓴다.
 
 ## 결정·미포함
 
-- **요청 ID 열**: 계약에 사람이 읽는 요청 번호(명세의 `IR-0031`)가 없어 `id` 값을 그대로 보인다. `견적`·`고객사` 열은 명세 열에 없지만 계약이 주고, 없으면 요청을 구분할 수 없어 더했다(글자만 — 링크 없음).
-- **머리 건수·`조치 필요 n건` 집계·탭의 건수**: cursor 목록이라 서버가 건수를 주지 않아 뺐다(집계 계약이 필요하면 Backend에 요청).
-- **필터**: 계약의 `isMock`·`createdAt` 필터는 명세에 없어 화면에 두지 않았다(`actionCode`·`sourceRevisionId`는 `조치 사유 ⌄`·링크용으로 둠).
-- **`EXTERNAL_ID_ALREADY_LINKED`**(PM 확정 필드 코드): 생성 타입 열거(c202731)와 `errorCatalog`의 `FIELD_CODES`에는 아직 없다. 알 수 없는 필드 코드는 `describeFieldError`가 서버 문구 + 칸 아래 표시로 처리하므로 그대로 동작한다. 계약 반영 커밋이 들어오면 `FIELD_CODES`에 항목을 더해야 `tests/error-catalog.test.ts`(매핑표 = OpenAPI ∪ 문서)가 통과한다(결합 단계).
-- 시도 이력의 결과·구분 이름(`접수됨` `기존 주문 확인` `일시 오류` `영구 오류` `점유 만료` / `자동` `수동 재개`)과 조치 사유 코드의 짧은 이름(필터·문제 표시용)은 Frontend가 정했다(오너 확인 대상). 사용자에게 보이는 조치 사유 문장·할 일은 서버 값이다.
-- 서랍 표의 `문제` 열 등 좁은 폭에서 표는 서랍 안에서 가로 스크롤한다(새 스타일을 만들지 않고 `c-tablewrap` 재사용).
-- 시각은 서버 값을 기업 시간대로 표기만 한다. `남은 시간` 같은 계산 표시는 명세에 없어 없다.
+- **첫 열**: 명세의 `요청 ID`(IR-번호)는 PM 결정으로 `견적 번호 + 개정 번호`로 바뀌었다(screen-spec §9.3 반영, v1.1.5). 그래서 따로 두었던 `견적` 열은 겹쳐 없앴다.
+- **`고객사` 열 유지**: 명세 열에는 없지만, §9.3의 금지는 견적 본문·증빙·영업 메모로 **가는 링크**이고 고객사 이름은 글자 표시다(링크 없음). 운영자가 요청을 가려내는 데 가장 쓸모 있는 값이다. §11 폭 구간 규칙에 따라 720px 미만에서는 낮은 우선순위로 숨긴다(`c-hide-sm`).
+- **필터**: 계약의 `isMock`·`createdAt` 필터는 명세에 없어 화면에 두지 않았다(`actionCode`·`sourceRevisionId`는 `조치 사유 ⌄`·링크용).
+- **`EXTERNAL_ID_ALREADY_LINKED`**: 계약(70bd696)에 반영되어 `errorCatalog`의 `FIELD_CODES`에 더했다(서버 문구를 칸 아래에 표시). 매핑 정정은 409(`INTEGRATION_NOT_RETRYABLE`) 검사가 422보다 먼저라 처리 중·성공 요청에는 값이 잘못돼도 409가 온다 — 가짜 응답·시험도 같은 순서.
+- 시도 이력의 결과·구분 이름(`접수됨` `기존 주문 확인` `일시 오류` `영구 오류` `점유 만료` / `자동` `수동 재개`)과 조치 사유 코드의 짧은 이름은 Frontend가 정했다(오너 확인 대상). 사용자에게 보이는 조치 사유 문장·할 일은 서버 값이다.
+- 시각은 서버 값을 기업 시간대로 표기만 한다. `남은 시간` 같은 계산 표시는 없다.

@@ -117,6 +117,8 @@ describe('수동 재개', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('integration-summary'));
     // 목록도 서버 값으로(재조회)
     await waitFor(() => expect(document.querySelector('tr[data-row-id="ir-31"] [data-chip="erp"]')?.textContent).toBe('ERP 요청 대기'));
+    // 건수도 서버 값으로 갱신(조치 필요 2 → 1)
+    await waitFor(() => expect(document.querySelector('[data-slot="action-required-count"]')?.textContent).toContain('조치 필요 1건'));
   });
 
   it('응답을 못 받은 재전송(503)은 같은 멱등 키, 사유를 고치면 새 키', async () => {

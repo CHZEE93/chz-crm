@@ -7,13 +7,13 @@
  *   PUT  /integration/requests/{id}/mappings        If-Match 필수, Idempotency-Key 선택(보내지 않는다), 본문 {customer?, lines?}
  *
  * 값은 서버가 준 것만 쓴다 — 상태·조치 사유 문구·재시도 가능 여부를 화면에서 추측하지 않는다.
- * 식별자(idempotencyKey·eventId·commercialHash)는 화면·URL·콘솔에 내지 않는다(요청 참조 = 요청 id만).
+ * 식별자(idempotencyKey·eventId·commercialHash)와 요청 id(uuid)는 화면 글자로 내지 않는다(요청 = 견적 번호 + 개정, id는 딥링크 경로에만).
  */
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { ApiClient, ApiResponse, Submission as PostSubmission, Versioned } from '../api/client';
 import { buildListParams, type ListParams } from '../api/list';
 import { queryKeys } from '../api/query';
-import type { CursorPageIntegrationRequestItem, IntegrationMappingsIn, IntegrationRequestDetail, IntegrationRequestItem, IntegrationRetryIn } from '../api/generated';
+import type { CursorPageIntegrationRequestItem, IntegrationRequestSummaryOut, IntegrationMappingsIn, IntegrationRequestDetail, IntegrationRequestItem, IntegrationRetryIn } from '../api/generated';
 import type { Submission } from '../forms/core';
 export { useApi } from '../customer/api';
 
@@ -135,6 +135,19 @@ export function useIntegrationFeed(api: ApiClient, p: IntegrationQuery) {
         query: buildListParams({ ...params, cursor: pageParam }),
       }),
     getNextPageParam: (last) => last.data.nextCursor ?? undefined,
+  });
+}
+
+/**
+ * 상태별 건수(`GET /integration/requests/summary`) — 목록과 같은 조건 중 **상태만 뺀 것**(status를 보내면 400 INVALID_FILTER).
+ * 검색어·조치 사유·개정 필터가 바뀌면 같은 값으로 다시 조회한다. 실패해도 목록은 보이고 건수 자리만 빈다(호출부가 `data` 없음으로 처리).
+ */
+export function useIntegrationSummary(api: ApiClient, p: Omit<IntegrationQuery, 'status' | 'sort'>) {
+  const params: ListParams = { q: p.q || undefined, filters: { ...(p.actionCode ? { actionCode: p.actionCode } : {}), ...(p.revisionId ? { sourceRevisionId: p.revisionId } : {}) } };
+  return useQuery({
+    queryKey: [INTEGRATION_RESOURCE, 'summary', ...queryKeys.list(INTEGRATION_RESOURCE, params).slice(2)],
+    queryFn: ({ signal }) => api.get<IntegrationRequestSummaryOut>(`/${INTEGRATION_RESOURCE}/summary`, { signal, query: buildListParams(params) }),
+    placeholderData: keepPreviousData,
   });
 }
 

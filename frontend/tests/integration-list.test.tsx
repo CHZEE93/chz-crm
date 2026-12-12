@@ -49,14 +49,14 @@ describe('목록 화면', () => {
     const req = lastList(fake);
     expect(req.query.get('sort')).toBe('-createdAt');
     expect(req.query.get('limit')).toBe('30');
-    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe(''); // cursor 목록: 건수 없음
+    await waitFor(() => expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('6건')); // summary 총 건수
   });
 
   it('상태 탭·검색·조치 사유가 URL과 요청에 반영된다', async () => {
     const u = user();
     const { fake, router } = renderIntegrations();
     await rowsLoaded();
-    await u.click(screen.getByRole('radio', { name: '조치 필요' }));
+    await u.click(await screen.findByRole('radio', { name: '조치 필요 2' }));
     await waitFor(() => expect(rowIds()).toEqual(['ir-31', 'ir-26']));
     expect(router.state.location.search).toContain('status=ACTION_REQUIRED');
     expect(lastList(fake).query.getAll('status')).toEqual(['ACTION_REQUIRED']);
@@ -64,6 +64,34 @@ describe('목록 화면', () => {
     await waitFor(() => expect(rowIds()).toEqual(['ir-26']));
     expect(lastList(fake).query.get('q')).toBe('Q-0006');
     expect(router.state.location.search).toContain('q=Q-0006');
+  });
+
+  it('머리의 총 건수·조치 필요 n건·탭의 건수는 summary(상태 조건 없이, 같은 q)에서 — 검색어가 바뀌면 다시 조회', async () => {
+    const u = user();
+    const { fake } = renderIntegrations();
+    await rowsLoaded();
+    await waitFor(() => expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('6건'));
+    expect(document.querySelector('[data-slot="action-required-count"]')?.textContent).toContain('조치 필요 2건');
+    expect([...document.querySelectorAll('[data-filter="status"] [role="radio"]')].map((b) => b.textContent)).toEqual(['전체 6', '대기 1', '처리중 1', '성공 1', '재시도 대기 1', '조치 필요 2']);
+    // 상태 탭을 눌러도 summary에는 status가 가지 않는다(보내면 400) — 건수는 그대로
+    await u.click(screen.getByRole('radio', { name: '성공 1' }));
+    await waitFor(() => expect(rowIds()).toEqual(['ir-30']));
+    const sums = calls(fake, 'GET', /summary$/);
+    expect(sums.every((r) => !r.query.has('status'))).toBe(true);
+    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('6건');
+    await u.type(screen.getByRole('textbox', { name: '연동 요청 검색' }), 'Q-0006{Enter}');
+    await waitFor(() => expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('1건'));
+    expect(calls(fake, 'GET', /summary$/).at(-1)!.query.get('q')).toBe('Q-0006');
+  });
+
+  it('summary 조회가 실패해도 목록은 보이고 건수 자리만 빈다', async () => {
+    const fake = createIntegrationFake();
+    fake.failures.push({ match: /GET .*summary/, response: { status: 500, headers: {}, body: JSON.stringify({ type: 'x', title: 'T', status: 500, code: 'INTERNAL_ERROR', detail: null, traceId: 't', errors: [], nextAction: null, related: [] }) } });
+    renderIntegrations('/admin/integrations', { fake });
+    await rowsLoaded();
+    expect(document.querySelector('[data-slot="count"]')?.textContent).toBe('');
+    expect(document.querySelector('[data-slot="action-required-count"]')).toBeNull();
+    expect(screen.getByRole('radio', { name: '조치 필요' })).toBeTruthy();
   });
 
   it('조치 사유 필터와 개정 필터(견적 화면 링크)', async () => {

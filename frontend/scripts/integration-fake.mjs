@@ -168,17 +168,30 @@ export function createIntegrationFake({ requests = seedRequests(), canRetry = tr
     r.updatedAt = NOW;
   };
 
-  function list(url) {
-    const sp = url.searchParams;
+  function filtered(sp, { withStatus }) {
     let rows = [...state.requests];
     const status = sp.getAll('status');
-    if (status.length) rows = rows.filter((r) => status.includes(r.status));
+    if (withStatus && status.length) rows = rows.filter((r) => status.includes(r.status));
     const codes = sp.getAll('actionCode');
     if (codes.length) rows = rows.filter((r) => r.actionCode && codes.includes(r.actionCode));
     const rev = sp.getAll('sourceRevisionId');
     if (rev.length) rows = rows.filter((r) => rev.includes(r.quotation.revisionId));
     const q = (sp.get('q') ?? '').trim().toLowerCase();
     if (q) rows = rows.filter((r) => [r.quotation.quoteNumber, r.customer.name, r.customer.accountNumber, r.externalOrderRef ?? ''].some((s) => s.toLowerCase().includes(q)));
+    return rows;
+  }
+
+  /** 상태별 건수 — 목록과 같은 조건에서 상태만 뺀다. status를 보내면 400 INVALID_FILTER(계약 16e8b50) */
+  function summary(url) {
+    if (url.searchParams.has('status') || [...url.searchParams.keys()].some((k) => k.startsWith('status['))) return bad(400, 'INVALID_FILTER');
+    const rows = filtered(url.searchParams, { withStatus: false });
+    const ORDER = ['PENDING', 'PROCESSING', 'SUCCEEDED', 'RETRYABLE_FAILURE', 'ACTION_REQUIRED'];
+    return reply(200, { total: rows.length, byStatus: ORDER.map((status) => ({ status, count: rows.filter((r) => r.status === status).length })) });
+  }
+
+  function list(url) {
+    const sp = url.searchParams;
+    const rows = filtered(sp, { withStatus: true });
     const sort = sp.get('sort') ?? '-createdAt';
     const desc = sort.startsWith('-');
     const key = sort.replace(/^-/, '');
@@ -197,6 +210,7 @@ export function createIntegrationFake({ requests = seedRequests(), canRetry = tr
     const fi = failures.findIndex((f) => f.match.test(`${method} ${path}`));
     if (fi >= 0) return failures.splice(fi, 1)[0].response;
     if (method === 'GET' && path === '/integration/requests') return list(url);
+    if (method === 'GET' && path === '/integration/requests/summary') return summary(url);
     const m = /^\/integration\/requests\/([^/]+)(\/actions\/retry|\/mappings)?$/.exec(path);
     if (!m) return bad(404, 'NOT_FOUND');
     const r = state.requests.find((x) => x.id === decodeURIComponent(m[1]));

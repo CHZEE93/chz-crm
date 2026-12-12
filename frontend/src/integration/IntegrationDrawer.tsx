@@ -68,18 +68,7 @@ export function IntegrationDrawer({ item, id, onClose, onRetry, onMapping }: Int
   return (
     <Drawer
       title={head ? `연동 요청 ${requestLabel(head.quotation)}` : '연동 요청'}
-      status={
-        head ? (
-          <ErpStatusChip
-            integration={{
-              status: head.status,
-              actionCode: head.actionCode,
-              externalOrderRef: null,
-              isMock: false,
-            }}
-          />
-        ) : undefined
-      }
+      status={head ? <ErpStatusChip integration={{ requestId: id, status: head.status, actionCode: head.actionCode, externalOrderRef: null, isMock: false }} /> : undefined}
       region={REGION_DRAWER}
       onClose={onClose}
       footer={
@@ -226,7 +215,9 @@ function Attempts({ d, tz }: { d: IntegrationRequestDetail; tz?: string }) {
                 .sort((a, b) => b.attemptNo - a.attemptNo)
                 .map((a) => (
                   <tr key={a.attemptNo} data-attempt={a.attemptNo}>
-                    <td>{a.attemptNo} {TRIGGER_LABEL[a.trigger]}</td>
+                    <td>
+                      {a.attemptNo} {TRIGGER_LABEL[a.trigger]}
+                    </td>
                     <td>{stampIn(a.startedAt, tz)}</td>
                     <td>
                       {a.result ? RESULT_LABEL[a.result] : '진행 중'}
@@ -290,7 +281,9 @@ function MappingTable({ d, canMap, reason, onMapping }: { d: IntegrationRequestD
                 </tr>
                 <tr data-slot="line-problem">
                   <td colSpan={4}>
-                    <span className="c-banner-body">명칭 {l.productName} · 문제: {problem ?? DASH}</span>
+                    <span className="c-banner-body">
+                      명칭 {l.productName} · 문제: {problem ?? DASH}
+                    </span>
                     {canMap && (
                       <button
                         className="p-btn"

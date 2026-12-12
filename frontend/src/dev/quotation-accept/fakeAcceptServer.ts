@@ -226,7 +226,7 @@ export function createFakeAcceptServer(options: FakeAcceptOptions = {}): FakeAcc
       availableActions: available('ACCEPTED', true),
     };
     acceptedFingerprint = fingerprintOf(body);
-    integration = { status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false };
+    integration = { requestId: 'dev-request-0001', status: 'PENDING', actionCode: null, externalOrderRef: null, isMock: false };
     byKey.set(key, { fingerprint: fp, status: 200, body: view() });
     if (scenario === 'lostResponse' && !lostOnce.has(key)) {
       lostOnce.add(key);
