@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from sqlalchemy.engine import URL
 from chz_crm.modules.integration.infrastructure.models import OutboxEvent
 from chz_crm.shared.db_roles import WORKER_ROLE
 from chz_crm.shared.model import new_id
-from tests.conftest import role_credentials
+from tests.conftest import T0, role_credentials
 from tests.customer.conftest import create_account
 from tests.integration.conftest import Rig
 
@@ -86,7 +87,7 @@ def _output(proc: subprocess.Popen[str]) -> str:
     return proc.stdout.read()
 
 
-def _wait(proc: subprocess.Popen[str], cond: Callable[[], bool], timeout: float = 60.0) -> None:
+def _wait(proc: subprocess.Popen[str], cond: Callable[[], bool], timeout: float = 180.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if cond():
@@ -99,6 +100,23 @@ def _wait(proc: subprocess.Popen[str], cond: Callable[[], bool], timeout: float 
     raise AssertionError(f"Worker 프로세스가 조건을 만들지 못했다. 출력 끝:\n{tail}")
 
 
+def _first_in_queue(rig: Rig, request_id: Any, account_id: str) -> None:
+    """전체 pytest에서는 같은 세션 DB에 앞 모듈들의 큐 행(수백~수천 건, 일부는 일부러 깨진 스냅샷)이
+    남아 있다. 이 테스트의 요청·이벤트가 첫 묶음에 들도록 점유 순서 키만 앞당긴다
+    (`next_attempt_at`·`occurred_at` — 업무 값 아님)."""
+    from chz_crm.modules.integration.infrastructure.models import IntegrationRequest
+
+    earlier = T0 - timedelta(days=1)
+
+    def fn(s: Any) -> None:
+        s.get(IntegrationRequest, request_id).next_attempt_at = earlier
+        for event in s.scalars(select(OutboxEvent).where(OutboxEvent.aggregate_id == account_id)):
+            event.next_attempt_at = earlier
+            event.occurred_at = earlier
+
+    rig.env.run_as(rig.tenant(), fn)
+
+
 def test_worker_entrypoint_delivers_order_and_customer_event(
     rig: Rig, worker_process: tuple[subprocess.Popen[str], str]
 ) -> None:
@@ -106,6 +124,7 @@ def test_worker_entrypoint_delivers_order_and_customer_event(
     request_id = rig.accepted()
     rig.map_all(request_id)
     account = create_account(rig.env.user("A", "rep"))
+    _first_in_queue(rig, request_id, account["id"])
 
     _wait(proc, lambda: rig.row(request_id).status == "SUCCEEDED")
     row = rig.row(request_id)
