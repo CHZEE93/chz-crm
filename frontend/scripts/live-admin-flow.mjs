@@ -119,6 +119,18 @@ async function main() {
     await page.waitForSelector('.c-drawer .p-chip.gray:has-text("비활성")');
     await page.screenshot({ path: path.join(SHOTS, 'live-admin-user-inactive-light-1440.png') });
     ok('비활성 전환 → 서랍 칩 비활성');
+    // 비활성 사용자의 로그인 거부(다른 브라우저 컨텍스트)
+    {
+      const dctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const dp = await dctx.newPage();
+      await dp.goto(`${base}/login`, { waitUntil: 'networkidle' });
+      await dp.getByLabel('이메일').fill(NEW_EMAIL);
+      await dp.getByLabel('비밀번호').fill(NEW_PW);
+      await dp.getByRole('button', { name: '로그인' }).click();
+      await dp.waitForSelector('[role="alert"], .p-hint.err, [data-state="error"]');
+      check(new URL(dp.url()).pathname.startsWith('/login'), '비활성 사용자의 로그인은 거부되어 로그인 화면에 머문다');
+      await dctx.close();
+    }
     await page.getByRole('button', { name: '재활성' }).click();
     await dialog(page).getByRole('button', { name: '활성으로 바꾸기' }).click();
     await page.waitForSelector('.c-drawer .p-chip.success:has-text("활성")');

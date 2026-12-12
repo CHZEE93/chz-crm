@@ -1,7 +1,7 @@
 /**
  * 실제 백엔드 — 시스템 관리·감사 조회 (V9-FE, 계약 c486113 + 89cafd1, 구현 f0a2568). ci.sh live 단계가 돌린다.
  * 역할: 운영 관리자 = `CRM_LIVE_ADMIN_*`, 영업 담당자(sales-rep)·영업 관리자(sales-manager) = `CRM_LIVE_DEV_PASSWORD`. 로그인은 `liveSignIn` 세션 공유(역할별 1회).
- * 이 파일만의 추가 로그인은 2회: 테스트가 만든 사용자의 로그인 1회(역할 변경 때 세션이 끊기는지) + 비활성 상태 로그인 거부 확인 1회(실패 시도).
+ * 이 파일만의 추가 로그인은 1회: 테스트가 만든 사용자의 로그인(역할 변경 때 세션이 끊기는지). 비활성 사용자의 로그인 거부는 같은 IP 분당 20회 한도 때문에 여기서 시도하지 않고 scripts/live-admin-flow.mjs(개발 스택)에서 확인한다.
  * 역할 변경·비활성화는 **이 테스트가 만든 사용자에게만** 한다(시드 계정을 바꾸면 다른 live 테스트의 세션이 끊긴다). 비밀번호는 실행마다 새로 만든 무작위 값(저장·출력하지 않음).
  * 시간 원칙(live 5초 제한): 준비 호출은 `beforeAll`(30초)에, 시험 본문은 조회·단언 위주로 호출 5개 안팎 — 여러 시나리오는 테스트를 나눈다.
  *
@@ -142,13 +142,11 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(empty.problem.status).toBe(422);
   });
 
-  it('비활성: availableActions 전환, 비활성 사용자 로그인 거부(401)', async () => {
+  it('비활성: availableActions 전환(비활성 사용자의 로그인 거부는 live-admin-flow 브라우저 흐름에서 — 로그인 한도)', async () => {
     created = (await admin.api.prepareAction<AdminUserOut>(`/admin/users/${created.id}/actions/deactivate`, created).send()).data;
     expect(created.status).toBe('INACTIVE');
     expect(created.deactivatedAt).not.toBeNull();
     expect(actionsOf(created)).toMatchObject({ deactivate: 'false:INVALID_STATE_TRANSITION', reactivate: 'true:null', 'assign-roles': 'false:INVALID_STATE_TRANSITION' });
-    const denied = await failure(liveClient(base!).api.post('/auth/login', { email, password })); // 이 파일의 추가 로그인 시도 2(거부)
-    expect(denied.problem.status).toBe(401);
   });
 
   it('재활성: 다시 활성', async () => {
