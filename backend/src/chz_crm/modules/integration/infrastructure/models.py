@@ -1,4 +1,4 @@
-"""연동 테이블 (data-model §3.4, rules §1·§9). 큐 2개 + 시도 이력·외부 매핑·Mock 주문(V7 C-11, 마이그레이션 0018).
+"""연동 테이블 (data-model §3.4, rules §1·§9). 큐 2개 + 시도 이력·외부 매핑·Mock 주문(V7 C-11 마이그레이션).
 
 - `integration_request`: 수주 요청의 유일한 전달 큐이자 업무 상태 (V-16). 집계 루트라 `version`.
   `UNIQUE(company_id, request_type, idempotency_key)`, 키 = 수락 버전 ID.
