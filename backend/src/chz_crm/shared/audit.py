@@ -306,6 +306,36 @@ AUDIT_ACTIONS: tuple[AuditAction, ...] = (
         "견적 소유자 동기화(영업기회 이관)",
         owner_module="quotation",
     ),
+    # V9 시스템 관리 (사용자·역할·기업 설정·공통 코드). 비밀번호는 어떤 기록에도 없다.
+    AuditAction("membership.create", "company_membership", "사용자 생성", owner_module="iam"),
+    AuditAction(
+        "membership.update", "company_membership", "사용자 표시명 수정", owner_module="iam"
+    ),
+    AuditAction(
+        "membership.assign_roles",
+        "company_membership",
+        "역할 배정(전체 교체, changes.roles [이전, 이후])",
+        owner_module="iam",
+    ),
+    AuditAction(
+        "membership.deactivate",
+        "company_membership",
+        "사용자 비활성화(세션 폐기)",
+        owner_module="iam",
+    ),
+    AuditAction(
+        "membership.reactivate", "company_membership", "사용자 재활성화", owner_module="iam"
+    ),
+    AuditAction(
+        "company.update", "company", "기업 설정 수정(기업명·시간대·기준 통화)", owner_module="iam"
+    ),
+    AuditAction("code_value.create", "code_value", "공통 코드값 추가", owner_module="iam"),
+    AuditAction("code_value.update", "code_value", "공통 코드값 수정", owner_module="iam"),
+    AuditAction("code_value.activate", "code_value", "공통 코드값 사용 전환", owner_module="iam"),
+    AuditAction(
+        "code_value.deactivate", "code_value", "공통 코드값 비활성 전환", owner_module="iam"
+    ),
+    AuditAction("code_value.delete", "code_value", "공통 코드값 삭제", owner_module="iam"),
 )
 
 AUDIT_CATALOG = AuditCatalog(AUDIT_ACTIONS)

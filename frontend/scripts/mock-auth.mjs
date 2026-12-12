@@ -64,7 +64,19 @@ export async function mockAuth(ctx, { role = 'SALES_REP' } = {}) {
     };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bodies[key]) });
   });
-  await ctx.route(/\/api\/v1\/pipeline-stages(\?|$)/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
+  // 시스템 관리(V9-FE)도 — 셸 확인이 메뉴 경로를 모두 열 때 관리 조회를 부른다. 빈 응답(기업 설정만 가상 한 건)으로 답한다(화면 확인은 scripts/admin-check.mjs가 이 응답을 덮어쓴다).
+  await ctx.route(/\/api\/v1\/(admin\/(users|roles|company|code-sets)|audit-logs)(\?|$)/, (route) => {
+    const p = new URL(route.request().url()).pathname;
+    const body = p.endsWith('/admin/users')
+      ? { items: [], page: 1, pageSize: 50, total: 0 }
+      : p.endsWith('/audit-logs')
+        ? { items: [], nextCursor: null }
+        : p.endsWith('/admin/company')
+          ? { id: COMPANY.id, name: COMPANY.name, baseCurrency: 'KRW', baseCurrencyMinorUnit: 0, timezone: 'Asia/Seoul', locale: 'ko-KR', settings: {}, version: 1, availableActions: [] }
+          : { items: [] };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await ctx.route(/\/api\/v1\/pipeline-stages(\?|$)/,(route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
   await ctx.route(/\/api\/v1\/opportunities\/stage-summary(\?|$)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ currency: 'KRW', items: [], total: 0 }) }),
   );

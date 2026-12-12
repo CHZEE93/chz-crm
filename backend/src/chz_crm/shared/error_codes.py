@@ -103,6 +103,13 @@ USED_PROBLEM_CODES: set[str] = {
     "CSRF_FAILED",
     # 소유자·담당자 지정 (F-05 `iam.lock_assignable_member`)
     "INACTIVE_ASSIGNEE",
+    # V9 시스템 관리 (사용자·역할·공통 코드·기업 설정)
+    "LAST_ADMIN_REQUIRED",
+    "SELF_CHANGE_FORBIDDEN",
+    "SYSTEM_CODE_PROTECTED",
+    "CODE_IN_USE",
+    "BASE_CURRENCY_LOCKED",
+    "EMAIL_ALREADY_REGISTERED",
     # V1 고객·담당자 (C-01·C-02)
     "INVALID_STATE_TRANSITION",
     "DUPLICATE_ACCOUNT",

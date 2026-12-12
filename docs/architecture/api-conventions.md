@@ -1,6 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
+- v1.0.16 · 2026-12-12 · V9-BE 시스템 관리 — §3.3(신규: `/admin/users`·`/admin/roles`·`/admin/company`·`/admin/code-sets`·`/audit-logs` 경로·행위·권한·`If-Match`·`Idempotency-Key`), §6.2(409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`SYSTEM_CODE_PROTECTED`·`CODE_IN_USE`·`BASE_CURRENCY_LOCKED`·`EMAIL_ALREADY_REGISTERED` 신규). 근거: V9-BE, PM·Architect 결정. 설계 이탈: 비활성화 시 소유 레코드 이관 가드(훅)는 코드에 없어 만들지 않음 — 후속 백로그.
 - v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
 - v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
 - v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
@@ -146,6 +147,25 @@
 - 권한 없음 403, 범위 밖 404(§6).
 - (v1.0.8, F-05) 표의 범위는 `role_permission(scope, access_level)`로 저장한다: **O** = `OWN`·`FULL`, **C** = `COMPANY`·`FULL`, **S** = `COMPANY`·`SUMMARY`(dm §3.1). scope는 `OWN`·`COMPANY`만(TEAM은 P1에서 추가). `/auth/me` 권한 항목에 `accessLevel`이 나간다(§9).
 
+### 3.3 시스템 관리·감사 조회 (v1.0.16, V9-BE)
+
+모두 운영 관리자 전용(§3.2 `admin.*`·`audit.read`). 변경은 `If-Match` 필수(428/412)·`Idempotency-Key` 선택(§8)·감사 기록. 단건 응답에 `availableActions`(목록 항목에는 없음).
+
+| 리소스 | 경로 | 권한 | 비고 |
+|---|---|---|---|
+| 역할 선택지 | `GET /admin/roles` | `admin.user.manage` | MVP 고정 4종 `{ items: [{ code, name }] }` — 사용자 생성·역할 배정 폼의 조회(lookup) 경로 |
+| 사용자 | `GET /admin/users`(`q`·`status`·`role`·`sort`=`displayName`\|`email`\|`createdAt`·`page`·`pageSize`) · `GET /admin/users/{id}` | `admin.user.manage` | `id` = 사용자 id, `version` = membership 버전. 응답에 비밀번호·해시 없음 |
+| 사용자 생성 | `POST /admin/users` `{ email, displayName, password, roles[] }` → 201 | `admin.user.manage` | 초기 비밀번호는 최소 12자(응답·감사·로그에 남지 않음). 이미 있는 이메일은 409 `EMAIL_ALREADY_REGISTERED` |
+| 사용자 수정 | `PATCH /admin/users/{id}` `{ displayName? }` | `admin.user.manage` | 상태·역할은 PATCH로 바꾸지 않는다 |
+| 역할 배정 | `PUT /admin/users/{id}/roles` `{ roles[] }`(전체 교체) | `admin.role.manage` | `iam.assign_roles`. 바뀌면 그 사용자의 세션을 모두 무효화. 마지막 활성 ADMIN의 ADMIN 제거 409 `LAST_ADMIN_REQUIRED`, 자기 자신 409 `SELF_CHANGE_FORBIDDEN` |
+| 비활성·재활성 | `POST /admin/users/{id}/actions/deactivate`·`reactivate` | `admin.user.manage` | 비활성화는 세션 즉시 폐기. 자기 자신 409 `SELF_CHANGE_FORBIDDEN`, 마지막 활성 관리자 409 `LAST_ADMIN_REQUIRED`, 이미 그 상태면 409 `INVALID_STATE_TRANSITION` |
+| 기업 설정 | `GET·PATCH /admin/company` `{ name?, baseCurrency?, timezone? }` | `admin.company.manage` | 기준 통화는 견적·영업기회가 있으면 409 `BASE_CURRENCY_LOCKED`. 시간대·통화 검증 실패는 422(필드별 `INVALID_CHOICE`) — 로캘·`settings`는 읽기 전용 |
+| 코드 그룹 | `GET /admin/code-sets` | `admin.code.manage` | `{ items: [{ id, code, name, isSystem, valueCount }] }` |
+| 코드값 | `GET /admin/code-sets/{setId}/values` · `GET …/values/{id}` · `POST …/values` · `PATCH …/values/{id}` `{ code?, label?, requiresNote?, sortOrder? }` · `POST …/values/{id}/actions/activate`\|`deactivate` · `DELETE …/values/{id}` → 204 | `admin.code.manage` | 시스템 그룹 값의 `code`·`requiresNote` 변경과 삭제는 409 `SYSTEM_CODE_PROTECTED`, 사용 중인 코드 삭제는 409 `CODE_IN_USE`(비활성화만). `availableActions`: `update`·`activate`·`deactivate`·`delete` |
+| 감사 조회 | `GET /audit-logs`(cursor: `limit`·`cursor` → `nextCursor`) | `audit.read` | 읽기 전용. 필터 `occurredAt[gte\|lt]`(기간)·`actorUserId`·`entityType`·`entityId`·`action`, 정렬 `-occurredAt`(기본, 동률 `id`). 항목: `id, occurredAt, actor{id,name}, actorType, action, entityType, entityId, changes, reason, requestRef, traceId`. 민감 키(비밀번호·토큰 등)는 기록 시 제외되고, 조회에서도 연락처(`email`·`phone`)·민감 키 값은 `***`로 가린다 |
+
+`availableActions`(사용자): `update`·`assign-roles`·`deactivate`·`reactivate`, 불가 사유 `reasonCode`는 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`INVALID_STATE_TRANSITION`.
+
 ## 4. 목록: 페이지네이션·필터·정렬·검색
 
 - 업무 그리드: offset `?page=1&pageSize=50`(최대 200, **초과하면 400 `PAGE_SIZE_EXCEEDED`** — 잘라내지 않음, 오너 결정), 응답에 `total`.
@@ -281,6 +301,12 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `TASK_TARGET_CLOSED` | 종결된 Lead(전환 완료·부적격)·영업기회(성공·실패)에 **새 Task**를 연결하려 함(연결 대상 중 하나라도 종결이면 거부). 활동은 해당 없음(사후 기록 허용). 이미 있던 Task의 완료·취소·기한 변경·재배정은 막지 않는다. 전환된 Lead면 `related`에 연결된 진행 중 영업기회(조회 범위 안) | `CHOOSE_OPEN_TARGET` |
 | `INACTIVE_ASSIGNEE` | 비활성 사용자 배정. (v1.0.8, F-05) **다른 기업 사용자·없는 사용자를 소유자·담당자로 지정해도 같은 코드** — 존재를 드러내지 않는다 | `CHOOSE_ASSIGNEE` |
 | `INTEGRATION_NOT_RETRYABLE` | SUCCEEDED·PROCESSING 요청 재시도 | `RELOAD` |
+| `LAST_ADMIN_REQUIRED` | 마지막 활성 운영 관리자(ADMIN)의 비활성화·ADMIN 역할 제거(v1.0.16, V9-BE). `availableActions` 사유로도 쓴다 | — |
+| `SELF_CHANGE_FORBIDDEN` | 자기 자신의 비활성화·역할 변경(v1.0.16, V9-BE). `availableActions` 사유로도 쓴다 | — |
+| `SYSTEM_CODE_PROTECTED` | 시스템 코드값 삭제, 시스템 코드값의 `code`·`requiresNote` 변경(v1.0.16, V9-BE) | — |
+| `CODE_IN_USE` | 사용 중인 코드값 삭제(비활성화만 가능, v1.0.16, V9-BE) | — |
+| `BASE_CURRENCY_LOCKED` | 금액 데이터(영업기회·견적)가 있어 기준 통화 변경 불가(v1.0.16, V9-BE) | — |
+| `EMAIL_ALREADY_REGISTERED` | 사용자 생성 시 이미 등록된 이메일(v1.0.16, V9-BE) | — |
 
 **422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
 

@@ -101,6 +101,8 @@ export interface AppFormOptions<V extends FieldValues, T> {
   mapField?: (serverPath: string) => string | null;
   /** 이 화면에서만 쓸 다음 조치 버튼 이름(서버 `nextAction` → 문구). 공용 매핑표의 기본 문구는 그대로 둔다 */
   nextActionLabels?: Record<string, string>;
+  /** 필드 칸 아래에 보일 409 응답 코드 → 폼 필드 이름(예: `EMAIL_ALREADY_REGISTERED` → `email`). 입력은 그대로 두고 배너는 없다 */
+  fieldForCode?: Record<string, string>;
 }
 
 export interface AppForm<V extends FieldValues> {
@@ -190,6 +192,13 @@ export function useAppForm<V extends FieldValues, T = unknown>(options: AppFormO
   const fail = useCallback(
     (e: unknown, sub: Submission<T> | null) => {
       const d = describeError(e);
+      const codeField = d.code ? optsRef.current.fieldForCode?.[d.code] : undefined;
+      if (codeField && infoRef.current.has(codeField)) {
+        methods.setError(codeField as Path<V>, { type: 'server', message: d.message });
+        setProblem(null);
+        setFocusTarget((t) => ({ n: (t?.n ?? 0) + 1, to: 'field' }));
+        return;
+      }
       const mapField = optsRef.current.mapField ?? toFormPath;
       const extra: FieldMessage[] = [];
       let fieldCount = 0;
