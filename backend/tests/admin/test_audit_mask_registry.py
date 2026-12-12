@@ -91,3 +91,26 @@ def test_sensitive_named_audited_columns_are_masked_or_explicitly_allowed() -> N
         f"NOT_MASKED(사유)에도 없다: {offenders}"
     )
     assert not stale, f"NOT_MASKED에 있지만 해당 컬럼이 없다(목록 정리): {sorted(stale)}"
+
+
+def test_nested_dict_and_list_values_are_masked_recursively() -> None:
+    changes = {
+        "snapshot": [
+            {"contact": {"work_email": "a@x.test", "name": "홍길동"}, "tags": ["가", "나"]},
+            {
+                "items": [{"acceptance_evidence_ref": "PO-1", "qty": 2, "phone": None}],
+                "meta": {"fileHash": {"v": 1}},
+            },
+        ],
+        "displayName": ["옛", "새"],
+    }
+    assert audit_logs.mask_changes(changes) == {
+        "snapshot": [
+            {"contact": {"work_email": "***", "name": "홍길동"}, "tags": ["가", "나"]},
+            {
+                "items": [{"acceptance_evidence_ref": "***", "qty": 2, "phone": None}],
+                "meta": {"fileHash": "***"},
+            },
+        ],
+        "displayName": ["옛", "새"],
+    }

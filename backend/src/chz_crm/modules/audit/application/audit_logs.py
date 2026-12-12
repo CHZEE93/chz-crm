@@ -61,16 +61,31 @@ def is_masked(name: str) -> bool:
     )
 
 
+def _mask_leaf(value: Any) -> Any:
+    """가릴 키의 값: null은 null 유지, 그 밖(중첩 dict·list 포함)은 통째로 `***`."""
+    return None if value is None else MASK
+
+
+def _mask_value(value: Any) -> Any:
+    """값 안의 중첩 dict(list 안의 dict 포함)도 같은 목록·이름 패턴으로 가린다."""
+    if isinstance(value, dict):
+        return {k: _mask_leaf(v) if is_masked(str(k)) else _mask_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_value(v) for v in value]
+    return value
+
+
 def mask_changes(changes: dict[str, Any]) -> dict[str, Any]:
-    """`{field: [old, new]}`에서 민감·연락처 필드의 값을 가린다(값이 없는 쪽은 null 유지)."""
+    """`{field: [old, new]}`에서 민감·연락처·증빙·해시 필드의 값을 가린다(값이 없는 쪽은 null 유지).
+
+    중첩 dict·list 안의 키도 같은 규칙으로 재귀 판정한다.
+    """
     out: dict[str, Any] = {}
     for name, pair in changes.items():
-        if is_masked(name) and isinstance(pair, list):
-            out[name] = [None if v is None else MASK for v in pair]
-        elif is_masked(name):
-            out[name] = MASK
+        if is_masked(name):
+            out[name] = [_mask_leaf(v) for v in pair] if isinstance(pair, list) else MASK
         else:
-            out[name] = pair
+            out[name] = _mask_value(pair)
     return out
 
 
