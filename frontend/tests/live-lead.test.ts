@@ -7,9 +7,10 @@
  * 매 실행이 새 고객·Lead를 만들므로 반복 실행해도 겹치지 않는다(이름·등록번호에 무작위 꼬리표).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ApiError, createApiClient, describeError, type ApiClient } from '../src/api';
+import { ApiError, describeError, type ApiClient } from '../src/api';
 import type { MeOut } from '../src/api/generated';
 import { dupFromError } from '../src/customer/duplicates';
+import { liveSignIn } from './helpers/liveClient';
 import { mapConvertField } from '../src/lead/ConvertDialog';
 import {
   prepareConvert,
@@ -39,33 +40,12 @@ async function failure(p: Promise<unknown>): Promise<ApiError> {
   throw new Error('실패해야 하는데 성공했습니다');
 }
 
-function sessionClient() {
-  let cookie = '';
-  let csrf: string | null = null;
-  const origin = new URL(base!).origin;
-  const f: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('Cookie', cookie);
-    headers.set('Origin', origin);
-    const res = await fetch(input, { ...init, headers });
-    for (const c of res.headers.getSetCookie?.() ?? []) {
-      const [pair] = c.split(';');
-      const [name, value] = pair!.split('=');
-      cookie = /max-age=0|expires=thu, 01 jan 1970/i.test(c) || !value ? '' : `${name}=${value}`;
-    }
-    return res;
-  };
-  const api = createApiClient({ baseUrl: `${base}/api/v1`, fetch: f, getCsrfToken: () => csrf, onUnauthenticated: () => {} });
-  return {
-    api,
-    fetch: f,
-    csrf: () => csrf,
-    async login(email: string, password: string) {
-      const res = await api.post<MeOut>('/auth/login', { email, password });
-      csrf = res.data.csrfToken;
-      return res.data;
-    },
-  };
+// 로그인은 다른 live 파일과 세션을 나눈다(liveSignIn — 역할마다 live 단계 전체에서 한 번, 분당 20회 한도 여유).
+// If-Match·Idempotency-Key를 직접 다루는 원시 요청도 이 세션의 fetch·csrf로 보낸다(별도 로그인 없음).
+async function signIn(email: string) {
+  const c = await liveSignIn(base!, email, devPassword!);
+  const me = (await c.api.get<MeOut>('/auth/me')).data;
+  return { api: c.api, fetch: c.fetch, csrf: c.csrf, me };
 }
 
 interface Page<T> {
@@ -90,6 +70,7 @@ function registration() {
 }
 
 describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신·전환 (V2-FE, 영업 담당자·영업 관리자)', () => {
+  let repS: Awaited<ReturnType<typeof signIn>>;
   let rep: ApiClient;
   let mgr: ApiClient;
   let repMe: MeOut;
@@ -103,11 +84,11 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
   const create = async (a: ApiClient, name: string, extra: Record<string, unknown> = {}) => (await prepareCreateLead(a, { companyName: `${name}${T}`, ...extra }).send()).data;
 
   beforeAll(async () => {
-    const a = sessionClient();
-    repMe = await a.login(repEmail, devPassword!);
-    rep = a.api;
-    const b = sessionClient();
-    mgrMe = await b.login(mgrEmail, devPassword!);
+    repS = await signIn(repEmail);
+    repMe = repS.me;
+    rep = repS.api;
+    const b = await signIn(mgrEmail);
+    mgrMe = b.me;
     mgr = b.api;
     sources = (await rep.get<CodeValues>('/lookups/code-sets/LEAD_SOURCE/values')).data.items;
     reasons = (await rep.get<CodeValues>('/lookups/code-sets/DISQUALIFY_REASON/values')).data.items;
@@ -164,127 +145,188 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
     expect(describeError(e2).fieldMessages.map((f) => f.field)).toEqual(['email']);
   });
 
-  it('수정: PATCH(If-Match)로 버전이 오르고, 지운 칸은 null, 422 필드 경로, 412 currentVersion + RELOAD, If-Match 없으면 428', async () => {
-    const l = await create(rep, '수정', { contactName: '지울이름', phone: '010-1' });
-    const res = await prepareUpdateLead(rep, l, { contactName: null, email: 'a@b.co' }).send();
-    expect(res.data).toMatchObject({ contactName: null, email: 'a@b.co', version: l.version + 1 });
-    expect(res.etag).toBe(`"${res.data.version}"`);
-    const bad = await failure(prepareUpdateLead(rep, res.data, { email: 'bad' }).send());
-    expect(describeError(bad).fieldMessages).toEqual([expect.objectContaining({ field: 'email', display: 'field' })]);
-    const stale = await failure(prepareUpdateLead(rep, l, { phone: '2' }).send()); // 옛 버전
-    expect(stale.problem).toMatchObject({ status: 412, code: 'VERSION_CONFLICT', nextAction: 'RELOAD', currentVersion: res.data.version });
-    expect(describeError(stale).message).toBe('다른 사용자가 먼저 수정했습니다.');
-    const s = sessionClient(); // If-Match 없는 요청은 클라이언트가 막으므로 직접 보낸다
-    await s.login(repEmail, devPassword!);
-    const raw = await s.fetch(`${base}/api/v1/leads/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf()! }, body: JSON.stringify({ phone: '3' }) });
-    expect(raw.status).toBe(428);
-    expect(((await raw.json()) as { nextAction: string }).nextAction).toBe('RELOAD');
+  // 시나리오마다 준비(Lead 만들기·전이)는 그 describe의 beforeAll에서 하고, 시험 본문은 시험 대상 행위와 조회·단언만 한다(docs/test-load-stability.md)
+  describe('수정', () => {
+    let l: LeadDetail;
+    beforeAll(async () => {
+      l = await create(rep, '수정', { contactName: '지울이름', phone: '010-1' });
+    }, 30_000);
+
+    it('PATCH(If-Match)로 버전이 오르고, 지운 칸은 null, 422 필드 경로, 412 currentVersion + RELOAD, If-Match 없으면 428', async () => {
+      const res = await prepareUpdateLead(rep, l, { contactName: null, email: 'a@b.co' }).send();
+      expect(res.data).toMatchObject({ contactName: null, email: 'a@b.co', version: l.version + 1 });
+      expect(res.etag).toBe(`"${res.data.version}"`);
+      const bad = await failure(prepareUpdateLead(rep, res.data, { email: 'bad' }).send());
+      expect(describeError(bad).fieldMessages).toEqual([expect.objectContaining({ field: 'email', display: 'field' })]);
+      const stale = await failure(prepareUpdateLead(rep, l, { phone: '2' }).send()); // 옛 버전
+      expect(stale.problem).toMatchObject({ status: 412, code: 'VERSION_CONFLICT', nextAction: 'RELOAD', currentVersion: res.data.version });
+      expect(describeError(stale).message).toBe('다른 사용자가 먼저 수정했습니다.');
+      const s = repS; // If-Match 없는 요청은 클라이언트가 막으므로 직접 보낸다
+      const raw = await s.fetch(`${base}/api/v1/leads/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf()! }, body: JSON.stringify({ phone: '3' }) });
+      expect(raw.status).toBe(428);
+      expect(((await raw.json()) as { nextAction: string }).nextAction).toBe('RELOAD');
+    });
   });
 
-  it('목록: version 포함 항목, 정렬·페이지·검색(q)·필터(status·sourceCode·ownerUserId), 영업 담당자는 자기 소유만', async () => {
-    const a = await create(rep, `목록가${'A'}`, { sourceCode: sources[0]!.id });
-    await create(rep, `목록나${'B'}`, { sourceCode: sources[1]!.id });
-    const c = await create(mgr, `목록관리자소유`);
-    const all = (await rep.get<Page<LeadItem>>('/leads', { query: { q: `목록`, pageSize: 50, sort: 'companyName' } })).data;
-    expect(all.items.every((i) => typeof i.version === 'number' && i.status)).toBe(true);
-    const names = all.items.map((i) => i.companyName);
-    expect(names).toEqual([...names].sort((x, y) => x.localeCompare(y, 'ko')).length ? names : names); // 서버 정렬 그대로(문자열 정렬 규칙은 서버 몫)
-    expect(names.some((n) => n.startsWith('목록가A'))).toBe(true);
-    expect(all.items.some((i) => i.id === c.id)).toBe(false); // 담당자는 남의 Lead를 못 본다
-    const mgrAll = (await mgr.get<Page<LeadItem>>('/leads', { query: { q: `목록`, pageSize: 50 } })).data;
-    expect(mgrAll.items.some((i) => i.id === c.id)).toBe(true); // 관리자는 전체
-    const bySource = (await rep.get<Page<LeadItem>>('/leads', { query: { sourceCode: sources[1]!.id, q: `목록나` } })).data;
-    expect(bySource.items.every((i) => i.source?.id === sources[1]!.id)).toBe(true);
-    expect(bySource.total).toBeGreaterThan(0);
-    const byOwner = (await mgr.get<Page<LeadItem>>('/leads', { query: { ownerUserId: mgrMe.user.id, q: '목록' } })).data;
-    expect(byOwner.items.every((i) => i.owner.id === mgrMe.user.id)).toBe(true);
-    const byStatus = (await rep.get<Page<LeadItem>>('/leads', { query: { status: ['NEW', 'QUALIFIED'], q: `목록가` } })).data;
-    expect(byStatus.items.some((i) => i.id === a.id)).toBe(true);
-    const page1 = (await rep.get<Page<LeadItem>>('/leads', { query: { pageSize: 1, page: 1, sort: '-createdAt' } })).data;
-    expect(page1).toMatchObject({ page: 1, pageSize: 1 });
-    expect(page1.items).toHaveLength(1);
-    expect(page1.total).toBeGreaterThan(1);
-    const tooBig = await failure(rep.get('/leads', { query: { pageSize: 201 } }));
-    expect(tooBig.problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
-    const badSort = await failure(rep.get('/leads', { query: { sort: 'phone' } }));
-    expect(badSort.problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
+  describe('목록', () => {
+    let a: LeadDetail;
+    let c: LeadDetail;
+    beforeAll(async () => {
+      a = await create(rep, `목록가${'A'}`, { sourceCode: sources[0]!.id });
+      await create(rep, `목록나${'B'}`, { sourceCode: sources[1]!.id });
+      c = await create(mgr, `목록관리자소유`);
+    }, 30_000);
+
+    it('version 포함 항목, 정렬(서버 정렬 그대로)·검색(q), 영업 담당자는 자기 소유만·관리자는 전체', async () => {
+      const all = (await rep.get<Page<LeadItem>>('/leads', { query: { q: `목록`, pageSize: 50, sort: 'companyName' } })).data;
+      expect(all.items.every((i) => typeof i.version === 'number' && i.status)).toBe(true);
+      const names = all.items.map((i) => i.companyName);
+      expect(names).toEqual([...names].sort((x, y) => x.localeCompare(y, 'ko')).length ? names : names); // 서버 정렬 그대로(문자열 정렬 규칙은 서버 몫)
+      expect(names.some((n) => n.startsWith('목록가A'))).toBe(true);
+      expect(all.items.some((i) => i.id === c.id)).toBe(false); // 담당자는 남의 Lead를 못 본다
+      const mgrAll = (await mgr.get<Page<LeadItem>>('/leads', { query: { q: `목록`, pageSize: 50 } })).data;
+      expect(mgrAll.items.some((i) => i.id === c.id)).toBe(true); // 관리자는 전체
+    });
+
+    it('필터: sourceCode·ownerUserId·status', async () => {
+      const bySource = (await rep.get<Page<LeadItem>>('/leads', { query: { sourceCode: sources[1]!.id, q: `목록나` } })).data;
+      expect(bySource.items.every((i) => i.source?.id === sources[1]!.id)).toBe(true);
+      expect(bySource.total).toBeGreaterThan(0);
+      const byOwner = (await mgr.get<Page<LeadItem>>('/leads', { query: { ownerUserId: mgrMe.user.id, q: '목록' } })).data;
+      expect(byOwner.items.every((i) => i.owner.id === mgrMe.user.id)).toBe(true);
+      const byStatus = (await rep.get<Page<LeadItem>>('/leads', { query: { status: ['NEW', 'QUALIFIED'], q: `목록가` } })).data;
+      expect(byStatus.items.some((i) => i.id === a.id)).toBe(true);
+    });
+
+    it('페이지·허용 밖 값: 페이지 1건씩, 201건은 400 PAGE_SIZE_EXCEEDED, 허용 밖 정렬 400 INVALID_SORT', async () => {
+      const page1 = (await rep.get<Page<LeadItem>>('/leads', { query: { pageSize: 1, page: 1, sort: '-createdAt' } })).data;
+      expect(page1).toMatchObject({ page: 1, pageSize: 1 });
+      expect(page1.items).toHaveLength(1);
+      expect(page1.total).toBeGreaterThan(1);
+      const tooBig = await failure(rep.get('/leads', { query: { pageSize: 201 } }));
+      expect(tooBig.problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
+      const badSort = await failure(rep.get('/leads', { query: { sort: 'phone' } }));
+      expect(badSort.problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
+    });
   });
 
-  it('남의 Lead(영업 담당자)·없는 Lead는 404 NOT_FOUND(같은 문구)', async () => {
-    const m = await create(mgr, '관리자전용');
-    const err = await failure(rep.get(`/leads/${m.id}`));
-    expect(err.problem).toMatchObject({ status: 404, code: 'NOT_FOUND' });
-    expect(describeError(err).message).toBe('찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.');
-    expect((await failure(rep.get('/leads/01a00000-0000-7000-8000-000000000000'))).problem.status).toBe(404);
+  describe('남의 Lead', () => {
+    let m: LeadDetail;
+    beforeAll(async () => {
+      m = await create(mgr, '관리자전용');
+    }, 30_000);
+
+    it('(영업 담당자)·없는 Lead는 404 NOT_FOUND(같은 문구)', async () => {
+      const err = await failure(rep.get(`/leads/${m.id}`));
+      expect(err.problem).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+      expect(describeError(err).message).toBe('찾을 수 없습니다. 삭제되었거나 접근할 수 없습니다.');
+      expect((await failure(rep.get('/leads/01a00000-0000-7000-8000-000000000000'))).problem.status).toBe(404);
+    });
   });
 
-  it('start-contact → qualify: 신규에서 qualify는 409 LEAD_STEP_SKIPPED(화면 문구), 순서대로는 통과하고 availableActions가 바뀐다', async () => {
-    const l = await create(rep, '이동');
-    const skip = await failure(prepareQualify(rep, l).send());
-    expect(skip.problem).toMatchObject({ status: 409, code: 'LEAD_STEP_SKIPPED' });
-    expect(describeError(skip).message).toBe('접촉을 시작한 뒤에 적격 처리할 수 있습니다.');
-    const c = (await prepareStartContact(rep, l).send()).data;
-    expect(c.status).toBe('CONTACTING');
-    const a1 = actionsOf(c);
-    expect(a1['start-contact']).toMatchObject({ enabled: false, reasonCode: 'INVALID_STATE_TRANSITION' });
-    expect(a1.qualify).toMatchObject({ enabled: true });
-    const again = await failure(prepareStartContact(rep, l).send()); // 옛 버전
-    expect(again.problem.status).toBe(412);
-    const q = (await prepareQualify(rep, c).send()).data;
-    expect(q.status).toBe('QUALIFIED');
-    expect(actionsOf(q).convert).toMatchObject({ enabled: true, reasonCode: null });
-    const wrong = await failure(prepareStartContact(rep, q).send());
-    expect(wrong.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
+  describe('start-contact → qualify', () => {
+    let l: LeadDetail;
+    beforeAll(async () => {
+      l = await create(rep, '이동');
+    }, 30_000);
+
+    it('신규에서 qualify는 409 LEAD_STEP_SKIPPED(화면 문구), 순서대로는 통과하고 availableActions가 바뀐다', async () => {
+      const skip = await failure(prepareQualify(rep, l).send());
+      expect(skip.problem).toMatchObject({ status: 409, code: 'LEAD_STEP_SKIPPED' });
+      expect(describeError(skip).message).toBe('접촉을 시작한 뒤에 적격 처리할 수 있습니다.');
+      const c = (await prepareStartContact(rep, l).send()).data;
+      expect(c.status).toBe('CONTACTING');
+      const a1 = actionsOf(c);
+      expect(a1['start-contact']).toMatchObject({ enabled: false, reasonCode: 'INVALID_STATE_TRANSITION' });
+      expect(a1.qualify).toMatchObject({ enabled: true });
+      const again = await failure(prepareStartContact(rep, l).send()); // 옛 버전
+      expect(again.problem.status).toBe(412);
+      const q = (await prepareQualify(rep, c).send()).data;
+      expect(q.status).toBe('QUALIFIED');
+      expect(actionsOf(q).convert).toMatchObject({ enabled: true, reasonCode: null });
+      const wrong = await failure(prepareStartContact(rep, q).send());
+      expect(wrong.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
+    });
   });
 
-  it('부적격: 사유 필수·`기타`는 비고 필수(422 note), 처리 뒤 읽기 전용(모든 행위 enabled:false), 담당자의 재개·이관은 403', async () => {
-    const l = await create(rep, '부적격');
-    const other = reasons.find((r) => r.code === 'OTHER')!;
-    const noNeed = reasons.find((r) => r.code === 'NO_NEED')!;
-    const e1 = await failure(prepareDisqualify(rep, l, { reasonCode: other.id }).send());
-    expect(describeError(e1).fieldMessages).toEqual([expect.objectContaining({ field: 'note', display: 'field' })]);
-    expect((await failure(prepareDisqualify(rep, l, { reasonCode: '01a00000-0000-7000-8000-000000000000' }).send())).problem.status).toBe(422);
-    const dq = (await prepareDisqualify(rep, l, { reasonCode: noNeed.id, note: '검토 끝' }).send()).data;
-    expect(dq).toMatchObject({ status: 'DISQUALIFIED', disqualifyNote: '검토 끝' });
-    expect(dq.disqualifyReason).toMatchObject({ id: noNeed.id, code: 'NO_NEED' });
-    // 상태 행위는 모두 읽기 전용; 활동 기록은 가능, Task 추가는 종결 대상이라 TASK_TARGET_CLOSED(235b84c)
-    const lead = dq.availableActions.filter((a) => a.action !== 'log-activity' && a.action !== 'add-task');
-    expect(lead.every((a) => a.enabled === false && a.reasonCode === 'INVALID_STATE_TRANSITION')).toBe(true);
-    expect(actionsOf(dq)['log-activity']).toMatchObject({ enabled: true, reasonCode: null });
-    expect(actionsOf(dq)['add-task']).toMatchObject({ enabled: false, reasonCode: 'TASK_TARGET_CLOSED' });
-    expect((await failure(prepareReopen(rep, dq, { reason: '다시' }).send())).problem.status).toBe(403);
-    expect((await failure(prepareLeadTransfer(rep, dq, { ownerUserId: managerId }).send())).problem.status).toBe(403);
-    const patch = await failure(prepareUpdateLead(rep, dq, { phone: '1' }).send());
-    expect(patch.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
-    // 비고가 있는 `기타`는 통과
-    const l2 = await create(rep, '부적격기타');
-    const dq2 = (await prepareDisqualify(rep, l2, { reasonCode: other.id, note: '직접 입력' }).send()).data;
-    expect(dq2.disqualifyReason?.code).toBe('OTHER');
+  describe('부적격', () => {
+    let l: LeadDetail; // 사유 필수 검증 → 처리
+    let closed: LeadDetail; // 이미 부적격 처리됨(읽기 전용 확인용)
+    let l2: LeadDetail;
+    beforeAll(async () => {
+      const noNeed = reasons.find((r) => r.code === 'NO_NEED')!;
+      l = await create(rep, '부적격');
+      closed = (await prepareDisqualify(rep, await create(rep, '부적격종결'), { reasonCode: noNeed.id, note: '검토 끝' }).send()).data;
+      l2 = await create(rep, '부적격기타');
+    }, 30_000);
+
+    it('사유 필수·`기타`는 비고 필수(422 note), 처리하면 DISQUALIFIED + 사유·비고, 상태 행위는 모두 읽기 전용(활동 기록만 가능)', async () => {
+      const other = reasons.find((r) => r.code === 'OTHER')!;
+      const noNeed = reasons.find((r) => r.code === 'NO_NEED')!;
+      const e1 = await failure(prepareDisqualify(rep, l, { reasonCode: other.id }).send());
+      expect(describeError(e1).fieldMessages).toEqual([expect.objectContaining({ field: 'note', display: 'field' })]);
+      expect((await failure(prepareDisqualify(rep, l, { reasonCode: '01a00000-0000-7000-8000-000000000000' }).send())).problem.status).toBe(422);
+      const dq = (await prepareDisqualify(rep, l, { reasonCode: noNeed.id, note: '검토 끝' }).send()).data;
+      expect(dq).toMatchObject({ status: 'DISQUALIFIED', disqualifyNote: '검토 끝' });
+      expect(dq.disqualifyReason).toMatchObject({ id: noNeed.id, code: 'NO_NEED' });
+      // 상태 행위는 모두 읽기 전용; 활동 기록은 가능, Task 추가는 종결 대상이라 TASK_TARGET_CLOSED(235b84c)
+      const lead = dq.availableActions.filter((a) => a.action !== 'log-activity' && a.action !== 'add-task');
+      expect(lead.every((a) => a.enabled === false && a.reasonCode === 'INVALID_STATE_TRANSITION')).toBe(true);
+      expect(actionsOf(dq)['log-activity']).toMatchObject({ enabled: true, reasonCode: null });
+      expect(actionsOf(dq)['add-task']).toMatchObject({ enabled: false, reasonCode: 'TASK_TARGET_CLOSED' });
+    });
+
+    it('처리 뒤: 담당자의 재개·이관은 403, 수정은 409 INVALID_STATE_TRANSITION', async () => {
+      expect((await failure(prepareReopen(rep, closed, { reason: '다시' }).send())).problem.status).toBe(403);
+      expect((await failure(prepareLeadTransfer(rep, closed, { ownerUserId: managerId }).send())).problem.status).toBe(403);
+      const patch = await failure(prepareUpdateLead(rep, closed, { phone: '1' }).send());
+      expect(patch.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
+    });
+
+    it('비고가 있는 `기타`는 통과', async () => {
+      const other = reasons.find((r) => r.code === 'OTHER')!;
+      const dq2 = (await prepareDisqualify(rep, l2, { reasonCode: other.id, note: '직접 입력' }).send()).data;
+      expect(dq2.disqualifyReason?.code).toBe('OTHER');
+    });
   });
 
-  it('재개(영업 관리자): 사유 필수(422 reason), 성공하면 접촉중 + 사유·비고 비움, 이관: 관리자 200(소유자 바뀜), 이관된 Lead를 담당자는 못 본다', async () => {
-    const l = await create(rep, '재개');
-    const dq = (await prepareDisqualify(rep, l, { reasonCode: reasons[0]!.id }).send()).data;
-    const cur = await detail(mgr, dq.id);
-    expect(actionsOf(cur).reopen).toMatchObject({ enabled: true, reasonCode: null });
-    const bad = await failure(prepareReopen(mgr, cur, { reason: '' }).send());
-    expect(describeError(bad).fieldMessages).toEqual([expect.objectContaining({ field: 'reason', display: 'field' })]);
-    const re = (await prepareReopen(mgr, cur, { reason: '고객이 다시 문의' }).send()).data;
-    expect(re).toMatchObject({ status: 'CONTACTING', disqualifyReason: null, disqualifyNote: null });
-    const moved = (await prepareLeadTransfer(mgr, re, { ownerUserId: managerId }).send()).data;
-    expect(moved.owner.id).toBe(managerId);
-    expect((await failure(rep.get(`/leads/${moved.id}`))).problem.status).toBe(404);
-    const inactive = await failure(prepareLeadTransfer(mgr, moved, { ownerUserId: '01a00000-0000-7000-8000-000000000000' }).send());
-    expect([409, 422, 404]).toContain(inactive.problem.status); // 없는·비활성 사용자에게는 이관 불가
+  describe('재개·이관(영업 관리자)', () => {
+    let dq: LeadDetail; // 부적격 처리됨 → 재개
+    let reopened: LeadDetail; // 재개돼 접촉중 → 이관
+    beforeAll(async () => {
+      dq = (await prepareDisqualify(rep, await create(rep, '재개'), { reasonCode: reasons[0]!.id }).send()).data;
+      const l2 = (await prepareDisqualify(rep, await create(rep, '재개이관'), { reasonCode: reasons[0]!.id }).send()).data;
+      reopened = (await prepareReopen(mgr, await detail(mgr, l2.id), { reason: '고객이 다시 문의' }).send()).data;
+    }, 30_000);
+
+    it('재개: 사유 필수(422 reason), 성공하면 접촉중 + 사유·비고 비움', async () => {
+      const cur = await detail(mgr, dq.id);
+      expect(actionsOf(cur).reopen).toMatchObject({ enabled: true, reasonCode: null });
+      const bad = await failure(prepareReopen(mgr, cur, { reason: '' }).send());
+      expect(describeError(bad).fieldMessages).toEqual([expect.objectContaining({ field: 'reason', display: 'field' })]);
+      const re = (await prepareReopen(mgr, cur, { reason: '고객이 다시 문의' }).send()).data;
+      expect(re).toMatchObject({ status: 'CONTACTING', disqualifyReason: null, disqualifyNote: null });
+    });
+
+    it('이관: 관리자 200(소유자 바뀜), 이관된 Lead를 담당자는 못 본다(404), 없는·비활성 사용자에게는 이관 불가', async () => {
+      const moved = (await prepareLeadTransfer(mgr, reopened, { ownerUserId: managerId }).send()).data;
+      expect(moved.owner.id).toBe(managerId);
+      expect((await failure(rep.get(`/leads/${moved.id}`))).problem.status).toBe(404);
+      const inactive = await failure(prepareLeadTransfer(mgr, moved, { ownerUserId: '01a00000-0000-7000-8000-000000000000' }).send());
+      expect([409, 422, 404]).toContain(inactive.problem.status);
+    });
   });
 });
 
 describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE, 영업 담당자)', () => {
+  let repS: Awaited<ReturnType<typeof signIn>>;
   let rep: ApiClient;
   let repId: string;
   const T = tag();
   const reg = registration();
   let first: LeadDetail; // 새 고객 + 새 담당자로 전환한 결과(이후 기존 고객·담당자 연결에 쓴다)
+  const leads = {} as Record<string, LeadDetail>; // 적격 처리까지 끝난 Lead(준비는 beforeAll에서 한 번에)
+  let otherAccount: LeadDetail; // `고객만들기` Lead를 새 고객으로 전환한 결과(남의 담당자 시험용)
 
   const qualify = async (name: string) => {
     const l = (await prepareCreateLead(rep, { companyName: `${name}${T}`, contactName: '송하준', phone: '010-1111-2222', email: 'hj@example.invalid' }).send()).data;
@@ -298,14 +340,19 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   beforeAll(async () => {
-    const a = sessionClient();
-    const me = await a.login(repEmail, devPassword!);
-    rep = a.api;
-    repId = me.user.id;
+    repS = await signIn(repEmail);
+    rep = repS.api;
+    repId = repS.me.user.id;
   });
 
+  // 전환 시험이 쓸 Lead는 여기서 한 번에 만들고 적격 처리한다(Lead 하나당 호출 3개 — 시험 본문 5초 제한 밖에서)
+  beforeAll(async () => {
+    for (const name of ['전환가', '멱등', '키없음', '기존새담당', '남의담당자', '고객만들기', '중복', '약한중복', '경로', '소유자기본']) leads[name] = await qualify(name);
+    otherAccount = (await prepareConvert(rep, leads['고객만들기']!, { account: { mode: 'NEW', name: `다른고객${T}` }, contact: { mode: 'NEW', name: '다른담당' }, opportunity: { name: `다른${T}`, ownerUserId: repId } }).send()).data;
+  }, 30_000);
+
   it('전환: 새 고객 + 새 담당자 + 영업기회 → 200, CONVERTED, conversion(고객·담당자·영업기회), 읽기 전용, 영업기회가 /opportunities/{id}로 조회된다', async () => {
-    const l = await qualify('전환가');
+    const l = leads['전환가']!;
     const sub = prepareConvert(rep, l, bodyNew());
     expect(sub.key).toBeTruthy(); // 전환은 항상 멱등 키를 보낸다
     const res = await sub.send();
@@ -319,6 +366,11 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
     expect(conv.opportunity).toMatchObject({ name: `전환기회${T}` });
     expect(conv.opportunity!.opportunityNumber).toMatch(/^O-/);
     expect(first.availableActions.filter((a) => a.action !== 'log-activity').every((a) => !a.enabled)).toBe(true); // 활동 기록만 가능(종결 대상에도 기록), 나머지는 읽기 전용·Task 추가는 TASK_TARGET_CLOSED
+  });
+
+  it('전환 결과 조회: 영업기회(sourceLeadId·예상 금액)·고객(등록번호)·Lead 읽기 전용(수정은 409)', async () => {
+    const l = leads['전환가']!;
+    const conv = first.conversion!;
     const opp = (await rep.get<{ id: string; name: string; sourceLeadId: string; account: { id: string }; expectedAmount: { currency: string; amount: string }; owner: { id: string } }>(`/opportunities/${conv.opportunity!.id}`)).data;
     expect(opp).toMatchObject({ name: `전환기회${T}`, sourceLeadId: l.id, expectedAmount: { currency: 'KRW', amount: '1000000' } });
     expect(opp.account.id).toBe(conv.account!.id);
@@ -332,7 +384,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('멱등: 같은 키 재시도 = 같은 결과(새 기록 없음), 같은 입력·새 키도 첫 결과, 다른 입력은 409 ALREADY_CONVERTED + related(전환 결과)', async () => {
-    const l = await qualify('멱등');
+    const l = leads['멱등']!;
     const body = {
       account: { mode: 'EXISTING' as const, accountId: first.conversion!.account!.id },
       contact: { mode: 'EXISTING' as const, contactId: first.conversion!.contact!.id },
@@ -341,8 +393,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
     const sub = prepareConvert(rep, l, body);
     const a = await sub.send();
     // 응답을 못 받은 재시도 — 같은 키·같은 본문(`Submission.resend`는 응답이 유실된 경우에만 허용하므로 같은 요청을 직접 되풀이한다)
-    const s = sessionClient();
-    await s.login(repEmail, devPassword!);
+    const s = repS;
     const replay = await s.fetch(`${base}/api/v1/leads/${l.id}/actions/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': sub.ifMatch!, 'Idempotency-Key': sub.key, 'X-CSRF-Token': s.csrf()! },
@@ -360,9 +411,8 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('Idempotency-Key가 없으면 400(전환은 키 필수) — If-Match는 있어도', async () => {
-    const l = await qualify('키없음');
-    const s = sessionClient();
-    await s.login(repEmail, devPassword!);
+    const l = leads['키없음']!;
+    const s = repS;
     const res = await s.fetch(`${base}/api/v1/leads/${l.id}/actions/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': `"${l.version}"`, 'X-CSRF-Token': s.csrf()! },
@@ -373,7 +423,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('기존 고객 + 새 담당자: 새 담당자가 그 고객 아래 생기고 고객은 그대로(기존 값 덮어쓰지 않음)', async () => {
-    const l = await qualify('기존새담당');
+    const l = leads['기존새담당']!;
     const accId = first.conversion!.account!.id;
     const before = (await rep.get<{ name: string; phone: string | null }>(`/accounts/${accId}`)).data;
     const res = (await prepareConvert(rep, l, { account: { mode: 'EXISTING', accountId: accId }, contact: { mode: 'NEW', name: `새담당${T}` }, opportunity: { name: `기존새${T}`, ownerUserId: repId } }).send()).data;
@@ -386,17 +436,16 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('다른 고객의 담당자를 기존 담당자로 고르면 거부(404/409), 새 고객이면 기존 담당자 선택이 없다', async () => {
-    const l = await qualify('남의담당자');
-    const a2 = (await prepareConvert(rep, await qualify('고객만들기'), { account: { mode: 'NEW', name: `다른고객${T}` }, contact: { mode: 'NEW', name: '다른담당' }, opportunity: { name: `다른${T}`, ownerUserId: repId } }).send()).data;
+    const l = leads['남의담당자']!;
     const err = await failure(
-      prepareConvert(rep, l, { account: { mode: 'EXISTING', accountId: a2.conversion!.account!.id }, contact: { mode: 'EXISTING', contactId: first.conversion!.contact!.id }, opportunity: { name: 'x', ownerUserId: repId } }).send(),
+      prepareConvert(rep, l, { account: { mode: 'EXISTING', accountId: otherAccount.conversion!.account!.id }, contact: { mode: 'EXISTING', contactId: first.conversion!.contact!.id }, opportunity: { name: 'x', ownerUserId: repId } }).send(),
     );
     expect([404, 409]).toContain(err.problem.status);
     if (err.problem.status === 409) expect(describeError(err).message).toBe('선택한 고객의 담당자가 아닙니다.');
   });
 
   it('중복 고객 409 DUPLICATE_ACCOUNT: candidates(활성·일치 신호) → 기존 고객 연결(EXISTING)로 바꿔 전환된다', async () => {
-    const l = await qualify('중복');
+    const l = leads['중복']!;
     const err = await failure(prepareConvert(rep, l, bodyNew({ account: { mode: 'NEW', name: `중복고객${T}`, registrationNo: reg, registrationType: 'BRN', jurisdiction: 'KR' } })).send());
     expect(err.problem).toMatchObject({ status: 409, code: 'DUPLICATE_ACCOUNT', nextAction: 'SELECT_EXISTING' });
     const model = dupFromError(err)!;
@@ -409,7 +458,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('약한 중복(표시명 일치): 422 account.duplicateOverrideReason(REASON_REQUIRED) → 사유와 함께 새 고객으로 전환', async () => {
-    const l = await qualify('약한중복');
+    const l = leads['약한중복']!;
     const name = `전환고객${T}`; // first가 만든 고객과 표시명이 같다(등록번호는 없음)
     const err = await failure(prepareConvert(rep, l, { account: { mode: 'NEW', name }, contact: { mode: 'NEW', name: 'x' }, opportunity: { name: 'o', ownerUserId: repId } }).send());
     expect(err.problem.status).toBe(422);
@@ -421,7 +470,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   it('422 필드 경로(판별 태그 없음): contact.name·opportunity.name·opportunity.expectedAmount.currency가 폼 필드로 매핑된다', async () => {
-    const l = await qualify('경로');
+    const l = leads['경로']!;
     const e1 = await failure(prepareConvert(rep, l, { account: { mode: 'NEW', name: `경로고객${T}` }, contact: { mode: 'NEW', name: '' }, opportunity: { name: '' } }).send());
     const f1 = describeError(e1).fieldMessages.map((f) => f.field).sort();
     expect(f1).toEqual(['contact.name', 'opportunity.name']);
@@ -436,11 +485,14 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
     expect(mapConvertField(f3[0]!)).toBe('accountName');
   });
 
-  it('적격이 아닌 Lead 전환은 409 INVALID_STATE_TRANSITION, 영업기회 소유자 생략 시 Lead 소유자', async () => {
+  it('적격이 아닌 Lead 전환은 409 INVALID_STATE_TRANSITION', async () => {
     const n = (await prepareCreateLead(rep, { companyName: `신규전환${T}` }).send()).data;
     const err = await failure(prepareConvert(rep, n, { account: { mode: 'NEW', name: `신규전환고객${T}` }, contact: { mode: 'NEW', name: 'x' }, opportunity: { name: 'o' } }).send());
     expect(err.problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
-    const q = await qualify('소유자기본');
+  });
+
+  it('영업기회 소유자 생략 시 Lead 소유자', async () => {
+    const q = leads['소유자기본']!;
     const ok = (await prepareConvert(rep, q, { account: { mode: 'NEW', name: `소유자기본고객${T}` }, contact: { mode: 'NEW', name: 'x' }, opportunity: { name: 'o' } }).send()).data;
     const opp = (await rep.get<{ owner: { id: string } }>(`/opportunities/${ok.conversion!.opportunity!.id}`)).data;
     expect(opp.owner.id).toBe(repId);

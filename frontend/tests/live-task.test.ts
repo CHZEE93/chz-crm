@@ -97,7 +97,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(m.availableActions.map((a) => a.action).sort()).toEqual(['cancel', 'change-due', 'complete', 'reassign', 'update']);
   });
 
-  it('목록: Page 형태(page·pageSize·total)·status·ownerUserId·dueBucket·q 필터·정렬, dueBucket 단독 200·비열림 status와는 400, 허용 밖 정렬 400, 200 초과 400', async () => {
+  it('목록: Page 형태(page·pageSize·total)·q 필터·기한 정렬(오름·내림)·status·dueBucket 조합', async () => {
     const p = await list(rep, { q: tag, sort: 'dueAt' });
     expect(Object.keys(p).sort()).toEqual(['items', 'page', 'pageSize', 'total']);
     expect(p.items.map((i) => i.id)).toEqual([t1.id, t2.id]); // 기한 오름차순
@@ -105,13 +105,19 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await list(rep, { q: tag, sort: '-dueAt' })).items.map((i) => i.id)).toEqual([t2.id, t1.id]);
     expect((await list(rep, { q: tag, status: 'OPEN', dueBucket: 'OVERDUE' })).items.map((i) => i.id)).toEqual([t1.id]);
     expect((await list(rep, { q: tag, status: 'OPEN', dueBucket: 'LATER' })).items.map((i) => i.id)).toEqual([t2.id]);
+  });
+
+  it('목록: ownerUserId·status·opportunityId·leadId 필터와 페이지 나누기', async () => {
     expect((await list(rep, { q: tag, ownerUserId: repId })).total).toBe(2);
     expect((await list(rep, { q: tag, ownerUserId: mgrId })).total).toBe(0);
     expect((await list(rep, { q: tag, status: 'DONE' })).total).toBe(0);
     expect((await list(rep, { q: tag, opportunityId: opp.id })).items.map((i) => i.id)).toEqual([t1.id]);
     expect((await list(rep, { q: tag, leadId: lead.id })).items.map((i) => i.id)).toEqual([t2.id]);
     expect((await list(rep, { q: tag, pageSize: '1', page: '2', sort: 'dueAt' })).items.map((i) => i.id)).toEqual([t2.id]);
-    // dueBucket은 열린 Task로 한정한다: status 없이는 열린 Task만(200), 열림이 아닌 status와 함께면 400 INVALID_FILTER(Backend 4a2ff3a)
+  });
+
+  it('목록: dueBucket 단독 200·비열림 status와는 400 INVALID_FILTER(Backend 4a2ff3a), 허용 밖 정렬 400, 200 초과 400', async () => {
+    // dueBucket은 열린 Task로 한정한다: status 없이는 열린 Task만(200), 열림이 아닌 status와 함께면 400
     expect((await rep.api.get('/tasks', { query: { dueBucket: 'OVERDUE' } })).status).toBe(200);
     expect((await failure(rep.api.get('/tasks', { query: { dueBucket: 'OVERDUE', status: 'DONE' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_FILTER' });
     expect((await failure(rep.api.get('/tasks', { query: { sort: 'owner' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
@@ -190,32 +196,45 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await failure(act(rep, c.data, 'reassign', { ownerUserId: repId }))).problem.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('TASK_TARGET_CLOSED: 전환 완료 Lead → related에 진행 중 영업기회(링크로 바꿔 다시 저장 가능), 부적격 Lead·실패한 영업기회 → 빈 related, 활동은 같은 대상에 된다', async () => {
-    const e1 = await failure(create(rep, { title: `${tag} 전환 Lead에`, dueDate: '2099-01-01', leadId: convLead.id }));
-    expect(e1.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED', nextAction: 'CHOOSE_OPEN_TARGET' });
-    expect(e1.problem.related).toEqual([{ type: 'opportunity', id: convOppId, label: expect.any(String) }]);
-    expect(describeError(e1).message).toContain('종결된 대상에는 새 Task를 만들 수 없습니다');
-    // related의 영업기회로 연결을 바꿔 다시 저장
-    const ok = (await create(rep, { title: `${tag} 전환 Lead에`, dueDate: '2099-01-01', opportunityId: convOppId })).data;
-    expect(ok.opportunity?.id).toBe(convOppId);
-    const dq = await disqualifyLead(rep, await makeLead(rep, `${tag} 부적격`));
-    const e2 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', leadId: dq.id }));
-    expect(e2.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED' });
-    expect(e2.problem.related).toEqual([]);
-    const lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 실패기회`));
-    const e3 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: lost.id }));
-    expect(e3.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED' });
-    expect(e3.problem.related).toEqual([]);
-    // 연결 대상이 여럿이면 하나라도 종결이면 거부
-    const e4 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: opp.id, leadId: dq.id }));
-    expect(e4.problem.code).toBe('TASK_TARGET_CLOSED');
-    // 이미 있던 Task의 완료는 대상이 종결돼도 된다: 연결을 만든 뒤 대상을 종결 → 완료
-    const own = await makeOpportunity(rep, acc.id, `${tag} 곧 실패`);
-    const tk = (await create(rep, { title: `${tag} 종결 전 Task`, dueDate: '2099-01-01', opportunityId: own.id })).data;
-    await loseOpportunity(rep, own);
-    expect((await act(rep, tk, 'complete')).data.status).toBe('DONE');
-    // 활동은 종결 대상에 된다(활동 시험이 이미 다룸) — 여기서는 대조만
-    expect((await rep.api.prepareCreate('/activities', { activityType: 'CALL', opportunityId: lost.id, subject: `${tag} 종결 뒤 활동` }).send()).status).toBe(201);
+  describe('TASK_TARGET_CLOSED', () => {
+    let dq: Awaited<ReturnType<typeof disqualifyLead>>;
+    let lost: Awaited<ReturnType<typeof loseOpportunity>>;
+    let own: { id: string; version: number; name: string };
+    let tk: TaskDetail;
+    beforeAll(async () => {
+      dq = await disqualifyLead(rep, await makeLead(rep, `${tag} 부적격`));
+      lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 실패기회`));
+      // 이미 있던 Task의 완료는 대상이 종결돼도 된다: 연결을 만든 뒤 대상을 종결
+      own = await makeOpportunity(rep, acc.id, `${tag} 곧 실패`);
+      tk = (await create(rep, { title: `${tag} 종결 전 Task`, dueDate: '2099-01-01', opportunityId: own.id })).data;
+      await loseOpportunity(rep, own);
+    }, 30_000);
+
+    it('전환 완료 Lead → related에 진행 중 영업기회(링크로 바꿔 다시 저장 가능)', async () => {
+      const e1 = await failure(create(rep, { title: `${tag} 전환 Lead에`, dueDate: '2099-01-01', leadId: convLead.id }));
+      expect(e1.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED', nextAction: 'CHOOSE_OPEN_TARGET' });
+      expect(e1.problem.related).toEqual([{ type: 'opportunity', id: convOppId, label: expect.any(String) }]);
+      expect(describeError(e1).message).toContain('종결된 대상에는 새 Task를 만들 수 없습니다');
+      // related의 영업기회로 연결을 바꿔 다시 저장
+      const ok = (await create(rep, { title: `${tag} 전환 Lead에`, dueDate: '2099-01-01', opportunityId: convOppId })).data;
+      expect(ok.opportunity?.id).toBe(convOppId);
+    });
+
+    it('부적격 Lead·실패한 영업기회 → 빈 related, 연결 대상이 여럿이면 하나라도 종결이면 거부', async () => {
+      const e2 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', leadId: dq.id }));
+      expect(e2.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED' });
+      expect(e2.problem.related).toEqual([]);
+      const e3 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: lost.id }));
+      expect(e3.problem).toMatchObject({ status: 409, code: 'TASK_TARGET_CLOSED' });
+      expect(e3.problem.related).toEqual([]);
+      const e4 = await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: opp.id, leadId: dq.id }));
+      expect(e4.problem.code).toBe('TASK_TARGET_CLOSED');
+    });
+
+    it('이미 있던 Task의 완료는 대상이 종결돼도 되고, 활동은 종결 대상에 된다(활동 시험이 이미 다룸 — 여기서는 대조만)', async () => {
+      expect((await act(rep, tk, 'complete')).data.status).toBe('DONE');
+      expect((await rep.api.prepareCreate('/activities', { activityType: 'CALL', opportunityId: lost.id, subject: `${tag} 종결 뒤 활동` }).send()).status).toBe(201);
+    });
   });
 
   it('보관 고객 → 409 ACCOUNT_ARCHIVED, 비활성 담당자 배정 409 INACTIVE_ASSIGNEE는 만들 수 있을 때만(시드에 비활성 구성원 없음 — 미대조)', async () => {
@@ -225,34 +244,52 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(e.problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
   });
 
-  it('단건 availableActions의 add-task(235b84c): 가능·Lead 종결(CONVERTED·DISQUALIFIED) TASK_TARGET_CLOSED·영업기회 WON·LOST TASK_TARGET_CLOSED·고객 보관은 ACCOUNT_ARCHIVED(종결보다 우선)·담당자에는 항목 없음·권한 없는 역할은 항목 없음 — 요청 거부와 같은 코드', async () => {
+  describe('단건 availableActions의 add-task(235b84c)', () => {
     const addOf = async (path: string, c: Client = rep) => (await c.api.get<{ availableActions: { action: string; enabled: boolean; reasonCode: string | null }[] }>(path)).data.availableActions.find((a) => a.action === 'add-task');
     const ok = { action: 'add-task', enabled: true, reasonCode: null };
     const closed = { action: 'add-task', enabled: false, reasonCode: 'TASK_TARGET_CLOSED' };
-    expect(await addOf(`/accounts/${acc.id}`)).toEqual(ok);
-    expect(await addOf(`/leads/${lead.id}`)).toEqual(ok);
-    expect(await addOf(`/opportunities/${opp.id}`)).toEqual(ok);
-    expect(await addOf(`/leads/${convLead.id}`)).toEqual(closed);
-    const dq = await disqualifyLead(rep, await makeLead(rep, `${tag} 단건 부적격`));
-    expect(await addOf(`/leads/${dq.id}`)).toEqual(closed);
-    const lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 단건 실패기회`));
-    expect(await addOf(`/opportunities/${lost.id}`)).toEqual(closed);
-    // 가능은 요청도 통과, 불가는 같은 코드로 거부
-    expect((await create(rep, { title: `${tag} 단건 확인`, dueDate: '2099-01-01', leadId: lead.id })).status).toBe(201);
-    expect((await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: lost.id }))).problem.code).toBe('TASK_TARGET_CLOSED');
-    // 담당자에는 add-task가 없다(Task는 담당자에 직접 연결되지 않는다)
-    const c = (await rep.api.prepareCreate<{ id: string }>('/contacts', { accountId: acc.id, name: `${tag} 단건 담당자` }).send()).data;
-    expect(await addOf(`/contacts/${c.id}`)).toBeUndefined();
-    // 보관 고객: 고객 보관이 종결보다 우선 — 종결된 영업기회도 ACCOUNT_ARCHIVED
-    const a = await makeAccount(rep, `${tag} 단건 보관`);
-    const o = await makeOpportunity(rep, a.id, `${tag} 단건 보관 기회`);
-    await loseOpportunity(rep, o);
-    await rep.api.prepareAction(`/accounts/${a.id}/actions/archive`, a).send();
     const archived = { action: 'add-task', enabled: false, reasonCode: 'ACCOUNT_ARCHIVED' };
-    expect(await addOf(`/accounts/${a.id}`)).toEqual(archived);
-    expect(await addOf(`/opportunities/${o.id}`)).toEqual(archived);
-    // 권한 없는 역할(운영 관리자: 고객 조회만) — 항목 자체가 없다
-    expect(await addOf(`/accounts/${acc.id}`, admin)).toBeUndefined();
+    let dq: Awaited<ReturnType<typeof disqualifyLead>>;
+    let lost: Awaited<ReturnType<typeof loseOpportunity>>;
+    let contactId: string;
+    let archivedAcc: { id: string; version: number };
+    let archivedOpp: { id: string };
+    beforeAll(async () => {
+      dq = await disqualifyLead(rep, await makeLead(rep, `${tag} 단건 부적격`));
+      lost = await loseOpportunity(rep, await makeOpportunity(rep, acc.id, `${tag} 단건 실패기회`));
+      contactId = (await rep.api.prepareCreate<{ id: string }>('/contacts', { accountId: acc.id, name: `${tag} 단건 담당자` }).send()).data.id;
+      // 보관 고객: 종결된 영업기회가 있는 고객을 보관한다
+      const a = await makeAccount(rep, `${tag} 단건 보관`);
+      const o = await makeOpportunity(rep, a.id, `${tag} 단건 보관 기회`);
+      await loseOpportunity(rep, o);
+      await rep.api.prepareAction(`/accounts/${a.id}/actions/archive`, a).send();
+      archivedAcc = a;
+      archivedOpp = o;
+    }, 30_000);
+
+    it('가능: 고객·Lead·영업기회 / Lead 종결(CONVERTED·DISQUALIFIED)·영업기회 LOST는 TASK_TARGET_CLOSED', async () => {
+      expect(await addOf(`/accounts/${acc.id}`)).toEqual(ok);
+      expect(await addOf(`/leads/${lead.id}`)).toEqual(ok);
+      expect(await addOf(`/opportunities/${opp.id}`)).toEqual(ok);
+      expect(await addOf(`/leads/${convLead.id}`)).toEqual(closed);
+      expect(await addOf(`/leads/${dq.id}`)).toEqual(closed);
+      expect(await addOf(`/opportunities/${lost.id}`)).toEqual(closed);
+    });
+
+    it('가능은 요청도 통과, 불가는 같은 코드(TASK_TARGET_CLOSED)로 거부', async () => {
+      expect((await create(rep, { title: `${tag} 단건 확인`, dueDate: '2099-01-01', leadId: lead.id })).status).toBe(201);
+      expect((await failure(create(rep, { title: 'x', dueDate: '2099-01-01', opportunityId: lost.id }))).problem.code).toBe('TASK_TARGET_CLOSED');
+    });
+
+    it('담당자에는 항목 없음(Task는 담당자에 직접 연결되지 않는다) · 권한 없는 역할(운영 관리자: 고객 조회만)도 항목 없음', async () => {
+      expect(await addOf(`/contacts/${contactId}`)).toBeUndefined();
+      expect(await addOf(`/accounts/${acc.id}`, admin)).toBeUndefined();
+    });
+
+    it('보관 고객은 ACCOUNT_ARCHIVED — 고객 보관이 종결보다 우선(종결된 영업기회도)', async () => {
+      expect(await addOf(`/accounts/${archivedAcc.id}`)).toEqual(archived);
+      expect(await addOf(`/opportunities/${archivedOpp.id}`)).toEqual(archived);
+    });
   });
 
   it('relatedCounts.openTasks: 고객사·Lead·영업기회 단건의 열린 Task 수(목록과 같다), Task를 만들면 는다', async () => {
