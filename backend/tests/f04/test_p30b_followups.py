@@ -329,3 +329,59 @@ def _events(admin_engine: Engine, event_type: str, user_id: Any) -> list[Any]:
                 {"u": user_id, "t": event_type},
             ).all()
         )
+
+
+def _display_names(admin_engine: Engine, emails: list[str]) -> dict[str, str]:
+    with admin_engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT email, display_name FROM app_user WHERE email = ANY(:e)"), {"e": emails}
+        ).all()
+    return {r[0]: r[1] for r in rows}
+
+
+def test_dev_user_display_names_distinguish_role_and_account(
+    admin_engine: Engine, owner_engine: Engine
+) -> None:
+    """표시명 = `<역할>(개발용 · <이메일 로컬부>)` — 역할끼리, 같은 역할의 다른 계정끼리도 겹치지 않는다
+    (대시보드 담당자별 실적). 이미 있는 사용자는 다시 시드해도 표시명을 바꾸지 않는다(기존 행 덮어쓰기 없음)."""
+    (company,) = create_companies(owner_engine, "P30b 표시명 가상기업")
+    first = _seed_settings(company, "first-password-123", new_id().hex[-10:])
+    second = _seed_settings(company, "first-password-123", new_id().hex[-10:])
+    for seed in (first, second):
+        with admin_engine.begin() as conn:
+            seed_module.seed_dev_users(
+                conn, seed, env="dev", now=T0, prepare_company=prepare_company
+            )
+    emails = [u.email for s in (first, second) for u in seed_module.dev_users(s)]
+    names = _display_names(admin_engine, emails)
+    assert len(set(names.values())) == 6
+    assert (
+        names[first.sales_rep_email]
+        == f"영업 담당자(개발용 · {first.sales_rep_email.split('@')[0]})"
+    )
+    assert names[first.sales_rep_email] != names[second.sales_rep_email]
+
+    # 기존 행: 표시명이 이전 규칙 값이어도 다시 시드해 덮어쓰지 않는다(현재 동작 확인)
+    with admin_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE app_user SET display_name = '영업 담당자(개발용)' WHERE email = :e"),
+            {"e": first.sales_rep_email},
+        )
+        assert (
+            seed_module.seed_dev_users(
+                conn, first, env="dev", now=T0, prepare_company=prepare_company
+            )
+            == []
+        )
+    assert _display_names(admin_engine, [first.sales_rep_email]) == {
+        first.sales_rep_email: "영업 담당자(개발용)"
+    }
+
+
+def test_default_dev_user_display_names() -> None:
+    seed = seed_module.DevUserSettings(dev_password="x" * 12)  # type: ignore[arg-type]
+    assert [u.display_name for u in seed_module.dev_users(seed)] == [
+        "영업 담당자(개발용 · sales-rep)",
+        "영업 관리자(개발용 · sales-manager)",
+        "연동 운영자(개발용 · integration-operator)",
+    ]
