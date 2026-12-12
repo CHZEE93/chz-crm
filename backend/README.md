@@ -347,6 +347,8 @@ customer.ACCOUNT_ARCHIVE_GUARD
   **가상 ERP 마스터는 ID 형식 규칙**이다 — 고객 `ERP-C-<숫자 4~8자리>`, 품목 `ERP-I-<판매 단위>-<숫자 4~8자리>`(예:
   `ERP-I-EA-0001`은 EA 품목). 매핑이 없거나 형식 밖이면 `UNMAPPED_CUSTOMER`/`UNMAPPED_ITEM`, 보낼 단위(`erpUom`, 없으면
   계약 단위)가 품목 ID의 단위와 다르면 `UOM_MISMATCH`. `RETRY_EXHAUSTED` = `FAIL_N_TIMES:4`, `REJECTED` = `REJECT`.
+  **이 ID 형식 규칙은 Mock 전용이며 운영(실 ERP) 어댑터의 계약이 아니다** — 실 ERP의 고객·품목 ID 형식과 존재 판정은 ERP
+  설계 때 정한다(Architect 판정 2026-12-12). CRM은 ID 형식을 검사하지 않는다(매핑 API는 1~100자 문자열만 받는다).
   테스트는 `MockErpAdapter(..., MockScenario.parse("…"))`를 직접 넣는다(운영 코드에 테스트 분기 없음).
   Mock 주문은 `mock_erp_order`(키당 1건, `SO-MOCK-000001`…)에 저장된다.
 
