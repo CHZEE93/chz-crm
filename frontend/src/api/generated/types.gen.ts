@@ -6501,8 +6501,10 @@ export type ListUsersApiV1AdminUsersGetData = {
         role?: RoleCode | null;
         /**
          * Sort
+         *
+         * 정렬 키 하나: `displayName`(기본)·`email`·`createdAt`. 허용 밖은 400 INVALID_SORT.
          */
-        sort?: 'displayName' | 'email' | 'createdAt';
+        sort?: string;
         /**
          * Page
          */

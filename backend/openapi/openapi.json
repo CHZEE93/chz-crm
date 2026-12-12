@@ -13186,16 +13186,13 @@
             }
           },
           {
+            "description": "정렬 키 하나: `displayName`(기본)·`email`·`createdAt`. 허용 밖은 400 INVALID_SORT.",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
               "default": "displayName",
-              "enum": [
-                "displayName",
-                "email",
-                "createdAt"
-              ],
+              "description": "정렬 키 하나: `displayName`(기본)·`email`·`createdAt`. 허용 밖은 400 INVALID_SORT.",
               "title": "Sort",
               "type": "string"
             }
