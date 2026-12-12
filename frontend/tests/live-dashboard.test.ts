@@ -67,10 +67,21 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
 
   it('단계별 건수는 영업기회 목록(진행 중, 같은 단계)의 total과 같은 정의 — 기간 없음, 영업 담당자는 자기 범위(OWN)', async () => {
     for (const c of [mgr, rep]) {
-      const p = (await get<PipelineSummary>(c, 'pipeline-summary')).data;
-      for (const s of p.stages.filter((x) => x.count > 0).slice(0, 4)) {
-        const page = (await c.api.get<PageOpportunityItem>('/opportunities', { query: { status: 'OPEN', stageId: s.stageId, pageSize: 1 } })).data;
-        expect(page.total, `${s.label}`).toBe(s.count);
+      // 같은 실행의 다른 live 파일이 동시에 영업기회를 만들므로, 집계 → 목록 → 집계 사이에 집계가 변하지 않았을 때(= 같은 시점의 값)만 비교한다.
+      // 마지막 시도에서도 변했으면 그대로 비교해 실패시킨다(건수가 계속 어긋나는 결함은 가려지지 않는다).
+      const key = (p: PipelineSummary) => p.stages.map((x) => `${x.stageId}:${x.count}`).join();
+      const stageIds = (await get<PipelineSummary>(c, 'pipeline-summary')).data.stages.filter((x) => x.count > 0).slice(0, 4).map((x) => x.stageId);
+      const totalOf = async (stageId: string) => (await c.api.get<PageOpportunityItem>('/opportunities', { query: { status: 'OPEN', stageId, pageSize: 1 } })).data.total;
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        // 집계와 목록을 같이 보내 두 읽기 사이 간격을 줄이고, 끝에 집계를 한 번 더 읽어 그 사이 변했는지 확인한다
+        const [before, ...totals] = await Promise.all([get<PipelineSummary>(c, 'pipeline-summary').then((r) => r.data), ...stageIds.map(totalOf)]);
+        const after = (await get<PipelineSummary>(c, 'pipeline-summary')).data;
+        if (key(before) !== key(after) && attempt < 11) continue; // 그 사이 다른 파일이 기회를 만들었다 — 다시 잰다
+        stageIds.forEach((id, i) => {
+          const s = before.stages.find((x) => x.stageId === id)!;
+          expect(totals[i], `${s.label}`).toBe(s.count);
+        });
+        break;
       }
     }
   }, 60_000);

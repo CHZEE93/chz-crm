@@ -40,6 +40,8 @@
 #                        실패 확인용으로 바꿀 수 있다(예: http://api:9 → 대조 단계 실패, 종료 코드 1)
 #   CRM_CI_LIVE_TIMEOUT  migrate 종료·api 헬스 대기 상한 초 (기본 120)
 #   CRM_CI_TEST_WORKERS  프론트 test 단계 Vitest 작업자 수 상한 (기본 3 — frontend/docs/test-load-stability.md)
+#   CRM_CI_LIVE_WORKERS  실서버 대조 단계 Vitest 작업자 수 상한 (기본 4 — 한 api 컨테이너·db를 파일들이 동시에 두드리는 정도. 0 = 제한 없음.
+#                        측정 근거: frontend/docs/test-load-stability.md)
 #   CRM_CI_NODE_IMAGE    프론트엔드 검사 이미지 (기본 node:24.12.0-slim, frontend/README의 확인 버전)
 #   CRM_CI_PLAYWRIGHT_IMAGE 화면 점검 이미지 (기본 mcr.microsoft.com/playwright:v1.65.1-noble — 태그는 @playwright/test 버전과 같게)
 #   CRM_CI_SKIP_SCREEN_CHECKS 1이면 화면 점검을 건너뛴다(기본 0 = 실행). SUMMARY에 SKIP 표시
@@ -58,9 +60,11 @@ PLAYWRIGHT_IMAGE="${CRM_CI_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.
 SKIP_SCREEN_CHECKS="${CRM_CI_SKIP_SCREEN_CHECKS:-0}"
 LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts tests/live-activity.test.ts tests/live-task.test.ts tests/live-quotation.test.ts tests/live-quotation-flow.test.ts tests/live-dashboard.test.ts"  # 공백으로 구분한 파일
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-*.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=128  # 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts) + 14(V4-FE 활동, tests/live-activity.test.ts) + 14(V4-FE Task, tests/live-task.test.ts) + 2(235b84c 단건 log-activity·add-task — live-activity·live-task 각 1) + 12(V6-FE-a 견적, tests/live-quotation.test.ts) + 10(V6-FE-b 전이·수락·승인함, tests/live-quotation-flow.test.ts) + 3(V8-FE 대시보드 집계, tests/live-dashboard.test.ts)
+LIVE_MIN_PASSED=187  # 128(기존) + 59(FE-live-load-stability: 한 시험이 여러 시나리오를 순서대로 하던 것을 시나리오별 시험으로 나눔, 대조 단언은 그대로 — 파일별 전→후: backend 32→37·customer-lookups 11→16·opportunity 11→17·lead 19→26·activity 15→24·task 15→22·quotation 12→22·quotation-flow 10→20·dashboard 3) = 기존 구성: 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts) + 14(V4-FE 활동, tests/live-activity.test.ts) + 14(V4-FE Task, tests/live-task.test.ts) + 2(235b84c 단건 log-activity·add-task — live-activity·live-task 각 1) + 12(V6-FE-a 견적, tests/live-quotation.test.ts) + 10(V6-FE-b 전이·수락·승인함, tests/live-quotation-flow.test.ts) + 3(V8-FE 대시보드 집계, tests/live-dashboard.test.ts)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
+LIVE_WORKERS="${CRM_CI_LIVE_WORKERS:-4}"
+case "$LIVE_WORKERS" in ''|*[!0-9]*) echo "CRM_CI_LIVE_WORKERS는 0 이상의 정수: $LIVE_WORKERS" >&2; exit 2 ;; esac
 # shellcheck source=lib/compose.sh
 source "$ROOT/scripts/lib/compose.sh"
 compose_init
@@ -302,12 +306,22 @@ live_stage() {
   # FE-04: 시드 관리자로 로그인 대조. 비밀번호는 프로세스 인자에 싣지 않고 환경 변수로만 넘긴다(출력하지 않는다).
   CRM_LIVE_DEV_PASSWORD="$dev_password" CRM_LIVE_ADMIN_PASSWORD="$admin_password" docker run --rm --network "${LIVE_PROJECT}_default" -e CRM_LIVE_API="$LIVE_API_URL" \
     -e CRM_LIVE_ADMIN_EMAIL=ci-admin@example.invalid -e CRM_LIVE_ADMIN_PASSWORD -e CRM_LIVE_DEV_PASSWORD \
-    -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" "$FRONTEND_IMAGE" sh -c '
-      npx vitest run "$@" --reporter=default --reporter=json --outputFile.json=/tmp/live.json
+    -e LIVE_MIN_PASSED="$LIVE_MIN_PASSED" -e LIVE_WORKERS="$LIVE_WORKERS" "$FRONTEND_IMAGE" sh -c '
+      # 작업자 수 상한: 파일 9개가 한 api·db를 코어 수만큼 동시에 두드려 부하 때 5초 제한을 넘던 것을 막는다(0 = 제한 없음). 직접 vitest를 돌릴 때의 기본값은 그대로
+      workers=""
+      [ "$LIVE_WORKERS" -gt 0 ] && workers="--maxWorkers=$LIVE_WORKERS"
+      npx vitest run "$@" $workers --reporter=default --reporter=json --outputFile.json=/tmp/live.json
       rc=$?
       node -e "
         const r = require(\"/tmp/live.json\");
         const min = Number(process.env.LIVE_MIN_PASSED);
+        // 재발 때 바로 원인을 보도록 테스트별 소요(본문, 훅 제외)와 파일별 소요(훅 포함)를 남긴다
+        const all = [];
+        for (const f of r.testResults) for (const a of f.assertionResults) all.push([Math.round(a.duration || 0), f.name.split(\"/\").pop(), a.title.slice(0, 60)]);
+        all.sort((x, y) => y[0] - x[0]);
+        console.log(\"[live] 작업자 상한 \" + (process.env.LIVE_WORKERS === \"0\" ? \"없음\" : process.env.LIVE_WORKERS) + \" · 가장 느린 테스트 본문 8개(ms, 제한 5000):\");
+        for (const [d, f, t] of all.slice(0, 8)) console.log(\"  \" + d + \" \" + f + \" :: \" + t);
+        console.log(\"[live] 파일별 소요(ms, 훅 포함): \" + r.testResults.map((f) => f.name.split(\"/\").pop() + \" \" + Math.round(f.endTime - f.startTime)).join(\" · \"));
         console.log(\"[live] 통과 \" + r.numPassedTests + \" · 실패 \" + r.numFailedTests + \" · 건너뜀 \" + (r.numPendingTests + r.numTodoTests) + \" (최소 통과 \" + min + \")\");
         process.exit(r.success && r.numFailedTests === 0 && r.numPendingTests === 0 && r.numTodoTests === 0 && r.numPassedTests >= min ? 0 : 1);
       " || exit 1

@@ -359,6 +359,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
   const run = randomRegistration();
   const NAME = `대조고객${run.tag}`;
   let A: AccountDetail;
+  let contact1: ContactDetail;
 
   const create = async (body: Parameters<typeof prepareCreateAccount>[1]) => (await prepareCreateAccount(api, body).send()).data;
   const detail = async (id: string) => (await api.get<AccountDetail>(`/accounts/${id}`)).data;
@@ -411,13 +412,19 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     // 고객 코드·도메인으로도 찾는다(screen-spec §6)
     expect((await q({ q: A.accountNumber })).data.items.map((i) => i.id)).toContain(A.id);
     expect((await q({ q: `${run.tag}.example.com` })).data.items.map((i) => i.id)).toContain(A.id);
-    // 상태 필터·페이지
+    // 상태 필터
     expect((await q({ status: 'ARCHIVED' })).data.total).toBe(0);
+  });
+
+  it('목록 정렬: 화면이 쓰는 정렬 키 name·accountNumber·updatedAt(오름·내림)은 200', async () => {
+    const q = (extra: Record<string, string | number> = {}) => api.get<{ items: Array<Record<string, unknown>>; page: number; pageSize: number; total: number }>('/accounts', { query: { q: NAME, ...extra } });
+    for (const sort of ['name', '-name', 'accountNumber', '-accountNumber', 'updatedAt', '-updatedAt']) expect((await q({ sort })).status).toBe(200);
+  });
+
+  it('목록 페이지·허용 밖 값: pageSize 1, 허용 밖 정렬(lastActivityAt) 400, 201건 400', async () => {
     const two = await api.get<{ items: unknown[]; pageSize: number }>('/accounts', { query: { pageSize: 1, sort: '-updatedAt' } });
     expect(two.data.items).toHaveLength(1);
     expect(two.data.pageSize).toBe(1);
-    // 화면이 쓰는 정렬 키: name·accountNumber·updatedAt(오름·내림). 허용 밖(lastActivityAt)은 400
-    for (const sort of ['name', '-name', 'accountNumber', '-accountNumber', 'updatedAt', '-updatedAt']) expect((await q({ sort })).status).toBe(200);
     expect((await failure(api.get('/accounts', { query: { sort: 'lastActivityAt' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
     expect((await failure(api.get('/accounts', { query: { pageSize: 201 } }))).problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
   });
@@ -502,11 +509,18 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     expect(list.items.map((i) => i.id)).toEqual([c1.id, c2.id]);
     expect(list.items.every((i) => i.account.id === A.id && typeof i.version === 'number')).toBe(true);
     expect((await detail(A.id)).relatedCounts.contacts).toBe(2);
-    const upd = await prepareUpdateContact(api, c1, { jobTitle: '본부장' }).send();
+    contact1 = c1;
+  });
+
+  it('담당자 수정: version+1, 낡은 If-Match는 412', async () => {
+    const upd = await prepareUpdateContact(api, contact1, { jobTitle: '본부장' }).send();
     expect(upd.data).toMatchObject({ version: 2, jobTitle: '본부장', name: '대조담당1' });
-    const stale = await failure(prepareUpdateContact(api, { id: c1.id, version: 1 }, { jobTitle: 'x' }).send());
+    const stale = await failure(prepareUpdateContact(api, { id: contact1.id, version: 1 }, { jobTitle: 'x' }).send());
     expect(stale.problem).toMatchObject({ status: 412, code: 'VERSION_CONFLICT' });
-    // 주요 담당자
+  });
+
+  it('주요 담당자: 다른 고객 담당자는 409 CONTACT_NOT_IN_ACCOUNT, 같은 고객이면 지정된다', async () => {
+    const c1 = contact1;
     const other = await create({ name: `${NAME}소속다름`, duplicateOverrideReason: '대조용' });
     const notIn = await failure(prepareUpdateAccount(api, other, { primaryContactId: c1.id }).send());
     expect(notIn.problem).toMatchObject({ status: 409, code: 'CONTACT_NOT_IN_ACCOUNT' });
@@ -530,7 +544,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     expect(a.reactivate).toMatchObject({ enabled: true, reasonCode: null });
     expect((await failure(prepareCreateContact(api, { accountId: A.id, name: '막힘' }).send())).problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
     expect((await failure(prepareUpdateAccount(api, archived, { phone: '1' }).send())).problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
-    // 보관 목록 필터
+    A = archived;
+  });
+
+  it('보관 목록 필터, 보관 고객과 확정 키 충돌(active=false) → 저장은 409', async () => {
     const list = (await api.get<{ items: Array<{ id: string }> }>('/accounts', { query: { status: 'ARCHIVED', q: NAME } })).data;
     expect(list.items.map((i) => i.id)).toContain(A.id);
     // 보관 고객과 확정 키 충돌: 후보 active=false, 저장은 409
@@ -540,7 +557,6 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     const err = await failure(prepareCreateAccount(api, { name: `${NAME}충돌`, registrationNo: run.digits, registrationType: 'BRN', jurisdiction: 'KR' }).send());
     expect(err.problem).toMatchObject({ status: 409, code: 'DUPLICATE_ACCOUNT' });
     expect(dupFromError(err)?.firmArchived).toBe(true);
-    A = archived;
   });
 
   it('재활성화: 관리자 200 → 활성, 다시 재활성화는 409 INVALID_STATE_TRANSITION, 보관 상태에서 또 보관도 409', async () => {
