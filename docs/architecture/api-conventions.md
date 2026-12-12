@@ -1,7 +1,7 @@
 # CHZ CRM — API Conventions
 
 - **버전 1.0 · 2026-11-30 · 오너 결정 반영** (작성: Architect)
-- v1.0.16 · 2026-12-12 · V9-BE 시스템 관리 — §3.3(신규: `/admin/users`·`/admin/roles`·`/admin/company`·`/admin/code-sets`·`/audit-logs` 경로·행위·권한·`If-Match`·`Idempotency-Key`), §6.2(409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`SYSTEM_CODE_PROTECTED`·`CODE_IN_USE`·`BASE_CURRENCY_LOCKED` 신규). 근거: V9-BE, PM·Architect 결정. 설계 이탈: 사용자 비활성화의 "열린 소유 레코드 이관 안내" 훅은 코드에 없어 이번에 만들지 않음, 중복 이메일은 422 `INVALID_VALUE`(email).
+- v1.0.16 · 2026-12-12 · V9-BE 시스템 관리 — §3.3(신규: `/admin/users`·`/admin/roles`·`/admin/company`·`/admin/code-sets`·`/audit-logs` 경로·행위·권한·`If-Match`·`Idempotency-Key`), §6.2(409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_FORBIDDEN`·`SYSTEM_CODE_PROTECTED`·`CODE_IN_USE`·`BASE_CURRENCY_LOCKED`·`EMAIL_ALREADY_REGISTERED` 신규). 근거: V9-BE, PM·Architect 결정. 설계 이탈: 비활성화 시 소유 레코드 이관 가드(훅)는 코드에 없어 만들지 않음 — 후속 백로그.
 - v1.0.15 · 2026-12-09 · V8-BE 대시보드 집계 — §10(집계 4개 경로 확정·`owner-performance` 추가, 지표별 기준·`from`/`to` 의미, 권한 `report.read`). 근거: V8-BE (C-13), PM 지시. 설계 이탈: 고객 현황(`customer-summary`)·기간 내 수락 수는 이번 범위 밖(미구현).
 - v1.0.14 · 2026-12-09 · 문서 묶음 p3-batch-2 — §3(Contact `deactivate`·`reactivate`, 견적 `withdraw` 주체 = 견적 소유자·`decline` 권한, 인증 전용 조회 `/pipeline-stages`), §3.1(`log-activity`·`add-task`, `reasonCode` 범위 문구), §6(422 필드 경로에서 판별 유니온 태그 제외), §6.1(500 견적 금액 불일치). 근거: V4-BE(de45e33), V6-BE, V1-BE-b, V2-BE, V3-BE — 구현된 내용 기재, 계약 변경 없음.
 - v1.0.13 · 2026-12-06 · V6-BE 후속 — §3.1(`availableActions.reasonCode` 허용 범위 = 사용자가 할 일을 알려 주는 등록 코드, 범용 코드 금지), §6.2(`QUOTATION_INCOMPLETE` 신규, `availableActions` 사유 전용). 근거: Architect 판정, PM 확정.
@@ -155,7 +155,7 @@
 |---|---|---|---|
 | 역할 선택지 | `GET /admin/roles` | `admin.user.manage` | MVP 고정 4종 `{ items: [{ code, name }] }` — 사용자 생성·역할 배정 폼의 조회(lookup) 경로 |
 | 사용자 | `GET /admin/users`(`q`·`status`·`role`·`sort`=`displayName`\|`email`\|`createdAt`·`page`·`pageSize`) · `GET /admin/users/{id}` | `admin.user.manage` | `id` = 사용자 id, `version` = membership 버전. 응답에 비밀번호·해시 없음 |
-| 사용자 생성 | `POST /admin/users` `{ email, displayName, password, roles[] }` → 201 | `admin.user.manage` | 초기 비밀번호는 최소 12자(응답·감사·로그에 남지 않음). 이미 있는 이메일은 422(`errors[].field=email`, 코드 `INVALID_VALUE`) |
+| 사용자 생성 | `POST /admin/users` `{ email, displayName, password, roles[] }` → 201 | `admin.user.manage` | 초기 비밀번호는 최소 12자(응답·감사·로그에 남지 않음). 이미 있는 이메일은 409 `EMAIL_ALREADY_REGISTERED` |
 | 사용자 수정 | `PATCH /admin/users/{id}` `{ displayName? }` | `admin.user.manage` | 상태·역할은 PATCH로 바꾸지 않는다 |
 | 역할 배정 | `PUT /admin/users/{id}/roles` `{ roles[] }`(전체 교체) | `admin.role.manage` | `iam.assign_roles`. 바뀌면 그 사용자의 세션을 모두 무효화. 마지막 활성 ADMIN의 ADMIN 제거 409 `LAST_ADMIN_REQUIRED`, 자기 자신 409 `SELF_CHANGE_FORBIDDEN` |
 | 비활성·재활성 | `POST /admin/users/{id}/actions/deactivate`·`reactivate` | `admin.user.manage` | 비활성화는 세션 즉시 폐기. 자기 자신 409 `SELF_CHANGE_FORBIDDEN`, 마지막 활성 관리자 409 `LAST_ADMIN_REQUIRED`, 이미 그 상태면 409 `INVALID_STATE_TRANSITION` |
@@ -306,6 +306,7 @@ F-01에서 확인됨 [사실]: RFC 9457(RFC 7807 대체)의 표준 멤버는 `ty
 | `SYSTEM_CODE_PROTECTED` | 시스템 코드값 삭제, 시스템 코드값의 `code`·`requiresNote` 변경(v1.0.16, V9-BE) | — |
 | `CODE_IN_USE` | 사용 중인 코드값 삭제(비활성화만 가능, v1.0.16, V9-BE) | — |
 | `BASE_CURRENCY_LOCKED` | 금액 데이터(영업기회·견적)가 있어 기준 통화 변경 불가(v1.0.16, V9-BE) | — |
+| `EMAIL_ALREADY_REGISTERED` | 사용자 생성 시 이미 등록된 이메일(v1.0.16, V9-BE) | — |
 
 **422 업무 세부 코드(예)**: `AMOUNT_LIMIT_EXCEEDED`(라인·문서 금액 한도), `LINE_COUNT_EXCEEDED`(200행 초과), `QUANTITY_LIMIT_EXCEEDED`, `PRICE_LIMIT_EXCEEDED`, `INACTIVE_PRODUCT`, `VALID_UNTIL_PASSED`(유효일이 지난 DRAFT 제출), `TAX_RATE_READ_ONLY`, `REASON_REQUIRED`, `NOTE_REQUIRED`(`requires_note` 코드), `REGISTRATION_NO_INVALID_CHAR`, `ACCEPTED_AT_OUT_OF_RANGE`, `EVIDENCE_REF_REQUIRED`. 공통 입력 검증 코드(`REQUIRED`, `DECIMAL_SCALE_EXCEEDED` 등)는 §6.3 표 하나로 관리한다(v1.0.6).
 

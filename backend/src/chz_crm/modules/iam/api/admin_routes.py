@@ -19,19 +19,19 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.iam.api.admin_dto import (
     AdminCodeSetList,
     AdminCodeSetOut,
-    CodeValueCreateIn,
     AdminCodeValueItem,
     AdminCodeValueList,
     AdminCodeValueOut,
-    CodeValuePatchIn,
     AdminCompanyOut,
-    CompanyPatchIn,
     AdminRoleList,
     AdminRoleOut,
-    UserCreateIn,
     AdminUserItem,
     AdminUserOut,
     AdminUserPage,
+    CodeValueCreateIn,
+    CodeValuePatchIn,
+    CompanyPatchIn,
+    UserCreateIn,
     UserPatchIn,
     UserRolesIn,
 )
@@ -190,9 +190,13 @@ def build_router() -> APIRouter:
         role: Annotated[RoleCode | None, Query()] = None,
         sort: Annotated[admin_users.UserSort, Query()] = "displayName",
         page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
-        page_size: Annotated[int, Query(alias="pageSize", ge=1, le=200)] = 50,
+        page_size: Annotated[int, Query(alias="pageSize", ge=1)] = 50,
     ) -> AdminUserPage:
         """구성원 목록(필터·정렬·페이지는 서버 메모리에서). `sort`: `displayName`(기본)·`email`·`createdAt`."""
+        if page_size > 200:  # api §4: 상한 초과는 잘라내지 않고 400
+            raise ApiError(
+                400, "PAGE_SIZE_EXCEEDED", "Bad Request", detail="pageSize는 200 이하여야 합니다."
+            )
 
         def fn(s: Session) -> AdminUserPage:
             rows, total = admin_users.list_users(

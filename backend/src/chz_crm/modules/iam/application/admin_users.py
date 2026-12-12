@@ -83,6 +83,15 @@ def invalid_many(errors: Sequence[tuple[str, str, str]]) -> ApiError:
     )
 
 
+def _email_taken() -> ApiError:
+    return ApiError(
+        409,
+        "EMAIL_ALREADY_REGISTERED",
+        "Conflict",
+        detail="이미 등록된 이메일입니다. 다른 이메일을 입력해 주세요.",
+    )
+
+
 def _conflict(code: str, detail: str) -> ApiError:
     return ApiError(409, code, "Conflict", detail=detail)
 
@@ -247,7 +256,7 @@ def create_user(
     """사용자 생성(관리자가 정한 초기 비밀번호). 이미 있는 이메일은 422. 비밀번호는 해시만 저장한다."""
     normalized = normalize_email(email)
     if repo.find_user_by_email(session, normalized) is not None:
-        raise invalid("email", "이미 등록된 이메일입니다.")
+        raise _email_taken()
     user = AppUser(
         id=new_id(),
         email=normalized,
@@ -274,7 +283,7 @@ def create_user(
             session.add(membership)
             session.flush()
     except IntegrityError:  # 같은 이메일의 동시 생성
-        raise invalid("email", "이미 등록된 이메일입니다.") from None
+        raise _email_taken() from None
     wanted = sorted(set(roles), key=lambda c: _ROLE_ORDER[c])
     rbac_admin.assign_roles(session, company_id=company_id, user_id=user.id, roles=wanted, now=now)
     record_audit(

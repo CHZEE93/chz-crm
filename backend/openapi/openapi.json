@@ -5430,6 +5430,7 @@
               "CSRF_FAILED",
               "DUPLICATE_ACCOUNT",
               "DUPLICATE_REQUIRES_ADMIN",
+              "EMAIL_ALREADY_REGISTERED",
               "FORBIDDEN",
               "HTTP_ERROR",
               "IDEMPOTENCY_IN_PROGRESS",
@@ -12242,7 +12243,6 @@
             "required": false,
             "schema": {
               "default": 50,
-              "maximum": 200,
               "minimum": 1,
               "title": "Pagesize",
               "type": "integer"
