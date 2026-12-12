@@ -11,6 +11,7 @@ import type { MeOut } from '../src/api/generated';
 import { flattenMenu, visibleMenu } from '../src/app/menu';
 import { PERMISSION_CATALOG } from '../src/auth/permissionCatalog';
 import { sessionFromMe } from '../src/auth/me';
+import { liveSignIn } from './helpers/liveClient';
 
 const base = process.env.CRM_LIVE_API;
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -174,20 +175,14 @@ interface LiveProduct {
 
 describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 백엔드 — 상품 카탈로그 (V5-FE)', () => {
   const code = `V5-${Date.now().toString(36)}`;
-  let admin: ReturnType<typeof client>;
-  let reader: ReturnType<typeof client>;
+  let admin: Awaited<ReturnType<typeof liveSignIn>>;
+  let reader: Awaited<ReturnType<typeof liveSignIn>>;
   let created: LiveProduct;
 
-  async function signIn(email: string, password: string) {
-    const c = client();
-    const me = (await c.api.post<MeOut>('/auth/login', { email, password })).data;
-    c.setCsrf(me.csrfToken);
-    return c;
-  }
-
+  // 로그인은 다른 live 파일과 세션을 나눈다(liveSignIn — 역할마다 live 단계 전체에서 한 번, 분당 20회 한도 여유). 로그인 자체의 대조는 위 FE-04 시험이 한다
   beforeAll(async () => {
-    admin = await signIn(adminEmail!, adminPassword!);
-    reader = await signIn(readerEmail, devPassword!);
+    admin = await liveSignIn(base!, adminEmail!, adminPassword!);
+    reader = await liveSignIn(base!, readerEmail, devPassword!);
     uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
   });
 
@@ -248,8 +243,13 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(none.data.total).toBe(0);
     const over = await failure(admin.api.get('/products', { query: new URLSearchParams({ pageSize: '201' }) }));
     expect(over.problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
-    const asc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { sort: 'code', pageSize: 50 } });
-    const desc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { sort: '-code', pageSize: 50 } });
+  });
+
+  it('목록 정렬: code 오름·내림은 서로 뒤집힌 순서(이 시험이 만든 상품만 q로 좁혀 비교 — 다른 파일이 동시에 만드는 상품에 흔들리지 않는다)', async () => {
+    for (const suffix of ['s1', 's2']) await admin.api.prepareCreate<LiveProduct>('/products', { code: `${code}-${suffix}`, name: `정렬 ${suffix}`, type: 'GOODS', uomId, basePrice: '1', isSellable: true }).send();
+    const asc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { q: code, sort: 'code', pageSize: 50 } });
+    const desc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { q: code, sort: '-code', pageSize: 50 } });
+    expect(asc.data.items.length).toBeGreaterThanOrEqual(3); // 위 시험의 상품 + 정렬용 2개
     expect(desc.data.items.map((p) => p.id)).toEqual([...asc.data.items].reverse().map((p) => p.id));
   });
 
@@ -319,32 +319,6 @@ import {
 import { assessDuplicates, dupFromError } from '../src/customer/duplicates';
 
 
-function sessionClient() {
-  let cookie = '';
-  let csrf: string | null = null;
-  const origin = new URL(base!).origin;
-  const f: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('Cookie', cookie);
-    headers.set('Origin', origin);
-    const res = await fetch(input, { ...init, headers });
-    for (const c of res.headers.getSetCookie?.() ?? []) {
-      const [pair] = c.split(';');
-      const [name, value] = pair!.split('=');
-      cookie = /max-age=0|expires=thu, 01 jan 1970/i.test(c) || !value ? '' : `${name}=${value}`;
-    }
-    return res;
-  };
-  const api = createApiClient({ baseUrl: `${base}/api/v1`, fetch: f, getCsrfToken: () => csrf, onUnauthenticated: () => {} });
-  return {
-    api,
-    async login(email: string, password: string) {
-      const res = await api.post<MeOut>('/auth/login', { email, password });
-      csrf = res.data.csrfToken;
-    },
-  };
-}
-
 /** 9자리 무작위 + 끝 0 → `123-45-67890` 꼴 등록번호와 정규화 값 */
 function randomRegistration() {
   const n = String(Math.floor(Math.random() * 9e8) + 1e8);
@@ -365,9 +339,7 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
   const detail = async (id: string) => (await api.get<AccountDetail>(`/accounts/${id}`)).data;
 
   beforeAll(async () => {
-    const c = sessionClient();
-    await c.login(adminEmail!, adminPassword!);
-    api = c.api;
+    api = (await liveSignIn(base!, adminEmail!, adminPassword!)).api; // 세션 공유(live 단계 전체 로그인 수를 줄인다)
   });
 
   it('등록 201: ETag = version, 등록번호 정규화(registrationNoNormalized), 주소 목록, 관리자 availableActions', async () => {

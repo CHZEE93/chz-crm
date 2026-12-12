@@ -9,6 +9,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiError, createApiClient, describeError, type ApiClient } from '../src/api';
 import type { AssignableMemberList, CodeValueList, MeOut } from '../src/api/generated';
+import { liveSignIn } from './helpers/liveClient';
 import {
   prepareAccountAction,
   prepareContactReasonAction,
@@ -43,26 +44,11 @@ interface Session {
   api: ApiClient;
   me: MeOut;
 }
+// 로그인은 다른 live 파일과 세션을 나눈다(liveSignIn — 역할마다 live 단계 전체에서 한 번, 분당 20회 한도 여유)
 async function signIn(email: string, password: string): Promise<Session> {
-  let cookie = '';
-  let csrf: string | null = null;
-  const origin = new URL(base!).origin;
-  const f: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('Cookie', cookie);
-    headers.set('Origin', origin);
-    const res = await fetch(input, { ...init, headers });
-    for (const c of res.headers.getSetCookie?.() ?? []) {
-      const [pair] = c.split(';');
-      const [name, value] = pair!.split('=');
-      cookie = /max-age=0|expires=thu, 01 jan 1970/i.test(c) || !value ? '' : `${name}=${value}`;
-    }
-    return res;
-  };
-  const api = createApiClient({ baseUrl: `${base}/api/v1`, fetch: f, getCsrfToken: () => csrf, onUnauthenticated: () => {} });
-  const me = (await api.post<MeOut>('/auth/login', { email, password })).data;
-  csrf = me.csrfToken;
-  return { api, me };
+  const c = await liveSignIn(base!, email, password);
+  const me = (await c.api.get<MeOut>('/auth/me')).data;
+  return { api: c.api, me };
 }
 
 const actionMap = (d: { availableActions: Array<{ action: string; enabled: boolean; reasonCode?: string | null }> }) => Object.fromEntries(d.availableActions.map((a) => [a.action, a]));

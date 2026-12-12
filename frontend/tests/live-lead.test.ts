@@ -7,9 +7,10 @@
  * 매 실행이 새 고객·Lead를 만들므로 반복 실행해도 겹치지 않는다(이름·등록번호에 무작위 꼬리표).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ApiError, createApiClient, describeError, type ApiClient } from '../src/api';
+import { ApiError, describeError, type ApiClient } from '../src/api';
 import type { MeOut } from '../src/api/generated';
 import { dupFromError } from '../src/customer/duplicates';
+import { liveSignIn } from './helpers/liveClient';
 import { mapConvertField } from '../src/lead/ConvertDialog';
 import {
   prepareConvert,
@@ -39,33 +40,12 @@ async function failure(p: Promise<unknown>): Promise<ApiError> {
   throw new Error('실패해야 하는데 성공했습니다');
 }
 
-function sessionClient() {
-  let cookie = '';
-  let csrf: string | null = null;
-  const origin = new URL(base!).origin;
-  const f: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('Cookie', cookie);
-    headers.set('Origin', origin);
-    const res = await fetch(input, { ...init, headers });
-    for (const c of res.headers.getSetCookie?.() ?? []) {
-      const [pair] = c.split(';');
-      const [name, value] = pair!.split('=');
-      cookie = /max-age=0|expires=thu, 01 jan 1970/i.test(c) || !value ? '' : `${name}=${value}`;
-    }
-    return res;
-  };
-  const api = createApiClient({ baseUrl: `${base}/api/v1`, fetch: f, getCsrfToken: () => csrf, onUnauthenticated: () => {} });
-  return {
-    api,
-    fetch: f,
-    csrf: () => csrf,
-    async login(email: string, password: string) {
-      const res = await api.post<MeOut>('/auth/login', { email, password });
-      csrf = res.data.csrfToken;
-      return res.data;
-    },
-  };
+// 로그인은 다른 live 파일과 세션을 나눈다(liveSignIn — 역할마다 live 단계 전체에서 한 번, 분당 20회 한도 여유).
+// If-Match·Idempotency-Key를 직접 다루는 원시 요청도 이 세션의 fetch·csrf로 보낸다(별도 로그인 없음).
+async function signIn(email: string) {
+  const c = await liveSignIn(base!, email, devPassword!);
+  const me = (await c.api.get<MeOut>('/auth/me')).data;
+  return { api: c.api, fetch: c.fetch, csrf: c.csrf, me };
 }
 
 interface Page<T> {
@@ -90,6 +70,7 @@ function registration() {
 }
 
 describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신·전환 (V2-FE, 영업 담당자·영업 관리자)', () => {
+  let repS: Awaited<ReturnType<typeof signIn>>;
   let rep: ApiClient;
   let mgr: ApiClient;
   let repMe: MeOut;
@@ -103,11 +84,11 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
   const create = async (a: ApiClient, name: string, extra: Record<string, unknown> = {}) => (await prepareCreateLead(a, { companyName: `${name}${T}`, ...extra }).send()).data;
 
   beforeAll(async () => {
-    const a = sessionClient();
-    repMe = await a.login(repEmail, devPassword!);
-    rep = a.api;
-    const b = sessionClient();
-    mgrMe = await b.login(mgrEmail, devPassword!);
+    repS = await signIn(repEmail);
+    repMe = repS.me;
+    rep = repS.api;
+    const b = await signIn(mgrEmail);
+    mgrMe = b.me;
     mgr = b.api;
     sources = (await rep.get<CodeValues>('/lookups/code-sets/LEAD_SOURCE/values')).data.items;
     reasons = (await rep.get<CodeValues>('/lookups/code-sets/DISQUALIFY_REASON/values')).data.items;
@@ -180,8 +161,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
       const stale = await failure(prepareUpdateLead(rep, l, { phone: '2' }).send()); // 옛 버전
       expect(stale.problem).toMatchObject({ status: 412, code: 'VERSION_CONFLICT', nextAction: 'RELOAD', currentVersion: res.data.version });
       expect(describeError(stale).message).toBe('다른 사용자가 먼저 수정했습니다.');
-      const s = sessionClient(); // If-Match 없는 요청은 클라이언트가 막으므로 직접 보낸다
-      await s.login(repEmail, devPassword!);
+      const s = repS; // If-Match 없는 요청은 클라이언트가 막으므로 직접 보낸다
       const raw = await s.fetch(`${base}/api/v1/leads/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf()! }, body: JSON.stringify({ phone: '3' }) });
       expect(raw.status).toBe(428);
       expect(((await raw.json()) as { nextAction: string }).nextAction).toBe('RELOAD');
@@ -339,6 +319,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 상태 머신�
 });
 
 describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE, 영업 담당자)', () => {
+  let repS: Awaited<ReturnType<typeof signIn>>;
   let rep: ApiClient;
   let repId: string;
   const T = tag();
@@ -359,10 +340,9 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
   });
 
   beforeAll(async () => {
-    const a = sessionClient();
-    const me = await a.login(repEmail, devPassword!);
-    rep = a.api;
-    repId = me.user.id;
+    repS = await signIn(repEmail);
+    rep = repS.api;
+    repId = repS.me.user.id;
   });
 
   // 전환 시험이 쓸 Lead는 여기서 한 번에 만들고 적격 처리한다(Lead 하나당 호출 3개 — 시험 본문 5초 제한 밖에서)
@@ -413,8 +393,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
     const sub = prepareConvert(rep, l, body);
     const a = await sub.send();
     // 응답을 못 받은 재시도 — 같은 키·같은 본문(`Submission.resend`는 응답이 유실된 경우에만 허용하므로 같은 요청을 직접 되풀이한다)
-    const s = sessionClient();
-    await s.login(repEmail, devPassword!);
+    const s = repS;
     const replay = await s.fetch(`${base}/api/v1/leads/${l.id}/actions/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': sub.ifMatch!, 'Idempotency-Key': sub.key, 'X-CSRF-Token': s.csrf()! },
@@ -433,8 +412,7 @@ describe.skipIf(!base || !devPassword)('실제 백엔드 — Lead 전환 (V2-FE,
 
   it('Idempotency-Key가 없으면 400(전환은 키 필수) — If-Match는 있어도', async () => {
     const l = leads['키없음']!;
-    const s = sessionClient();
-    await s.login(repEmail, devPassword!);
+    const s = repS;
     const res = await s.fetch(`${base}/api/v1/leads/${l.id}/actions/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': `"${l.version}"`, 'X-CSRF-Token': s.csrf()! },
