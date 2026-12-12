@@ -120,4 +120,6 @@ live 단계 로그에 `[live] 작업자 상한 N · 가장 느린 테스트 본�
 
 본문 최대는 모두 제한(5000ms)의 30% 이하다. 같은 상한(4)으로 병합 전 구조(187개)도 부하 속에서 5회 연속 통과했다.
 
+그 뒤 `CRM_CI_PROJECT=fels bash scripts/ci.sh` 전체 1회(부하 없이): 종료 코드 0 — backend 전 단계·pytest, frontend lint·typecheck·test·check:api·contrast·build, 화면 점검 16종, live 213 통과.
+
 재현: `CRM_CI_PROJECT=<고유 이름> CRM_CI_LIVE_DB_PORT=<빈 포트> CRM_CI_LIVE_API_PORT=<빈 포트> bash scripts/ci.sh live` — 로그의 `[live] 가장 느린 테스트 본문 8개`를 본다. 상한을 바꿔 보려면 `CRM_CI_LIVE_WORKERS=<n>`.
