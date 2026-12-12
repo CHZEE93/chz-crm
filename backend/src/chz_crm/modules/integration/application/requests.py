@@ -65,6 +65,8 @@ from chz_crm.shared.listing import FieldType, FilterField, ListQuery, ListSpec, 
 
 RETRY = "retry"
 UPDATE_MAPPINGS = "update-mappings"
+#: 422 필드 코드: ERP ID가 같은 대상 ERP의 다른 고객·품목에 이미 연결됨(api §6.2, PM 승인 2026-12-12)
+EXTERNAL_ID_ALREADY_LINKED = "EXTERNAL_ID_ALREADY_LINKED"
 
 
 def _search(q: str) -> Any:
@@ -198,6 +200,8 @@ def update_mappings(
     now: datetime,
     actor: UUID,
 ) -> IntegrationRequest:
+    if block_reason_mapping(request.status) is not None:
+        raise not_retryable(request.status)
     snapshot = request.commercial_snapshot
     errors: list[tuple[str, str, str]] = []
     if body.customer is None and not body.lines:
@@ -264,7 +268,7 @@ def update_mappings(
                 errors.append(
                     (
                         change.field,
-                        "INVALID_VALUE",
+                        EXTERNAL_ID_ALREADY_LINKED,
                         "이 ERP ID는 다른 "
                         + ("고객" if entity_type == mappings.CUSTOMER else "품목")
                         + "에 이미 연결되어 있습니다.",
@@ -272,8 +276,6 @@ def update_mappings(
                 )
     if errors:
         raise validation_errors(errors)
-    if block_reason_mapping(request.status) is not None:
-        raise not_retryable(request.status)
 
     before = mappings.existing(session, changes)
     for change in changes:

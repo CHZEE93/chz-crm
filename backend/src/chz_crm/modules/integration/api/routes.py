@@ -123,7 +123,7 @@ def build_router() -> APIRouter:
     ) -> Response:
         """ERP 매핑 등록·정정(고객·라인 품목·단위). 공통 매핑 테이블에 저장되어 다른 요청에도 쓰인다. 상업 스냅샷은
         바꾸지 않는다. PROCESSING·SUCCEEDED 요청은 409 `INTEGRATION_NOT_RETRYABLE`. 다른 고객·품목에 이미 연결된
-        ERP ID·요청에 없는 라인 번호는 422."""
+        ERP ID는 422 `EXTERNAL_ID_ALREADY_LINKED`, 요청에 없는 라인 번호·같은 품목의 다른 매핑은 422 `INVALID_VALUE`."""
         return runner.run(
             Command(
                 authorize=INTEGRATION_MAPPING_MANAGE.authorize,

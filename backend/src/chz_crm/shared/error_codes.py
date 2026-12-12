@@ -34,6 +34,7 @@ DOCUMENTED_FIELD_CODES: frozenset[str] = frozenset(
         "REGISTRATION_NO_INVALID_CHAR",
         "ACCEPTED_AT_OUT_OF_RANGE",
         "EVIDENCE_REF_REQUIRED",
+        "EXTERNAL_ID_ALREADY_LINKED",  # V7 매핑 정정: ERP ID가 다른 고객·품목에 이미 연결됨
     }
 )
 
