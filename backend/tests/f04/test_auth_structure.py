@@ -146,6 +146,7 @@ def test_identity_models_are_used_only_inside_iam() -> None:
         "modules/iam/application/seed_admin.py",  # 시드 경로(crm_owner)
         "modules/iam/application/seed_dev_users.py",  # 개발·CI 전용 시드 경로(crm_owner, P3-0b)
         "modules/iam/application/reference_seed.py",  # 시스템 사용자 시드(F-08, crm_owner)
+        "modules/iam/application/admin_users.py",  # 운영 관리자 사용자 관리(V9): 키 조건 쿼리·membership 잠금
     }
     users = {
         str(p.relative_to(SRC)).replace("\\", "/")

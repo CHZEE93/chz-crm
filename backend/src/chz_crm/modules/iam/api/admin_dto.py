@@ -8,14 +8,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr
 
 from chz_crm.modules.iam.domain.rbac import RoleCode
-from chz_crm.shared.api_model import ApiModel, ApiRequest, AvailableAction, VersionedModel
+from chz_crm.shared.api_model import (
+    ApiModel,
+    ApiRequest,
+    AvailableAction,
+    VersionedModel,
+    raw_text,
+)
 
 _TRIMMED = r"^\S(.*\S)?$"
 #: 단순 형식 검사(로컬@도메인.최상위). 정규화(공백 제거·소문자)는 서버가 한다.
@@ -102,6 +110,23 @@ class CompanyPatchIn(ApiRequest):
         default=None, min_length=3, max_length=3, pattern=r"^[A-Z]{3}$"
     )
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @classmethod
+    def semantic_errors(cls, data: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        """스키마가 실패했을 때 DB 없이 판정되는 시간대 검사도 같은 422에 모은다."""
+        tz = raw_text(data, "timezone")
+        if tz is not None:
+            try:
+                ZoneInfo(tz)
+            except ZoneInfoNotFoundError, ValueError, OSError:
+                return [
+                    (
+                        "timezone",
+                        "INVALID_CHOICE",
+                        "알 수 없는 시간대입니다. IANA 이름(예: Asia/Seoul)을 입력해 주세요.",
+                    )
+                ]
+        return []
 
 
 # ------------------------------------------------------------------ 공통 코드
