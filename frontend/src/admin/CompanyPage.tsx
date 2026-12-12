@@ -5,7 +5,7 @@
  * 기본 정보를 바꿔도 다른 화면의 기업 설정(`/auth/me`)은 새로 고침한 뒤 반영된다 — 저장 토스트에 알린다.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ApiClient, ApiResponse } from '../api/client';
 import { describeError } from '../api/errorCatalog';
 import type { AdminCompanyOut, CompanyPatchIn } from '../api/generated';
@@ -67,6 +67,7 @@ function Loaded({ c, api }: { c: AdminCompanyOut; api: ApiClient }) {
   useLayoutEffect(() => {
     latest.current = c;
   });
+  const tzOptions = useMemo(() => timezoneOptions(c.timezone), [c.timezone]);
   const canEdit = !!resolveActions(SPEC, c.availableActions).primary;
 
   const form = useAppForm<Values, AdminCompanyOut>({
@@ -129,7 +130,7 @@ function Loaded({ c, api }: { c: AdminCompanyOut; api: ApiClient }) {
           <fieldset className="c-fieldset" disabled={form.busy || !canEdit}>
             <FormBanner form={form} />
             <TextField name="name" label="기업명" required maxLength={200} />
-            <SelectField name="timezone" label="시간대" required options={timezoneOptions(c.timezone)} hint="기한·일정이 이 시간대 기준으로 표시됩니다." />
+            <SelectField name="timezone" label="시간대" required options={tzOptions} hint="기한·일정이 이 시간대 기준으로 표시됩니다." />
             <TextField name="baseCurrency" label="기준 통화" required maxLength={3} hint="ISO 4217 3자리 코드(예: KRW). 금액 데이터가 있으면 바꿀 수 없습니다." />
           </fieldset>
           <dl className="c-kv c-narrow" data-slot="company-readonly">

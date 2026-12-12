@@ -2,8 +2,9 @@
  * 감사 기록 도메인 (V9-FE) — 계약: `GET /api/v1/audit-logs`(cursor: limit·cursor → nextCursor, 정렬 -occurredAt). 읽기 전용.
  *
  * 민감 정보(screen-spec §9.6: 민감 증빙 본문·연락처는 표시하지 않는다):
- *   서버가 조회에서 연락처·민감 키 값을 `***`로 가려 준다(api §3.3). 화면은 한 번 더 막는다 — 키 이름이 민감 항목이면
- *   값이 무엇이든 `***`로 내보내고(`isSensitiveKey`), 가려지지 않은 값을 화면에 풀어 보여 주지 않는다.
+ *   서버가 조회에서 연락처(email·phone·mobile)·민감 키(password·token 등) 값을 `***`로 가려 준다(api §3.3).
+ *   실서버 대조(V9-FE 결합)에서 증빙 참조(`acceptance_evidence_ref`)·입력 해시(`acceptance_input_hash`)는 가려지지 않고 오는 것을 확인했다 —
+ *   화면은 키 이름이 민감 항목이면 값이 무엇이든 `***`로 내보낸다(`isSensitiveKey`).
  */
 import type { ApiClient } from '../api/client';
 import type { AuditLogItem, CursorPageAuditLogItem } from '../api/generated';
@@ -33,6 +34,7 @@ export const ENTITY_LABEL: Readonly<Record<string, string>> = {
   lead: 'Lead',
   opportunity: '영업기회',
   quotation: '견적',
+  quotation_revision: '견적 개정',
   task: 'Task',
   activity: '활동',
   product: '상품',
@@ -68,32 +70,109 @@ export function fetchAuditPage(api: ApiClient, f: AuditFilters, timezone: string
 }
 
 // ---------------------------------------------------------------- 변경 요약
+// 실서버 모양(V9-FE 대조): changes = { 필드: [이전, 이후] }. 필드 이름은 대부분 snake_case(base_currency), 사용자(membership)만 camelCase(displayName).
+// 값은 문자열·숫자·불리언·null, 역할은 코드 배열([['SALES_REP'], ['SALES_REP', 'SALES_MANAGER']]). 생성은 이전이 null, 삭제는 이후가 null.
 
-const SENSITIVE_KEY = /(password|passwd|secret|token|credential|api_?key|evidence|email|phone|mobile|tel|fax|contact)/i;
+/** 민감 키: 연락처·자격 증명·증빙·해시 */
+const SENSITIVE_KEY = /(password|passwd|secret|token|credential|api_?key|hash|evidence|email|phone|mobile|tel|fax)/i;
 
 export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY.test(key);
 }
 
-function show(v: unknown): string {
-  if (v === null || v === undefined) return '비어 있음';
-  if (typeof v === 'string') return v.length > 40 ? `${v.slice(0, 40)}…` : v === '' ? '비어 있음' : v;
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+const norm = (k: string) => k.replace(/_/g, '').toLowerCase();
+
+/** 필드 이름 → 화면 이름(모르는 필드는 원문 그대로) */
+const FIELD_LABEL: Readonly<Record<string, string>> = {
+  name: '이름',
+  businessemail: '업무 이메일',
+  businessphone: '업무 전화',
+  displayname: '표시명',
+  status: '상태',
+  roles: '역할',
+  basecurrency: '기준 통화',
+  timezone: '시간대',
+  code: '코드',
+  label: '표시명',
+  isactive: '사용 여부',
+  sortorder: '순서',
+  requiresnote: '메모 필수',
+  classificationcode: '분류',
+  owneruserid: '담당자',
+  companyname: '회사명',
+  contactname: '담당자명',
+  stageid: '단계',
+  type: '유형',
+  baseprice: '기준가',
+  issellable: '판매 가능',
+};
+
+/** 행위 코드 → 화면 이름(모르는 행위는 원문 그대로) */
+export const ACTION_LABEL: Readonly<Record<string, string>> = {
+  'membership.create': '사용자 등록',
+  'membership.update': '이름 수정',
+  'membership.assign_roles': '역할 변경',
+  'membership.deactivate': '사용자 비활성',
+  'membership.reactivate': '사용자 재활성',
+  'company.update': '기업 설정 수정',
+  'code_value.create': '코드 추가',
+  'code_value.update': '코드 수정',
+  'code_value.activate': '코드 사용',
+  'code_value.deactivate': '코드 사용 안 함',
+  'code_value.delete': '코드 삭제',
+};
+
+export function actionLabel(action: string): string {
+  return ACTION_LABEL[action] ?? action;
+}
+
+const VALUE_LABEL: Readonly<Record<string, string>> = { ACTIVE: '활성', INACTIVE: '비활성' };
+
+export interface SummaryOptions {
+  /** 역할 코드 → 이름(서버 `/admin/roles`) */
+  roleNames?: Readonly<Record<string, string>>;
+  /** 보일 필드 수(나머지는 `외 n개`) */
+  max?: number;
+}
+
+function show(v: unknown, roleNames?: Readonly<Record<string, string>>): string {
+  if (v === null || v === undefined) return '없음';
+  if (typeof v === 'string') {
+    if (v === '') return '없음';
+    if (v === MASK) return MASK;
+    const t = roleNames?.[v] ?? VALUE_LABEL[v] ?? v;
+    return t.length > 40 ? `${t.slice(0, 40)}…` : t;
+  }
+  if (typeof v === 'boolean') return v ? '예' : '아니오';
+  if (typeof v === 'number') return String(v);
+  if (Array.isArray(v)) return v.length ? v.map((x) => show(x, roleNames)).join(', ') : '없음';
   return '(복합 값)';
 }
 
-/** `{ field: [이전, 이후] }` → `field: 이전 → 이후`. 민감 키는 값을 `***`로. 최대 `max`개 + `외 n개` */
-export function summarizeChanges(changes: Record<string, unknown> | null | undefined, max = 3): { text: string; masked: number } {
+/** 값이 참조 id인 필드(`*_id`, 값이 uuid인 `*_code` 포함): uuid를 풀어 쓰지 않고 지정·해제·변경으로 */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isRefId(key: string, ...values: unknown[]): boolean {
+  return /_id$/i.test(key) || values.some((v) => typeof v === 'string' && UUID.test(v));
+}
+
+/** `{ field: [이전, 이후] }` → `이름: 가 → 나`. 민감 키는 값을 `***`로. 최대 max개 + `외 n개` */
+export function summarizeChanges(changes: Record<string, unknown> | null | undefined, opts: SummaryOptions = {}): { text: string; masked: number } {
+  const max = opts.max ?? 3;
   const entries = Object.entries(changes ?? {});
   if (entries.length === 0) return { text: '—', masked: 0 };
   let masked = 0;
   const parts = entries.slice(0, max).map(([k, v]) => {
+    const label = FIELD_LABEL[norm(k)] ?? k;
     if (isSensitiveKey(k)) {
       masked += 1;
-      return `${k}: ${MASK}`;
+      return `${label}: ${MASK}`;
     }
-    if (Array.isArray(v) && v.length === 2) return `${k}: ${show(v[0])} → ${show(v[1])}`;
-    return `${k}: ${show(v)}`;
+    if (Array.isArray(v) && v.length === 2) {
+      const [before, after] = v as [unknown, unknown];
+      if (isRefId(k, before, after)) return `${label}: ${before == null ? '지정' : after == null ? '해제' : '변경됨'}`;
+      return `${label}: ${show(before, opts.roleNames)} → ${show(after, opts.roleNames)}`;
+    }
+    return `${label}: ${isRefId(k, v) ? '지정' : show(v, opts.roleNames)}`;
   });
   const rest = entries.length - parts.length;
   return { text: parts.join(', ') + (rest > 0 ? ` 외 ${rest}개` : ''), masked };

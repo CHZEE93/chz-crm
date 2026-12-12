@@ -344,11 +344,18 @@ describe('감사 기록', () => {
     renderAt('/admin/audit-log');
     await waitFor(() => expect(region().querySelectorAll('tr[data-row-id]')).toHaveLength(1));
     const cell = region().querySelector('[data-slot="changes"]')!.textContent!;
-    expect(cell).toContain('name: 가 회사 → 나 회사');
-    expect(cell).toContain('businessEmail: ***');
+    expect(cell).toContain('이름: 가 회사 → 나 회사');
+    expect(cell).toContain('업무 이메일: ***');
     expect(cell).not.toContain('example.test');
     expect(cell).not.toContain('원본');
     expect(summarizeChanges({ password: ['a', 'b'], token: 'x' }).masked).toBe(2);
+    // 실서버 모양(V9-FE 결합): 역할은 코드 배열 → 이름 나열, 참조 id는 풀어 쓰지 않음, 증빙 참조·입력 해시는 가림, 담당자명(contact_name)은 가리지 않음
+    const names = { SALES_REP: '영업 담당자', SALES_MANAGER: '영업 관리자' };
+    expect(summarizeChanges({ roles: [['SALES_REP'], ['SALES_REP', 'SALES_MANAGER']] }, { roleNames: names }).text).toBe('역할: 영업 담당자 → 영업 담당자, 영업 관리자');
+    expect(summarizeChanges({ roles: [null, ['SALES_REP']], status: [null, 'ACTIVE'] }, { roleNames: names }).text).toBe('역할: 없음 → 영업 담당자, 상태: 없음 → 활성');
+    expect(summarizeChanges({ owner_user_id: ['u1', 'u2'], classification_code: [null, '00000000-0000-4000-8000-000000000001'] }).text).toBe('담당자: 변경됨, 분류: 지정');
+    expect(summarizeChanges({ base_currency: ['KRW', 'USD'] }).text).toBe('기준 통화: KRW → USD');
+    expect(summarizeChanges({ acceptance_evidence_ref: [null, 'x'], acceptance_input_hash: [null, 'y'], contact_name: ['가', '나'] }, { max: 5 })).toEqual({ text: 'acceptance_evidence_ref: ***, acceptance_input_hash: ***, 담당자명: 가 → 나', masked: 2 });
   });
 
   it('더 보기: nextCursor로 이어 붙이고, 끝나면 버튼이 사라진다', async () => {

@@ -11,8 +11,9 @@ import { useCompanySettings, useCurrentUser } from '../auth/UserContext';
 import { useApi } from '../customer/api';
 import { DropFilter, FilterBar, ListHead, RefreshButton } from '../list/ListParts';
 import { EmptyContent, ErrorContent, LiveAnnouncer, LoadingRow, NoResultsContent } from '../ui/states';
-import { AUDIT_RESOURCE, EMPTY_FILTERS, ENTITY_FILTER_OPTIONS, entityLabel, entityLink, fetchAuditPage, summarizeChanges, type AuditEntry, type AuditFilters } from './audit';
+import { AUDIT_RESOURCE, EMPTY_FILTERS, actionLabel, ENTITY_FILTER_OPTIONS, entityLabel, entityLink, fetchAuditPage, summarizeChanges, type AuditEntry, type AuditFilters } from './audit';
 import { DASH, formatInstant } from './format';
+import { useRoleChoices } from './UserForm';
 import { USER_RESOURCE } from './users';
 
 const KEYS: Record<keyof AuditFilters, string> = { from: 'from', to: 'to', actor: 'actor', entityType: 'type' };
@@ -75,6 +76,7 @@ export function AuditLogPage() {
   });
   const actorOptions = [{ value: '', label: '전체' }, ...(users.data?.data.items ?? []).map((u) => ({ value: u.id, label: u.displayName }))];
 
+  const roleNames = Object.fromEntries((useRoleChoices(api).data ?? []).map((r) => [r.code, r.name]));
   const rows: AuditEntry[] = q.data?.pages.flatMap((p) => p.data.items) ?? [];
   const loading = q.isPending;
   const kind = q.isError && !q.isFetching ? 'error' : loading ? 'loading' : rows.length === 0 ? (filtered ? 'no-results' : 'empty') : undefined;
@@ -134,7 +136,7 @@ export function AuditLogPage() {
                 ) : (
                   rows.map((r) => {
                     const to = entityLink(user, r.entityType, r.entityId);
-                    const s = summarizeChanges(r.changes);
+                    const s = summarizeChanges(r.changes, { roleNames });
                     const ref = r.requestRef ?? r.traceId;
                     return (
                       <tr key={r.id} data-row-id={r.id}>
@@ -150,7 +152,7 @@ export function AuditLogPage() {
                           )}
                         </td>
                         <td data-slot="changes">
-                          <span className="p-chip line">{r.action}</span> {s.text}
+                          <span className="p-chip line">{actionLabel(r.action)}</span> {s.text}
                         </td>
                         <td className="c-hide-sm">{r.reason ?? DASH}</td>
                         <td className="c-hide-sm">{ref ? <RequestRef value={ref} /> : DASH}</td>
