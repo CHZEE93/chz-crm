@@ -36,6 +36,9 @@ export const integrationRevisionPath = (revisionId: string) => `${INTEGRATION_LI
 
 export const DASH = '—';
 
+/** 요청을 가리키는 이름 = 견적 번호 + 개정 번호(PM 결정 — 별도 요청 번호·uuid는 화면에 내지 않는다). 형식은 견적 화면의 개정 표기와 같다 */
+export const requestLabel = (q: { quoteNumber: string; revisionNo: number }) => `${q.quoteNumber} 개정 ${q.revisionNo}`;
+
 // ---------------------------------------------------------------- 문구
 
 export const STATUS_TABS: readonly {

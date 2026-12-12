@@ -33,7 +33,7 @@ describe('목록 화면', () => {
   it('열·상태 칩(견적 화면과 같은 이름)·외부 참조·모의 주문, 최신순 요청', async () => {
     const { fake } = renderIntegrations();
     await rowsLoaded();
-    expect([...document.querySelectorAll('th')].map((th) => th.textContent?.replace(/[↑↓↕]/g, '').trim())).toEqual(['요청 ID', '상태', '견적', '고객사', '시도', '외부 참조', '요청 시각']);
+    expect([...document.querySelectorAll('th')].map((th) => th.textContent?.replace(/[↑↓↕]/g, '').trim())).toEqual(['견적', '상태', '고객사', '시도', '외부 참조', '요청 시각']);
     expect(rowIds()).toEqual(['ir-31', 'ir-30', 'ir-29', 'ir-28', 'ir-27', 'ir-26']);
     const chip = (id: string) => document.querySelector(`tr[data-row-id="${id}"] [data-chip="erp"]`)?.textContent?.trim();
     expect(chip('ir-31')).toBe('⚠ ERP 조치 필요');
@@ -108,9 +108,9 @@ describe('목록 화면', () => {
     const u = user();
     const { router } = renderIntegrations();
     await rowsLoaded();
-    await u.click(within(document.querySelector('tr[data-row-id="ir-31"]') as HTMLElement).getByRole('link', { name: 'ir-31' }));
+    await u.click(within(document.querySelector('tr[data-row-id="ir-31"]') as HTMLElement).getByRole('link', { name: 'Q-0001 개정 1' }));
     await waitFor(() => expect(router.state.location.search).toContain('request=ir-31'));
-    expect(await screen.findByRole('dialog', { name: /요청 ir-31/ })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: /연동 요청 Q-0001 개정 1/ })).toBeTruthy();
     await u.keyboard('{Escape}');
     await waitFor(() => expect(router.state.location.search).not.toContain('request='));
   });

@@ -69,6 +69,23 @@ async function hscroll(page, label) {
   return h;
 }
 
+/** 서랍 안 가로 넘침 0 + 행별 매핑 버튼이 서랍 안에 온전히 보인다(문제 문구 포함 표가 잘리지 않음) */
+async function drawerFit(page, label) {
+  const r = await page.evaluate(() => {
+    const body = document.querySelector('.c-drawer-b');
+    const box = document.querySelector('.c-drawer-b').getBoundingClientRect();
+    const wraps = [...document.querySelectorAll('[data-slot="integration-body"] .c-tablewrap')].map((w) => w.scrollWidth > w.clientWidth + 1);
+    const btns = [...document.querySelectorAll('[data-action="map-line"], [data-action="map-customer"]')].map((b) => {
+      const x = b.getBoundingClientRect();
+      return x.width > 0 && x.left >= box.left - 1 && x.right <= box.right + 1;
+    });
+    return { body: body.scrollWidth > body.clientWidth + 1, inner: document.querySelector('[data-slot="integration-body"]').scrollWidth > document.querySelector('[data-slot="integration-body"]').clientWidth + 1, wraps, btns };
+  });
+  if (r.body || r.inner || r.wraps.some(Boolean)) fail(`서랍 안 가로 넘침 ${label}: ${JSON.stringify(r)}`);
+  if (r.btns.length < 3 || !r.btns.every(Boolean)) fail(`서랍의 매핑 버튼이 안 보이거나 잘림 ${label}: ${JSON.stringify(r.btns)}`);
+  return r.btns.length;
+}
+
 const listReady = (page) => page.waitForFunction(() => document.querySelector('[data-state-region="integration-list"]')?.getAttribute('data-state') == null && !!document.querySelector('tr[data-row-id]'));
 const drawerReady = (page) => page.waitForSelector('[data-slot="integration-body"]');
 
@@ -104,6 +121,8 @@ async function main() {
         await drawerReady(page);
         await page.mouse.move(2, 2);
         const h2 = await hscroll(page, `${label} 서랍`);
+        const nb = await drawerFit(page, `${label} 서랍`);
+
         const n2 = await scan(page, `${label} 서랍`);
         await page.screenshot({ path: path.join(SHOTS, `integration-drawer-${theme}-${width}.png`), fullPage: false });
         await ctx.close();

@@ -5,7 +5,7 @@
  * · 서랍 `request=<id>`(요청 id 딥링크 — 새로고침·링크 공유에서 같은 서랍).
  * 목록은 cursor라 서버가 건수를 주지 않는다 → 머리에 건수·`조치 필요 n건` 집계를 그리지 않는다. `더 보기`로 다음 쪽을 이어 붙인다.
  *
- * 열(Frontend 결정): 요청 ID | 상태 | 견적 | 고객사 | 시도 | 외부 참조 | 요청 시각. 견적·고객사는 글자만(연동 운영자에게 견적 화면 링크를 두지 않는다 — §9.3).
+ * 열(PM 결정: 요청 번호 대신 견적 번호 + 개정): 견적 | 상태 | 고객사 | 시도 | 외부 참조 | 요청 시각. 견적·고객사는 글자만(연동 운영자에게 견적 화면 링크를 두지 않는다 — §9.3).
  * 재개·매핑 정정은 서랍에서(availableActions). 성공 뒤 서랍·목록은 서버 값으로 갱신하고 초점은 `useSettleFocus`.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ import {
   ACTION_CODE_LABEL,
   DASH,
   DEFAULT_SORT,
+  requestLabel,
   INTEGRATION_LIST_PATH,
   INTEGRATION_RESOURCE,
   INTEGRATION_TEXT,
@@ -70,7 +71,7 @@ type Flow =
 
 function columns(tz: string | undefined): GridColumn<IntegrationRequestItem>[] {
   return [
-    { id: 'id', header: '요청 ID', cell: (r, ctx) => ctx.link(r.id) },
+    { id: 'id', header: '견적', cell: (r, ctx) => ctx.link(requestLabel(r.quotation)) },
     // 외부 참조·모의 주문은 아래 `외부 참조` 열에 — 칩에는 넘기지 않는다(같은 값이 두 번 보이지 않게)
     {
       id: 'status',
@@ -85,12 +86,6 @@ function columns(tz: string | undefined): GridColumn<IntegrationRequestItem>[] {
           }}
         />
       ),
-    },
-    {
-      id: 'quote',
-      header: '견적',
-      hideSm: true,
-      cell: (r) => `${r.quotation.quoteNumber} 개정 ${r.quotation.revisionNo}`,
     },
     {
       id: 'customer',

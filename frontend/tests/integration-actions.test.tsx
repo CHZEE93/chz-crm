@@ -14,7 +14,7 @@ beforeEach(setupDom);
 afterEach(() => cleanup());
 
 const user = () => userEvent.setup({ delay: null });
-const drawer = () => screen.findByRole('dialog', { name: /요청 ir-/ });
+const drawer = () => screen.findByRole('dialog', { name: /연동 요청 Q-/ });
 const retryCalls = (f: ReturnType<typeof createIntegrationFake>) => calls(f, 'POST', /actions\/retry$/);
 const putCalls = (f: ReturnType<typeof createIntegrationFake>) => calls(f, 'PUT', /\/mappings$/);
 const open = async (id: string, fake = createIntegrationFake()) => {
@@ -33,18 +33,21 @@ describe('서랍 — 상태별 표시', () => {
     expect(banner.textContent).toContain('행 2: 품목 P-1002가 ERP에 없습니다.');
     expect(banner.textContent).toContain('시도 1회');
     expect(banner.textContent).toContain('마지막 시도 2026-12-11 10:00');
-    expect(banner.textContent).toContain('요청 참조 ir-31');
+    expect(banner.textContent).toContain('요청 참조 Q-0001 개정 1');
     expect(document.querySelector('[data-attempt="1"]')!.textContent).toContain('자동');
     expect(document.querySelector('[data-attempt="1"]')!.textContent).toContain('조치 필요');
-    const problem = document.querySelector('tr[data-line="2"]')!;
+    const problem = document.querySelector('tbody[data-line="2"]')!;
     expect(problem.hasAttribute('data-problem')).toBe(true);
     expect(problem.textContent).toContain('품목 P-1002가 ERP에 없습니다.');
-    expect(document.querySelector('tr[data-line="1"]')!.hasAttribute('data-problem')).toBe(false);
+    expect(document.querySelector('tbody[data-line="1"]')!.hasAttribute('data-problem')).toBe(false);
     expect(screen.getByText('이 매핑은 이후 다른 요청에도 적용됩니다.')).toBeTruthy();
     // 영업 메모·증빙·식별자는 보이지 않는다, 견적으로 가는 링크도 없다
     const text = document.body.textContent ?? '';
     for (const hidden of ['key-hidden-from-ui', 'event-hidden-from-ui', 'hash-hidden-from-ui']) expect(text).not.toContain(hidden);
     expect(within(await drawer()).queryByRole('link')).toBeNull();
+    // 요청 id(uuid)는 화면 글자로 나오지 않는다 — 요청은 견적 번호 + 개정 번호로 가리킨다
+    expect((await drawer()).textContent).not.toContain('ir-31');
+    expect((await drawer()).textContent).toContain('연동 요청 Q-0001 개정 1');
   });
 
   it('재시도 대기: 자동 재시도 안내 + 서버가 준 다음 시도 시각, 시도 이력의 오류', async () => {
@@ -132,6 +135,19 @@ describe('수동 재개', () => {
     expect(b!.headers.idempotencyKey).toBe(a!.headers.idempotencyKey);
   });
 
+  it('매핑 정정: 409(처리 중)는 422보다 먼저 — 잘못된 값이어도 INTEGRATION_NOT_RETRYABLE', async () => {
+    const u = user();
+    const { fake } = await open('ir-31');
+    await u.click(within(document.querySelector('tbody[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
+    const dlg = await screen.findByRole('dialog', { name: /매핑을 등록합니다/ });
+    await u.type(within(dlg).getByLabelText(/대상 Item/), 'ITM-TAKEN');
+    await u.type(within(dlg).getByLabelText(/동등 단위/), 'SET');
+    fake.requestById('ir-31').status = 'PROCESSING';
+    await u.click(within(dlg).getByRole('button', { name: '매핑 등록' }));
+    expect(await within(dlg).findByText(/지금은 재시도할 수 없는 요청입니다/)).toBeTruthy();
+    expect(within(dlg).queryByText('이미 다른 품목에 연결된 ERP ID입니다.')).toBeNull();
+  });
+
   it('이중 제출은 한 번만 나간다', async () => {
     const u = user();
     const { fake } = await open('ir-31');
@@ -179,7 +195,7 @@ describe('매핑 정정', () => {
   it('품목 행: 현재 값이 채워지고 변경이 있어야 저장 — PUT 본문·If-Match, 성공하면 문제 표시가 풀린다', async () => {
     const u = user();
     const { fake } = await open('ir-31');
-    await u.click(within(document.querySelector('tr[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
+    await u.click(within(document.querySelector('tbody[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
     const dlg = await screen.findByRole('dialog', { name: /감속기 B.*매핑을 등록합니다/ });
     expect(within(dlg).getByText('이 매핑은 이후 다른 요청에도 적용됩니다.')).toBeTruthy();
     expect(within(dlg).getByText(/수량 환산이 필요한 매핑은 여기서 처리할 수 없습니다/)).toBeTruthy();
@@ -194,9 +210,9 @@ describe('매핑 정정', () => {
     const [req] = putCalls(fake);
     expect(req!.headers.ifMatch).toBe('"4"');
     expect(req!.body).toEqual({ lines: [{ lineNo: 2, erpItemId: 'ITM-2', erpUom: 'SET' }] });
-    await waitFor(() => expect(document.querySelector('tr[data-line="2"]')!.hasAttribute('data-problem')).toBe(false));
-    expect(document.querySelector('tr[data-line="2"]')!.textContent).toContain('ITM-2');
-    expect(within(document.querySelector('tr[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 정정/ })).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('tbody[data-line="2"]')!.hasAttribute('data-problem')).toBe(false));
+    expect(document.querySelector('tbody[data-line="2"]')!.textContent).toContain('ITM-2');
+    expect(within(document.querySelector('tbody[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 정정/ })).toBeTruthy();
     await waitFor(() => expect(document.activeElement?.id).toBe('integration-summary'));
     expect(putCalls(fake)[0]!.headers.idempotencyKey).toBeNull(); // 선택 헤더 — 보내지 않는다
   });
@@ -204,7 +220,7 @@ describe('매핑 정정', () => {
   it('정정은 현재 값이 채워진 채 열리고, 바꾸지 않으면 저장할 수 없다', async () => {
     const u = user();
     await open('ir-31');
-    await u.click(within(document.querySelector('tr[data-line="1"]') as HTMLElement).getByRole('button', { name: /매핑 정정/ }));
+    await u.click(within(document.querySelector('tbody[data-line="1"]') as HTMLElement).getByRole('button', { name: /매핑 정정/ }));
     const dlg = await screen.findByRole('dialog', { name: /모터 A.*매핑을 정정합니다/ });
     expect((within(dlg).getByLabelText(/대상 Item/) as HTMLInputElement).value).toBe('ITM-1');
     expect((within(dlg).getByLabelText(/동등 단위/) as HTMLInputElement).value).toBe('EA');
@@ -228,7 +244,7 @@ describe('매핑 정정', () => {
   it('422: 이미 다른 품목·고객에 연결된 ERP ID — 서버 필드 메시지를 해당 칸 아래에(코드 문구에 기대지 않는다)', async () => {
     const u = user();
     await open('ir-31');
-    await u.click(within(document.querySelector('tr[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
+    await u.click(within(document.querySelector('tbody[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
     const dlg = await screen.findByRole('dialog', { name: /매핑을 등록합니다/ });
     await u.type(within(dlg).getByLabelText(/대상 Item/), 'ITM-TAKEN');
     await u.type(within(dlg).getByLabelText(/동등 단위/), 'SET');
@@ -250,7 +266,7 @@ describe('매핑 정정', () => {
   it('409(처리 중·성공으로 바뀜): 창 안 배너 / 412: 최신 내용 불러오기 뒤 새 version으로', async () => {
     const u = user();
     const { fake } = await open('ir-31');
-    await u.click(within(document.querySelector('tr[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
+    await u.click(within(document.querySelector('tbody[data-line="2"]') as HTMLElement).getByRole('button', { name: /매핑 등록/ }));
     const dlg = await screen.findByRole('dialog', { name: /매핑을 등록합니다/ });
     await u.type(within(dlg).getByLabelText(/대상 Item/), 'ITM-2');
     await u.type(within(dlg).getByLabelText(/동등 단위/), 'SET');

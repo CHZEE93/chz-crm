@@ -1,7 +1,7 @@
 /**
  * 연동 요청 서랍 (V7-FE, screen-spec §9.3) — 목록 행을 누르면 오른쪽에서 여는 480 서랍(FE-03d `Drawer`). 영역 이름 `integration-detail`.
  *
- *   머리   요청 ID · 상태 칩(ErpStatusChip — 견적 화면과 같은 이름·표현)
+ *   머리   견적 번호 + 개정 · 상태 칩(ErpStatusChip — 견적 화면과 같은 이름·표현)
  *   배너   조치 필요·재시도 대기: 오류 요약(서버 actionMessage) + 할 일(actionGuidance) + 시도 횟수 + 마지막 시도 시각 + 요청 참조 (+ 서버가 준 세부 항목)
  *   본문   요약(견적·고객·금액·외부 참조·모의 주문·다음 시도) → 시도 이력 → 품목 매핑 표(문제 품목에 `매핑 등록`/`매핑 정정`, 고객 매핑 한 줄)
  *   푸터   `재시도`(availableActions.retry — 항목이 없으면 버튼 없음, enabled:false면 비활성 + 사유)
@@ -26,6 +26,7 @@ import {
   RESULT_LABEL,
   TRIGGER_LABEL,
   findAction,
+  requestLabel,
   lastAttempt,
   useApi,
   type IntegrationRequestDetail,
@@ -66,7 +67,7 @@ export function IntegrationDrawer({ item, id, onClose, onRetry, onMapping }: Int
 
   return (
     <Drawer
-      title={`요청 ${id}`}
+      title={head ? `연동 요청 ${requestLabel(head.quotation)}` : '연동 요청'}
       status={
         head ? (
           <ErpStatusChip
@@ -116,11 +117,6 @@ export function IntegrationDrawer({ item, id, onClose, onRetry, onMapping }: Int
             <Banner d={d} lastAt={last ? (last.finishedAt ?? last.startedAt) : null} tz={tz} />
             <Defs
               items={[
-                { label: '요청 ID', value: d.id },
-                {
-                  label: '견적',
-                  value: `${d.quotation.quoteNumber} 개정 ${d.quotation.revisionNo}`,
-                },
                 {
                   label: '고객사',
                   value: `${d.customer.name} (${d.customer.accountNumber})`,
@@ -192,7 +188,7 @@ function Banner({ d, lastAt, tz }: { d: IntegrationRequestDetail; lastAt: string
           ))}
           {d.actionDetail?.message && <span>{d.actionDetail.message}</span>}
           <span data-slot="banner-meta">
-            시도 {d.attempts.length}회{lastAt ? ` · 마지막 시도 ${stampIn(lastAt, tz)}` : ''} · 요청 참조 {d.id}
+            시도 {d.attempts.length}회{lastAt ? ` · 마지막 시도 ${stampIn(lastAt, tz)}` : ''} · 요청 참조 {requestLabel(d.quotation)}
           </span>
         </div>
       </div>
@@ -220,8 +216,7 @@ function Attempts({ d, tz }: { d: IntegrationRequestDetail; tz?: string }) {
           <table className="p-table" aria-label="시도 이력">
             <thead>
               <tr>
-                <th scope="col">번호</th>
-                <th scope="col">구분</th>
+                <th scope="col">번호·구분</th>
                 <th scope="col">시작</th>
                 <th scope="col">결과</th>
               </tr>
@@ -231,8 +226,7 @@ function Attempts({ d, tz }: { d: IntegrationRequestDetail; tz?: string }) {
                 .sort((a, b) => b.attemptNo - a.attemptNo)
                 .map((a) => (
                   <tr key={a.attemptNo} data-attempt={a.attemptNo}>
-                    <td>{a.attemptNo}</td>
-                    <td>{TRIGGER_LABEL[a.trigger]}</td>
+                    <td>{a.attemptNo} {TRIGGER_LABEL[a.trigger]}</td>
                     <td>{stampIn(a.startedAt, tz)}</td>
                     <td>
                       {a.result ? RESULT_LABEL[a.result] : '진행 중'}
@@ -276,49 +270,44 @@ function MappingTable({ d, canMap, reason, onMapping }: { d: IntegrationRequestD
         <table className="p-table" aria-label="품목 매핑">
           <thead>
             <tr>
-              <th scope="col">품목</th>
+              <th scope="col">품목 코드</th>
               <th scope="col">계약 단위</th>
               <th scope="col">대상 Item</th>
               <th scope="col">대상 단위</th>
-              <th scope="col">문제</th>
-              {canMap && (
-                <th scope="col">
-                  <span className="c-sr">매핑</span>
-                </th>
-              )}
             </tr>
           </thead>
-          <tbody>
-            {d.lines.map((l) => {
-              const problem = lineProblem(d, l);
-              const mapped = !!l.mapping.erpItemId;
-              return (
-                <tr key={l.lineNo} data-line={l.lineNo} data-problem={problem ? '' : undefined}>
-                  <td>
-                    {l.productCode} {l.productName}
-                  </td>
+          {d.lines.map((l) => {
+            const problem = lineProblem(d, l);
+            const mapped = !!l.mapping.erpItemId;
+            // 한 품목 = 두 줄: 값 다섯 칸 + 아래 줄에 문제 문구(줄바꿈)와 매핑 등록·정정 — 서랍 폭 안에서 가로 스크롤 없이
+            return (
+              <tbody key={l.lineNo} data-line={l.lineNo} data-problem={problem ? '' : undefined}>
+                <tr>
+                  <td>{l.productCode}</td>
                   <td>{l.uomCode}</td>
                   <td>{l.mapping.erpItemId ?? DASH}</td>
                   <td>{l.mapping.erpUom ?? DASH}</td>
-                  <td>{problem ?? DASH}</td>
-                  {canMap && (
-                    <td>
+                </tr>
+                <tr data-slot="line-problem">
+                  <td colSpan={4}>
+                    <span className="c-banner-body">명칭 {l.productName} · 문제: {problem ?? DASH}</span>
+                    {canMap && (
                       <button
                         className="p-btn"
                         type="button"
                         onClick={() => onMapping({ kind: 'line', line: l })}
                         data-action="map-line"
-                        data-focus-key={`map-line-${l.lineNo}`}
-                        aria-label={`${l.productCode} ${mapped ? '매핑 정정' : '매핑 등록'}`}
+                        data-focus-key={'map-line-' + l.lineNo}
+                        aria-label={l.productCode + ' ' + (mapped ? '매핑 정정' : '매핑 등록')}
                       >
                         {mapped ? '매핑 정정' : '매핑 등록'}
                       </button>
-                    </td>
-                  )}
+                    )}
+                  </td>
                 </tr>
-              );
-            })}
-          </tbody>
+              </tbody>
+            );
+          })}
         </table>
       </div>
     </section>

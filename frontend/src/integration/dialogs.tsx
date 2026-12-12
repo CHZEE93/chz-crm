@@ -10,7 +10,7 @@ import { useRef, useState } from 'react';
 import type { ApiResponse, Submission as PostSubmission } from '../api/client';
 import { ConfirmDialog, ModalForm, TextField, useAppForm } from '../forms';
 import type { FocusTarget } from '../ui/focus';
-import { INTEGRATION_TEXT, prepareMappings, prepareRetry, useApi, type IntegrationRequestDetail } from './api';
+import { INTEGRATION_TEXT, requestLabel, prepareMappings, prepareRetry, useApi, type IntegrationRequestDetail } from './api';
 
 type Line = IntegrationRequestDetail['lines'][number];
 
@@ -63,7 +63,7 @@ export function RetryDialog({ detail, onClose, onDone, onReload, returnFocus }: 
   );
   return (
     <ConfirmDialog
-      title="ERP 수주 요청을 다시 시도합니다."
+      title={`${requestLabel(detail.quotation)}의 ERP 수주 요청을 다시 시도합니다.`}
       icon
       body={<p className="p-hint">{INTEGRATION_TEXT.retryNote}</p>}
       reason={{
