@@ -49,6 +49,13 @@ export const MESSAGES_KO = {
   // V4-FE-b: 종결 대상(전환 완료·부적격 Lead, 성공·실패 영업기회)에 새 Task를 붙이려 함 — 원인 + 다음 조치. screen-spec §10 표에는 아직 없다(문서 반영은 Architect 묶음)
   'error.taskTargetClosed': '종결된 대상에는 새 Task를 만들 수 없습니다. 진행 중인 대상을 선택해주세요.',
   'error.integrationNotRetryable': '지금은 재시도할 수 없는 요청입니다. 최신 상태를 확인해주세요.',
+  // V9-FE 시스템 관리 409 6개(PM 승인 2026-12-12) — screen-spec §10 표에는 아직 없다(문서 반영은 Architect 묶음). 원인 + 다음 조치. 이름이 바뀌면 이 블록과 아래 RESPONSE_CODES 한 곳만 고친다
+  'error.lastAdminRequired': '마지막 운영 관리자라 비활성화하거나 관리자 역할을 뺄 수 없습니다. 다른 사용자에게 관리자 역할을 먼저 부여해주세요.',
+  'error.selfChangeForbidden': '자기 자신의 역할과 상태는 바꿀 수 없습니다. 다른 운영 관리자에게 요청해주세요.',
+  'error.systemCodeProtected': '시스템 코드는 삭제하거나 코드·메모 필수 설정을 바꿀 수 없습니다. 표시명과 순서는 바꿀 수 있습니다.',
+  'error.codeInUse': '사용 중인 코드는 삭제할 수 없습니다. 대신 사용 안 함으로 바꿔주세요.',
+  'error.baseCurrencyLocked': '영업기회나 견적이 있어 기준 통화를 바꿀 수 없습니다.',
+  'error.emailAlreadyRegistered': '이미 등록된 이메일입니다. 다른 이메일을 입력해주세요.',
   // 버튼
   'action.reload': '최신 내용 불러오기', // screen-spec §10 동시 수정
   'action.refresh': '새로고침', // screen-spec §10 중복 요청
@@ -176,6 +183,13 @@ export const RESPONSE_CODES: Readonly<Record<string, CodeDef>> = {
   TASK_TARGET_CLOSED: { status: 409, display: 'field', messageKey: 'error.taskTargetClosed' }, // 연결 칸. 버튼: CHOOSE_OPEN_TARGET → related[]의 진행 중 영업기회로 연결 바꾸기(Task 폼)
   INACTIVE_ASSIGNEE: { status: 409, display: 'field', messageKey: 'error.inactiveAssignee' },
   INTEGRATION_NOT_RETRYABLE: { status: 409, display: 'banner', messageKey: 'error.integrationNotRetryable', actionLabelKey: 'action.refresh' },
+  // V9-FE 시스템 관리(전부 409). 이메일 중복은 등록 모달에서 이메일 칸 아래(forms `fieldForCode`), 나머지는 배너·확인창
+  LAST_ADMIN_REQUIRED: { status: 409, display: 'banner', messageKey: 'error.lastAdminRequired' },
+  SELF_CHANGE_FORBIDDEN: { status: 409, display: 'banner', messageKey: 'error.selfChangeForbidden' },
+  SYSTEM_CODE_PROTECTED: { status: 409, display: 'banner', messageKey: 'error.systemCodeProtected' },
+  CODE_IN_USE: { status: 409, display: 'banner', messageKey: 'error.codeInUse' },
+  BASE_CURRENCY_LOCKED: { status: 409, display: 'banner', messageKey: 'error.baseCurrencyLocked' },
+  EMAIL_ALREADY_REGISTERED: { status: 409, display: 'field', messageKey: 'error.emailAlreadyRegistered' },
   // 412·428
   VERSION_CONFLICT: { status: 412, display: 'banner', messageKey: 'error.versionConflict' },
   PRECONDITION_REQUIRED: { status: 428, display: 'banner', messageKey: null, clientBug: true },

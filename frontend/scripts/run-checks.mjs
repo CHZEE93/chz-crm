@@ -34,6 +34,7 @@ export const CHECKS = [
   'accept-check',
   'quotation-check',
   'dashboard-check',
+  'admin-check',
 ];
 
 function fail(msg) {

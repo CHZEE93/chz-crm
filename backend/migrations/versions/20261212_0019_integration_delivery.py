@@ -10,8 +10,8 @@
   연동 요청 목록용 기업 범위 인덱스 `(company_id, created_at, id)`만 더한다(인덱스 선두 규칙 그대로).
 - 물리 삭제 금지: 시도 이력·Mock 주문은 런타임 역할의 DELETE·TRUNCATE를 회수한다. 매핑은 정정(UPDATE)만 한다.
 
-Revision ID: 0018
-Revises: 0017
+Revision ID: 0019
+Revises: 0018
 Create Date: 2026-12-12
 """
 
@@ -24,8 +24,8 @@ from sqlalchemy.dialects import postgresql
 from chz_crm.shared.db_roles import RUNTIME_ROLES
 from chz_crm.shared.migration_ops import enable_tenant_rls, run_as_owner
 
-revision: str = "0018"
-down_revision: str | None = "0017"
+revision: str = "0019"
+down_revision: str | None = "0018"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

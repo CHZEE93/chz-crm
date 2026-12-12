@@ -14,9 +14,11 @@ from fastapi import FastAPI
 
 from chz_crm.composition import assemble, registered_metadata
 from chz_crm.modules.activity.api.routes import build_router as build_activity_router
+from chz_crm.modules.audit.api.routes import build_router as build_audit_router
 from chz_crm.modules.catalog.api.routes import build_router as build_catalog_router
 from chz_crm.modules.customer.api.routes import build_router as build_customer_router
 from chz_crm.modules.iam import public as iam
+from chz_crm.modules.iam.api.admin_routes import build_router as build_admin_router
 from chz_crm.modules.iam.api.lookups import router as lookup_router
 from chz_crm.modules.iam.api.routes import install_auth
 from chz_crm.modules.integration.api.routes import build_router as build_integration_router
@@ -140,6 +142,8 @@ def create_app(
     app.include_router(build_quotation_router(), prefix=API_PREFIX)  # V6 견적 (C-08)
     app.include_router(build_reporting_router(), prefix=API_PREFIX)  # V8 대시보드 집계 (C-13)
     app.include_router(build_integration_router(), prefix=API_PREFIX)  # V7 ERP 연동 (C-11·C-12)
+    app.include_router(build_admin_router(), prefix=API_PREFIX)  # V9 시스템 관리 (C-14)
+    app.include_router(build_audit_router(), prefix=API_PREFIX)  # V9 감사 기록 조회
     app.include_router(
         lookup_router, prefix=API_PREFIX
     )  # V1-BE-b 입력 폼 조회 (구성원·코드·단위·세율)

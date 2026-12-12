@@ -50,6 +50,8 @@ def call(
     path = endpoint.path
     if endpoint.path_fill is not None:
         path = path.replace(path[path.index("{") : path.index("}") + 1], endpoint.path_fill)
+    elif endpoint.path_for is not None:
+        path = endpoint.path_for(target_id or (record.id if record is not None else new_id()))
     elif endpoint.targets_record:
         rid = target_id or (record.id if record is not None else new_id())
         path = path.replace(path[path.index("{") : path.index("}") + 1], str(rid), 1)

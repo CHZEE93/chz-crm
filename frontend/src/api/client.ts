@@ -210,6 +210,11 @@ export class ApiClient {
     return this.request<T>('PUT', path, { ...options, body: JSON.stringify(body), ifMatch: ifMatchValue(target) });
   }
 
+  /** 삭제(공통 코드 값) — `If-Match` 필수, 응답 204(본문 없음) */
+  delete(path: string, target: Versioned, options: RequestOptions = {}): Promise<ApiResponse<null>> {
+    return this.request<null>('DELETE', path, { ...options, ifMatch: ifMatchValue(target) });
+  }
+
   /**
    * 키도 버전도 없는 POST: 저장하지 않는 계산(`/quotations/calculate`), 로그인·로그아웃 등.
    * 생성·행위에는 쓰지 않는다 — `prepareCreate`/`prepareAction`.
@@ -243,7 +248,7 @@ export class ApiClient {
   }
 
   private async request<T>(
-    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     path: string,
     o: RequestOptions & { body?: string; ifMatch?: string | null; idempotencyKey?: string },
   ): Promise<ApiResponse<T>> {
