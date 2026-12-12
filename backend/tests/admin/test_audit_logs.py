@@ -134,7 +134,8 @@ def test_cursor_and_limit_errors(env: Env) -> None:
     assert admin.get(AUDIT, limit=201).status_code == 400
     assert admin.get(AUDIT, limit=201).json()["code"] == "PAGE_SIZE_EXCEEDED"
     assert admin.get(AUDIT, limit=0).status_code == 400
-    assert admin.get(AUDIT, sort="actor").status_code == 400
+    bad_sort = admin.get(AUDIT, sort="actor")
+    assert bad_sort.status_code == 400 and bad_sort.json()["code"] == "INVALID_SORT"
     # 기준 정렬을 바꾼 커서는 거부한다
     page = admin.get(AUDIT, limit=1).json()
     if page["nextCursor"]:
