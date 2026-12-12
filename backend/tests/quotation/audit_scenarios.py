@@ -269,6 +269,11 @@ def _accept(ctx: ScenarioContext) -> UUID:
     return _revision_id(ctx, quotation_id)
 
 
+def accepted_revision(ctx: ScenarioContext) -> UUID:
+    """실제 수락 경로로 수락된 개정 id(연동 감사 시나리오가 수주 요청을 만들 때 쓴다)."""
+    return _accept(ctx)
+
+
 def _owner_sync(ctx: ScenarioContext) -> UUID:
     assert ctx.peer_user_id is not None
     quotation_id = create(ctx)

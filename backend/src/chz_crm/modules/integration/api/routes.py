@@ -4,6 +4,7 @@
 - 권한: 조회 `integration.read`, 재개 `integration.retry`, 매핑 정정 `integration.mapping.manage` — 기본 역할 중
   연동 운영자(`INTEGRATION_OPERATOR`)만 갖는다(COMPANY). 범위는 같은 기업 전체(소유자 없음).
 - `GET /integration/requests` — cursor 목록(`limit`·`cursor` → `nextCursor`), 기본 정렬 `-createdAt`.
+- `GET /integration/requests/summary` — 상태별 건수(탭), 목록 필터 중 `status` 제외.
 - `GET /integration/requests/{id}` — 단건 + `ETag`: 시도 이력·조치 사유 코드·문구·현재/마지막 매핑·`availableActions`
   (`retry`·`update-mappings`).
 - `PUT /integration/requests/{id}/mappings` — 매핑 등록·정정. `If-Match` 필수(요청 `version`), 성공하면 +1.
@@ -31,6 +32,7 @@ from chz_crm.modules.integration.application.dto import (
     IntegrationMappingsIn,
     IntegrationRequestDetail,
     IntegrationRequestItem,
+    IntegrationRequestSummaryOut,
     IntegrationRetryIn,
 )
 from chz_crm.shared.command import (
@@ -93,6 +95,27 @@ def build_router() -> APIRouter:
             return query.to_cursor_page(items, next_cursor).to_json()
 
         return JSONResponse(uow.run(fn))
+
+    summary_extra = service.REQUEST_SUMMARY.openapi_extra()
+    summary_extra["parameters"] = [
+        p for p in summary_extra["parameters"] if p["name"] not in service.SUMMARY_HIDDEN_PARAMS
+    ]
+
+    # `/{request_id}`보다 먼저 등록한다(경로 `summary`가 id 자리로 해석되지 않게)
+    @router.get(
+        f"{REQUESTS}/summary",
+        response_model=IntegrationRequestSummaryOut,
+        responses=problem_responses(400, 401, 403),
+        openapi_extra=summary_extra,
+    )
+    def request_summary(
+        auth: Annotated[iam.Authorization, Depends(INTEGRATION_READ)],
+        query: Annotated[ListQuery, Depends(service.REQUEST_SUMMARY.parse_request)],
+        uow: UnitOfWorkDep,
+    ) -> JSONResponse:
+        """상태별 건수(탭): `{total, byStatus: [{status, count}]}` — 모든 상태, 0 포함. 목록과 같은 필터(`q`·`isMock`·
+        `createdAt`·`actionCode`·`sourceRevisionId`)를 받고 `status`는 받지 않는다."""
+        return JSONResponse(uow.run(lambda s: service.status_counts(s, query, auth).to_json()))
 
     @router.get(
         REQUEST,

@@ -20,7 +20,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from chz_crm.modules.customer.application import duplicates as dup
 from chz_crm.modules.customer.application import errors as err
-from chz_crm.modules.customer.application import inputs
+from chz_crm.modules.customer.application import events, inputs
 from chz_crm.modules.customer.application.access import ACCOUNT_SCOPE, row_level
 from chz_crm.modules.customer.application.dto import (
     AccountCreateIn,
@@ -213,6 +213,7 @@ def create_account(
     body: AccountCreateIn,
     *,
     allocate_number: Callable[[], str],
+    hooks: HookRegistry | None,
 ) -> Account:
     errors = inputs.Collector()
     name = inputs.text(body.name)
@@ -267,6 +268,7 @@ def create_account(
     session.add_all(_address_rows(account, body.addresses))
     session.flush()
     record_audit(session, "account.create", account)
+    events.notify(session, hooks, "CREATED", account)
     if overridden:
         record_audit(
             session,
@@ -287,7 +289,12 @@ _REGISTRATION_FIELDS = frozenset({"jurisdiction", "registration_type", "registra
 
 
 def update_account(
-    session: Session, authorization: iam.Authorization, account: Account, body: AccountPatchIn
+    session: Session,
+    authorization: iam.Authorization,
+    account: Account,
+    body: AccountPatchIn,
+    *,
+    hooks: HookRegistry | None,
 ) -> Account:
     """`account FOR UPDATE`를 잡은 뒤 부른다. 보관 고객은 편집할 수 없다(409 `ACCOUNT_ARCHIVED`)."""
     if account.status == ARCHIVED:
@@ -364,9 +371,9 @@ def update_account(
             session.flush()  # 부분 유일(기본 주소) 때문에 삭제를 먼저 내보낸다 (rules §11)
             session.add_all(_address_rows(account, items))
 
-    for key, value in changes.items():
-        if getattr(account, key) != value:
-            setattr(account, key, value)
+    changed_attrs = [k for k, v in changes.items() if getattr(account, k) != v]
+    for key in changed_attrs:
+        setattr(account, key, changes[key])
     if addresses_changed:
         # 주소만 바뀌어도 Account version을 올린다 (rules §10, 주소는 Account 집계의 일부)
         flag_modified(account, "updated_at")
@@ -391,6 +398,13 @@ def update_account(
             }
         )
     record_audit(session, "account.update", account, context=context)
+    events.notify(
+        session,
+        hooks,
+        "UPDATED",
+        account,
+        events.changed_contract_fields(changed_attrs, addresses=addresses_changed),
+    )
     return account
 
 
@@ -417,16 +431,20 @@ def archive_account(
     account.archived_at = now
     session.flush()
     record_audit(session, "account.archive", account)
+    events.notify(session, hooks, "DEACTIVATED", account)
     return account
 
 
-def reactivate_account(session: Session, account: Account) -> Account:
+def reactivate_account(
+    session: Session, account: Account, *, hooks: HookRegistry | None
+) -> Account:
     if account.status != ARCHIVED:
         raise err.invalid_transition("보관된 고객만 재활성화할 수 있습니다.")
     account.status = ACTIVE
     account.archived_at = None
     session.flush()
     record_audit(session, "account.reactivate", account)
+    events.notify(session, hooks, "UPDATED", account, ("status",))
     return account
 
 

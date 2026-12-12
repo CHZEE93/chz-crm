@@ -1596,6 +1596,23 @@ export type IntegrationRequestItem = {
 };
 
 /**
+ * IntegrationRequestSummaryOut
+ *
+ * `GET /integration/requests/summary` — 목록과 같은 필터(상태 제외)의 상태별 건수.
+ * 모든 상태를 0 포함해 고정 순서로.
+ */
+export type IntegrationRequestSummaryOut = {
+    /**
+     * Bystatus
+     */
+    byStatus: Array<StatusCountOut>;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * IntegrationRetryIn
  *
  * 수동 재개(ACTION_REQUIRED·RETRYABLE_FAILURE → PENDING). 사유는 감사에 남는다.
@@ -1627,6 +1644,10 @@ export type IntegrationSummary = {
      * Ismock
      */
     isMock: boolean;
+    /**
+     * Requestid
+     */
+    requestId: string;
     /**
      * Status
      */
@@ -4042,6 +4063,20 @@ export type StageSummaryOut = {
 };
 
 /**
+ * StatusCountOut
+ */
+export type StatusCountOut = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Status
+     */
+    status: 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'RETRYABLE_FAILURE' | 'ACTION_REQUIRED';
+};
+
+/**
  * StatusHistoryEntry
  *
  * 개정 상태 이력 한 건(시각 오름차순). 개정을 만들면 `fromStatus: null → DRAFT` 한 건.
@@ -6151,6 +6186,100 @@ export type ListRequestsApiV1IntegrationRequestsGetResponses = {
 };
 
 export type ListRequestsApiV1IntegrationRequestsGetResponse = ListRequestsApiV1IntegrationRequestsGetResponses[keyof ListRequestsApiV1IntegrationRequestsGetResponses];
+
+export type RequestSummaryApiV1IntegrationRequestsSummaryGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 검색어.
+         */
+        q?: string;
+        /**
+         * actionCode 일치. 같은 키를 반복하면 IN.
+         */
+        actionCode?: Array<'UNMAPPED_CUSTOMER' | 'UNMAPPED_ITEM' | 'UOM_MISMATCH' | 'AMOUNT_MISMATCH' | 'REJECTED' | 'RETRY_EXHAUSTED'>;
+        /**
+         * actionCode ne.
+         */
+        'actionCode[ne]'?: 'UNMAPPED_CUSTOMER' | 'UNMAPPED_ITEM' | 'UOM_MISMATCH' | 'AMOUNT_MISMATCH' | 'REJECTED' | 'RETRY_EXHAUSTED';
+        /**
+         * actionCode IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'actionCode[in]'?: string;
+        /**
+         * sourceRevisionId 일치. 같은 키를 반복하면 IN.
+         */
+        sourceRevisionId?: Array<string>;
+        /**
+         * sourceRevisionId ne.
+         */
+        'sourceRevisionId[ne]'?: string;
+        /**
+         * sourceRevisionId IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'sourceRevisionId[in]'?: string;
+        /**
+         * isMock 일치. 같은 키를 반복하면 IN.
+         */
+        isMock?: Array<boolean>;
+        /**
+         * createdAt 일치. 같은 키를 반복하면 IN.
+         */
+        createdAt?: Array<string>;
+        /**
+         * createdAt ne.
+         */
+        'createdAt[ne]'?: string;
+        /**
+         * createdAt gt.
+         */
+        'createdAt[gt]'?: string;
+        /**
+         * createdAt gte.
+         */
+        'createdAt[gte]'?: string;
+        /**
+         * createdAt lt.
+         */
+        'createdAt[lt]'?: string;
+        /**
+         * createdAt lte.
+         */
+        'createdAt[lte]'?: string;
+        /**
+         * createdAt IN — 쉼표 구분 값(반복 가능), 최대 100개.
+         */
+        'createdAt[in]'?: string;
+    };
+    url: '/api/v1/integration/requests/summary';
+};
+
+export type RequestSummaryApiV1IntegrationRequestsSummaryGetErrors = {
+    /**
+     * 형식 오류·허용되지 않은 필터/정렬·페이지 크기 초과 (INVALID_FILTER, INVALID_SORT, PAGE_SIZE_EXCEEDED, …)
+     */
+    400: Problem;
+    /**
+     * 인증 필요·세션 만료 (UNAUTHENTICATED, SESSION_EXPIRED)
+     */
+    401: Problem;
+    /**
+     * 권한 없음·CSRF 토큰 없음·불일치 (FORBIDDEN, CSRF_FAILED)
+     */
+    403: Problem;
+};
+
+export type RequestSummaryApiV1IntegrationRequestsSummaryGetError = RequestSummaryApiV1IntegrationRequestsSummaryGetErrors[keyof RequestSummaryApiV1IntegrationRequestsSummaryGetErrors];
+
+export type RequestSummaryApiV1IntegrationRequestsSummaryGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntegrationRequestSummaryOut;
+};
+
+export type RequestSummaryApiV1IntegrationRequestsSummaryGetResponse = RequestSummaryApiV1IntegrationRequestsSummaryGetResponses[keyof RequestSummaryApiV1IntegrationRequestsSummaryGetResponses];
 
 export type GetRequestApiV1IntegrationRequestsRequestIdGetData = {
     body?: never;

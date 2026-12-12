@@ -6,6 +6,7 @@ import signal
 import threading
 from types import FrameType
 
+from chz_crm.modules.integration import public as integration
 from chz_crm.shared.clock import SystemClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db import Database
@@ -20,7 +21,10 @@ def main() -> None:
     configure_logging(settings.log_level)
     database = Database(settings)
     leader = LeaderLock(settings)
-    runner = WorkerRunner(settings, leader, PollingJobs(database).poll_once, SystemClock())
+    clock = SystemClock()
+    # ERP 연동 전달(V7): 어댑터는 설정 CRM_ERP_ADAPTER(mock|http), Mock 시나리오는 CRM_ERP_MOCK_SCENARIO
+    jobs = PollingJobs(database, integration.delivery_jobs(database, settings, clock))
+    runner = WorkerRunner(settings, leader, jobs.poll_once, clock)
 
     stop = threading.Event()
 

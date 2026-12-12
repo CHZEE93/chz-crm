@@ -231,6 +231,7 @@ def build_router() -> APIRouter:
                 allocate_number=lambda: iam.preallocate_number(
                     database, tenant=ctx.tenant, doc_type=iam.DocType.CUSTOMER, now=ctx.now
                 ),
+                hooks=_hooks(request),
             )
             return _account_result(ctx, account, status=201, hooks=_hooks(request))
 
@@ -259,7 +260,9 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            account = account_service.update_account(ctx.session, _auth(ctx), ctx.target, body)
+            account = account_service.update_account(
+                ctx.session, _auth(ctx), ctx.target, body, hooks=_hooks(request)
+            )
             return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(
@@ -320,7 +323,9 @@ def build_router() -> APIRouter:
             )
 
         def execute(ctx: CommandContext) -> CommandResult:
-            account = account_service.reactivate_account(ctx.session, ctx.target)
+            account = account_service.reactivate_account(
+                ctx.session, ctx.target, hooks=_hooks(request)
+            )
             return _account_result(ctx, account, hooks=_hooks(request))
 
         return runner.run(

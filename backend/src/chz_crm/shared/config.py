@@ -72,6 +72,22 @@ class Settings(BaseSettings):
     idempotency_purge_batch_size: int = Field(default=500, ge=1, le=10000)
     idempotency_purge_max_batches: int = Field(default=100, ge=1)
 
+    # ERP 연동 전달 (integration-contract §5.0·§6, owner-decisions B-3, V7 C-11).
+    # 자동 재시도 횟수(3)는 오너 결정 — 설정 아님.
+    #: ERP 어댑터: `mock`(MVP·개발·테스트) | `http`(실 ERP — 미구현, 고르면 Worker가 시작하지 않는다)
+    erp_adapter: Literal["mock", "http"] = "mock"
+    #: Mock 시나리오(integration-contract §6): ACCEPT(기본, 매핑 검사) · ACCEPT_THEN_LOSE_RESPONSE · FAIL_N_TIMES:<n> ·
+    #: UNMAPPED_ITEM · UOM_MISMATCH · AMOUNT_MISMATCH · REJECT · CRASH_DURING_PROCESSING. 형식 오류면 시작하지 않는다
+    erp_mock_scenario: str = "ACCEPT"
+    #: 자동 재시도 지연(초) — 1·2·3번째 실패 뒤. 예: CRM_INTEGRATION_RETRY_BACKOFF_SECONDS='[60,300,900]'
+    integration_retry_backoff_seconds: tuple[int, int, int] = (60, 300, 900)
+    #: 재시도 지연에 더하는 무작위 지터 상한(초, 0~이 값)
+    integration_retry_jitter_seconds: int = Field(default=30, ge=0)
+    #: 점유 만료(초): PROCESSING이 이 시간을 넘으면 Worker가 회수한다(CLAIM_EXPIRED)
+    integration_claim_timeout_seconds: int = Field(default=300, ge=1)
+    #: 한 번의 폴링에서 처리하는 최대 건수(수주 요청·알림 이벤트 각각)
+    integration_batch_size: int = Field(default=20, ge=1, le=500)
+
     # 인증·세션 (ADR-012, owner-decisions §6). 모두 설정 값.
     #: 유휴 만료(분). 마지막 활동 뒤 이 시간이 지나면 401 SESSION_EXPIRED (DE-1: 30분)
     session_idle_timeout_minutes: int = Field(default=30, ge=1)

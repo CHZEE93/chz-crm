@@ -175,6 +175,7 @@ def test_accept_records_acceptance_won_and_request_in_one_transaction(env: Env) 
     assert "evidence" not in str(event["payload"]).lower()
     # 단건 연동 요약(견적·기회)
     integration = {
+        "requestId": str(request["id"]),
         "status": "PENDING",
         "actionCode": None,
         "externalOrderRef": None,

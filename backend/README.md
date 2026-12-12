@@ -324,6 +324,32 @@ customer.ACCOUNT_ARCHIVE_GUARD
 - 0017이 보류 FK `integration_request.source_revision_id → quotation_revision`을 걸었다 — 큐 행 테스트는
   `tests/revision_rows.insert_revision`으로 실제 개정을 만든다.
 
+## ERP 연동 (V7, C-11·C-12)
+
+- API(연동 운영자만 — `integration.read`·`integration.retry`·`integration.mapping.manage`, COMPANY):
+  `GET /api/v1/integration/requests`(cursor)·`/{id}`(시도 이력·조치 사유 코드·문구·매핑·`availableActions`),
+  `PUT /{id}/mappings`(If-Match, ERP 고객·품목·단위 매핑 등록·정정 — 상업 스냅샷·해시 불변),
+  `POST /{id}/actions/retry`(If-Match + `Idempotency-Key` 필수, `{reason}`). 상태 불가는 409 `INTEGRATION_NOT_RETRYABLE`,
+  다른 고객·품목에 이미 연결된 ERP ID는 422 `EXTERNAL_ID_ALREADY_LINKED`.
+- **Worker 전달**(`integration.application.delivery`·`outbox`, 리더만): 후보 키를 교차 기업 SELECT로 고른 뒤 키마다
+  ① 점유(그 기업 컨텍스트, `FOR UPDATE SKIP LOCKED`, PROCESSING + 시도 행 + 이번 매핑) ② 트랜잭션 밖 전달(이전 시도가
+  있으면 `lookup` 먼저) ③ 조건부 결과 기록(`status = PROCESSING AND version = 점유 토큰`). 예상 못 한 예외는 결과 미상으로
+  기록하지 않고 점유 만료(기본 300초) 회수에 맡긴다. 자동 재시도는 최초 실패 후 3회(오너 결정, 설정 아님),
+  지연 `CRM_INTEGRATION_RETRY_BACKOFF_SECONDS`(기본 60·300·900) + 지터. 연동 실패가 견적 ACCEPTED·기회 WON을 되돌리는
+  경로는 없다.
+- **고객 이벤트**: customer의 필수 훅 `CUSTOMER_CHANGED_HANDLER`를 integration이 구현해 생성·연동 대상 필드 변경·보관·
+  재활성화마다 Outbox `crm.customer.created/updated/deactivated`(키 `account:{id}:v{version}`)를 같은 트랜잭션에 쓴다.
+  같은 aggregate는 `aggregate_version` 순으로만 나간다(앞 이벤트가 SENT가 아니면 보류).
+- **Mock ERP 재현 방법**(integration-contract §6 "설정으로 시나리오 전환, 테스트에서 주입"을 따른다): 어댑터는
+  `CRM_ERP_ADAPTER=mock|http`(http는 미구현 — Worker가 시작하지 않는다), 시나리오는 `CRM_ERP_MOCK_SCENARIO` 하나로 고른다 —
+  `ACCEPT`(기본)·`ACCEPT_THEN_LOSE_RESPONSE`·`FAIL_N_TIMES:<n>`·`UNMAPPED_ITEM`·`UOM_MISMATCH`·`AMOUNT_MISMATCH`·`REJECT`·
+  `CRASH_DURING_PROCESSING`(형식이 틀리면 Worker 시작 실패). 기본 `ACCEPT`에서도 매핑 값으로 사유가 재현된다: Mock의
+  **가상 ERP 마스터는 ID 형식 규칙**이다 — 고객 `ERP-C-<숫자 4~8자리>`, 품목 `ERP-I-<판매 단위>-<숫자 4~8자리>`(예:
+  `ERP-I-EA-0001`은 EA 품목). 매핑이 없거나 형식 밖이면 `UNMAPPED_CUSTOMER`/`UNMAPPED_ITEM`, 보낼 단위(`erpUom`, 없으면
+  계약 단위)가 품목 ID의 단위와 다르면 `UOM_MISMATCH`. `RETRY_EXHAUSTED` = `FAIL_N_TIMES:4`, `REJECTED` = `REJECT`.
+  테스트는 `MockErpAdapter(..., MockScenario.parse("…"))`를 직접 넣는다(운영 코드에 테스트 분기 없음).
+  Mock 주문은 `mock_erp_order`(키당 1건, `SO-MOCK-000001`…)에 저장된다.
+
 ## 실행 (저장소 루트에서)
 
 ```sh

@@ -10,7 +10,8 @@
   (`HookPoint.required_providers`, rules §4). 목록은 `sales`·`quotation`(V6 C-09).
 - 호출 규칙: 보관 트랜잭션이 `account FOR UPDATE`를 잡은 뒤 같은 세션으로 부른다(rules §3.2). 구현은 그 세션만 쓰고,
   자기 행을 잠가야 하면 전역 잠금 순서(account 다음)를 따른다.
-- 고객 이벤트(`crm.customer.*`, `CustomerChangedHandler`)는 V7(C-12)에서 선언한다(PM 결정) — 여기에 자리를 두지 않는다.
+- 고객 이벤트(`crm.customer.*`): 필수 훅 `CUSTOMER_CHANGED_HANDLER`(V7 C-12, 구현 = integration). 생성·연동 대상
+  필드 변경·보관(비활성화)·재활성화 트랜잭션이 Account `version` 확정(flush) 뒤 같은 세션으로 부른다.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from sqlalchemy.orm import Session
 from chz_crm.modules.customer.application.dto import AccountRefOut, ContactRef
 from chz_crm.modules.iam import public as iam
 from chz_crm.shared.api_model import AvailableAction
-from chz_crm.shared.hooks import HookPoint, HookRejection
+from chz_crm.shared.hooks import HookPoint, HookRegistry, HookRejection
 
 
 @runtime_checkable
@@ -39,6 +40,49 @@ class AccountArchiveGuard(Protocol):
     def check(
         self, session: Session, *, account_id: UUID, authorization: iam.Authorization
     ) -> HookRejection | None: ...
+
+
+CustomerChangeKind = Literal["CREATED", "UPDATED", "DEACTIVATED"]
+
+
+@dataclass(frozen=True)
+class CustomerChanged:
+    """고객(Account) 생성·연동 대상 변경·비활성화(보관) 사실 (integration-contract §3 `crm.customer.*`, V7 C-12).
+
+    `account_version`은 이 변경이 커밋될 때의 Account `version`(이벤트 멱등 키 `account:{id}:v{version}`).
+    `changed_fields`는 UPDATED에서만 — 연동 대상 필드의 계약 이름(`name`·`jurisdiction`·`registrationType`·
+    `registrationNo`·`phone`·`website`·`addresses`·`status`). 분류·대표 담당자·소유자 변경은 대상이 아니다."""
+
+    kind: CustomerChangeKind
+    account_id: UUID
+    account_version: int
+    changed_fields: tuple[str, ...] = ()
+
+
+@runtime_checkable
+class CustomerChangedHandler(Protocol):
+    """고객 변경을 같은 트랜잭션에서 받는다(rules §4 표 — Integration이 Outbox `crm.customer.*`를 기록).
+    예외는 그대로 올려 고객 변경 트랜잭션 전체를 롤백한다."""
+
+    def handle(self, session: Session, event: CustomerChanged) -> None: ...
+
+
+#: 필수 훅(rules §4, v1.0.5): 미등록이면 앱이 시작되지 않는다 — 고객 이벤트 기록이 조용히 빠지지 않게.
+CUSTOMER_CHANGED_HANDLER: HookPoint[CustomerChangedHandler] = HookPoint(
+    "customer.CustomerChangedHandler",
+    CustomerChangedHandler,
+    required=True,
+    required_providers=("integration",),
+)
+
+
+def account_event_snapshot(session: Session, account_id: UUID) -> dict[str, Any]:
+    """`crm.customer.*` 페이로드의 `customer` 부분(integration-contract §3.2) — ERP 고객 ID(매핑) 제외.
+
+    고객 식별·연락 대표값·주소만(담당자 개인정보·영업 메모·사용자 정의 필드 제외). 범위 검사 없음(변경 트랜잭션 안)."""
+    from chz_crm.modules.customer.application.events import account_event_snapshot as snap
+
+    return snap(session, account_id)
 
 
 #: 필수 훅(V3, PM 결정): 필수 구현 모듈 목록의 모듈이 모두 등록해야 앱이 시작된다. V3 = `sales`(열린 기회),
@@ -207,13 +251,17 @@ def create_account(
     new: NewAccount,
     *,
     allocate_number: Callable[[], str],
+    hooks: HookRegistry | None,
 ) -> AccountRef:
-    """고객 생성(등록 API와 같은 서비스). 확정 키 중복 409 `DUPLICATE_ACCOUNT`·`DUPLICATE_REQUIRES_ADMIN`,
+    """고객 생성(등록 API와 같은 서비스). `hooks`: 고객 이벤트 필수 훅(`CUSTOMER_CHANGED_HANDLER`) 레지스트리.
+    확정 키 중복 409 `DUPLICATE_ACCOUNT`·`DUPLICATE_REQUIRES_ADMIN`,
     약한 후보는 사유 필수(422 `REASON_REQUIRED`), 남의 소유 지정은 403, 비활성 소유자 409 `INACTIVE_ASSIGNEE`.
     소유자 `company_membership FOR SHARE`를 잡는다 — 잠금 순서상 호출자가 그 행을 먼저 잡아 두어야 한다."""
     from chz_crm.modules.customer.application import conversion
 
-    return conversion.create_account(session, authorization, new, allocate_number=allocate_number)
+    return conversion.create_account(
+        session, authorization, new, allocate_number=allocate_number, hooks=hooks
+    )
 
 
 def create_contact(
@@ -318,6 +366,7 @@ __all__ = [
     "ACCOUNT_ARCHIVE_GUARD",
     "ACCOUNT_RELATED_COUNTER",
     "CONTACT_RELATED_COUNTER",
+    "CUSTOMER_CHANGED_HANDLER",
     "RELATED_ACTION_PROVIDER",
     "AccountArchiveGuard",
     "AccountRef",
@@ -325,6 +374,9 @@ __all__ = [
     "AccountRelatedCounter",
     "ContactRef",
     "ContactRelatedCounter",
+    "CustomerChangeKind",
+    "CustomerChanged",
+    "CustomerChangedHandler",
     "Jurisdiction",
     "LinkedContact",
     "NewAccount",
@@ -332,6 +384,7 @@ __all__ = [
     "RegistrationTypeCode",
     "RelatedActionProvider",
     "account_commercial_snapshot",
+    "account_event_snapshot",
     "account_refs",
     "check_linkable_contact",
     "code_usage_guard",
