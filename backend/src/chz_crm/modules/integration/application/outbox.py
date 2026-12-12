@@ -122,14 +122,54 @@ class OutboxDelivery:
         self.recover_expired()
         done = 0
         for event_id, company_id in self.due_keys():
-            claimed = self.claim(event_id, company_id)
-            if claimed is None:
-                continue
-            done += 1
-            outcome = self.deliver(claimed)
-            if outcome is not None:
-                self.record(claimed, *outcome)
+            try:
+                claimed = self.claim(event_id, company_id)
+                if claimed is None:
+                    continue
+                done += 1
+                outcome = self.deliver(claimed)
+                if outcome is not None:
+                    self.record(claimed, *outcome)
+            except Exception:
+                # 한 건의 실패가 묶음의 다른 이벤트를 막지 않는다. 점유 중 실패는 실패 1회로 기록해(백오프·소진이면
+                # DEAD) 같은 행이 매 폴링 맨 앞을 차지하지 않게 한다. 점유 뒤 실패는 점유 만료 회수.
+                logger.exception(
+                    "outbox event processing failed",
+                    extra={
+                        "fields": {"event": "integration.outbox.error", "eventId": str(event_id)}
+                    },
+                )
+                try:
+                    self.fail_unclaimable(event_id, company_id)
+                except Exception:
+                    logger.exception(
+                        "could not record outbox claim failure",
+                        extra={
+                            "fields": {
+                                "event": "integration.outbox.error",
+                                "eventId": str(event_id),
+                            }
+                        },
+                    )
         return done
+
+    def fail_unclaimable(self, event_id: UUID, company_id: UUID) -> bool:
+        now = self.clock.now()
+
+        def fn(s: Session) -> bool:
+            row = s.scalars(
+                select(OutboxEvent)
+                .where(OutboxEvent.id == event_id, OutboxEvent.status.in_(CLAIMABLE))
+                .with_for_update(skip_locked=True)
+            ).one_or_none()
+            if row is None:
+                return False
+            self._fail(row, now, "CRM 내부 처리 오류(전달 전)")
+            s.flush()
+            return True
+
+        failed: bool = self.database.unit_of_work(now=now, tenant=self._tenant(company_id)).run(fn)
+        return failed
 
     # ------------------------------------------------------------ 공통
 
