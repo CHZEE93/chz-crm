@@ -6,6 +6,7 @@ import signal
 import threading
 from types import FrameType
 
+from chz_crm.composition import assemble
 from chz_crm.modules.integration import public as integration
 from chz_crm.shared.clock import SystemClock
 from chz_crm.shared.config import Settings
@@ -19,6 +20,8 @@ from chz_crm.worker.runner import WorkerRunner
 def main() -> None:
     settings = Settings()  # 값은 환경 변수에서
     configure_logging(settings.log_level)
+    # API와 같은 조립 지점: ORM 모델 전체 등록 + 훅 등록 + 필수 훅 검사(빠지면 시작하지 않는다)
+    assemble(settings)
     database = Database(settings)
     leader = LeaderLock(settings)
     clock = SystemClock()

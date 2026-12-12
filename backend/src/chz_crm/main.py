@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from chz_crm.composition import build_hook_registry
+from chz_crm.composition import assemble, registered_metadata
 from chz_crm.modules.activity.api.routes import build_router as build_activity_router
 from chz_crm.modules.catalog.api.routes import build_router as build_catalog_router
 from chz_crm.modules.customer.api.routes import build_router as build_customer_router
@@ -92,8 +92,12 @@ def create_app(
 ) -> FastAPI:
     # 동기 훅(rules §4): 필수 훅이 빠졌으면 MissingHookError로 시작하지 않는다. DB 연결보다 먼저 확인한다.
     settings = settings or Settings()  # 값은 환경 변수에서 (DB 연결 없음)
-    hooks = hooks if hooks is not None else build_hook_registry(settings)
-    hooks.validate()
+    # 조립 지점(composition): ORM 모델 전체 등록 + 훅 등록 + 필수 훅 검사 — Worker 진입점과 같다
+    if hooks is None:
+        hooks = assemble(settings)
+    else:
+        registered_metadata()
+        hooks.validate()
     clock = clock or SystemClock()
     owns_database = database is None
     database = database or Database(settings)
