@@ -321,6 +321,7 @@ def build_router() -> APIRouter:
                 allocate_opportunity_number=lambda: iam.preallocate_number(
                     database, tenant=ctx.tenant, doc_type=iam.DocType.OPPORTUNITY, now=ctx.now
                 ),
+                hooks=ctx.hooks,
             )
             return _result(ctx, lead)
 

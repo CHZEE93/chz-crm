@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -37,11 +37,13 @@ from chz_crm.modules.integration.application.dto import (
     IntegrationMappingsIn,
     IntegrationRequestDetail,
     IntegrationRequestItem,
+    IntegrationRequestSummaryOut,
     IntegrationRetryIn,
     LineMappingOut,
     QuotationRefOut,
     RequestLineOut,
     ResolvedMappingOut,
+    StatusCountOut,
     TotalsOut,
 )
 from chz_crm.modules.integration.domain.requests import (
@@ -106,6 +108,18 @@ REQUEST_LIST = ListSpec(
 )
 
 
+#: 상태별 건수(탭) — 목록과 같은 필터에서 `status`만 뺀다(탭이 곧 상태 필터)
+REQUEST_SUMMARY = ListSpec(
+    id_column=IntegrationRequest.id,
+    filters={k: v for k, v in REQUEST_LIST.filters.items() if k != "status"},
+    sorts=REQUEST_LIST.sorts,
+    default_sort=REQUEST_LIST.default_sort,
+    mode=PageMode.CURSOR,
+    search=_search,
+)
+#: 건수 응답 OpenAPI에 광고하지 않는 목록 전용 파라미터
+SUMMARY_HIDDEN_PARAMS = frozenset({"sort", "limit", "cursor"})
+
 # ---------------------------------------------------------------- 오류
 
 
@@ -157,6 +171,18 @@ def load_for_command(
     row, _ = REQUEST_SCOPE.get(session, request_id, authorization, permission, for_update=True)
     request: IntegrationRequest = row
     return request
+
+
+def status_counts(
+    session: Session, query: ListQuery, authorization: iam.Authorization
+) -> IntegrationRequestSummaryOut:
+    """같은 스코프·필터로 `GROUP BY status`. 없는 상태는 0."""
+    scope = REQUEST_SCOPE.resolve(authorization)
+    base: Any = select(IntegrationRequest.status, func.count()).select_from(IntegrationRequest)
+    stmt = query.where(scope.apply(base)).group_by(IntegrationRequest.status)
+    counts = {status: int(n) for status, n in session.execute(stmt).all()}
+    items = [StatusCountOut(status=s, count=counts.get(s, 0)) for s in INTEGRATION_REQUEST_STATUSES]
+    return IntegrationRequestSummaryOut(total=sum(i.count for i in items), by_status=items)
 
 
 # ---------------------------------------------------------------- 수동 재개

@@ -44,7 +44,11 @@ def create_account(ctx: ScenarioContext, **fields: Any) -> UUID:
     body = AccountCreateIn.model_validate({"name": f"감사 시나리오 고객 {new_id().hex}", **fields})
     auth = authorization(ctx)
     result: UUID = ctx.uow().run(
-        lambda s: accounts.create_account(s, auth, body, allocate_number=_number).id
+        lambda s: (
+            accounts.create_account(
+                s, auth, body, allocate_number=_number, hooks=build_hook_registry()
+            ).id
+        )
     )
     return result
 
@@ -56,7 +60,11 @@ def _update_account(ctx: ScenarioContext) -> UUID:
     def fn(s: Any) -> None:
         account = accounts.load_for_command(s, auth, account_id, "account.update")
         accounts.update_account(
-            s, auth, account, AccountPatchIn.model_validate({"name": "바뀐 이름"})
+            s,
+            auth,
+            account,
+            AccountPatchIn.model_validate({"name": "바뀐 이름"}),
+            hooks=build_hook_registry(),
         )
 
     ctx.uow().run(fn)
@@ -79,7 +87,7 @@ def reactivate(ctx: ScenarioContext, account_id: UUID) -> None:
 
     def fn(s: Any) -> None:
         account = accounts.load_for_command(s, auth, account_id, "account.reactivate")
-        accounts.reactivate_account(s, account)
+        accounts.reactivate_account(s, account, hooks=build_hook_registry())
 
     ctx.uow().run(fn)
 

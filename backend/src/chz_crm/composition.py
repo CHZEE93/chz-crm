@@ -38,6 +38,7 @@ HOOK_POINTS: tuple[HookPoint[Any], ...] = (
     customer.ACCOUNT_RELATED_COUNTER,
     customer.CONTACT_RELATED_COUNTER,
     customer.RELATED_ACTION_PROVIDER,
+    customer.CUSTOMER_CHANGED_HANDLER,
     sales.LEAD_RELATED_COUNTER,
     sales.OPPORTUNITY_RELATED_COUNTER,
     sales.RELATED_ACTION_PROVIDER,
@@ -150,6 +151,12 @@ def register_hook_implementations(registry: HookRegistry, settings: Settings | N
     registry.register(
         sales.OPPORTUNITY_INTEGRATION_SUMMARY,
         integration.sales_order_summary(),
+        provider="integration",
+    )
+    # V7 C-12: 고객 생성·연동 대상 변경·보관·재활성화 → Outbox `crm.customer.*`(필수, 연동이 구현)
+    registry.register(
+        customer.CUSTOMER_CHANGED_HANDLER,
+        integration.customer_changed_handler(),
         provider="integration",
     )
 

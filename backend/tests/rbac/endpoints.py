@@ -1029,6 +1029,7 @@ INTEGRATION_REQUEST = Resource(
 )
 
 INTEGRATION_ENDPOINTS: list[Endpoint] = [
+    Endpoint("GET", f"{INTEGRATION_REQUESTS}/summary", "integration.read", Kind.OTHER),
     Endpoint(
         "GET",
         INTEGRATION_REQUESTS,

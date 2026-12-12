@@ -206,6 +206,7 @@ def _account(
     body: LeadConvertIn,
     opportunity_owner: UUID,
     allocate_account_number: Callable[[], str],
+    hooks: Any,
 ) -> tuple[UUID, str]:
     spec = body.account
     if isinstance(spec, ConvertExistingAccount):
@@ -229,6 +230,7 @@ def _account(
                 duplicate_override_reason=spec.duplicate_override_reason,
             ),
             allocate_number=allocate_account_number,
+            hooks=hooks,
         )
     return created.id, "NEW"
 
@@ -293,6 +295,7 @@ def convert(
     now: datetime,
     allocate_account_number: Callable[[], str],
     allocate_opportunity_number: Callable[[], str],
+    hooks: Any,
 ) -> Lead:
     lead = prepared.lead
     code = rejection(LeadAction.CONVERT, lead.status)
@@ -316,7 +319,7 @@ def convert(
     _check_currency(session, body)
 
     account_id, account_mode = _account(
-        session, authorization, body, owner, allocate_account_number
+        session, authorization, body, owner, allocate_account_number, hooks
     )
     contact_id, contact_mode = _contact(session, authorization, body, account_id, owner)
     spec = body.opportunity

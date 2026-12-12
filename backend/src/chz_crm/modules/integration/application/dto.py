@@ -231,3 +231,19 @@ class IntegrationMappingsIn(ApiRequest):
 
     customer: CustomerMappingIn | None = None
     lines: list[LineMappingIn] = Field(default_factory=list, max_length=200)
+
+
+# ---------------------------------------------------------------- 상태별 건수 (탭)
+
+
+class StatusCountOut(ApiModel):
+    status: IntegrationRequestStatus
+    count: int
+
+
+class IntegrationRequestSummaryOut(ApiModel):
+    """`GET /integration/requests/summary` — 목록과 같은 필터(상태 제외)의 상태별 건수.
+    모든 상태를 0 포함해 고정 순서로."""
+
+    total: int
+    by_status: list[StatusCountOut]

@@ -78,6 +78,7 @@ def create_account(
     new: NewAccount,
     *,
     allocate_number: Callable[[], str],
+    hooks: Any,
 ) -> AccountRef:
     body = AccountCreateIn.model_validate(
         _drop_none(
@@ -94,7 +95,9 @@ def create_account(
             }
         )
     )
-    account = accounts.create_account(session, authorization, body, allocate_number=allocate_number)
+    account = accounts.create_account(
+        session, authorization, body, allocate_number=allocate_number, hooks=hooks
+    )
     return _account_ref(account)
 
 

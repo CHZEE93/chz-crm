@@ -98,6 +98,8 @@ class IntegrationSummary(ApiModel):
 
     영업 역할은 연동 요청 리소스 권한이 없으므로 상태만 요약해 싣는다. 상세(시도·오류·매핑)는 연동 운영자 화면."""
 
+    #: 수주 요청 id — 조치 필요 배너의 딥링크용. 요청 상세는 여전히 `integration.read`가 있어야 열린다
+    request_id: UUID
     status: IntegrationRequestStatus
     #: ACTION_REQUIRED의 원인 코드(예: `UNMAPPED_ITEM`, `RETRY_EXHAUSTED`). 그 밖에는 null
     action_code: str | None

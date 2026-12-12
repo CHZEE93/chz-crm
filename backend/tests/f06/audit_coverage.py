@@ -31,6 +31,7 @@ from chz_crm.shared.tenancy import TenantContext
 from chz_crm.shared.uow import UnitOfWork
 from tests.activity import audit_scenarios as activity_audit
 from tests.customer import audit_scenarios as customer_audit
+from tests.integration import audit_scenarios as integration_audit
 from tests.lead import audit_scenarios as lead_audit
 from tests.quotation import audit_scenarios as quotation_audit
 from tests.sales import audit_scenarios as sales_audit
@@ -74,6 +75,7 @@ BUSINESS_SCENARIOS: dict[str, AuditScenario] = scenarios(
     *(AuditScenario(action, run) for action, run in sales_audit.SCENARIOS),
     *(AuditScenario(action, run) for action, run in activity_audit.SCENARIOS),
     *(AuditScenario(action, run) for action, run in quotation_audit.SCENARIOS),
+    *(AuditScenario(action, run) for action, run in integration_audit.SCENARIOS),
 )
 
 
@@ -165,6 +167,7 @@ TRANSITION_CASES: dict[str, TransitionCase] = transitions(
             *sales_audit.TRANSITIONS,
             *lead_audit.TRANSITIONS,
             *activity_audit.TRANSITIONS,
+            *integration_audit.TRANSITIONS,
         )
     ),
 )
