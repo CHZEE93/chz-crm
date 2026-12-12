@@ -162,14 +162,7 @@ sys.exit(1 if missing else 0)
     [
         "chz_crm.worker.__main__",  # Worker (compose worker)
         "chz_crm.main",  # API (compose api, uvicorn chz_crm.main:create_app)
-        pytest.param(
-            "chz_crm.provisioning",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="시드 명령은 iam·sales 모델만 올린다(lead·opportunity → account·contact FK 미해결). 지금 시드는 "
-                "그 테이블에 쓰지 않아 동작하지만 같은 종류의 구멍 — 고칠지 PM 결정(V7 보고)",
-            ),
-        ),  # 시드 명령
+        "chz_crm.provisioning",  # 시드 명령
         "chz_crm.reset_password",  # 관리자 비밀번호 재설정
         "migrations.env",  # 마이그레이션은 chz_crm.models를 직접 쓴다
     ],
