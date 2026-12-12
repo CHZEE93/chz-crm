@@ -21,6 +21,11 @@ export interface Period {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 형식만이 아니라 달력에 있는 날짜인가(2026-13-45·2026-02-30 제외) — 날짜 입력칸에 넣을 수 없는 값을 주소에서 받지 않는다 */
+const isDate = (v: string) => {
+  const t = DATE_RE.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
 const QUARTER_RE = /^(\d{4})-Q([1-4])$/;
 
@@ -72,7 +77,7 @@ export function periodFromParams(sp: URLSearchParams, today: string): Period {
   if (kind === 'custom') {
     const from = sp.get('from') ?? '';
     const to = sp.get('to') ?? '';
-    return { kind, at: '', from: DATE_RE.test(from) ? from : '', to: DATE_RE.test(to) ? to : '' };
+    return { kind, at: '', from: isDate(from) ? from : '', to: isDate(to) ? to : '' };
   }
   const at0 = sp.get('at') ?? '';
   const at = kind === 'month' ? (monthRange(at0) ? at0 : monthOf(today)) : quarterRange(at0) ? at0 : quarterOf(today);

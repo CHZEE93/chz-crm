@@ -35,7 +35,7 @@ const REGIONS = ['dashboard-pipeline', 'dashboard-close', 'dashboard-owners', 'd
 
 const PIPELINE = {
   asOf: ASOF,
-  definition: '접근 가능한 열린 기회의 고유 건수와 예상 공급가액 합. 기준일은 예상 수주일.',
+  definition: 'PIPELINE_OPEN_BY_EXPECTED_CLOSE_V1',
   periodFrom: '2026-12-01',
   periodTo: '2026-12-31',
   stages: [
@@ -48,7 +48,7 @@ const PIPELINE = {
 };
 const CLOSE = {
   asOf: ASOF,
-  definition: '기간 내 종료 시각 기준. 금액은 수락 견적의 공급가액. 재개된 실패는 제외.',
+  definition: 'CLOSED_BY_CLOSED_AT_V1',
   periodFrom: '2026-12-01',
   periodTo: '2026-12-31',
   won: { count: 1, amounts: [{ currency: 'KRW', amount: '200000' }] },
@@ -58,7 +58,7 @@ const CLOSE = {
 };
 const OWNERS = {
   asOf: ASOF,
-  definition: '종료 시 담당자 기준.',
+  definition: 'OWNER_CLOSED_OWNER_V1',
   periodFrom: '2026-12-01',
   periodTo: '2026-12-31',
   owners: [
@@ -68,7 +68,7 @@ const OWNERS = {
 };
 const QUOTES = {
   asOf: ASOF,
-  definition: '계보별 최신 개정의 상태별 건수(현재 시점, 기간 필터 적용 안 함).',
+  definition: 'QUOTATION_LATEST_EFFECTIVE_STATUS_V1',
   statuses: [
     { status: 'DRAFT', count: 2 },
     { status: 'PENDING_APPROVAL', count: 1 },
@@ -81,7 +81,7 @@ const QUOTES = {
 const BODIES = { 'pipeline-summary': PIPELINE, 'close-performance': CLOSE, 'owner-performance': OWNERS, 'quotation-summary': QUOTES };
 const probl = (status, code) => ({ type: 'x', title: 'T', status, code, detail: null, traceId: TRACE, errors: [], related: [], nextAction: null });
 
-/** scenario: ok | mixed(파이프라인 500·담당자 403·성공실패 없음) */
+/** scenario: ok | mixed(파이프라인 500·담당자 500·성공실패 0건 = 성공률 자료 없음) */
 function reportsApi(scenario, log) {
   return async (route) => {
     const url = new URL(route.request().url());
@@ -91,7 +91,7 @@ function reportsApi(scenario, log) {
     const reply = (status, body) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', headers: { 'X-Trace-Id': TRACE }, body: JSON.stringify(body) });
     if (scenario === 'mixed') {
       if (key === 'pipeline-summary') return reply(500, probl(500, 'INTERNAL_ERROR'));
-      if (key === 'owner-performance') return reply(403, probl(403, 'FORBIDDEN'));
+      if (key === 'owner-performance') return reply(500, probl(500, 'INTERNAL_ERROR'));
       if (key === 'close-performance') return reply(200, { ...CLOSE, won: { count: 0, amounts: [] }, lost: { count: 0, amounts: [] }, successRate: null, lostReasons: [] });
     }
     return reply(200, BODIES[key]);
@@ -112,8 +112,8 @@ async function newPage(browser, theme, width, msgs, label, scenario = 'ok', log)
   });
   const page = await ctx.newPage();
   page.on('console', (m) => {
-    // 의도한 500·403 응답(영역별 상태 시나리오)이 브라우저가 남기는 '리소스 로드 실패' 줄은 제외 — 그 밖의 오류·경고는 모두 실패
-    if (label.endsWith('mixed') && /Failed to load resource: the server responded with a status of (500|403)/.test(m.text())) return;
+    // 의도한 500 응답(영역별 상태 시나리오)이 브라우저가 남기는 '리소스 로드 실패' 줄은 제외 — 그 밖의 오류·경고는 모두 실패
+    if (label.endsWith('mixed') && /Failed to load resource: the server responded with a status of (500)/.test(m.text())) return;
     if (m.type() === 'error' || m.type() === 'warning') msgs.push(`${label} [${m.type()}] ${m.text()}`);
   });
   page.on('pageerror', (e) => msgs.push(`${label} [pageerror] ${e.message}`));
@@ -169,11 +169,11 @@ async function main() {
         const h1 = await hscroll(page, `${label} 정상`);
         const n1 = await scan(page, `${label} 정상`);
         await page.screenshot({ path: path.join(SHOTS, `dashboard-${theme}-${width}.png`), fullPage: true });
-        // 영역별 상태: 오류·권한 없음·없음이 섞여도 견적 현황은 그려진다
+        // 영역별 상태: 오류·0건이 섞여도 견적 현황은 그려진다
         await ctx.close();
         const m = await newPage(browser, theme, width, msgs, `${label} mixed`, 'mixed');
         await m.page.goto(`${base}/dashboard`, { waitUntil: 'networkidle' });
-        await settled(m.page, { 'dashboard-pipeline': 'error', 'dashboard-close': 'empty', 'dashboard-owners': 'error', 'dashboard-quotations': 'success' });
+        await settled(m.page, { 'dashboard-pipeline': 'error', 'dashboard-close': 'success', 'dashboard-owners': 'error', 'dashboard-quotations': 'success' });
         await m.page.mouse.move(2, 2);
         const h2 = await hscroll(m.page, `${label} 영역별 상태`);
         const n2 = await scan(m.page, `${label} 영역별 상태`);

@@ -7,11 +7,13 @@
 명령은 `chz_crm.provisioning dev-users`다(FIX-sales-manager-perm). 이 모듈을 직접 실행하면 옮겨진 명령을 알리고
 종료 코드 2(운영이면 기존대로 거부 2).
 
-| 역할 | 기본 이메일(가상) |
-|---|---|
-| SALES_REP | `sales-rep@example.invalid` |
-| SALES_MANAGER | `sales-manager@example.invalid` |
-| INTEGRATION_OPERATOR | `integration-operator@example.invalid` |
+| 역할 | 기본 이메일(가상) | 표시명(가상) |
+|---|---|---|
+| SALES_REP | `sales-rep@example.invalid` | 영업 담당자(개발용 · sales-rep) |
+| SALES_MANAGER | `sales-manager@example.invalid` | 영업 관리자(개발용 · sales-manager) |
+| INTEGRATION_OPERATOR | `integration-operator@example.invalid` | 연동 운영자(개발용 · integration-operator) |
+
+표시명 = `<역할>(개발용 · <이메일 로컬부>)` — 같은 역할을 다른 이메일로 다시 시드해도 계정마다 구분된다.
 
 환경 변수 (접두사 `CRM_SEED_`)
 - `CRM_SEED_DEV_PASSWORD` (필수, 12자 이상): 세 사용자 공통 비밀번호. 저장소에는 `.env.example`의 로컬용 값만 둔다.
@@ -81,18 +83,28 @@ class DevUser:
     display_name: str
 
 
+#: 역할별 표시명 앞부분. 뒤에 이메일 로컬부를 붙여 같은 역할의 다른 계정(이메일 덮어쓰기로 다시 시드)도 구분한다
+#: — 대시보드 담당자별 실적 등에서 이름이 겹치지 않게.
+ROLE_LABELS: dict[RoleCode, str] = {
+    RoleCode.SALES_REP: "영업 담당자",
+    RoleCode.SALES_MANAGER: "영업 관리자",
+    RoleCode.INTEGRATION_OPERATOR: "연동 운영자",
+}
+
+
+def display_name(role: RoleCode, email: str) -> str:
+    """가상 표시명: `<역할>(개발용 · <이메일 로컬부>)`, 예: `영업 담당자(개발용 · sales-rep)`."""
+    local = email.split("@", 1)[0]
+    return f"{ROLE_LABELS[role]}(개발용 · {local})"
+
+
 def dev_users(seed: DevUserSettings) -> tuple[DevUser, ...]:
-    return (
-        DevUser(RoleCode.SALES_REP, normalize_email(seed.sales_rep_email), "영업 담당자(개발용)"),
-        DevUser(
-            RoleCode.SALES_MANAGER, normalize_email(seed.sales_manager_email), "영업 관리자(개발용)"
-        ),
-        DevUser(
-            RoleCode.INTEGRATION_OPERATOR,
-            normalize_email(seed.integration_operator_email),
-            "연동 운영자(개발용)",
-        ),
+    items = (
+        (RoleCode.SALES_REP, normalize_email(seed.sales_rep_email)),
+        (RoleCode.SALES_MANAGER, normalize_email(seed.sales_manager_email)),
+        (RoleCode.INTEGRATION_OPERATOR, normalize_email(seed.integration_operator_email)),
     )
+    return tuple(DevUser(role, email, display_name(role, email)) for role, email in items)
 
 
 def _resolve_company(session: Session, seed: DevUserSettings) -> UUID:

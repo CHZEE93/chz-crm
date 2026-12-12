@@ -43,12 +43,15 @@
     "dashboard-check": "node scripts/dashboard-check.mjs",
     "integration-check": "node scripts/integration-check.mjs",
     "live-integration-flow": "node scripts/live-integration-flow.mjs",
+    "admin-check": "node scripts/admin-check.mjs",
+    "live-admin-flow": "node scripts/live-admin-flow.mjs",
     "accept-check": "node scripts/accept-check.mjs",
     "quotation-check": "node scripts/quotation-check.mjs",
     "live-activity-flow": "node scripts/live-activity-flow.mjs",
     "live-catalog-flow": "node scripts/live-catalog-flow.mjs",
     "live-quotation-flow": "node scripts/live-quotation-flow.mjs",
-    "live-quotation-transition-flow": "node scripts/live-quotation-transition-flow.mjs"
+    "live-quotation-transition-flow": "node scripts/live-quotation-transition-flow.mjs",
+    "live-dashboard-flow": "node scripts/live-dashboard-flow.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

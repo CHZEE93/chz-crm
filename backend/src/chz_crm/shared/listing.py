@@ -745,3 +745,16 @@ def _list_error(
     else:
         code, detail = "BAD_REQUEST", "목록 조회 파라미터가 올바르지 않습니다."
     return ApiError(400, code, "Bad Request", detail=detail, errors=errors)
+
+
+def parse_sort_choice(raw: str | None, allowed: Sequence[str], default: str) -> str:
+    """정렬 키 하나만 고르는 목록(`ListSpec`을 쓰지 않는 메모리 정렬 목록, 예: `/admin/users`)의 정렬 검증.
+
+    허용 밖이면 `ListSpec`과 같은 400 `INVALID_SORT`(`errors[]` = `sort`·`SORT_NOT_ALLOWED`) — 목록마다 다른 오류(422)를
+    내지 않게 한다(api §4·§6.3). 비어 있으면 기본값."""
+    if raw is None or raw == "":
+        return default
+    if raw not in allowed:
+        error = _err("sort", "SORT_NOT_ALLOWED", f"정렬할 수 없는 필드입니다: {raw}")
+        raise _list_error([error], [], [error])
+    return raw

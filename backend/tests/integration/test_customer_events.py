@@ -17,7 +17,7 @@ from chz_crm.modules.customer import public as customer
 from chz_crm.modules.integration.application.customer_events import CustomerEventWriter
 from chz_crm.modules.integration.infrastructure.models import OutboxEvent
 from chz_crm.shared.hooks import HookRegistry, MissingHookError
-from tests.customer.conftest import create_account, if_match, unique_name
+from tests.customer.conftest import create_account, if_match, unique_brn, unique_name
 from tests.integration.conftest import Rig
 
 
@@ -220,3 +220,116 @@ def test_outbox_retry_exhausted_goes_dead(rig: Rig) -> None:
         box.record(c, *result)
     [event] = _events(rig, account["id"])
     assert (event.status, event.attempts) == ("DEAD", 4)
+
+
+# ---------------------------------------------------------------- Domain Expert 판정 조건 (2026-12-12)
+
+
+def _types(rig: Rig, account_id: str) -> list[str]:
+    return [e.event_type for e in _events(rig, account_id)]
+
+
+def _patch(rig: Rig, account_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    rep = rig.env.user("A", "rep")
+    v = _account(rig, account_id)["version"]
+    res = rep.patch(f"/api/v1/accounts/{account_id}", json=body, headers=if_match(v))
+    assert res.status_code == 200, res.text
+    data: dict[str, Any] = res.json()
+    return data
+
+
+def test_updated_only_when_synced_value_actually_changes(rig: Rig) -> None:
+    """(1) 같은 값으로 저장하거나 대상 밖 필드만 바꾸면 이벤트 없음."""
+    from tests.customer.test_accounts import code_value_id
+
+    rep = rig.env.user("A", "rep")
+    brn = unique_brn()
+    account = create_account(
+        rep, phone="02-1111-2222", jurisdiction="KR", registrationType="BRN", registrationNo=brn
+    )
+    _patch(
+        rig,
+        account["id"],
+        {
+            "name": account["name"],
+            "phone": "02-1111-2222",
+            "jurisdiction": "KR",
+            "registrationType": "BRN",
+            "registrationNo": brn,
+        },
+    )
+    _patch(
+        rig,
+        account["id"],
+        {"classificationCode": code_value_id(rig.env, "A", "ACCOUNT_CLASS", "SME")},
+    )
+    assert _types(rig, account["id"]) == ["crm.customer.created"]
+    _patch(rig, account["id"], {"phone": "02-3333-4444"})
+    last = _events(rig, account["id"])[-1]
+    assert (last.event_type, last.payload["changedFields"]) == ("crm.customer.updated", ["phone"])
+
+
+def test_address_add_modify_delete_each_emit_updated(rig: Rig) -> None:
+    """(2) 주소 추가·수정·삭제 모두 CustomerUpdated(addresses). 같은 주소로 다시 저장하면 없음."""
+    account = create_account(rig.env.user("A", "rep"))
+    address = {"type": "BILLING", "line1": "가상로 1", "country": "KR", "isDefault": True}
+    _patch(rig, account["id"], {"addresses": [address]})
+    _patch(rig, account["id"], {"addresses": [address]})  # 같은 값
+    _patch(rig, account["id"], {"addresses": [{**address, "line1": "가상로 2"}]})
+    _patch(rig, account["id"], {"addresses": []})
+    events = _events(rig, account["id"])
+    assert [e.event_type for e in events] == ["crm.customer.created"] + ["crm.customer.updated"] * 3
+    assert all(e.payload["changedFields"] == ["addresses"] for e in events[1:])
+    assert [len(e.payload["customer"]["addresses"]) for e in events[1:]] == [1, 1, 0]
+    assert events[2].payload["customer"]["addresses"][0]["line1"] == "가상로 2"
+
+
+def test_crm_internal_changes_emit_nothing(rig: Rig) -> None:
+    """(3) 담당자 생성·수정, 대표 담당자 지정, 소유자 이관, 분류 변경은 이벤트 없음."""
+    from tests.customer.test_accounts import code_value_id
+
+    rep, manager = rig.env.user("A", "rep"), rig.env.user("A", "manager")
+    account = create_account(rep)
+    contact = rep.post(
+        "/api/v1/contacts", json={"accountId": account["id"], "name": unique_name("담당자")}
+    ).json()
+    c = rep.get(f"/api/v1/contacts/{contact['id']}").json()
+    res = rep.patch(
+        f"/api/v1/contacts/{contact['id']}",
+        json={"name": unique_name("담당자")},
+        headers=if_match(c["version"]),
+    )
+    assert res.status_code == 200, res.text
+    _patch(rig, account["id"], {"primaryContactId": contact["id"]})
+    _patch(
+        rig,
+        account["id"],
+        {"classificationCode": code_value_id(rig.env, "A", "ACCOUNT_CLASS", "SME")},
+    )
+    v = _account(rig, account["id"])["version"]
+    res = manager.post(
+        f"/api/v1/accounts/{account['id']}/actions/transfer",
+        json={"ownerUserId": str(rig.env.user("A", "rep2").user_id)},
+        headers=if_match(v),
+    )
+    assert res.status_code == 200, res.text
+    assert _types(rig, account["id"]) == ["crm.customer.created"]
+
+
+def test_archive_emits_only_deactivated_and_reactivate_updated(rig: Rig) -> None:
+    rep, admin = rig.env.user("A", "rep"), rig.env.user("A", "admin")
+    account = create_account(rep)
+    v = _account(rig, account["id"])["version"]
+    res = rep.post(f"/api/v1/accounts/{account['id']}/actions/archive", headers=if_match(v))
+    assert res.status_code == 200, res.text
+    assert _types(rig, account["id"]) == ["crm.customer.created", "crm.customer.deactivated"]
+    res = admin.post(
+        f"/api/v1/accounts/{account['id']}/actions/reactivate",
+        headers=if_match(res.json()["version"]),
+    )
+    assert res.status_code == 200, res.text
+    assert _types(rig, account["id"]) == [
+        "crm.customer.created",
+        "crm.customer.deactivated",
+        "crm.customer.updated",
+    ]

@@ -449,3 +449,110 @@ def test_one_broken_request_does_not_block_the_batch(rig: Rig) -> None:
     assert row.next_attempt_at == rig.clock.now() + timedelta(seconds=60)
     [attempt] = rig.attempts(broken)
     assert (attempt.result, attempt.resolved_mapping) == ("RETRYABLE_ERROR", None)
+
+
+# ---------------------------------------------------------------- Architect 판정 조건 (2026-12-12)
+
+
+@pytest.mark.parametrize(
+    ("customer", "item", "code"),
+    [
+        ("CUST-0001", "valid", "UNMAPPED_CUSTOMER"),  # 고객 ID가 Mock 규칙(ERP-C-<숫자>) 밖
+        ("valid", "ITEM-0001", "UNMAPPED_ITEM"),  # 품목 ID가 Mock 규칙(ERP-I-<단위>-<숫자>) 밖
+        ("valid", "ERP-I-0001", "UNMAPPED_ITEM"),  # 단위 자리가 빠진 형식
+    ],
+)
+def test_mock_rejects_ids_outside_the_mock_rule(
+    rig: Rig, customer: str, item: str, code: str
+) -> None:
+    request_id = rig.accepted()
+    uom = rig.detail(request_id)["lines"][0]["uomCode"]
+    body = {
+        "customer": {"erpCustomerId": erp_customer_id() if customer == "valid" else customer},
+        "lines": [{"lineNo": 1, "erpItemId": erp_item_id(uom) if item == "valid" else item}],
+    }
+    assert rig.put_mappings(request_id, body).status_code == 200
+    _run(rig, request_id)
+    detail = _assert_action_required(rig, request_id, code)
+    assert [i["code"] for i in detail["actionDetail"]["items"]] == [code]
+
+
+def test_mock_uom_in_item_id_differs_from_contract_unit(rig: Rig) -> None:
+    """매핑 단위(erpUom)가 없으면 계약 단위를 보낸다 — ID에 든 단위와 다르면 UOM_MISMATCH. 같으면 성공."""
+    request_id = rig.accepted()
+    uom = rig.detail(request_id)["lines"][0]["uomCode"]
+    other = "KG" if uom != "KG" else "EA"
+    rig.put_mappings(
+        request_id,
+        {
+            "customer": {"erpCustomerId": erp_customer_id()},
+            "lines": [{"lineNo": 1, "erpItemId": erp_item_id(other), "erpUom": None}],
+        },
+    )
+    _run(rig, request_id)
+    _assert_action_required(rig, request_id, "UOM_MISMATCH")
+    # 계약 단위와 같은 단위의 품목으로 정정 → 재개 → 성공
+    rig.put_mappings(
+        request_id, {"lines": [{"lineNo": 1, "erpItemId": erp_item_id(uom), "erpUom": None}]}
+    )
+    assert rig.retry(request_id).status_code == 200
+    _run(rig, request_id)
+    assert rig.row(request_id).status == "SUCCEEDED"
+
+
+def test_late_result_of_expired_worker_is_discarded_after_other_worker_finishes(
+    rig: Rig, test_db_url: Any
+) -> None:
+    """점유 토큰 = version. Worker A 점유(version +1) → 만료 회수 → 독립 커넥션의 Worker B가 다시 점유·완료 →
+    A의 늦은 결과 기록은 0행(토큰 불일치)으로 버려지고 상태·시도 이력이 그대로다."""
+    from chz_crm.shared.db import Database
+    from chz_crm.shared.db_roles import WORKER_ROLE
+    from tests.conftest import guarded, make_settings, role_credentials
+
+    request_id = rig.accepted()
+    rig.map_all(request_id)
+    company_id = rig.env.companies["A"]
+    other = guarded(
+        Database(
+            make_settings(
+                test_db_url, role_credentials(WORKER_ROLE), app_name="crm-test-v7-worker-b"
+            )
+        )
+    )
+    try:
+        a = rig.delivery()
+        b = SalesOrderDelivery(other, rig.adapter(), rig.clock, a.policy, jitter=lambda _: 0)
+        before = rig.row(request_id).version
+        claimed_a = a.claim(request_id, company_id)
+        assert claimed_a is not None
+        assert (
+            claimed_a.version == before + 1 == rig.row(request_id).version
+        )  # 점유가 version을 올린다
+        outcome_a = a.deliver(claimed_a)  # A가 ERP에는 보냈지만 기록 전에 멈춘 상황
+        assert outcome_a is not None
+
+        rig.advance(301)
+        assert b.recover(request_id, company_id) is True
+        rig.advance(60)
+        claimed_b = b.claim(request_id, company_id)
+        assert claimed_b is not None and claimed_b.version > claimed_a.version
+        outcome_b = b.deliver(claimed_b)  # lookup → A가 만든 주문
+        assert outcome_b is not None
+        assert b.record(claimed_b, outcome_b) is True
+        done = rig.row(request_id)
+        history = [(x.attempt_no, x.result, x.finished_at) for x in rig.attempts(request_id)]
+
+        assert a.record(claimed_a, outcome_a) is False  # 늦은 결과: 갱신 0행
+        after = rig.row(request_id)
+        assert (after.status, after.version, after.external_order_ref) == (
+            "SUCCEEDED",
+            done.version,
+            done.external_order_ref,
+        )
+        assert [
+            (x.attempt_no, x.result, x.finished_at) for x in rig.attempts(request_id)
+        ] == history
+        assert [r for _, r, _ in history] == ["CLAIM_EXPIRED", "DUPLICATE"]
+        assert len(rig.mock_orders(request_id)) == 1
+    finally:
+        other.dispose()
