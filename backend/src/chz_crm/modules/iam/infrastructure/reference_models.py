@@ -25,7 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from chz_crm.shared.db import Base
-from chz_crm.shared.model import CompanyScoped, company_fk
+from chz_crm.shared.model import CompanyScoped, Versioned, company_fk
 
 
 class Currency(Base):
@@ -49,7 +49,7 @@ class CodeSet(CompanyScoped, Base):
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
-class CodeValue(CompanyScoped, Base):
+class CodeValue(CompanyScoped, Versioned, Base):
     __tablename__ = "code_value"
     __company_table_args__ = (
         company_fk("code_set_id", "code_set"),
