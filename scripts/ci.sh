@@ -23,7 +23,7 @@
 #   CRM_CI_SKIP_SCREEN_CHECKS=1 이면 건너뛰고 SUMMARY에 SKIP으로 남긴다.
 # 실서버 대조(live, F-05 — 필수 단계, PHASE 3 병합 조건): 별도 Compose 프로젝트 `<프로젝트>-live`를 **빈 볼륨**으로
 #   띄운다(db → migrate(alembic upgrade head) → backend/README "시드 절차" 그대로: `provisioning admin`(기업 + 기준 정보 +
-#   역할 + 최초 관리자) → `provisioning dev-users`(역할별 개발 사용자, 재실행 무중복 확인으로 2회) → api 헬스 대기). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
+#   역할 + 최초 관리자) → `provisioning dev-users`(역할별 개발 사용자, 재실행 무중복 확인으로 2회) → api 헬스 대기 → 전달 Worker(compose worker 서비스, 모의 ERP ACCEPT) 기동). 그다음 프론트 이미지에서 api 컨테이너 주소로 프론트의 실서버 대조 테스트
 #   (`frontend/tests/live-*.test.ts` — 파일 목록은 LIVE_TEST_FILE, 평소에는 CRM_LIVE_API가 없어 건너뛴다)를 돌린다(FE-04: 시드 관리자로 로그인 → /auth/me → 로그아웃 대조 포함). 건너뛴 테스트가 있거나
 #   통과 수가 LIVE_MIN_PASSED보다 적으면 실패. 끝나면 그 프로젝트의 컨테이너·네트워크·볼륨을 지운다.
 #
@@ -58,10 +58,10 @@ FRONTEND_STEPS=(lint typecheck test check:api check:contrast build)
 # Playwright 공식 이미지 — 태그는 frontend/package.json 의 @playwright/test 버전과 같게 유지한다(브라우저 리비전이 버전에 묶인다).
 PLAYWRIGHT_IMAGE="${CRM_CI_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.1-noble}"
 SKIP_SCREEN_CHECKS="${CRM_CI_SKIP_SCREEN_CHECKS:-0}"
-LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts tests/live-activity.test.ts tests/live-task.test.ts tests/live-quotation.test.ts tests/live-quotation-flow.test.ts tests/live-dashboard.test.ts tests/live-admin.test.ts"  # 공백으로 구분한 파일
+LIVE_TEST_FILE="tests/live-backend.test.ts tests/live-customer-lookups.test.ts tests/live-opportunity.test.ts tests/live-lead.test.ts tests/live-activity.test.ts tests/live-task.test.ts tests/live-quotation.test.ts tests/live-quotation-flow.test.ts tests/live-dashboard.test.ts tests/live-admin.test.ts tests/live-integration.test.ts"  # 공백으로 구분한 파일
 LIVE_SERIAL_TEST_FILE="tests/live-serial-dashboard.test.ts"  # 순차 그룹(위 파일들이 모두 끝난 뒤 혼자 — 전역 건수·total에 기대는 대조. frontend/docs/test-load-stability.md)
 #: 프론트 실서버 대조 테스트 수 (frontend/tests/live-*.test.ts). 줄면 실패한다(늘리는 것은 자유).
-LIVE_MIN_PASSED=213  # 128(기존) + 25(V9-FE 시스템 관리·감사, tests/live-admin.test.ts) + 1(상품 정렬 시험 — 전역 상품 수에 기대던 정렬 대조를 q로 좁힌 별도 시험으로) + 59(FE-live-load-stability: 한 시험이 여러 시나리오를 순서대로 하던 것을 시나리오별 시험으로 나눔, 대조 단언은 그대로 — 파일별 전→후: backend 32→37·customer-lookups 11→16·opportunity 11→17·lead 19→26·activity 15→24·task 15→22·quotation 12→22·quotation-flow 10→20·dashboard 3) = 기존 구성: 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts) + 14(V4-FE 활동, tests/live-activity.test.ts) + 14(V4-FE Task, tests/live-task.test.ts) + 2(235b84c 단건 log-activity·add-task — live-activity·live-task 각 1) + 12(V6-FE-a 견적, tests/live-quotation.test.ts) + 10(V6-FE-b 전이·수락·승인함, tests/live-quotation-flow.test.ts) + 3(V8-FE 대시보드 집계, tests/live-dashboard.test.ts)
+LIVE_MIN_PASSED=229  # 128(기존) + 25(V9-FE 시스템 관리·감사, tests/live-admin.test.ts) + 1(상품 정렬 시험 — 전역 상품 수에 기대던 정렬 대조를 q로 좁힌 별도 시험으로) + 59(FE-live-load-stability: 한 시험이 여러 시나리오를 순서대로 하던 것을 시나리오별 시험으로 나눔, 대조 단언은 그대로 — 파일별 전→후: backend 32→37·customer-lookups 11→16·opportunity 11→17·lead 19→26·activity 15→24·task 15→22·quotation 12→22·quotation-flow 10→20·dashboard 3) = 기존 구성: 3(형식) + 5(FE-04 로그인·/auth/me·로그아웃·출처 확인) + 13(V1-FE 고객사·담당자 관리자 시험) + 9(V5-FE 상품 카탈로그) + 11(V1-FE-b 조회·소유자·이관·분류·담당자 비활성화) + 11(V3-FE 영업기회, tests/live-opportunity.test.ts) + 19(V2-FE Lead 상태 머신·전환, tests/live-lead.test.ts) + 2(V5-FE-b 단위·세율 조회, 상품 availableActions — tests/live-backend.test.ts) + 14(V4-FE 활동, tests/live-activity.test.ts) + 14(V4-FE Task, tests/live-task.test.ts) + 2(235b84c 단건 log-activity·add-task — live-activity·live-task 각 1) + 12(V6-FE-a 견적, tests/live-quotation.test.ts) + 10(V6-FE-b 전이·수락·승인함, tests/live-quotation-flow.test.ts) + 3(V8-FE 대시보드 집계, tests/live-dashboard.test.ts) + 16(V7-FE ERP 연동 요청 + 전달 Worker, tests/live-integration.test.ts — Worker 상태 변화 6·매핑 정정·재개 검증 5·매핑 정정→재개→성공 5)
 LIVE_API_URL="${CRM_CI_LIVE_API_URL:-http://api:8000}"
 LIVE_TIMEOUT="${CRM_CI_LIVE_TIMEOUT:-120}"
 LIVE_WORKERS="${CRM_CI_LIVE_WORKERS:-4}"
@@ -256,6 +256,10 @@ live_health_ok() {
 }
 
 # 성공 여부를 판정한다(반환 0 = 통과). 출력은 그대로 보인다.
+live_worker_running() {
+  [ "$(live_cmd ps -q --status running worker | wc -l)" -ge 1 ]
+}
+
 live_stage() {
   echo "[live] 프로젝트 $LIVE_PROJECT · 이전 자원 삭제(빈 볼륨에서 시작)"
   live_cmd down -v --remove-orphans >/dev/null 2>&1 || true
@@ -300,6 +304,10 @@ live_stage() {
   echo "[live] 3. api 기동·헬스 대기"
   live_cmd up -d --no-deps api || { live_cmd logs --tail 40 api >&2 || true; return 1; }
   live_wait "api 헬스 200" live_health_ok || { live_cmd logs --tail 40 api >&2 || true; return 1; }
+  # 전달 Worker(V7): compose의 기존 worker 서비스(같은 이미지, `python -m chz_crm.worker`, crm_worker 역할). 설정은 기본값(CRM_ERP_ADAPTER=mock, 시나리오 ACCEPT).
+  # 헬스 엔드포인트가 없어 컨테이너가 떠 있는지로 확인하고, 실제 전달은 tests/live-integration.test.ts가 상태 변화로 확인한다.
+  live_cmd up -d --no-deps worker || { live_cmd logs --tail 40 worker >&2 || true; return 1; }
+  live_wait "worker 컨테이너 기동" live_worker_running || { live_cmd logs --tail 60 worker >&2 || true; return 1; }
 
   echo "[live] 4. 프론트 실서버 대조 테스트 ($LIVE_TEST_FILE, CRM_LIVE_API=$LIVE_API_URL)"
   # 건너뛴 테스트·통과 수 부족도 실패: vitest JSON 결과로 판정한다(건너뛰기 조건이 다시 켜지면 잡힌다).
@@ -341,7 +349,7 @@ live_stage() {
 
 if [ "$run_live" -eq 1 ]; then
   echo
-  echo "=================================================================== [live] 실서버 대조 (api + db)"
+  echo "=================================================================== [live] 실서버 대조 (api + worker + db)"
   live_start=$SECONDS
   rc=0
   live_stage || rc=$?  # 검사 문맥으로 불러 단계 안의 실패가 스크립트를 끝내지 않게 한다
@@ -349,6 +357,10 @@ if [ "$run_live" -eq 1 ]; then
   if [ "$rc" -ne 0 ]; then
     echo "[live] ---- 서비스 상태" >&2
     live_cmd ps -a >&2 || true
+    echo "[live] ---- worker 로그(마지막 60줄)" >&2
+    live_cmd logs --tail 60 worker >&2 || true
+    echo "[live] ---- api 로그(마지막 40줄)" >&2
+    live_cmd logs --tail 40 api >&2 || true
   fi
   live_cleanup
   if [ "$rc" -eq 0 ]; then

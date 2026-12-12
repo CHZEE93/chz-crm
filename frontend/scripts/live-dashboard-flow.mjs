@@ -159,7 +159,7 @@ async function main() {
     }
     const mine1 = data.rep1.owners.map((r) => r[0]);
     const mine2 = data.rep2.owners.map((r) => r[0]);
-    // 시드 사용자는 표시 이름이 같다("영업 담당자(개발용)") — 줄 수와 진행 중 건수(= 자기 파이프라인 합)로 구분한다
+    // 시드 사용자 표시 이름은 `영업 담당자(개발용 · sales-rep)` 형식으로 구분되지만 같은 역할을 다른 이메일로 다시 시드한 경우까지 고려해 — 줄 수와 진행 중 건수(= 자기 파이프라인 합)로 구분한다
     const openOf = (g) => g.stages.reduce((a, s) => a + parseInt(s[1], 10), 0);
     check(mine1.length === 1 && mine2.length === 1 && data.rep1.owners[0][3] === `${openOf(data.rep1)}건` && data.rep2.owners[0][3] === `${openOf(data.rep2)}건`, `영업 담당자 담당자별 실적: 각자 자기 한 줄만, 진행 중 = 자기 파이프라인 합(${data.rep1.owners[0][3]} / ${data.rep2.owners[0][3]})`);
     check(data.mgr.owners.length >= 2, `영업 관리자 담당자별 실적 ${data.mgr.owners.length}줄(${data.mgr.owners.map((r) => r[0]).join(', ')})`);

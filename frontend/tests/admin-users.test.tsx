@@ -201,6 +201,12 @@ describe('사용자 목록', () => {
     expect(q.get('sort')).toBe('-createdAt');
   });
 
+  it('주소에 허용되지 않은 정렬 키가 있으면 서버에 보내지 않고 기본 정렬로(서버는 400 INVALID_SORT)', async () => {
+    renderAt('/admin/users?sort=passwordHash');
+    await waitFor(() => expect(rowIds()).toHaveLength(4));
+    expect(lastList().get('sort')).toBe('displayName');
+  });
+
   it('조회 실패는 영역 안 오류 + 다시 시도', async () => {
     server.mode.listFail = true;
     renderAt('/admin/users');

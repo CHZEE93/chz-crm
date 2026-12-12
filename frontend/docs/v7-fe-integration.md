@@ -33,10 +33,11 @@
 - **갱신**: 명세에 자동 갱신 규정이 없어 폴링을 만들지 않았다. 열어 둔 화면은 창에 다시 초점이 올 때(조회 기본값)·화면 재진입·새로고침(↻는 연동 요청 목록, 견적 화면은 다시 열기)에서 서버 값으로 바뀐다.
 - 연동 운영자 서랍·목록의 링크는 연동 화면 안으로만 간다(견적 본문·증빙·영업 메모 링크 없음).
 
-## 실서버 대조 (7734c23, 자기 compose 프로젝트)
+## 실서버 대조 (ci.sh live 단계 = api + 전달 Worker + db)
 
-- `tests/live-integration.test.ts` 11건 — **전달 Worker 없이**(ci.sh live 단계는 api만 띄운다) 생성·목록·건수·단건·권한·매핑 정정(PENDING에서 허용)·재개 거부를 대조한다. 비동기 전달 결과(성공·조치 필요·재시도 대기)에 기대는 단언은 넣지 않았다.
-- `scripts/live-integration-flow.mjs`(`npm run live-integration-flow`, 수동) — Worker(모의 ERP `ACCEPT`)까지 붙여 매핑 없음 → 조치 필요 → 매핑 정정(412 포함) → 재시도 → 성공 + 모의 주문, 영업 담당자 칩 변화, 권한을 한 번 통과한다. 결과 `docs/integration-check/live-flow.md`, 스크린샷 `docs/screenshots/integration-live-*.png`.
+- ci.sh live 단계는 api 기동·시드 뒤에 compose의 기존 `worker` 서비스(`python -m chz_crm.worker`, 모의 ERP `ACCEPT`)를 함께 띄운다(컨테이너 기동 확인, 실패 시 worker·api 로그를 live 로그에 남김). 헬스 엔드포인트가 없어 Worker는 **연동 요청의 상태 변화**로 확인한다.
+- `tests/live-integration.test.ts` 16건: ① Worker 전달(수락 뒤 PENDING → `ACTION_REQUIRED(UNMAPPED_CUSTOMER)` + 시도 이력 1건 AUTO — 배포 조립 결함 방지)·목록·건수·cursor·단건·권한·영업 담당자 요약 ② 매핑 정정(428·412·422 EXTERNAL_ID_ALREADY_LINKED·행 매핑)·재개 입력 검증 ③ 매핑 정정 → 재개 → **SUCCEEDED(모의 주문 SO-MOCK-…)**·성공 요청 409·영업 담당자 요약. 상태 변화 대기는 훅의 조건 폴링(간격 300ms, 상한 25초)이고 본문은 조회·단언만. 자동 재시도 백오프(60·300·900초) 대기는 넣지 않았다. 건수는 이 시험의 고유 태그(`q`)로 좁혀 읽는다.
+- `scripts/live-integration-flow.mjs`(`npm run live-integration-flow`, 수동) — 저장소 Worker 명령 그대로 매핑 없음 → 조치 필요 → 매핑 정정(412 포함) → 재시도 → 성공 + 모의 주문, 영업 담당자 칩 변화, 권한을 한 번 통과한다. 결과 `docs/integration-check/live-flow.md`, 스크린샷 `docs/screenshots/integration-live-*.png`.
 
 ## 결정·미포함
 
