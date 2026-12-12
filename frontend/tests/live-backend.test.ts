@@ -11,6 +11,7 @@ import type { MeOut } from '../src/api/generated';
 import { flattenMenu, visibleMenu } from '../src/app/menu';
 import { PERMISSION_CATALOG } from '../src/auth/permissionCatalog';
 import { sessionFromMe } from '../src/auth/me';
+import { liveSignIn } from './helpers/liveClient';
 
 const base = process.env.CRM_LIVE_API;
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -174,20 +175,14 @@ interface LiveProduct {
 
 describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 백엔드 — 상품 카탈로그 (V5-FE)', () => {
   const code = `V5-${Date.now().toString(36)}`;
-  let admin: ReturnType<typeof client>;
-  let reader: ReturnType<typeof client>;
+  let admin: Awaited<ReturnType<typeof liveSignIn>>;
+  let reader: Awaited<ReturnType<typeof liveSignIn>>;
   let created: LiveProduct;
 
-  async function signIn(email: string, password: string) {
-    const c = client();
-    const me = (await c.api.post<MeOut>('/auth/login', { email, password })).data;
-    c.setCsrf(me.csrfToken);
-    return c;
-  }
-
+  // 로그인은 다른 live 파일과 세션을 나눈다(liveSignIn — 역할마다 live 단계 전체에서 한 번, 분당 20회 한도 여유). 로그인 자체의 대조는 위 FE-04 시험이 한다
   beforeAll(async () => {
-    admin = await signIn(adminEmail!, adminPassword!);
-    reader = await signIn(readerEmail, devPassword!);
+    admin = await liveSignIn(base!, adminEmail!, adminPassword!);
+    reader = await liveSignIn(base!, readerEmail, devPassword!);
     uomId = (await admin.api.get<{ items: { id: string }[] }>('/lookups/units-of-measure')).data.items[0]!.id;
   });
 
@@ -248,8 +243,13 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(none.data.total).toBe(0);
     const over = await failure(admin.api.get('/products', { query: new URLSearchParams({ pageSize: '201' }) }));
     expect(over.problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
-    const asc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { sort: 'code', pageSize: 50 } });
-    const desc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { sort: '-code', pageSize: 50 } });
+  });
+
+  it('목록 정렬: code 오름·내림은 서로 뒤집힌 순서(이 시험이 만든 상품만 q로 좁혀 비교 — 다른 파일이 동시에 만드는 상품에 흔들리지 않는다)', async () => {
+    for (const suffix of ['s1', 's2']) await admin.api.prepareCreate<LiveProduct>('/products', { code: `${code}-${suffix}`, name: `정렬 ${suffix}`, type: 'GOODS', uomId, basePrice: '1', isSellable: true }).send();
+    const asc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { q: code, sort: 'code', pageSize: 50 } });
+    const desc = await admin.api.get<{ items: LiveProduct[] }>('/products', { query: { q: code, sort: '-code', pageSize: 50 } });
+    expect(asc.data.items.length).toBeGreaterThanOrEqual(3); // 위 시험의 상품 + 정렬용 2개
     expect(desc.data.items.map((p) => p.id)).toEqual([...asc.data.items].reverse().map((p) => p.id));
   });
 
@@ -319,32 +319,6 @@ import {
 import { assessDuplicates, dupFromError } from '../src/customer/duplicates';
 
 
-function sessionClient() {
-  let cookie = '';
-  let csrf: string | null = null;
-  const origin = new URL(base!).origin;
-  const f: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('Cookie', cookie);
-    headers.set('Origin', origin);
-    const res = await fetch(input, { ...init, headers });
-    for (const c of res.headers.getSetCookie?.() ?? []) {
-      const [pair] = c.split(';');
-      const [name, value] = pair!.split('=');
-      cookie = /max-age=0|expires=thu, 01 jan 1970/i.test(c) || !value ? '' : `${name}=${value}`;
-    }
-    return res;
-  };
-  const api = createApiClient({ baseUrl: `${base}/api/v1`, fetch: f, getCsrfToken: () => csrf, onUnauthenticated: () => {} });
-  return {
-    api,
-    async login(email: string, password: string) {
-      const res = await api.post<MeOut>('/auth/login', { email, password });
-      csrf = res.data.csrfToken;
-    },
-  };
-}
-
 /** 9자리 무작위 + 끝 0 → `123-45-67890` 꼴 등록번호와 정규화 값 */
 function randomRegistration() {
   const n = String(Math.floor(Math.random() * 9e8) + 1e8);
@@ -359,14 +333,13 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
   const run = randomRegistration();
   const NAME = `대조고객${run.tag}`;
   let A: AccountDetail;
+  let contact1: ContactDetail;
 
   const create = async (body: Parameters<typeof prepareCreateAccount>[1]) => (await prepareCreateAccount(api, body).send()).data;
   const detail = async (id: string) => (await api.get<AccountDetail>(`/accounts/${id}`)).data;
 
   beforeAll(async () => {
-    const c = sessionClient();
-    await c.login(adminEmail!, adminPassword!);
-    api = c.api;
+    api = (await liveSignIn(base!, adminEmail!, adminPassword!)).api; // 세션 공유(live 단계 전체 로그인 수를 줄인다)
   });
 
   it('등록 201: ETag = version, 등록번호 정규화(registrationNoNormalized), 주소 목록, 관리자 availableActions', async () => {
@@ -411,13 +384,19 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     // 고객 코드·도메인으로도 찾는다(screen-spec §6)
     expect((await q({ q: A.accountNumber })).data.items.map((i) => i.id)).toContain(A.id);
     expect((await q({ q: `${run.tag}.example.com` })).data.items.map((i) => i.id)).toContain(A.id);
-    // 상태 필터·페이지
+    // 상태 필터
     expect((await q({ status: 'ARCHIVED' })).data.total).toBe(0);
+  });
+
+  it('목록 정렬: 화면이 쓰는 정렬 키 name·accountNumber·updatedAt(오름·내림)은 200', async () => {
+    const q = (extra: Record<string, string | number> = {}) => api.get<{ items: Array<Record<string, unknown>>; page: number; pageSize: number; total: number }>('/accounts', { query: { q: NAME, ...extra } });
+    for (const sort of ['name', '-name', 'accountNumber', '-accountNumber', 'updatedAt', '-updatedAt']) expect((await q({ sort })).status).toBe(200);
+  });
+
+  it('목록 페이지·허용 밖 값: pageSize 1, 허용 밖 정렬(lastActivityAt) 400, 201건 400', async () => {
     const two = await api.get<{ items: unknown[]; pageSize: number }>('/accounts', { query: { pageSize: 1, sort: '-updatedAt' } });
     expect(two.data.items).toHaveLength(1);
     expect(two.data.pageSize).toBe(1);
-    // 화면이 쓰는 정렬 키: name·accountNumber·updatedAt(오름·내림). 허용 밖(lastActivityAt)은 400
-    for (const sort of ['name', '-name', 'accountNumber', '-accountNumber', 'updatedAt', '-updatedAt']) expect((await q({ sort })).status).toBe(200);
     expect((await failure(api.get('/accounts', { query: { sort: 'lastActivityAt' } }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
     expect((await failure(api.get('/accounts', { query: { pageSize: 201 } }))).problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
   });
@@ -502,11 +481,18 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     expect(list.items.map((i) => i.id)).toEqual([c1.id, c2.id]);
     expect(list.items.every((i) => i.account.id === A.id && typeof i.version === 'number')).toBe(true);
     expect((await detail(A.id)).relatedCounts.contacts).toBe(2);
-    const upd = await prepareUpdateContact(api, c1, { jobTitle: '본부장' }).send();
+    contact1 = c1;
+  });
+
+  it('담당자 수정: version+1, 낡은 If-Match는 412', async () => {
+    const upd = await prepareUpdateContact(api, contact1, { jobTitle: '본부장' }).send();
     expect(upd.data).toMatchObject({ version: 2, jobTitle: '본부장', name: '대조담당1' });
-    const stale = await failure(prepareUpdateContact(api, { id: c1.id, version: 1 }, { jobTitle: 'x' }).send());
+    const stale = await failure(prepareUpdateContact(api, { id: contact1.id, version: 1 }, { jobTitle: 'x' }).send());
     expect(stale.problem).toMatchObject({ status: 412, code: 'VERSION_CONFLICT' });
-    // 주요 담당자
+  });
+
+  it('주요 담당자: 다른 고객 담당자는 409 CONTACT_NOT_IN_ACCOUNT, 같은 고객이면 지정된다', async () => {
+    const c1 = contact1;
     const other = await create({ name: `${NAME}소속다름`, duplicateOverrideReason: '대조용' });
     const notIn = await failure(prepareUpdateAccount(api, other, { primaryContactId: c1.id }).send());
     expect(notIn.problem).toMatchObject({ status: 409, code: 'CONTACT_NOT_IN_ACCOUNT' });
@@ -530,7 +516,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     expect(a.reactivate).toMatchObject({ enabled: true, reasonCode: null });
     expect((await failure(prepareCreateContact(api, { accountId: A.id, name: '막힘' }).send())).problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
     expect((await failure(prepareUpdateAccount(api, archived, { phone: '1' }).send())).problem).toMatchObject({ status: 409, code: 'ACCOUNT_ARCHIVED' });
-    // 보관 목록 필터
+    A = archived;
+  });
+
+  it('보관 목록 필터, 보관 고객과 확정 키 충돌(active=false) → 저장은 409', async () => {
     const list = (await api.get<{ items: Array<{ id: string }> }>('/accounts', { query: { status: 'ARCHIVED', q: NAME } })).data;
     expect(list.items.map((i) => i.id)).toContain(A.id);
     // 보관 고객과 확정 키 충돌: 후보 active=false, 저장은 409
@@ -540,7 +529,6 @@ describe.skipIf(!base || !adminEmail || !adminPassword)('실제 백엔드 — �
     const err = await failure(prepareCreateAccount(api, { name: `${NAME}충돌`, registrationNo: run.digits, registrationType: 'BRN', jurisdiction: 'KR' }).send());
     expect(err.problem).toMatchObject({ status: 409, code: 'DUPLICATE_ACCOUNT' });
     expect(dupFromError(err)?.firmArchived).toBe(true);
-    A = archived;
   });
 
   it('재활성화: 관리자 200 → 활성, 다시 재활성화는 409 INVALID_STATE_TRANSITION, 보관 상태에서 또 보관도 409', async () => {

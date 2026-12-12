@@ -101,6 +101,9 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(a.account.id).toBe(accountId);
     b = (await rep.api.prepareCreate<OpportunityDetail>('/opportunities', { name: `${tag} 기회 B`, accountId, expectedAmount: { currency: 'KRW', amount: '12000000' } }).send()).data;
     expect(b.expectedCloseDate).toBeNull();
+  });
+
+  it('등록 오류: 422 필드 경로(금액 자릿수·날짜 형식·통화·필수) / 다른 고객의 담당자 409 CONTACT_NOT_IN_ACCOUNT', async () => {
 
     const e1 = await failure(rep.api.prepareCreate('/opportunities', { name: ' ', accountId, expectedAmount: { currency: 'KRW', amount: '10.5' }, expectedCloseDate: '2026-13-01' }).send());
     expect(e1.problem).toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
@@ -121,12 +124,18 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     const byStage = (await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, status: 'OPEN', stageId: open[0]!.id })).data;
     expect(byStage.total).toBe(2);
     expect((await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, stageId: open[1]!.id })).data.total).toBe(0);
+  });
+
+  it('목록: 소유자·상태 필터, 정렬·pageSize', async () => {
     const me = (await get<{ user: { id: string } }>(rep, '/auth/me')).data.user.id;
     expect((await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, ownerUserId: me })).data.total).toBe(2);
     expect((await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, status: 'LOST' })).data.total).toBe(0);
     const asc = (await get<PageOpportunityItem>(rep, '/opportunities', { q: tag, sort: 'name', pageSize: '1' })).data;
     expect(asc.items).toHaveLength(1);
     expect(asc.total).toBe(2);
+  });
+
+  it('목록: 허용 밖 정렬 400 INVALID_SORT, 200 초과 pageSize 400, 운영 관리자 403', async () => {
     expect((await failure(get(rep, '/opportunities', { sort: 'stage' }))).problem).toMatchObject({ status: 400, code: 'INVALID_SORT' });
     expect((await failure(get(rep, '/opportunities', { pageSize: '500' }))).problem).toMatchObject({ status: 400, code: 'PAGE_SIZE_EXCEEDED' });
     expect((await failure(get(admin, '/opportunities'))).problem.status).toBe(403); // 운영 관리자는 영업기회 권한이 없다
@@ -191,11 +200,14 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     r = await act(rep, a, 'change-stage', { stageId: open[0]!.id, reason: '요구사항 재확인' });
     expect(r.data.stage.stageKey).toBe('QUALIFICATION');
     a = r.data;
+  });
+
+  it('단계 이동(이어서): 수주·실주 지정 422 stageId:INVALID_CHOICE / 같은 단계 409 / 낡은 version 412', async () => {
     for (const s of stages.filter((x) => x.category !== 'OPEN')) {
       expect(fields(await failure(act(rep, a, 'change-stage', { stageId: s.id })))).toEqual(['stageId:INVALID_CHOICE']);
     }
     expect((await failure(act(rep, a, 'change-stage', { stageId: open[0]!.id }))).problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
-    r = await act(rep, a, 'change-stage', { stageId: open[1]!.id });
+    const r = await act(rep, a, 'change-stage', { stageId: open[1]!.id });
     a = r.data;
     expect(a.stage.stageKey).toBe('PROPOSAL');
     expect((await failure(act(rep, { id: a.id, version: a.version - 1 }, 'change-stage', { stageId: open[2]!.id }))).problem.status).toBe(412);
@@ -211,6 +223,10 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect(b).toMatchObject({ status: 'LOST', stage: { category: 'LOST' }, lossReason: { code: 'OTHER' }, closeNote: '고객 사정', lastOpenStage: { stageKey: 'QUALIFICATION' } });
     expect(b.closedAt).toBeTruthy();
     expect(b.closedOwner?.id).toBe(b.owner.id);
+  });
+
+  it('종결 뒤: 수정·이동·실패는 409 INVALID_STATE_TRANSITION, availableActions(활동 기록만 가능), 목록 LOST 항목', async () => {
+    const other = reasons.find((x) => x.code === 'OTHER')!;
     const blocked = [() => rep.api.patch(`/opportunities/${b.id}`, b, { name: 'q' }), () => act(rep, b, 'change-stage', { stageId: open[0]!.id }), () => act(rep, b, 'lose', { lossReasonCode: other.id, note: 'x' })];
     for (const p of blocked) {
       expect((await failure(p())).problem).toMatchObject({ status: 409, code: 'INVALID_STATE_TRANSITION' });
@@ -248,6 +264,12 @@ describe.skipIf(!base || !adminEmail || !adminPassword || !devPassword)('실제 
     expect((await failure(act(rep, cur, 'transfer', { ownerUserId: mgrId }))).problem.status).toBe(403);
     expect((await failure(act(admin, cur, 'transfer', { ownerUserId: mgrId }))).problem.status).toBe(403);
     expect((await failure(act(mgr, cur, 'transfer', { ownerUserId: '00000000-0000-4000-8000-000000000000' }))).problem).toMatchObject({ status: 409, code: 'INACTIVE_ASSIGNEE' });
+  });
+
+  it('이관(이어서): 영업 관리자 200 → 새 소유자 + version+1 / 이전 소유자(영업 담당자)는 404·목록에서 사라짐 / 영업 관리자는 전체', async () => {
+    const members = (await get<{ items: Member[] }>(rep, '/lookups/assignable-members')).data.items;
+    const mgrId = members.find((x) => x.roles.some((r) => r.code === 'SALES_MANAGER'))!.userId;
+    const cur = await detail(mgr, a.id);
     const r = await act(mgr, cur, 'transfer', { ownerUserId: mgrId });
     expect(r.data.owner.id).toBe(mgrId);
     expect(r.data.version).toBe(cur.version + 1);
