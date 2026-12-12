@@ -125,10 +125,12 @@ def test_summary_detail_has_only_shared_fields_and_no_etag(env: Env) -> None:
     other = create_account(rep2, phone="02-777-0000", websiteDomain="hidden-virtual.example")
     res = rep.get(f"{ACCOUNTS}/{other['id']}")
     assert res.status_code == 200, res.text
-    assert set(res.json()) == {"accessLevel", "id", "accountNumber", "name", "status"}
-    assert res.json()["accessLevel"] == "SUMMARY"
+    shared = {k: other[k] for k in ("id", "accountNumber", "name", "status")}
+    assert res.json() == {"accessLevel": "SUMMARY", **shared}
     assert "ETag" not in res.headers
-    assert "hidden-virtual" not in res.text and "777" not in res.text
+    # 숨길 값 자체로 확인한다. 숫자 조각("777")은 무작위 id(UUIDv7)·이름 hex에도 나와 약 1% 실패했다
+    for hidden in (other["phone"], other["websiteDomain"]):
+        assert hidden not in res.text
 
 
 def test_archived_account_of_another_rep_is_the_same_404_as_missing(env: Env) -> None:
