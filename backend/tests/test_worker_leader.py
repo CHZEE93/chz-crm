@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 
+from chz_crm.devtools import migrations_check as mc
 from chz_crm.shared.clock import FrozenClock
 from chz_crm.shared.config import Settings
 from chz_crm.shared.db_roles import WORKER_ROLE
@@ -217,7 +218,17 @@ class WorkerProcess:
 
 
 @pytest.fixture
-def worker_env(test_db_url: Any) -> Callable[[str], dict[str, str]]:
+def leader_db(test_db_url: Any) -> Iterator[str]:
+    """리더 잠금만 보는 프로세스 테스트용 빈 DB(같은 서버, head까지 적용). Worker는 폴링마다 실제 연동 전달(V7)을 하므로
+    세션 DB에 앞 모듈들의 큐 행이 쌓여 있으면 한 번의 폴링이 길어져 폴링 횟수 기대가 흔들린다 —
+    잠금 동작과 무관한 부하를 뺀다."""
+    with mc.temporary_database(prefix="crm_leader") as url:
+        mc.upgrade_head(url)
+        yield str(url.database)
+
+
+@pytest.fixture
+def worker_env(test_db_url: Any, leader_db: str) -> Callable[[str], dict[str, str]]:
     user, password = role_credentials(WORKER_ROLE)  # Worker 프로세스는 crm_worker (F-03 기준 8)
 
     def make(app_name: str) -> dict[str, str]:
@@ -229,7 +240,7 @@ def worker_env(test_db_url: Any) -> Callable[[str], dict[str, str]]:
                 "CRM_APP_NAME": app_name,
                 "CRM_DB_HOST": str(test_db_url.host),
                 "CRM_DB_PORT": str(test_db_url.port),
-                "CRM_DB_NAME": str(test_db_url.database),
+                "CRM_DB_NAME": leader_db,
                 "CRM_DB_USER": user,
                 "CRM_DB_PASSWORD": password,
                 "CRM_WORKER_POLL_INTERVAL_SECONDS": "0.1",
